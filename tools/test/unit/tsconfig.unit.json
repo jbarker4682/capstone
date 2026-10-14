@@ -3,5 +3,5 @@
   "compilerOptions": {
     "tsBuildInfoFile": ".out-tsc/tsconfig.unit.tsbuildinfo"
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "tests/unit/**/*.ts", "tests/unit/**/*.tsx"]
+  "include": ["src/**/*.ts", "src/**/*.tsx", "tests/unit/**/*.ts", "tests/unit/**/*.tsx", "types/globals.d.ts"]
 }

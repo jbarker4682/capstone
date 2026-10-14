@@ -1,10 +1,9 @@
 <!--
 Sync Impact Report
-- Version: (template) → 1.0.0
-- Principles added: I. Monorepo Discipline; II. Tooling Through Tool Projects;
-  III. Test-Backed Changes; IV. Strict, Minimal TypeScript; V. Accessible, Observable UI & AI Boundaries
-- Sections added: Technology & Dependency Constraints; Development Workflow & Quality Gates; Governance
-- Sections removed: none
+- Version: 1.0.0 → 1.1.0 (MINOR: new rule added to an existing principle)
+- Modified principles: IV. Strict, Minimal TypeScript — added self-import rule
+- Added sections: none
+- Removed sections: none
 - Templates: plan/spec/tasks templates read the constitution at runtime; no edits made
 - Deferred TODOs: none
 -->
@@ -43,6 +42,7 @@ Rationale: a capstone demonstrating competence must prove behavior, not assert i
   to silence checks — use `unknown` with narrowing.
 - ESM only; named exports over default exports.
 - Public APIs MUST be minimal and exported only from the project entry point.
+- A project MUST import its own modules via relative paths, never via its own package name.
 - Comments explain why, not what; no commented-out code.
 
 Rationale: strictness catches defects at compile time and keeps APIs reviewable.
@@ -87,4 +87,4 @@ Rationale: accessibility and safe AI integration are the core competencies this 
 - Every `/speckit-plan` Constitution Check MUST verify compliance; any violation MUST be
   justified in the plan's Complexity Tracking section or the plan is rejected.
 
-**Version**: 1.0.0 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-10-14
+**Version**: 1.1.0 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-10-14

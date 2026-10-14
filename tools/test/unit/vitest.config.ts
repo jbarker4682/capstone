@@ -1,3 +1,3 @@
-import { createUnitTestConfig } from 'tools-test-unit/config';
+import { createUnitTestConfig } from './src/config.ts';
 
 export default createUnitTestConfig();

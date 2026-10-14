@@ -3,11 +3,22 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
+  "bin": {
+    "vitest": "./bin/vitest.js"
+  },
   "exports": {
     ".": {
       "types": "./.out-tsc/index.d.ts",
       "default": "./src/index.ts"
-    }
+    },
+    "./config": {
+      "types": "./.out-tsc/config.d.ts",
+      "default": "./src/config.ts"
+    },
+    "./globals": {
+      "types": "./types/globals.d.ts"
+    },
+    "./tsconfig.unit.json": "./presets/tsconfig.unit.json"
   },
   "scripts": {
     "lint": "eslint .",
@@ -17,6 +28,11 @@
   },
   "nx": {
     "tags": ["type:tool"]
+  },
+  "dependencies": {
+    "jsdom": "^30",
+    "vi-axe": "^1.2.0",
+    "vitest": "^5"
   },
   "devDependencies": {
     "tools-lint": "workspace:*"

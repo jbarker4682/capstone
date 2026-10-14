@@ -1,7 +1,6 @@
 import { readJson, type Tree } from '@nx/devkit';
 import { createTreeWithEmptyWorkspace } from '@nx/devkit/testing';
 import { execSync } from 'node:child_process';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { createToolingProjectGenerator } from './generator.ts';
 
 vi.mock('node:child_process', () => ({ execSync: vi.fn() }));
