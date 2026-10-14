@@ -20,7 +20,7 @@ export function createESLintConfig(opts: LintOptions = {}): LintConfig[] {
     js.configs.recommended,
     tseslint.configs.recommended,
     { languageOptions: { globals: env } },
-    { ignores: ['dist/**', 'coverage/**', ...(ignores ?? [])] },
+    { ignores: ['dist/**', 'coverage/**', '.out-tsc/**', ...(ignores ?? [])] },
     ...(a11yLevel
       ? [{ files: ['**/*.{jsx,tsx}'], ...jsxA11y.flatConfigs[a11yLevel] }]
       : []),

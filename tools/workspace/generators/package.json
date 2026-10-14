@@ -8,7 +8,17 @@
     "./generators.json": "./generators.json",
     "./package.json": "./package.json"
   },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --pretty false"
+  },
+  "nx": {
+    "tags": ["type:tool"]
+  },
   "dependencies": {
     "@nx/devkit": "catalog:"
+  },
+  "devDependencies": {
+    "tools-lint": "workspace:*"
   }
 }

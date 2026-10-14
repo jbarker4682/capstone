@@ -10,14 +10,21 @@
 
 # dependencies
 node_modules/
-pnpm-lock.yaml
 
 # typescript
-**/*.tsbuildinfo
 .out-tsc/
+
+# build
+dist/
 
 # test output
 coverage/
 
 # graphify
 graphify-out/
+
+# env
+.env*
+
+# logs
+*.log

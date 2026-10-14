@@ -1,17 +1,24 @@
 {
-    "$schema": "http://json-schema.org/draft-07/schema",
-    "$id": "CreateToolingProject",
-    "type": "object",
-    "properties": {
-      "name": {
-        "type": "string",
-        "description": "Name of the tooling project & it's path under the tools/ directory, e.g. lint or test/unit (hyphens get converted to slashes and vice-versa)",
-        "pattern": "^[a-zA-Z](?!.*[-/]{2})(?!.*[-/]$)[a-zA-Z0-9/-]*$",
-        "$default": { "$source": "argv", "index": 0 },
-        "x-prompt": "Name / path under tools/ (e.g. lint, test/unit, test-unit)?"
-      },
-      "description": { "type": "string" },
-      "skipInstall": { "type": "boolean", "default": false }
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "CreateToolingProject",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Path under tools/ for the new project; '/' creates nesting (e.g. lint, test/unit). The package name is tools-<path with '/' replaced by '-'>.",
+      "pattern": "^[a-zA-Z](?!.*[-/]{2})(?!.*[-/]$)[a-zA-Z0-9/-]*$",
+      "$default": { "$source": "argv", "index": 0 },
+      "x-prompt": "Name / path under tools/ (e.g. lint, test/unit)?"
     },
-    "required": ["name"]
-  }
+    "description": {
+      "type": "string",
+      "description": "Optional description copied to package.json"
+    },
+    "skipInstall": {
+      "type": "boolean",
+      "description": "Skip pnpm install after generation",
+      "default": false
+    }
+  },
+  "required": ["name"]
+}

@@ -1,0 +1,25 @@
+{
+  "name": "<%= packageName %>",
+  "version": "0.0.1",
+  "private": true,<% if (description) { %>
+  "description": <%- JSON.stringify(description) %>,<% } %>
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./.out-tsc/index.d.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --pretty false",
+    "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
+    "unit": "vitest run --passWithNoTests"
+  },
+  "nx": {
+    "tags": ["type:tool"]
+  },
+  "devDependencies": {
+<%- devDependencies.map((dep) => `    "${dep}": "workspace:*"`).join(',\n') %>
+  }
+}

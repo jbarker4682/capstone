@@ -1,4 +1,3 @@
-// files/eslint.config.ts.template
 import { createESLintConfig } from 'tools-lint';
 
 export default createESLintConfig({ env: 'node' });

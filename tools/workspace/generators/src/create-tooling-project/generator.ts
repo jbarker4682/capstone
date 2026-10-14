@@ -1,16 +1,11 @@
-import { generateFiles, joinPathFragments, writeJson, type Tree } from '@nx/devkit';
+import { generateFiles, joinPathFragments, offsetFromRoot, type Tree } from '@nx/devkit';
 import { execSync } from 'node:child_process';
-import path from 'node:path';
+import { join } from 'node:path';
+import type { CreateToolingProjectSchema } from './schema.d.ts';
 
-interface ToolGeneratorSchema {
-  name: string;
-  description?: string;
-  skipInstall?: boolean;
-}
+const TOOL_DEPS = ['tools-lint', 'tools-test-unit'];
 
-const TOOL_DEPS = ['tools-lint', 'tools-test-unit', 'tools-tsconfig'];
-
-export default async function toolGenerator(tree: Tree, options: ToolGeneratorSchema) {
+export async function createToolingProjectGenerator(tree: Tree, options: CreateToolingProjectSchema) {
   const segments = options.name.split('/');
   const projectRoot = joinPathFragments('tools', ...segments);
   const packageName = `tools-${segments.join('-')}`;
@@ -19,26 +14,14 @@ export default async function toolGenerator(tree: Tree, options: ToolGeneratorSc
     throw new Error(`${projectRoot} already exists`);
   }
 
-  writeJson(tree, joinPathFragments(projectRoot, 'package.json'), {
-    name: packageName,
-    version: '0.0.0',
-    private: true,
-    ...(options.description && { description: options.description }),
-    type: 'module',
-    exports: { '.': './src/index.ts' },
-    scripts: {
-      lint: 'eslint .',
-      'test:unit': 'vitest run --passWithNoTests',
-      typecheck: 'tsc -p tsconfig.json && tsc -p tsconfig.spec.json',
-    },
-    dependencies: {},
-    devDependencies: Object.fromEntries(
-      TOOL_DEPS.filter((d) => d !== packageName).map((d) => [d, 'workspace:*']),
-    ),
-  });
-
   // ESM: __dirname doesn't exist; import.meta.dirname is Node 20.11+
-  generateFiles(tree, path.join(import.meta.dirname, 'files'), projectRoot, { packageName });
+  generateFiles(tree, join(import.meta.dirname, 'files'), projectRoot, {
+    packageName,
+    offset: offsetFromRoot(projectRoot),
+    devDependencies: TOOL_DEPS.filter((dep) => dep !== packageName),
+    description: options.description ?? '',
+    tmpl: '',
+  });
 
   return () => {
     if (!options.skipInstall) execSync('pnpm install', { stdio: 'inherit' });
