@@ -114,4 +114,34 @@ describe('createToolingProjectGenerator', () => {
       expect(execSync).not.toHaveBeenCalled();
     });
   });
+
+  describe('safe failure (FR-010, FR-011, FR-012)', () => {
+    const changedPaths = (): string[] => tree.listChanges().map((change) => change.path);
+
+    it.each(['1bad', 'a//b', 'a--b', 'a-/b', 'a/', 'a-'])('rejects invalid name %s without writing', async (name) => {
+      const before = changedPaths();
+      await expect(createToolingProjectGenerator(tree, { name, skipInstall: true })).rejects.toThrow(
+        `Invalid name "${name}"`,
+      );
+      expect(changedPaths()).toEqual(before);
+    });
+
+    it('rejects paths not covered by a workspace glob, listing the allowed globs', async () => {
+      tree.write('pnpm-workspace.yaml', 'packages:\n  - "tools/*"\n');
+      const before = changedPaths();
+      await expect(createToolingProjectGenerator(tree, { name: 'test/x', skipInstall: true })).rejects.toThrow(
+        'tools/test/x is not covered by pnpm-workspace.yaml packages: tools/*',
+      );
+      expect(changedPaths()).toEqual(before);
+    });
+
+    it('rejects an existing project path', async () => {
+      tree.write('tools/lint/package.json', '{}');
+      const before = changedPaths();
+      await expect(createToolingProjectGenerator(tree, { name: 'lint', skipInstall: true })).rejects.toThrow(
+        'tools/lint already exists',
+      );
+      expect(changedPaths()).toEqual(before);
+    });
+  });
 });

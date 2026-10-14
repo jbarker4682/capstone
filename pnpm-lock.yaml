@@ -209,6 +209,15 @@ importers:
         specifier: workspace:*
         version: link:../../tools/lint
 
+  tools/build:
+    devDependencies:
+      tools-lint:
+        specifier: workspace:*
+        version: link:../lint
+      tools-test-unit:
+        specifier: workspace:*
+        version: link:../test/unit
+
   tools/lint:
     dependencies:
       '@eslint/js':
@@ -233,6 +242,24 @@ importers:
         specifier: ^8
         version: 8.71.1(@typescript/typescript6@6.0.2)(eslint@10.12.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)
 
+  tools/test/e2e:
+    devDependencies:
+      tools-lint:
+        specifier: workspace:*
+        version: link:../../lint
+      tools-test-unit:
+        specifier: workspace:*
+        version: link:../unit
+
+  tools/test/functional:
+    devDependencies:
+      tools-lint:
+        specifier: workspace:*
+        version: link:../../lint
+      tools-test-unit:
+        specifier: workspace:*
+        version: link:../unit
+
   tools/test/unit:
     devDependencies:
       tools-lint:
@@ -248,6 +275,9 @@ importers:
       tools-lint:
         specifier: workspace:*
         version: link:../../lint
+      tools-test-unit:
+        specifier: workspace:*
+        version: link:../../test/unit
 
 packages:
 

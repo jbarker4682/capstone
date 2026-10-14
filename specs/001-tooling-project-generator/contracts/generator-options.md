@@ -33,6 +33,6 @@ All errors occur before any file is written; the tree is unchanged.
 
 | Key | Value |
 |---|---|
-| `factory` | `./src/create-tooling-project/generator.ts#createToolingProjectGenerator` (default-export fallback per research R1) |
+| `factory` | `./src/create-tooling-project/generator.ts#createToolingProjectGenerator` (named export confirmed on Nx 23.2.1, research R1) |
 | `schema` | `./src/create-tooling-project/schema.json` |
 | `description` | Scaffold a tooling project under tools/* |

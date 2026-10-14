@@ -93,11 +93,11 @@ for this feature are `lint` and `typecheck` only.
 
 **Independent Test**: quickstart §5 — all four tool projects listed with the 4 expected targets; lint + typecheck pass.
 
-- [ ] T018 [US2] Run `pnpm nx g tools-workspace-generators:create-tooling-project test/functional --skipInstall` (creates `tools/test/functional`).
-- [ ] T019 [US2] Run `pnpm nx g tools-workspace-generators:create-tooling-project test/e2e --skipInstall` (creates `tools/test/e2e`).
-- [ ] T020 [US2] Run `pnpm nx g tools-workspace-generators:create-tooling-project build --skipInstall` (creates `tools/build`).
-- [ ] T021 [US2] Run `pnpm install`; for each of `tools-build`, `tools-test-unit`, `tools-test-functional`, `tools-test-e2e` run `pnpm nx show project <name> --json` and confirm targets are exactly `lint`, `typecheck`, `typecheck-unit`, `unit` (SC-002).
-- [ ] T022 [US2] Run `pnpm nx affected -t lint typecheck`; all must pass with zero manual edits to generated files (SC-001).
+- [X] T018 [US2] Run `pnpm nx g tools-workspace-generators:create-tooling-project test/functional --skipInstall` (creates `tools/test/functional`).
+- [X] T019 [US2] Run `pnpm nx g tools-workspace-generators:create-tooling-project test/e2e --skipInstall` (creates `tools/test/e2e`).
+- [X] T020 [US2] Run `pnpm nx g tools-workspace-generators:create-tooling-project build --skipInstall` (creates `tools/build`).
+- [X] T021 [US2] Run `pnpm install`; for each of `tools-build`, `tools-test-unit`, `tools-test-functional`, `tools-test-e2e` run `pnpm nx show project <name> --json` and confirm targets are exactly `lint`, `typecheck`, `typecheck-unit`, `unit` (SC-002).
+- [X] T022 [US2] Run `pnpm nx affected -t lint typecheck`; all must pass with zero manual edits to generated files (SC-001).
 
 **Checkpoint**: All four tool skeletons exist and pass lint + typecheck.
 
@@ -111,14 +111,14 @@ for this feature are `lint` and `typecheck` only.
 
 ### Tests for User Story 3 ⚠️
 
-- [ ] T023 [US3] Add to `CTP/generator.unit.ts`: (a) names `'1bad'`, `'a//b'`, `'a--b'`, `'a-/b'`, `'a/'`, `'a-'` each reject; (b) with `pnpm-workspace.yaml` packages `["tools/*"]` only, `name: 'test/x'` rejects with a message listing the allowed globs; (c) after writing `tools/lint/package.json`, `name: 'lint'` rejects with `tools/lint already exists`; for each case assert `tree.listChanges()` contains only the setup writes.
+- [X] T023 [US3] Add to `CTP/generator.unit.ts`: (a) names `'1bad'`, `'a//b'`, `'a--b'`, `'a-/b'`, `'a/'`, `'a-'` each reject; (b) with `pnpm-workspace.yaml` packages `["tools/*"]` only, `name: 'test/x'` rejects with a message listing the allowed globs; (c) after writing `tools/lint/package.json`, `name: 'lint'` rejects with `tools/lint already exists`; for each case assert `tree.listChanges()` contains only the setup writes.
 
 ### Implementation for User Story 3
 
-- [ ] T024 [P] [US3] Create `GEN/src/shared/workspace-globs.ts` exporting `readWorkspaceGlobs(tree: Tree): string[]` (reads `pnpm-workspace.yaml`, collects `- "..."`/`- '...'`/`- ...` items under the top-level `packages:` key until the next top-level key) and `matchesWorkspaceGlob(projectRoot: string, globs: string[]): boolean` (segment-wise match; `*` matches exactly one segment; segment counts must be equal). No new dependencies (research R5).
-- [ ] T025 [US3] In `CTP/generator.ts`, before computing anything else, validate `options.name` against `/^[a-zA-Z](?!.*[-/]{2})(?!.*[-/]$)[a-zA-Z0-9/-]*$/` (same as `schema.json`) and throw `Invalid name "<name>"` on failure (FR-011).
-- [ ] T026 [US3] In `CTP/generator.ts`, after deriving `projectRoot`, throw `"<projectRoot> is not covered by pnpm-workspace.yaml packages: <globs>"` when `matchesWorkspaceGlob` is false (FR-012). Order: name check → glob check → exists check → writes (FR-010).
-- [ ] T027 [US3] Run `pnpm nx run-many -t lint,typecheck -p tools-workspace-generators`, then quickstart §4.
+- [X] T024 [P] [US3] Create `GEN/src/shared/workspace-globs.ts` exporting `readWorkspaceGlobs(tree: Tree): string[]` (reads `pnpm-workspace.yaml`, collects `- "..."`/`- '...'`/`- ...` items under the top-level `packages:` key until the next top-level key) and `matchesWorkspaceGlob(projectRoot: string, globs: string[]): boolean` (segment-wise match; `*` matches exactly one segment; segment counts must be equal). No new dependencies (research R5).
+- [X] T025 [US3] In `CTP/generator.ts`, before computing anything else, validate `options.name` against `/^[a-zA-Z](?!.*[-/]{2})(?!.*[-/]$)[a-zA-Z0-9/-]*$/` (same as `schema.json`) and throw `Invalid name "<name>"` on failure (FR-011).
+- [X] T026 [US3] In `CTP/generator.ts`, after deriving `projectRoot`, throw `"<projectRoot> is not covered by pnpm-workspace.yaml packages: <globs>"` when `matchesWorkspaceGlob` is false (FR-012). Order: name check → glob check → exists check → writes (FR-010).
+- [X] T027 [US3] Run `pnpm nx run-many -t lint,typecheck -p tools-workspace-generators`, then quickstart §4.
 
 **Checkpoint**: All user stories functional.
 
@@ -126,9 +126,9 @@ for this feature are `lint` and `typecheck` only.
 
 ## Phase 6: Polish & Cross-Cutting Concerns
 
-- [ ] T028 Complete research R6 for the generators project: add `"typecheck-unit": "tsc -p tsconfig.unit.json --pretty false"` and `"unit": "vitest run --passWithNoTests"` scripts and `"tools-test-unit": "workspace:*"` devDependency to `GEN/package.json`; create `GEN/vitest.config.ts` (`import { createUnitTestConfig } from 'tools-test-unit/config'; export default createUnitTestConfig();`); run `pnpm install`. Do not run `typecheck-unit` / `unit` (deferred, SC-005).
-- [ ] T029 [P] Update `specs/001-tooling-project-generator/contracts/generator-options.md` Registration table with the T001 spike outcome.
-- [ ] T030 Run `pnpm nx affected -t lint typecheck`; report per AGENTS.md §9, listing `typecheck-unit` / `unit` as not run (SC-005).
+- [X] T028 Complete research R6 for the generators project: add `"typecheck-unit": "tsc -p tsconfig.unit.json --pretty false"` and `"unit": "vitest run --passWithNoTests"` scripts and `"tools-test-unit": "workspace:*"` devDependency to `GEN/package.json`; create `GEN/vitest.config.ts` (`import { createUnitTestConfig } from 'tools-test-unit/config'; export default createUnitTestConfig();`); run `pnpm install`. Do not run `typecheck-unit` / `unit` (deferred, SC-005).
+- [X] T029 [P] Update `specs/001-tooling-project-generator/contracts/generator-options.md` Registration table with the T001 spike outcome.
+- [X] T030 Run `pnpm nx affected -t lint typecheck`; report per AGENTS.md §9, listing `typecheck-unit` / `unit` as not run (SC-005).
 
 ---
 
