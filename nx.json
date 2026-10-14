@@ -27,6 +27,7 @@
     ],
     "tool-unit": [
       "{workspaceRoot}/tools/test/unit/**/*.{ts,js}",
+      "{workspaceRoot}/tools/test/unit/presets/*.json",
       "{workspaceRoot}/tools/test/unit/package.json"
     ],
     "tool-functional": [
@@ -89,6 +90,7 @@
       "dependsOn": ["typecheck"],
       "inputs": [
         "workspace",
+        "tool-unit",
         "source",
         "unitTests",
         "packageJson",

@@ -73,8 +73,14 @@ describe('createToolingProjectGenerator', () => {
       await createToolingProjectGenerator(tree, { name: 'test/unit', skipInstall: true });
       expect(readJson(tree, 'tools/lint2/tsconfig.json').extends).toBe('../../tsconfig.base.typecheck.json');
       expect(readJson(tree, 'tools/test/unit/tsconfig.json').extends).toBe('../../../tsconfig.base.typecheck.json');
-      expect(readJson(tree, 'tools/lint2/tsconfig.unit.json').extends).toBe('../../tsconfig.base.spec.json');
-      expect(readJson(tree, 'tools/test/unit/tsconfig.unit.json').extends).toBe('../../../tsconfig.base.spec.json');
+      expect(readJson(tree, 'tools/lint2/tsconfig.unit.json').extends).toEqual([
+        '../../tsconfig.base.spec.json',
+        'tools-test-unit/tsconfig.unit.json',
+      ]);
+      expect(readJson(tree, 'tools/test/unit/tsconfig.unit.json').extends).toEqual([
+        '../../../tsconfig.base.spec.json',
+        'tools-test-unit/tsconfig.unit.json',
+      ]);
     });
   });
 

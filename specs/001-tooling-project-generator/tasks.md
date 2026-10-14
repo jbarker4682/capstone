@@ -192,3 +192,4 @@ Task: "Tidy eslint/vitest config templates"
 
 - `typecheck-unit` and `unit` are intentionally not gates for this feature; they become runnable once `tools-test-unit` is finished in its own spec.
 - Commit points are the user's decision (AGENTS.md: no agent commits).
+- SC-005 satisfied by spec 002 (2026-10-14).

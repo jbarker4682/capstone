@@ -71,6 +71,12 @@ isolation as the repo.
   `Accessibility checks require the DOM environment: use createUnitTestConfig({ environment: 'dom' }) or add // @vitest-environment jsdom to the test file.`
   when `document` is undefined, then delegate to vi-axe.
 - **Rationale**: Spike: unwrapped `axe` in Node failed with `ReferenceError: document is not defined`.
+- **Pitfall (found in T022, 2026-10-14)**: Vitest detects the `@vitest-environment` directive by
+  scanning a test file's source text, including string literals and comments. A Node test that
+  contained the DOM-required message as a literal (which itself mentions
+  `// @vitest-environment jsdom`) silently ran in jsdom. Test files therefore import
+  `DOM_REQUIRED` from `./a11y.ts` instead of repeating it, and Node-only a11y tests declare
+  `// @vitest-environment node` on their first line.
 
 ## R7. Self-reference inside tools-test-unit
 

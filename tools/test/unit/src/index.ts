@@ -1,1 +1,1 @@
-export const packageName = 'tools-test-unit';
+export { axe, configureAxe } from './a11y.ts';

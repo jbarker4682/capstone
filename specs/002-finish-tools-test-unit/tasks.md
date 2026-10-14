@@ -79,9 +79,9 @@ assertions because the template itself changes.
 
 **Independent Test**: `pnpm nx run tools-test-unit:unit` with the tests below.
 
-- [ ] T014 [US2] Create `TU/src/config.unit.ts` (Node env) importing `./config.ts`: defaults (`globals: true`, the two include globs, `environment: 'node'`, `watch: false`); `{ environment: 'dom' }` → `test.environment === 'jsdom'`; `{ overrides: { test: { testTimeout: 1234 } } }` → `testTimeout === 1234` and defaults preserved; `typeof document === 'undefined'`. Create `TU/src/dom-optin.unit.ts` with first line `// @vitest-environment jsdom` asserting `typeof document !== 'undefined'`.
-- [ ] T015 [US2] In `TU/src/config.ts`, map `environment: 'dom'` → `'jsdom'` (only `'node' | 'dom'` accepted) and apply `overrides` with `mergeConfig(defaults, overrides)` from `vitest/config`.
-- [ ] T016 [US2] Run `pnpm nx run tools-test-unit:unit`.
+- [X] T014 [US2] Create `TU/src/config.unit.ts` (Node env) importing `./config.ts`: defaults (`globals: true`, the two include globs, `environment: 'node'`, `watch: false`); `{ environment: 'dom' }` → `test.environment === 'jsdom'`; `{ overrides: { test: { testTimeout: 1234 } } }` → `testTimeout === 1234` and defaults preserved; `typeof document === 'undefined'`. Create `TU/src/dom-optin.unit.ts` with first line `// @vitest-environment jsdom` asserting `typeof document !== 'undefined'`.
+- [X] T015 [US2] In `TU/src/config.ts`, map `environment: 'dom'` → `'jsdom'` (only `'node' | 'dom'` accepted) and apply `overrides` with `mergeConfig(defaults, overrides)` from `vitest/config`.
+- [X] T016 [US2] Run `pnpm nx run tools-test-unit:unit`.
 
 ---
 
@@ -91,12 +91,12 @@ assertions because the template itself changes.
 
 **Independent Test**: `pnpm nx run tools-test-unit:unit` with the a11y tests below.
 
-- [ ] T017 [US3] Create `TU/src/a11y.unit.ts` (first line `// @vitest-environment jsdom`) importing `axe` from `./a11y.ts`: `<main><img src="x.png" alt="logo"></main>` passes `toHaveNoViolations`; `<main><img src="x.png"></main>` → `expect(() => expect(results).toHaveNoViolations()).toThrow(/image-alt/)`. Create `TU/src/a11y-node.unit.ts` (Node env): `await expect(axe('<img src="x.png">')).rejects.toThrow("Accessibility checks require the DOM environment: use createUnitTestConfig({ environment: 'dom' }) or add // @vitest-environment jsdom to the test file.")`.
-- [ ] T018 [P] [US3] Add `/// <reference types="vi-axe/extend-expect" />` to `TU/types/globals.d.ts`.
-- [ ] T019 [P] [US3] Create `TU/src/a11y.ts`: `const DOM_REQUIRED = "Accessibility checks require the DOM environment: use createUnitTestConfig({ environment: 'dom' }) or add // @vitest-environment jsdom to the test file."`; `assertDom()` throws `new Error(DOM_REQUIRED)` when `typeof document === 'undefined'`; export async `axe(...args: Parameters<typeof viAxe>)` that asserts then delegates to vi-axe's `axe`; export `configureAxe(...args)` returning a runner that asserts on each call then delegates to the vi-axe runner.
-- [ ] T020 [US3] Replace `TU/src/index.ts` (placeholder `packageName`) with `export { axe, configureAxe } from './a11y.ts';`.
-- [ ] T021 [US3] In `TU/src/config.ts` default config add `setupFiles: [fileURLToPath(import.meta.resolve('vi-axe/extend-expect'))]`; extend `config.unit.ts` default assertions to include that `setupFiles` entry.
-- [ ] T022 [US3] Run `pnpm nx run-many -t lint,typecheck,typecheck-unit,unit -p tools-test-unit`.
+- [X] T017 [US3] Create `TU/src/a11y.unit.ts` (first line `// @vitest-environment jsdom`) importing `axe` from `./a11y.ts`: `<main><img src="x.png" alt="logo"></main>` passes `toHaveNoViolations`; `<main><img src="x.png"></main>` → `expect(() => expect(results).toHaveNoViolations()).toThrow(/image-alt/)`. Create `TU/src/a11y-node.unit.ts` (Node env): `await expect(axe('<img src="x.png">')).rejects.toThrow("Accessibility checks require the DOM environment: use createUnitTestConfig({ environment: 'dom' }) or add // @vitest-environment jsdom to the test file.")`.
+- [X] T018 [P] [US3] Add `/// <reference types="vi-axe/extend-expect" />` to `TU/types/globals.d.ts`.
+- [X] T019 [P] [US3] Create `TU/src/a11y.ts`: `const DOM_REQUIRED = "Accessibility checks require the DOM environment: use createUnitTestConfig({ environment: 'dom' }) or add // @vitest-environment jsdom to the test file."`; `assertDom()` throws `new Error(DOM_REQUIRED)` when `typeof document === 'undefined'`; export async `axe(...args: Parameters<typeof viAxe>)` that asserts then delegates to vi-axe's `axe`; export `configureAxe(...args)` returning a runner that asserts on each call then delegates to the vi-axe runner.
+- [X] T020 [US3] Replace `TU/src/index.ts` (placeholder `packageName`) with `export { axe, configureAxe } from './a11y.ts';`.
+- [X] T021 [US3] In `TU/src/config.ts` default config add `setupFiles: [fileURLToPath(import.meta.resolve('vi-axe/extend-expect'))]`; extend `config.unit.ts` default assertions to include that `setupFiles` entry.
+- [X] T022 [US3] Run `pnpm nx run-many -t lint,typecheck,typecheck-unit,unit -p tools-test-unit`.
 
 ---
 
@@ -106,15 +106,15 @@ assertions because the template itself changes.
 
 **Independent Test**: generator dry run shows the array `extends`; `typecheck-unit` passes everywhere.
 
-- [ ] T023 [US4] Edit `CTP/files/tsconfig.unit.json.template`: `"extends": ["<%= offset %>tsconfig.base.spec.json", "tools-test-unit/tsconfig.unit.json"]`. In `CTP/generator.unit.ts`, change the two `tsconfig.unit.json` assertions to `toEqual(['../../tsconfig.base.spec.json', 'tools-test-unit/tsconfig.unit.json'])` and `toEqual(['../../../tsconfig.base.spec.json', 'tools-test-unit/tsconfig.unit.json'])`. Run `pnpm nx run tools-workspace-generators:unit` and `pnpm nx g tools-workspace-generators:create-tooling-project probe --skipInstall --dry-run --no-interactive`; confirm `tsconfig.base.spec.json` is unchanged (`git diff --quiet tsconfig.base.spec.json`).
+- [X] T023 [US4] Edit `CTP/files/tsconfig.unit.json.template`: `"extends": ["<%= offset %>tsconfig.base.spec.json", "tools-test-unit/tsconfig.unit.json"]`. In `CTP/generator.unit.ts`, change the two `tsconfig.unit.json` assertions to `toEqual(['../../tsconfig.base.spec.json', 'tools-test-unit/tsconfig.unit.json'])` and `toEqual(['../../../tsconfig.base.spec.json', 'tools-test-unit/tsconfig.unit.json'])`. Run `pnpm nx run tools-workspace-generators:unit` and `pnpm nx g tools-workspace-generators:create-tooling-project probe --skipInstall --dry-run --no-interactive`; confirm `tsconfig.base.spec.json` is unchanged (`git diff --quiet tsconfig.base.spec.json`).
 
 ---
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T024 Edit `nx.json` (approved 2026-10-14): add `"tool-unit"` to `targetDefaults["typecheck-unit"].inputs`; add `"{workspaceRoot}/tools/test/unit/presets/*.json"` to `namedInputs["tool-unit"]` (`types/*.d.ts` is already matched by the existing `**/*.{ts,js}` pattern).
-- [ ] T025 Run `pnpm nx affected -t lint typecheck typecheck-unit unit`, then quickstart §4 grep: `vitest`, `vi-axe`, `jsdom` appear only in `TU/package.json` (FR-012).
-- [ ] T026 Run `pnpm nx run tools-test-unit:unit` twice; second run is a local cache hit (SC-006). Append to `specs/001-tooling-project-generator/tasks.md` Notes: "SC-005 satisfied by spec 002 (2026-10-14)."
+- [X] T024 Edit `nx.json` (approved 2026-10-14): add `"tool-unit"` to `targetDefaults["typecheck-unit"].inputs`; add `"{workspaceRoot}/tools/test/unit/presets/*.json"` to `namedInputs["tool-unit"]` (`types/*.d.ts` is already matched by the existing `**/*.{ts,js}` pattern).
+- [X] T025 Run `pnpm nx affected -t lint typecheck typecheck-unit unit`, then quickstart §4 grep: `vitest`, `vi-axe`, `jsdom` appear only in `TU/package.json` (FR-012).
+- [X] T026 Run `pnpm nx run tools-test-unit:unit` twice; second run is a local cache hit (SC-006). Append to `specs/001-tooling-project-generator/tasks.md` Notes: "SC-005 satisfied by spec 002 (2026-10-14)."
 
 ---
 
