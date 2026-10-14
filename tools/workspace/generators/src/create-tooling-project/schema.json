@@ -1,0 +1,17 @@
+{
+    "$schema": "http://json-schema.org/draft-07/schema",
+    "$id": "CreateToolingProject",
+    "type": "object",
+    "properties": {
+      "name": {
+        "type": "string",
+        "description": "Name of the tooling project & it's path under the tools/ directory, e.g. lint or test/unit (hyphens get converted to slashes and vice-versa)",
+        "pattern": "^[a-zA-Z](?!.*[-/]{2})(?!.*[-/]$)[a-zA-Z0-9/-]*$",
+        "$default": { "$source": "argv", "index": 0 },
+        "x-prompt": "Name / path under tools/ (e.g. lint, test/unit, test-unit)?"
+      },
+      "description": { "type": "string" },
+      "skipInstall": { "type": "boolean", "default": false }
+    },
+    "required": ["name"]
+  }

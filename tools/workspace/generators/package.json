@@ -1,0 +1,14 @@
+{
+  "name": "tools-workspace-generators",
+  "private": true,
+  "type": "module",
+  "version": "0.0.1",
+  "generators": "./generators.json",
+  "exports": {
+    "./generators.json": "./generators.json",
+    "./package.json": "./package.json"
+  },
+  "dependencies": {
+    "@nx/devkit": "catalog:"
+  }
+}

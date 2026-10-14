@@ -1,0 +1,23 @@
+# nx
+.nx/cache
+.nx/workspace-data
+.nx/migrate-runs
+.nx/polygraph
+
+# AI
+.claude/worktrees
+.claude/settings.local.json
+
+# dependencies
+node_modules/
+pnpm-lock.yaml
+
+# typescript
+**/*.tsbuildinfo
+.out-tsc/
+
+# test output
+coverage/
+
+# graphify
+graphify-out/

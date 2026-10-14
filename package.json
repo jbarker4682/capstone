@@ -1,0 +1,15 @@
+{
+  "name": "capstone",
+  "version": "0.0.1",
+  "author": "jbarker4682@gmail.com",
+  "private": "true",
+  "scripts": {},
+  "engines": { "node": ">=22.18" },
+  "packageManager": "pnpm@12.10.1+sha512.ba40a37eb1a370d60fea8c4cf1d364c13bcccef518e98ad2bcee954f539d38da37458e58261a3fa55e06523450ea0ffff9f497b135be41f2c15c1642bacace6c",
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "catalog:",
+    "nx": "catalog:",
+    "typescript": "catalog:"
+  }
+}

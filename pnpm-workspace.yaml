@@ -1,0 +1,28 @@
+allowBuilds:
+  esbuild: true
+  nx: true
+
+catalog:
+  nx: 23.2.1
+  '@nx/devkit': 23.2.1
+  typescript: 7.x
+  '@types/node': ^26
+
+overrides:
+  # pinned versions to avoid dependabot alerts
+  axios: 1.20.0
+  brace-expansion@5: 5.0.12
+  smol-toml: 1.9.0
+
+packages:
+  - "apps/web/ui/*"
+  - "apps/platform/*"
+  - "libs/*"
+  - "packages/*"
+  - "tools/*"
+  - "tools/test/*"
+  - "tools/workspace/*"
+
+peerDependencyRules:
+  allowedVersions:
+    "eslint-plugin-jsx-a11y>eslint": "^10"

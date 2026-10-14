@@ -1,0 +1,30 @@
+{
+  "name": "tools-lint",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "eslint": "./bin/eslint.js"
+  },
+  "exports": {
+    ".": {
+      "types": "./.out-tsc/index.d.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "typecheck": "tsc -p tsconfig.json --pretty false"
+  },
+  "nx": {
+    "tags": ["type:tool"]
+  },
+  "dependencies": {
+    "@eslint/js": "^10",
+    "eslint": "^10",
+    "eslint-plugin-jsx-a11y": "^6.10.2",
+    "globals": "^16",
+    "jiti": "^2",
+    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript-eslint": "^8"
+  }
+}

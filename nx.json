@@ -1,0 +1,175 @@
+{
+  "$schema": "./node_modules/nx/schemas/nx-schema.json",
+  "namedInputs": {
+    "workspace": [
+      "{workspaceRoot}/package.json",
+      "{workspaceRoot}/pnpm-workspace.yaml"
+    ],
+    "packageJson": ["{projectRoot}/package.json"],
+    "source": ["{projectRoot}/src/**/*.{ts,tsx}"],
+    "production": [
+      "source",
+      "!{projectRoot}/src/**/*.unit.{ts,tsx}"
+    ],
+    "unitTests": [
+      "{projectRoot}/src/**/*.unit.{ts,tsx}",
+      "{projectRoot}/tests/unit/**/*.{ts,tsx}"
+    ],
+    "functionalTests": ["{projectRoot}/tests/functional/**/*.{ts,tsx}"],
+    "e2eTests": ["{projectRoot}/tests/e2e/**/*.{ts,tsx}"],
+    "tool-lint": [
+      "{workspaceRoot}/tools/lint/**/*.{ts,js}",
+      "{workspaceRoot}/tools/lint/package.json"
+    ],
+    "tool-build": [
+      "{workspaceRoot}/tools/build/**/*.{ts,js}",
+      "{workspaceRoot}/tools/build/package.json"
+    ],
+    "tool-unit": [
+      "{workspaceRoot}/tools/test/unit/**/*.{ts,js}",
+      "{workspaceRoot}/tools/test/unit/package.json"
+    ],
+    "tool-functional": [
+      "{workspaceRoot}/tools/test/functional/**/*.{ts,js}",
+      "{workspaceRoot}/tools/test/functional/package.json"
+    ],
+    "tool-e2e": [
+      "{workspaceRoot}/tools/test/e2e/**/*.{ts,js}",
+      "{workspaceRoot}/tools/test/e2e/package.json"
+    ]
+  },
+  "targetDefaults": {
+    "lint": {
+      "cache": true,
+      "inputs": [
+        "workspace",
+        "tool-lint",
+        "packageJson",
+        "{projectRoot}/eslint.config.ts",
+        "source",
+        "unitTests",
+        "functionalTests",
+        "e2eTests"
+      ]
+    },
+    "build": {
+      "cache": true,
+      "dependsOn": ["typecheck"],
+      "inputs": [
+        "workspace",
+        "tool-build",
+        "production",
+        "packageJson",
+        "{projectRoot}/build.config.ts",
+        "{projectRoot}/tsconfig.json",
+        "^production",
+        "^packageJson"
+      ],
+      "outputs": ["{workspaceRoot}/dist/{projectName}"]
+    },
+    "typecheck": {
+      "cache": true,
+      "dependsOn": ["^typecheck"],
+      "inputs": [
+        "workspace",
+        "production",
+        "packageJson",
+        "{projectRoot}/tsconfig.json",
+        "{workspaceRoot}/tsconfig.base.typecheck.json",
+        { "dependentTasksOutputFiles": "**/*.d.ts", "transitive": true }
+      ],
+      "outputs": [
+        "{projectRoot}/.out-tsc/**/*.d.ts",
+        "{projectRoot}/.out-tsc/**/*.d.ts.map",
+        "{projectRoot}/.out-tsc/tsconfig.tsbuildinfo"
+      ]
+    },
+    "typecheck-unit": {
+      "cache": true,
+      "dependsOn": ["typecheck"],
+      "inputs": [
+        "workspace",
+        "source",
+        "unitTests",
+        "packageJson",
+        "{projectRoot}/tsconfig.unit.json",
+        "{projectRoot}/tsconfig.spec.json",
+        "{workspaceRoot}/tsconfig.base.spec.json",
+        { "dependentTasksOutputFiles": "**/*.d.ts", "transitive": true }
+      ],
+      "outputs": ["{projectRoot}/.out-tsc/tsconfig.unit.tsbuildinfo"]
+    },
+    "unit": {
+      "cache": true,
+      "dependsOn": ["typecheck-unit"],
+      "inputs": [
+        "workspace",
+        "tool-unit",
+        "source",
+        "unitTests",
+        "packageJson",
+        "{projectRoot}/vitest.config.ts",
+        "^production",
+        "^packageJson"
+      ]
+    },
+    "typecheck-functional": {
+      "cache": true,
+      "dependsOn": ["typecheck"],
+      "inputs": [
+        "workspace",
+        "source",
+        "functionalTests",
+        "packageJson",
+        "{projectRoot}/tsconfig.functional.json",
+        "{projectRoot}/tsconfig.spec.json",
+        "{workspaceRoot}/tsconfig.base.spec.json",
+        { "dependentTasksOutputFiles": "**/*.d.ts", "transitive": true }
+      ],
+      "outputs": ["{projectRoot}/.out-tsc/tsconfig.functional.tsbuildinfo"]
+    },
+    "functional": {
+      "cache": true,
+      "dependsOn": ["typecheck-functional"],
+      "inputs": [
+        "workspace",
+        "tool-functional",
+        "source",
+        "functionalTests",
+        "packageJson",
+        "^production",
+        "^packageJson"
+      ]
+    },
+    "typecheck-e2e": {
+      "cache": true,
+      "dependsOn": ["typecheck"],
+      "inputs": [
+        "workspace",
+        "source",
+        "e2eTests",
+        "packageJson",
+        "{projectRoot}/tsconfig.e2e.json",
+        "{projectRoot}/tsconfig.spec.json",
+        "{workspaceRoot}/tsconfig.base.spec.json",
+        { "dependentTasksOutputFiles": "**/*.d.ts", "transitive": true }
+      ],
+      "outputs": ["{projectRoot}/.out-tsc/tsconfig.e2e.tsbuildinfo"]
+    },
+    "e2e": {
+      "cache": true,
+      "dependsOn": ["typecheck-e2e"],
+      "inputs": [
+        "workspace",
+        "tool-e2e",
+        "source",
+        "e2eTests",
+        "packageJson",
+        "^production",
+        "^packageJson"
+      ]
+    }
+  },
+  "analytics": true,
+  "nxCloudId": "6ac46ac3c07f0a461c7e3c9b"
+}

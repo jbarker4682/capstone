@@ -1,0 +1,9 @@
+{
+  "generators": {
+    "create-tooling-project": {
+      "factory": "./src/create-tooling-project/generator.ts",
+      "schema": "./src/create-tooling-project/schema.json",
+      "description": "Scaffold a tooling package under tools/*"
+    }
+  }
+}
