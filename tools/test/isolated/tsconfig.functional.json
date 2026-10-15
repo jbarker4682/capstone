@@ -1,0 +1,7 @@
+{
+  "extends": "../../../tsconfig.base.spec.json",
+  "compilerOptions": {
+    "tsBuildInfoFile": ".out-tsc/tsconfig.functional.tsbuildinfo"
+  },
+  "include": ["fixtures/**/*.ts", "fixtures/**/*.tsx", "types/functional.d.ts"]
+}

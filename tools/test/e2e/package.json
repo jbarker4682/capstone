@@ -20,6 +20,6 @@
   },
   "devDependencies": {
     "tools-lint": "workspace:*",
-    "tools-test-unit": "workspace:*"
+    "tools-test-isolated": "workspace:*"
   }
 }

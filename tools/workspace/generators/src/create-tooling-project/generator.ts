@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { matchesWorkspaceGlob, readWorkspaceGlobs } from '../shared/workspace-globs.ts';
 import type { CreateToolingProjectSchema } from './schema.d.ts';
 
-const TOOL_DEPS = ['tools-lint', 'tools-test-unit'];
+const TOOL_DEPS = ['tools-lint', 'tools-test-isolated'];
 
 // Mirrors schema.json: Nx validates the schema only on the CLI path, not when the factory is called directly.
 const NAME_PATTERN = /^[a-zA-Z](?!.*[-/]{2})(?!.*[-/]$)[a-zA-Z0-9/-]*$/;

@@ -1,5 +1,5 @@
 {
-  "extends": ["../../../tsconfig.base.spec.json", "tools-test-unit/tsconfig.unit.json"],
+  "extends": ["../../../tsconfig.base.spec.json", "tools-test-isolated/tsconfig.unit.json"],
   "compilerOptions": {
     "tsBuildInfoFile": ".out-tsc/tsconfig.unit.tsbuildinfo"
   },

@@ -35,8 +35,8 @@ describe('createToolingProjectGenerator', () => {
     });
 
     it('creates a nested tool project with a hyphen-joined package name', async () => {
-      await createToolingProjectGenerator(tree, { name: 'test/unit', skipInstall: true });
-      expect(readJson<Manifest>(tree, 'tools/test/unit/package.json').name).toBe('tools-test-unit');
+      await createToolingProjectGenerator(tree, { name: 'test/sample', skipInstall: true });
+      expect(readJson<Manifest>(tree, 'tools/test/sample/package.json').name).toBe('tools-test-sample');
     });
   });
 
@@ -70,16 +70,16 @@ describe('createToolingProjectGenerator', () => {
   describe('tsconfig (FR-003, FR-004)', () => {
     it('extends the typecheck and spec bases relative to project depth', async () => {
       await createToolingProjectGenerator(tree, { name: 'lint2', skipInstall: true });
-      await createToolingProjectGenerator(tree, { name: 'test/unit', skipInstall: true });
+      await createToolingProjectGenerator(tree, { name: 'test/sample', skipInstall: true });
       expect(readJson(tree, 'tools/lint2/tsconfig.json').extends).toBe('../../tsconfig.base.typecheck.json');
-      expect(readJson(tree, 'tools/test/unit/tsconfig.json').extends).toBe('../../../tsconfig.base.typecheck.json');
+      expect(readJson(tree, 'tools/test/sample/tsconfig.json').extends).toBe('../../../tsconfig.base.typecheck.json');
       expect(readJson(tree, 'tools/lint2/tsconfig.unit.json').extends).toEqual([
         '../../tsconfig.base.spec.json',
-        'tools-test-unit/tsconfig.unit.json',
+        'tools-test-isolated/tsconfig.unit.json',
       ]);
-      expect(readJson(tree, 'tools/test/unit/tsconfig.unit.json').extends).toEqual([
+      expect(readJson(tree, 'tools/test/sample/tsconfig.unit.json').extends).toEqual([
         '../../../tsconfig.base.spec.json',
-        'tools-test-unit/tsconfig.unit.json',
+        'tools-test-isolated/tsconfig.unit.json',
       ]);
     });
   });
@@ -91,22 +91,22 @@ describe('createToolingProjectGenerator', () => {
       expect(index).toContain('export const');
       expect(index).not.toContain('export default');
       expect(read('tools/lint2/eslint.config.ts')).toContain("from 'tools-lint'");
-      expect(read('tools/lint2/vitest.config.ts')).toContain("from 'tools-test-unit/config'");
+      expect(read('tools/lint2/vitest.config.ts')).toContain("from 'tools-test-isolated/unit'");
     });
   });
 
   describe('dependencies (FR-009)', () => {
-    it('depends on tools-lint and tools-test-unit', async () => {
+    it('depends on tools-lint and tools-test-isolated', async () => {
       await createToolingProjectGenerator(tree, { name: 'lint2', skipInstall: true });
       expect(readJson<Manifest>(tree, 'tools/lint2/package.json').devDependencies).toEqual({
         'tools-lint': 'workspace:*',
-        'tools-test-unit': 'workspace:*',
+        'tools-test-isolated': 'workspace:*',
       });
     });
 
     it('does not depend on itself', async () => {
-      await createToolingProjectGenerator(tree, { name: 'test/unit', skipInstall: true });
-      expect(readJson<Manifest>(tree, 'tools/test/unit/package.json').devDependencies).toEqual({
+      await createToolingProjectGenerator(tree, { name: 'test/isolated', skipInstall: true });
+      expect(readJson<Manifest>(tree, 'tools/test/isolated/package.json').devDependencies).toEqual({
         'tools-lint': 'workspace:*',
       });
     });

@@ -25,14 +25,24 @@
       "{workspaceRoot}/tools/build/**/*.{ts,js}",
       "{workspaceRoot}/tools/build/package.json"
     ],
+    "tool-isolated-shared": [
+      "{workspaceRoot}/tools/test/isolated/package.json",
+      "{workspaceRoot}/tools/test/isolated/bin/**",
+      "{workspaceRoot}/tools/test/isolated/presets/**",
+      "{workspaceRoot}/tools/test/isolated/types/shared.d.ts",
+      "{workspaceRoot}/tools/test/isolated/src/shared/**",
+      "{workspaceRoot}/tools/test/isolated/src/index.ts"
+    ],
     "tool-unit": [
-      "{workspaceRoot}/tools/test/unit/**/*.{ts,js}",
-      "{workspaceRoot}/tools/test/unit/presets/*.json",
-      "{workspaceRoot}/tools/test/unit/package.json"
+      "tool-isolated-shared",
+      "{workspaceRoot}/tools/test/isolated/types/unit.d.ts",
+      "{workspaceRoot}/tools/test/isolated/src/unit/**"
     ],
     "tool-functional": [
-      "{workspaceRoot}/tools/test/functional/**/*.{ts,js}",
-      "{workspaceRoot}/tools/test/functional/package.json"
+      "tool-isolated-shared",
+      "{workspaceRoot}/tools/test/isolated/types/functional.d.ts",
+      "{workspaceRoot}/tools/test/isolated/src/functional/**",
+      "{workspaceRoot}/tools/test/isolated/src/react.ts"
     ],
     "tool-e2e": [
       "{workspaceRoot}/tools/test/e2e/**/*.{ts,js}",
@@ -120,6 +130,7 @@
       "dependsOn": ["typecheck"],
       "inputs": [
         "workspace",
+        "tool-functional",
         "source",
         "functionalTests",
         "packageJson",
@@ -136,6 +147,7 @@
       "inputs": [
         "workspace",
         "tool-functional",
+        "{projectRoot}/vitest.functional.config.ts",
         "source",
         "functionalTests",
         "packageJson",

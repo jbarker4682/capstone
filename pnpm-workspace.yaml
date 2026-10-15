@@ -7,12 +7,24 @@ catalog:
   '@nx/devkit': 23.2.1
   typescript: 7.x
   '@types/node': ^26
+  react: 19.3.1
+  react-dom: 19.3.1
+  '@types/react': 19.3.0
+  '@types/react-dom': 19.3.0
+  vitest: 5.0.4
+  '@vitest/browser-playwright': 5.0.4
+  axe-core: 4.14.0
 
 overrides:
   # pinned versions to avoid dependabot alerts
   axios: 1.20.0
   brace-expansion@5: 5.0.12
   smol-toml: 1.9.0
+  # single React instance workspace-wide (spec 003 FR-009)
+  react: 'catalog:'
+  react-dom: 'catalog:'
+  '@types/react': 'catalog:'
+  '@types/react-dom': 'catalog:'
 
 packages:
   - "apps/web/ui/*"
@@ -23,6 +35,17 @@ packages:
   - "tools/test/*"
   - "tools/workspace/*"
 
+# browser-mode bundles resolve the runner from the consumer root (Constitution v1.2.0, Principle II exception)
+publicHoistPattern:
+  - vitest
+  - '@vitest/*'
+
 peerDependencyRules:
   allowedVersions:
     "eslint-plugin-jsx-a11y>eslint": "^10"
+
+minimumReleaseAgeExclude:
+  - playwright-core@1.64.1
+  - playwright@1.64.1
+  - react-dom@19.3.1
+  - react@19.3.1
