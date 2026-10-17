@@ -44,6 +44,8 @@ These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, s
   - `tools/lint` (ESLint 9, flat config), `tools/build`, `tools/test/{common,isolated,e2e}`
   - Projects call the **tool's bin/interface**, never the underlying library directly.
     If a project needs a lint/build/test capability that doesn't exist, extend the tool package — don't import eslint/vitest/etc. into the consumer.
+  - Tool projects hold **tooling only**: nothing from `tools/*` may end up in an application's runtime output.
+    Test helpers imported by test files (e.g. `tools-test-e2e`'s `checkA11y`) are tooling. Runtime code (UI, design system, contract types) lives in `libs/*`, `packages/*`, or `apps/*`.
 - Outputs: build → `dist/{projectRoot}/`; test reports → `dist/reports/{projectRoot}/{unit|functional|e2e}/` — never inside a project's source or build output.
 - Source of truth for project graph: `pnpm nx show projects` / `pnpm nx graph --file=stdout`.
 
@@ -52,7 +54,8 @@ These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, s
 ```bash
 pnpm install                              # only after a manifest change you were asked to make
 pnpm nx run <project>:<target>            # single target
-pnpm nx affected -t lint,typecheck,test   # default verification
+pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional   # default verification
+pnpm nx affected -t typecheck-e2e e2e     # e2e (ask first, see §4)
 pnpm nx run-many -t build                 # full build (slow; only when asked)
 pnpm nx show project <project> --json     # inspect inferred targets
 ```
@@ -97,8 +100,10 @@ Stop and ask instead of improvising when: requirements are ambiguous, a test you
 All must hold for the touched projects:
 
 ```bash
-pnpm nx affected -t lint typecheck test
+pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional
 ```
+
+If e2e specs or the e2e tool changed, also run `pnpm nx affected -t typecheck-e2e e2e` (after asking, per §4).
 
 - Zero new lint warnings, zero type errors
 - New behavior has tests; bug fixes include a regression test
