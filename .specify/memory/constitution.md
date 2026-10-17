@@ -1,8 +1,10 @@
 <!--
 Sync Impact Report
-- Version: 1.2.0 → 1.3.0 (MINOR: tool structure under Principle II materially changed)
-- Modified principles: II. Tooling Through Tool Projects — unit + functional consolidated into
-  tools/test/isolated; tool list now tools/test/{isolated,e2e}
+- Version: 1.3.0 → 1.4.0 (MINOR: materially expanded guidance under Principle II)
+- Modified principles: II. Tooling Through Tool Projects — tool list now
+  tools/test/{common,isolated,e2e}; output convention added (build → dist/{projectRoot},
+  test reports → dist/reports/{projectRoot}/{target}); foundational tools-test-common tests
+  itself with the Node built-in test runner
 - Added sections: none
 - Removed sections: none
 - Templates: plan/spec/tasks templates read the constitution at runtime; no edits made
@@ -23,13 +25,17 @@ Rationale: explicit boundaries keep the project graph honest and `nx affected` a
 
 ### II. Tooling Through Tool Projects
 - Lint, build, and test capabilities MUST be provided by first-class projects under `tools/*`
-  (`tools/lint`, `tools/build`, `tools/test/{isolated,e2e}`).
+  (`tools/lint`, `tools/build`, `tools/test/{common,isolated,e2e}`).
 - Consumer projects MUST invoke a tool's bin/interface and MUST NOT depend on the underlying
   library (eslint, vitest, playwright, etc.) directly. Missing capability → extend the tool project.
 - The root `package.json` MUST hold only `nx` and `typescript`.
 - Exception: browser-mode test runtimes (`vitest`, `@vitest/*`) MAY be hoisted via
   `publicHoistPattern` in `pnpm-workspace.yaml`, because browser bundles resolve them from the
   consumer's root. Consumers still MUST NOT declare them; no other packages may be hoisted.
+- Outputs: build output MUST go to `dist/{projectRoot}/`; test reports MUST go to
+  `dist/reports/{projectRoot}/{unit|functional|e2e}/`, never inside a project's source or build output.
+- The foundational `tools-test-common` tests itself with the Node runtime's built-in test runner
+  (`node --test`), so it does not depend on the test tools that depend on it.
 
 Rationale: one place to upgrade, configure, and audit tooling across all projects.
 
@@ -91,4 +97,4 @@ Rationale: accessibility and safe AI integration are the core competencies this 
 - Every `/speckit-plan` Constitution Check MUST verify compliance; any violation MUST be
   justified in the plan's Complexity Tracking section or the plan is rejected.
 
-**Version**: 1.3.0 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-10-15
+**Version**: 1.4.0 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-10-17

@@ -41,17 +41,3 @@ export const axe: AxeRunner = (target, options) => run(target, mergeOptions(envi
 export function configureAxe(defaults: RunOptions): AxeRunner {
   return (target, options) => run(target, mergeOptions(environmentDefaults(), defaults, options));
 }
-
-export function toHaveNoViolations(results: AxeResults): { pass: boolean; message: () => string } {
-  const { violations } = results;
-  return {
-    pass: violations.length === 0,
-    message: () =>
-      violations.length === 0
-        ? 'expected accessibility violations, found none'
-        : `expected no accessibility violations, found ${violations.length}:\n` +
-          violations
-            .map((v) => `  ${v.id} (${v.impact ?? 'n/a'}): ${v.help} — ${v.nodes.length} node(s)`)
-            .join('\n'),
-  };
-}

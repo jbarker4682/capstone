@@ -1,4 +1,6 @@
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { isCI, reportDir } from 'tools-test-common/reports';
 import { defineConfig, mergeConfig, type ViteUserConfig } from 'vitest/config';
 
 export interface UnitTestConfigOptions {
@@ -16,6 +18,7 @@ export function createUnitTestConfig(options: UnitTestConfigOptions = {}): ViteU
       environment: ENVIRONMENTS[options.environment ?? 'node'],
       watch: false,
       setupFiles: [fileURLToPath(new URL('../shared/setup.ts', import.meta.url))],
+      ...(isCI() && { reporters: ['default', 'junit'], outputFile: { junit: join(reportDir('unit'), 'junit.xml') } }),
     },
   });
   return options.overrides ? mergeConfig(defaults, options.overrides) : defaults;

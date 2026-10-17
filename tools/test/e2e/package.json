@@ -3,17 +3,28 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
+  "bin": {
+    "playwright": "./bin/playwright.js",
+    "serve-static": "./bin/serve-static.js"
+  },
   "exports": {
     ".": {
       "types": "./.out-tsc/index.d.ts",
       "default": "./src/index.ts"
-    }
+    },
+    "./config": {
+      "types": "./.out-tsc/config.d.ts",
+      "default": "./src/config.ts"
+    },
+    "./tsconfig.e2e.json": "./presets/tsconfig.e2e.json"
   },
   "scripts": {
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --pretty false",
     "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
-    "unit": "vitest run --passWithNoTests"
+    "typecheck-e2e": "tsc -p tsconfig.e2e.json --pretty false",
+    "unit": "vitest run --passWithNoTests",
+    "e2e": "playwright test --config fixtures/app/playwright.config.ts"
   },
   "nx": {
     "tags": ["type:tool"]
@@ -21,5 +32,11 @@
   "devDependencies": {
     "tools-lint": "workspace:*",
     "tools-test-isolated": "workspace:*"
+  },
+  "dependencies": {
+    "@axe-core/playwright": "catalog:",
+    "@playwright/test": "catalog:",
+    "axe-core": "catalog:",
+    "tools-test-common": "workspace:*"
   }
 }

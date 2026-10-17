@@ -25,7 +25,12 @@
       "{workspaceRoot}/tools/build/**/*.{ts,js}",
       "{workspaceRoot}/tools/build/package.json"
     ],
+    "tool-common": [
+      "{workspaceRoot}/tools/test/common/package.json",
+      "{workspaceRoot}/tools/test/common/src/**"
+    ],
     "tool-isolated-shared": [
+      "tool-common",
       "{workspaceRoot}/tools/test/isolated/package.json",
       "{workspaceRoot}/tools/test/isolated/bin/**",
       "{workspaceRoot}/tools/test/isolated/presets/**",
@@ -45,8 +50,11 @@
       "{workspaceRoot}/tools/test/isolated/src/react.ts"
     ],
     "tool-e2e": [
-      "{workspaceRoot}/tools/test/e2e/**/*.{ts,js}",
-      "{workspaceRoot}/tools/test/e2e/package.json"
+      "tool-common",
+      "{workspaceRoot}/tools/test/e2e/package.json",
+      "{workspaceRoot}/tools/test/e2e/bin/**",
+      "{workspaceRoot}/tools/test/e2e/presets/**",
+      "{workspaceRoot}/tools/test/e2e/src/**"
     ]
   },
   "targetDefaults": {
@@ -160,6 +168,7 @@
       "dependsOn": ["typecheck"],
       "inputs": [
         "workspace",
+        "tool-e2e",
         "source",
         "e2eTests",
         "packageJson",
@@ -171,11 +180,12 @@
       "outputs": ["{projectRoot}/.out-tsc/tsconfig.e2e.tsbuildinfo"]
     },
     "e2e": {
-      "cache": true,
+      "cache": false,
       "dependsOn": ["typecheck-e2e"],
       "inputs": [
         "workspace",
         "tool-e2e",
+        "{projectRoot}/playwright.config.ts",
         "source",
         "e2eTests",
         "packageJson",

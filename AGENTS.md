@@ -41,9 +41,10 @@ These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, s
 - Root holds only `nx` and `typescript`. Do **not** add root dependencies.
 - **No Nx plugins.** Targets are inferred from each project's `package.json` scripts.
 - Tooling lives in first-class projects under `tools/*`:
-  - `tools/lint` (ESLint 9, flat config), `tools/build`, `tools/test/{isolated,e2e}`
+  - `tools/lint` (ESLint 9, flat config), `tools/build`, `tools/test/{common,isolated,e2e}`
   - Projects call the **tool's bin/interface**, never the underlying library directly.
     If a project needs a lint/build/test capability that doesn't exist, extend the tool package — don't import eslint/vitest/etc. into the consumer.
+- Outputs: build → `dist/{projectRoot}/`; test reports → `dist/reports/{projectRoot}/{unit|functional|e2e}/` — never inside a project's source or build output.
 - Source of truth for project graph: `pnpm nx show projects` / `pnpm nx graph --file=stdout`.
 
 ## 2. Commands

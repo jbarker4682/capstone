@@ -1,0 +1,24 @@
+import { existsSync } from 'node:fs';
+import { dirname, join, relative } from 'node:path';
+
+export type TestTarget = 'unit' | 'functional' | 'e2e';
+
+export function findWorkspaceRoot(from: string = process.cwd()): string {
+  let dir = from;
+  while (!existsSync(join(dir, 'nx.json'))) {
+    const parent = dirname(dir);
+    if (parent === dir) throw new Error(`No nx.json found above ${from}`);
+    dir = parent;
+  }
+  return dir;
+}
+
+// Nx runs package scripts with cwd = project root, so the report path needs no per-project config.
+export function reportDir(target: TestTarget, cwd: string = process.cwd()): string {
+  const root = findWorkspaceRoot(cwd);
+  return join(root, 'dist', 'reports', relative(root, cwd), target);
+}
+
+export function isCI(): boolean {
+  return Boolean(process.env['CI']);
+}

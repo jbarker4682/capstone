@@ -1,7 +1,13 @@
+import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { reportDir } from 'tools-test-common/reports';
 import { createUnitTestConfig } from './config.ts';
 
 describe('createUnitTestConfig', () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
   it('applies workspace defaults', () => {
     const { test } = createUnitTestConfig();
     expect(test?.globals).toBe(true);
@@ -24,5 +30,17 @@ describe('createUnitTestConfig', () => {
 
   it('runs in node by default', () => {
     expect(typeof document).toBe('undefined');
+  });
+
+  it('uses only the default reporter locally', () => {
+    vi.stubEnv('CI', '');
+    expect(createUnitTestConfig().test?.reporters).toBeUndefined();
+  });
+
+  it('writes JUnit to the unit report dir on CI', () => {
+    vi.stubEnv('CI', '1');
+    const { test } = createUnitTestConfig();
+    expect(test?.reporters).toEqual(['default', 'junit']);
+    expect(test?.outputFile).toEqual({ junit: join(reportDir('unit'), 'junit.xml') });
   });
 });

@@ -38,8 +38,7 @@
     "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
     "unit": "vitest run --passWithNoTests",
     "typecheck-functional": "tsc -p tsconfig.functional.json --pretty false",
-    "functional": "vitest run --config vitest.functional.config.ts",
-    "install-browsers": "playwright install chromium"
+    "functional": "vitest run --config vitest.functional.config.ts"
   },
   "nx": {
     "tags": ["type:tool"]
@@ -49,9 +48,10 @@
     "@vitest/browser-playwright": "catalog:",
     "axe-core": "catalog:",
     "jsdom": "^30",
-    "playwright": "1.64.1",
+    "playwright": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "tools-test-common": "workspace:*",
     "vite": "8.3.4",
     "vitest": "catalog:",
     "vitest-browser-react": "2.3.0"

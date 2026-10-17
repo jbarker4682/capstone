@@ -1,4 +1,4 @@
 import { expect } from 'vitest';
-import { toHaveNoViolations } from './a11y.ts';
+import { toHaveNoViolations } from 'tools-test-common/a11y';
 
 expect.extend({ toHaveNoViolations });
