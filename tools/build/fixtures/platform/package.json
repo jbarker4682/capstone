@@ -1,0 +1,9 @@
+{
+  "name": "sample-platform",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "sample-lib": "workspace:*"
+  }
+}

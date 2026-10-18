@@ -83,9 +83,9 @@ description: "Task list for finishing tools-build (web micro-frontends + Node ap
 
 **Independent test**: build `FIX/platform`, deploy a copy, exit codes.
 
-- [ ] T020 [P] [US3] `FIX/platform/{package.json,src/main.ts}`: `ModelClient` interface + stub (`STUB_FAIL` env → throws `stub model unavailable`); prints `stubbed: Hello, platform`; `process.exitCode = 1` on error.
-- [ ] T021 [US3] `TST/platform.spec.ts`: deploy as T018; exit 0 + stdout; with `STUB_FAIL=1` exit 1 + stderr message.
-- [ ] T022 [US3] Run `pnpm nx run tools-build:e2e`.
+- [X] T020 [P] [US3] `FIX/platform/{package.json,src/main.ts}`: `ModelClient` interface + stub (`STUB_FAIL` env → throws `stub model unavailable`); prints `stubbed: Hello, platform`; `process.exitCode = 1` on error.
+- [X] T021 [US3] `TST/platform.spec.ts`: deploy as T018; exit 0 + stdout; with `STUB_FAIL=1` exit 1 + stderr message.
+- [X] T022 [US3] Run `pnpm nx run tools-build:e2e`.
 
 ---
 
