@@ -1,0 +1,94 @@
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { classifyImport, installedVersion, packageName } from './deps.ts';
+
+let root: string;
+let importer: string;
+const owner = () => join(root, 'app/package.json');
+
+function writeJson(file: string, value: unknown): void {
+  mkdirSync(join(file, '..'), { recursive: true });
+  writeFileSync(file, JSON.stringify(value));
+}
+
+beforeAll(() => {
+  root = mkdtempSync(join(tmpdir(), 'tools-build-deps-'));
+  writeJson(owner(), {
+    name: 'app',
+    dependencies: { zod: '^4', '@scope/pkg': '^1', lib: 'workspace:*', linked: 'link:../linked' },
+  });
+  writeJson(join(root, 'node_modules/zod/package.json'), { name: 'zod', version: '4.6.5' });
+  writeJson(join(root, 'node_modules/@scope/pkg/package.json'), { name: '@scope/pkg', version: '1.2.3' });
+  importer = join(root, 'app/src/main.ts');
+});
+
+afterAll(() => {
+  rmSync(root, { recursive: true, force: true });
+});
+
+describe('packageName', () => {
+  it.each([
+    ['zod', 'zod'],
+    ['zod/mini', 'zod'],
+    ['@scope/pkg', '@scope/pkg'],
+    ['@scope/pkg/server/mcp.js', '@scope/pkg'],
+  ])('%s → %s', (specifier, name) => {
+    expect(packageName(specifier)).toBe(name);
+  });
+});
+
+describe('installedVersion', () => {
+  it('walks up to the installed package', () => {
+    expect(installedVersion('zod', join(root, 'app'))).toBe('4.6.5');
+  });
+
+  it('throws when the package is not installed', () => {
+    expect(() => installedVersion('missing', join(root, 'app'))).toThrow("'missing' is not installed");
+  });
+});
+
+describe('classifyImport', () => {
+  it.each(['./local.ts', '/abs/file.ts', '\0virtual', '#internal', 'data:text/javascript,1'])('skips %s', (source) => {
+    expect(classifyImport(source, importer, 'node', root)).toEqual({ kind: 'skip' });
+  });
+
+  it('skips imports made inside node_modules and entry points', () => {
+    expect(classifyImport('react', join(root, 'node_modules/x/index.js'), 'web', root)).toEqual({ kind: 'skip' });
+    expect(classifyImport('react', undefined, 'web', root)).toEqual({ kind: 'skip' });
+  });
+
+  it('skips self imports by package name', () => {
+    expect(classifyImport('app/thing', importer, 'node', root)).toEqual({ kind: 'skip' });
+  });
+
+  it('keeps built-ins external for node and rejects them for web', () => {
+    expect(classifyImport('node:fs', importer, 'node', root)).toEqual({ kind: 'external' });
+    expect(classifyImport('fs', importer, 'web', root)).toEqual({
+      kind: 'error',
+      message: "Node built-in 'fs' imported by app/src/main.ts in a web build",
+    });
+  });
+
+  it('rejects undeclared packages', () => {
+    expect(classifyImport('react', `${importer}?x`, 'web', root)).toEqual({
+      kind: 'error',
+      message: "'react' is imported by app/src/main.ts but not declared in dependencies of app/package.json",
+    });
+  });
+
+  it('bundles workspace and linked libraries for both types', () => {
+    for (const type of ['web', 'node'] as const) {
+      expect(classifyImport('lib', importer, type, root)).toEqual({ kind: 'bundle' });
+      expect(classifyImport('linked/sub', importer, type, root)).toEqual({ kind: 'bundle' });
+    }
+  });
+
+  it('bundles packages for web and records them as external for node', () => {
+    expect(classifyImport('zod', importer, 'web', root)).toEqual({ kind: 'bundle' });
+    expect(classifyImport('@scope/pkg/server.js', importer, 'node', root)).toEqual({
+      kind: 'external',
+      use: { pkg: '@scope/pkg', version: '1.2.3', owner: owner() },
+    });
+  });
+});

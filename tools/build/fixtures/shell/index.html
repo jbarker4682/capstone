@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Capstone shell (test)</title>
+    <script type="module">
+      // Minimal host: loads a micro-frontend entry by plain URL (no query or hash, see the contract)
+      const load = (base) => import(`${base}main.js`);
+      window.capstone = {
+        async mount(base, selector, props) {
+          (await load(base)).mount(document.querySelector(selector), props);
+        },
+        async unmount(base, selector) {
+          (await load(base)).unmount(document.querySelector(selector));
+        },
+      };
+    </script>
+  </head>
+  <body>
+    <main>
+      <h1>Capstone</h1>
+      <div id="a"></div>
+      <div id="b"></div>
+      <div id="never"></div>
+    </main>
+  </body>
+</html>

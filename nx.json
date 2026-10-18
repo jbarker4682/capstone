@@ -22,8 +22,9 @@
       "{workspaceRoot}/tools/lint/package.json"
     ],
     "tool-build": [
-      "{workspaceRoot}/tools/build/**/*.{ts,js}",
-      "{workspaceRoot}/tools/build/package.json"
+      "{workspaceRoot}/tools/build/package.json",
+      "{workspaceRoot}/tools/build/bin/**",
+      "{workspaceRoot}/tools/build/src/**"
     ],
     "tool-common": [
       "{workspaceRoot}/tools/test/common/package.json",
@@ -84,7 +85,7 @@
         "^production",
         "^packageJson"
       ],
-      "outputs": ["{workspaceRoot}/dist/{projectName}"]
+      "outputs": ["{workspaceRoot}/dist/{projectRoot}"]
     },
     "typecheck": {
       "cache": true,

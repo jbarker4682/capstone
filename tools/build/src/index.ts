@@ -1,1 +1,1 @@
-export const packageName = 'tools-build';
+export { defineBuildConfig, type BuildConfig } from './config.ts';
