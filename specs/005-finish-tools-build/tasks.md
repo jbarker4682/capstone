@@ -72,10 +72,10 @@ description: "Task list for finishing tools-build (web micro-frontends + Node ap
 
 **Independent test**: build `FIX/service`, deploy a copy, REST + MCP answer.
 
-- [ ] T016 [US2] `BLD/src/node.ts` (SSR build: `build.ssr = entry`, `ssr.noExternal: true`, `target: 'node22'`, separate source maps, no minify, `entryFileNames: 'main.js'`) + `BLD/src/manifest.ts` (`{ name, version, private: true, type: "module", main: "main.js", dependencies }`, sorted, exact versions; version conflict → `'<pkg>' resolves to <v1> for <owner1> and <v2> for <owner2>; align the versions`). `BLD/src/manifest.unit.ts`.
-- [ ] T017 [P] [US2] `FIX/service/{package.json,src/main.ts}`: `node:http`; `GET /api/greeting?name=<n>` → `200 {"message":"Hello, <n>"}`; `POST /mcp` stateless Streamable HTTP with tool `greet`; `PORT` env.
-- [ ] T018 [US2] `TST/service.spec.ts`: manifest has exactly `@modelcontextprotocol/sdk`, `zod` with exact versions, no `workspace:`; copy output to `<testInfo.outputDir>/deploy`, `pnpm install --prod --offline --ignore-workspace`, spawn `node main.js` with a free `PORT`; REST check via `request`; MCP SDK client lists `greet` and calls it; process killed in `finally`.
-- [ ] T019 [US2] Run `pnpm nx run tools-build:e2e`.
+- [X] T016 [US2] `BLD/src/node.ts` (SSR build: `build.ssr = entry`, `ssr.noExternal: true`, `target: 'node22'`, separate source maps, no minify, `entryFileNames: 'main.js'`) + `BLD/src/manifest.ts` (`{ name, version, private: true, type: "module", main: "main.js", dependencies }`, sorted, exact versions; version conflict → `'<pkg>' resolves to <v1> for <owner1> and <v2> for <owner2>; align the versions`). `BLD/src/manifest.unit.ts`.
+- [X] T017 [P] [US2] `FIX/service/{package.json,src/main.ts}`: `node:http`; `GET /api/greeting?name=<n>` → `200 {"message":"Hello, <n>"}`; `POST /mcp` stateless Streamable HTTP with tool `greet`; `PORT` env.
+- [X] T018 [US2] `TST/service.spec.ts`: manifest has exactly `@modelcontextprotocol/sdk`, `zod` with exact versions, no `workspace:`; copy output to `<testInfo.outputDir>/deploy`, `pnpm install --prod --offline --ignore-workspace`, spawn `node main.js` with a free `PORT`; REST check via `request`; MCP SDK client lists `greet` and calls it; process killed in `finally`.
+- [X] T019 [US2] Run `pnpm nx run tools-build:e2e`.
 
 ---
 

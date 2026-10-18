@@ -3,7 +3,8 @@
   "compilerOptions": {
     "tsBuildInfoFile": ".out-tsc/tsconfig.e2e.tsbuildinfo",
     "lib": ["es2022", "dom", "dom.iterable"],
-    "jsx": "react-jsx"
+    "jsx": "react-jsx",
+    "exactOptionalPropertyTypes": false
   },
   "include": ["fixtures/**/*.ts", "fixtures/**/*.tsx"]
 }
