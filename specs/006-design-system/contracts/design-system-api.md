@@ -6,7 +6,7 @@ Import: `import { … } from 'design-system';` (named exports only, entry point 
 
 ```ts
 export type Theme = 'light' | 'dark';
-export function DesignSystemRoot(props: { theme?: Theme; children: ReactNode }): JSX.Element;
+export function DesignSystemRoot(props: { theme?: Theme | undefined; children: ReactNode }): JSX.Element;
 export const vars: Readonly<Record<TokenId, `var(--ds-${string})`>>;
 export type TokenId; // union of token ids, e.g. 'theme.accent'
 ```

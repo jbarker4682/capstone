@@ -55,7 +55,10 @@ Shell rules:
 Micro-frontend obligations:
 
 - Render only inside `container`.
-- Lazy groups load on first use, not at mount.
+- Lazy groups load on first use, not at mount. A group's own files go to `chunks/<group>-<hash>.js`;
+  modules only that group uses but that live elsewhere (e.g. library components) go to automatic chunks it
+  imports, so one group can load several files. Libraries mark `"sideEffects": false` so their unused
+  modules can leave the entry (see `libs/design-system/README.md`).
 - Styles are added in code at runtime (from design tokens) on render, never at module evaluation.
 - `unmount` empties the container and removes every style it added (entry and chunks);
   on a never-mounted container it is a no-op.

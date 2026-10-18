@@ -4,6 +4,12 @@
 
 `pnpm install` done; Chromium installed (`pnpm nx run tools-test-common:install-browsers`).
 
+## 0. Fresh results
+
+```bash
+pnpm nx reset          # AGENTS.md §5: before verifying new or modified behavior
+```
+
 ## 1. Tokens (US2, FR-002, FR-003)
 
 ```bash
@@ -29,7 +35,8 @@ pnpm nx run design-system:e2e
 
 Expected: sample built with `build web` (React once, peer accepted); two instances with different
 themes; OS preference default; live theme switch; Select popover inside its container; unmount
-leaves 0 `style[data-ds-style]` of that instance; remount restores.
+leaves 0 `style[data-ds-style]` of that instance; remount restores; form-only components are not in
+`main.js` (`"sideEffects": false`) and no chunk is requested before the form is shown.
 
 ## 4. Source rules (SC-004)
 

@@ -76,10 +76,10 @@ description: "Task list for the design system library (React Aria + Terrazzo tok
 
 **Independent test**: change a token value and regenerate → rendered value changes; unknown token → type error; generation errors name the token.
 
-- [ ] T022 [P] [US2] `DT/src/generate.unit.ts`: changed fixture value appears in `tokensCss`; hand-edited output is replaced on regeneration; alias emits `var(--ds-…)`.
-- [ ] T023 [P] [US2] `DS/tests/types/tokens.ts`: `@ts-expect-error` on `vars['theme.nope']`; `TokenId` includes `'theme.accent'`.
-- [ ] T024 [US2] `DS/tests/functional/Theme.test.tsx`: two roots side by side (`light`, `dark`) show different computed accent colors; changing `theme` prop updates colors without remounting (TextField keeps typed text); root without `theme` has no `data-ds-theme`.
-- [ ] T025 [US2] Run typecheck-functional, functional for `design-system`; unit for `tools-design-tokens`.
+- [X] T022 [P] [US2] `DT/src/generate.unit.ts`: changed fixture value appears in `tokensCss`; hand-edited output is replaced on regeneration; alias emits `var(--ds-…)`.
+- [X] T023 [P] [US2] `DS/tests/types/tokens.ts`: `@ts-expect-error` on `vars['theme.nope']`; `TokenId` includes `'theme.accent'`.
+- [X] T024 [US2] `DS/tests/functional/Theme.test.tsx`: two roots side by side (`light`, `dark`) show different computed accent colors; changing `theme` prop updates colors without remounting (TextField keeps typed text); root without `theme` has no `data-ds-theme`.
+- [X] T025 [US2] Run typecheck-functional, functional for `design-system`; unit for `tools-design-tokens`.
 
 ---
 
@@ -87,28 +87,29 @@ description: "Task list for the design system library (React Aria + Terrazzo tok
 
 **Independent test**: sample micro-frontend built with `build web`, mounted twice in a shell; themes, popovers, lazy chunk, unmount, remount.
 
-- [ ] T026 [P] [US3] `DS/fixtures/sample-app/{package.json,build.config.ts,src/main.tsx,src/lazy/Form.tsx}`: deps `react`, `react-dom` (`catalog:`); imports the library by relative path `../../../src/index.ts`; `chunks: { form: ['src/lazy'] }`; `mount(container, props)` reuses an existing root and re-renders (live theme switch, no remount), `unmount` calls `root.unmount()`; renders `DesignSystemRoot theme={props.theme}` with a Button and a "Show form" button that lazily loads a Form (TextField, Select, Checkbox, RadioGroup, Switch).
-- [ ] T027 [P] [US3] `DS/fixtures/shell/{index.html,serve.ts}`: like `BLD/fixtures/shell` (loader `window.capstone`, containers `#a`, `#b`, `/` → 302 `/capstone`), serving `dist/libs/design-system/fixtures/sample-app/` at `/mfe/a/` and `/mfe/b/`, port 4340.
-- [ ] T028 [US3] `DS/fixtures/{playwright.config.ts,global-setup.ts}`: `createE2EConfig` from `tools-test-e2e/config`, webServer `node shell/serve.ts` (4340); global setup removes `fixtures/.tmp` and runs the `build` bin (`DS/node_modules/.bin/build web`) in `fixtures/sample-app`.
-- [ ] T029 [US3] `DS/fixtures/tests/e2e/lifecycle.spec.ts`: output is JavaScript only with a `chunks/form-*.js`; A light + B dark show different accents; A's styles all tagged with A's instance and B's with B's; Select popover inside its container; form chunk requested only on "Show form" and its component styles added then; unmount A → `#a` empty, 0 of A's `style[data-ds-style]`, B still styled; remount A restores; with no theme and `colorScheme: 'dark'` emulated the container is dark; live theme switch keeps typed text; axe 0 violations with both mounted.
-- [ ] T030 [US3] Run `pnpm nx run design-system:e2e`; confirm port 4340 freed.
+- [X] T026 [P] [US3] `DS/fixtures/sample-app/{package.json,build.config.ts,src/main.tsx,src/lazy/Form.tsx}`: deps `react`, `react-dom` (`catalog:`); imports the library by relative path `../../../src/index.ts`; `chunks: { form: ['src/lazy'] }`; `mount(container, props)` reuses an existing root and re-renders (live theme switch, no remount), `unmount` calls `root.unmount()`; renders `DesignSystemRoot theme={props.theme}` with a Button and a "Show form" button that lazily loads a Form (TextField, Select, Checkbox, RadioGroup, Switch).
+- [X] T027 [P] [US3] `DS/fixtures/shell/{index.html,serve.ts}`: like `BLD/fixtures/shell` (loader `window.capstone`, containers `#a`, `#b`, `/` → 302 `/capstone`), serving `dist/libs/design-system/fixtures/sample-app/` at `/mfe/a/` and `/mfe/b/`, port 4340.
+- [X] T028 [US3] `DS/fixtures/{playwright.config.ts,global-setup.ts}`: `createE2EConfig` from `tools-test-e2e/config`, webServer `node shell/serve.ts` (4340); global setup removes `fixtures/.tmp` and runs the `build` bin (`DS/node_modules/.bin/build web`) in `fixtures/sample-app`.
+- [X] T029 [US3] `DS/fixtures/tests/e2e/lifecycle.spec.ts`: output is JavaScript only with a `chunks/form-*.js`; A light + B dark show different accents; A's styles all tagged with A's instance and B's with B's; Select popover inside its container; form chunk requested only on "Show form" and its component styles added then; unmount A → `#a` empty, 0 of A's `style[data-ds-style]`, B still styled; remount A restores; with no theme and `colorScheme: 'dark'` emulated the container is dark; live theme switch keeps typed text; axe 0 violations with both mounted.
+- [X] T030 [US3] Run `pnpm nx run design-system:e2e`; confirm port 4340 freed.
 
 ---
 
 ## Phase 6: User Story 4 - Library and build fit the workspace (Priority: P4)
 
-- [ ] T031 [P] [US4] `DS/src/source-rules.unit.ts`: no `.css` files under `DS/src` and `DS/fixtures`; no hex/`rgb(`/`hsl(` color literals or `px` values in `DS/src/**/*.tsx` (generated folder excluded).
-- [ ] T032 [US4] Verify (deliberate check): `pnpm nx run design-system:design-tokens` twice → second is a cache hit; `git check-ignore libs/design-system/src/generated/tokens.ts` succeeds; the sample app's build accepted React as a peer of the library (T030 passing) — record in research R11.
+- [X] T031 [P] [US4] `DS/src/source-rules.unit.ts`: no `.css` files under `DS/src` and `DS/fixtures`; no hex/`rgb(`/`hsl(` color literals or `px` values in `DS/src/**/*.tsx` (generated folder excluded).
+- [X] T032 [US4] Verify (deliberate check): `pnpm nx run design-system:design-tokens` twice → second is a cache hit; `git check-ignore libs/design-system/src/generated/tokens.ts` succeeds; the sample app's build accepted React as a peer of the library (T030 passing) — record in research R11.
 
 ---
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T033 [P] `DS/README.md`: install/declare (peer React), `DesignSystemRoot` + themes, components and props (from `contracts/design-system-api.md`), tokens (`vars`, editing `tokens/`, regenerating), style lifecycle and scoping, accessibility guarantees.
-- [ ] T034 [P] `DT/README.md`: usage, conventions, messages (from `contracts/design-tokens-cli.md`).
-- [ ] T035 Update `specs/006-design-system/quickstart.md` and research (R11+) with anything changed during implementation.
-- [ ] T036 Run `pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional typecheck-e2e e2e` (plus `run-many` of the default targets for all projects if `affected` misses shared changes); quickstart §1–§5 (§5 as a deliberate check, reverted).
-- [ ] T037 Final report per AGENTS.md §9.
+- [X] T033 Bundle splitting (approved 2026-10-18): add `"sideEffects": false` to `DS/package.json` so modules used only by a lazy chunk leave the entry bundle; extend `DS/fixtures/tests/e2e/lifecycle.spec.ts`: `main.js` contains no Select/Checkbox/RadioGroup/Switch component CSS (`ds-select-trigger`, `ds-checkbox`, `ds-radio`, `ds-switch`) and `chunks/form-*.js` does. Record the reason in research and `DS/README.md` (JSON has no comments). If Rolldown does not split, STOP and propose per-component subpath exports.
+- [X] T034 [P] `DS/README.md`: install/declare (peer React), `DesignSystemRoot` + themes, components and props (from `contracts/design-system-api.md`), tokens (`vars`, editing `tokens/`, regenerating), style lifecycle and scoping, accessibility guarantees.
+- [X] T035 [P] `DT/README.md`: usage, conventions, messages (from `contracts/design-tokens-cli.md`).
+- [X] T036 Update `specs/006-design-system/quickstart.md` and research (R11+) with anything changed during implementation.
+- [X] T037 Run `pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional typecheck-e2e e2e` (plus `run-many` of the default targets for all projects if `affected` misses shared changes); quickstart §1–§5 (§5 as a deliberate check, reverted).
+- [X] T038 Final report per AGENTS.md §9.
 
 ---
 
@@ -117,7 +118,7 @@ description: "Task list for the design system library (React Aria + Terrazzo tok
 - Phase 1 → Phase 2 → US1 → US2 → US3 → US4 → Polish.
 - T004 needs T001–T003; T010 needs T009; T012 needs T010–T011; components (T013–T018) need T012.
 - US2 needs US1 components (TextField in T024). US3 needs US1 (all components) and T007 (peer deps).
-- Same-file sequencing: `DS/src/index.ts` (T012, T019); `DS/package.json` (T003 only).
+- Same-file sequencing: `DS/src/index.ts` (T012, T019); `DS/package.json` (T003, T033).
 
 ### Parallel Opportunities
 

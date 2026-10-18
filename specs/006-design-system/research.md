@@ -139,6 +139,31 @@ Risk: Terrazzo 2.9.0 is 3 days old. If the workspace's minimum release age block
   vite 8.3.4 (`…_yaml@2.9.0` and `…_yaml@2.9.1`), breaking spec 005 SC-003 (one vite). Fix:
   `overrides: yaml: 2.9.1` in `pnpm-workspace.yaml` (commented there). Patch upgrade, tooling only.
   Remove the override once all consumers resolve the same `yaml` on their own.
+- **Real keyboard input in browser tests**: added `tools-test-isolated/browser` (re-exports `page`,
+  `userEvent` from `vitest/browser`; approved tool interface change) so consumers never import Vitest.
+- **Root paints its surface**: dark tokens on a light page failed color contrast; `DesignSystemRoot`
+  now sets `theme.surface` / `theme.text` / font family on its own element.
+- **Decorative icons are SVG**: a `▾` glyph in `Select` and `✓`/`–` in `Checkbox` were text content
+  (`aria-hidden` hides them from the accessible name, not from text). Replaced by inline SVG.
+- **Theme tests read tokens, not colors**: rendered colors animate (`duration.fast`), so tests assert the
+  root's `--ds-theme-*` values, which change synchronously; no polls or waits.
+- **`theme?: Theme | undefined`**: lets apps pass an optional theme through under
+  `exactOptionalPropertyTypes` without special-casing.
+- **Bundle splitting (`"sideEffects": false`)**: importing via the single entry put all components in
+  `main.js` (434 KB). With it, form-only components leave the entry (282 KB); they land in an automatic
+  chunk imported by the `form` group (spec 005's `includeDependenciesRecursively: false` keeps groups to
+  their own files), requested only with it. Shell contract: a group may load several files.
+- **Intermittent browser-test import failure**: once, 3 functional files failed with "Failed to fetch
+  dynamically imported module" before running; not reproduced in 4 runs (incl. `nx reset`). Cause unknown.
+  Second instance (T037, first affected run with both e2e suites in parallel): `tools-build` web.spec
+  "Catalog card" not visible within 5 s; passed alone and on a full rerun. Both one-offs happened under
+  parallel browser suites; cause still unconfirmed (logs in the session scratchpad).
+- **Workflow**: AGENTS.md now requires `pnpm nx reset` before verifying new or modified behavior.
+- **Workspace checks (T032, 2026-10-18, after `pnpm nx reset`)**: `design-system:design-tokens` ran
+  (39 tokens), the second unchanged run was a cache hit (SC-006); `git check-ignore` matches
+  `.gitignore:21 **/src/generated/`; the e2e sample built with React declared only as the library's
+  peer (FR-010, SC-005); `source-rules.unit.ts` enforces 0 `.css` files and 0 hand-written colors or
+  pixel values in library source (SC-004).
 - **Checking single installs**: `pnpm install` leaves orphaned folders in `node_modules/.pnpm`, so
   count variants in `pnpm-lock.yaml` (`grep -cE '^  vite@8.3.4\(' pnpm-lock.yaml` → 1), not folders.
 

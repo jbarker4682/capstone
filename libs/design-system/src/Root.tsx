@@ -10,7 +10,7 @@ export const rootCss = `[data-ds] { background: ${vars['theme.surface']}; color:
 
 export interface DesignSystemRootProps {
   /** Omit to follow the user's color-scheme preference. */
-  theme?: Theme;
+  theme?: Theme | undefined;
   children: ReactNode;
 }
 

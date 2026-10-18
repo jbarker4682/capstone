@@ -53,6 +53,7 @@ These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, s
 
 ```bash
 pnpm install                              # only after a manifest change you were asked to make
+pnpm nx reset                             # clear the Nx cache before verifying new or modified behavior (§5)
 pnpm nx run <project>:<target>            # single target
 pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional   # default verification
 pnpm nx affected -t typecheck-e2e e2e     # e2e (ask first, see §4)
@@ -96,6 +97,9 @@ Stop and ask instead of improvising when: requirements are ambiguous, a test you
 - Fabricate output, test results, or file contents you didn't read
 
 ## 5. Definition of done
+
+Before verifying new or modified behavior, run `pnpm nx reset` so every result comes from a fresh run, not
+from the Nx cache. Cache hits are only valid evidence when checking cache behavior itself (e.g. "second run is a hit").
 
 All must hold for the touched projects:
 
