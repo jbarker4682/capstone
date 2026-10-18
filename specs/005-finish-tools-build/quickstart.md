@@ -30,9 +30,12 @@ cat dist/tools/build/fixtures/service/package.json               # exact version
 
 ## 4. Failures (US4, SC-005)
 
-Covered by e2e specs running the bin on temporary broken copies: `.css` import, large asset,
-unresolved import, undeclared package, built-in in web, missing type argument. Each exits 1 with the
-message from `contracts/build-cli.md` and leaves no output folder.
+Covered by `failures.spec.ts`, which runs the bin on temporary broken copies in `fixtures/.tmp/`:
+`.css` import, large asset, unresolved import, undeclared package (web and node), built-in in web,
+missing type argument. Each exits 1 with the message from `contracts/build-cli.md`; bundling failures
+leave no output folder, while a config error keeps the previous output. `clean-output.spec.ts`
+covers no stale chunks after a rebuild, strip-only (a type error still builds), and inlining of a
+small asset.
 
 ## 5. Nx wiring (FR-003, FR-011, SC-004)
 
@@ -41,7 +44,8 @@ pnpm nx show projects                        # no fixture projects listed
 pnpm nx show project tools-build --json      # targets include e2e, typecheck-e2e; no build
 ```
 
-A consumer's `build` output is `dist/{projectRoot}`; a second unchanged run reports a cache hit.
+A consumer's `build` output is `dist/{projectRoot}` (`cache: true`, `dependsOn: ["typecheck"]`).
+The real cache-hit run happens with the first app project (decision A in tasks.md).
 
 ## 6. Single versions, clean consumers (SC-003)
 

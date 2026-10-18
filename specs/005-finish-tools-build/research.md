@@ -161,9 +161,32 @@ All implemented as small `enforce: 'pre'` plugins in the tool; all verified in t
 |---|---|
 | `pnpm-workspace.yaml` catalog | + `vite: 8.3.4`, + `zod: 4.6.5`, + `'@modelcontextprotocol/sdk': 1.32.1` |
 | `tools/test/isolated/package.json` | `vite: 8.3.4` → `catalog:` (same version) |
-| `tools/build/package.json` | deps: `vite`; devDeps: `react`, `react-dom`, `zod`, `@modelcontextprotocol/sdk`, `sample-lib: link:./fixtures/sample-lib`, `tools-test-e2e` |
+| `tools/build/package.json` | deps: `vite`; devDeps: `react`, `react-dom`, `zod`, `@modelcontextprotocol/sdk`, `sample-lib: link:./fixtures/sample-lib`, `tools-test-e2e`; + `@types/react`, `@types/react-dom` (added during implementation, approved) |
 
 No version changes to existing packages; lockfile gains the MCP SDK and its dependencies.
+
+## R12. Implementation findings (2026-10-17)
+
+- **Error output**: Rolldown throws one aggregate error ("Build failed with N errors", plugin labels,
+  stacks) with an `errors` list. The CLI prints each inner message without colour codes
+  (`src/errors.ts`), so guard failures print exactly the contract message; bundler errors keep their
+  code frame. Vite's own error logging is silenced via a custom logger.
+- **Config before delete** (approved hardening): usage and config errors are detected before the
+  output folder is deleted and leave the last good output; bundling failures still leave none.
+- **Stale incremental state**: a `typecheck-e2e` run before `@types/react` was installed left
+  `.out-tsc/tsconfig.e2e.tsbuildinfo` with old diagnostics for an unchanged file; deleting it fixed
+  it. Watch for this after adding type packages.
+- **MCP SDK and `exactOptionalPropertyTypes`**: the SDK's transport classes do not satisfy its own
+  `Transport` interface under `exactOptionalPropertyTypes: true`; `tools/build/tsconfig.e2e.json`
+  turns the option off for fixtures only (approved). Real services decide in their own spec.
+  Stateless mode = omit `sessionIdGenerator`.
+- **Playwright web server readiness** polls `/`; the test shell redirects `/` → `/capstone`
+  (404 is never "ready").
+- **Fixture copies** for failure tests live in `fixtures/.tmp/<case>` (packages resolve from the
+  tool), are removed by each spec's `afterAll` and at global setup, and are excluded from lint and
+  `typecheck-e2e`.
+- **Nested outputs**: running the bin in a folder whose output contains other projects' outputs
+  deletes them (`dist/tools/build` holds the samples). Nx projects do not nest here; noted only.
 
 ## Sources
 

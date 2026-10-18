@@ -6,5 +6,6 @@
     "jsx": "react-jsx",
     "exactOptionalPropertyTypes": false
   },
-  "include": ["fixtures/**/*.ts", "fixtures/**/*.tsx"]
+  "include": ["fixtures/**/*.ts", "fixtures/**/*.tsx"],
+  "exclude": ["fixtures/.tmp/**"]
 }

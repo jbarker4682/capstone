@@ -100,10 +100,10 @@ description: "Task list for finishing tools-build (web micro-frontends + Node ap
 
 ## Phase 7: Polish & Cross-Cutting Concerns
 
-- [ ] T027 [P] `BLD/README.md`: usage (`build <web|node>`, `build.config.ts`), micro-frontend contract (copy of `contracts/micro-frontend.md` rules), Node deploy steps (`contracts/node-app.md`).
-- [ ] T028 Update `specs/005-finish-tools-build/quickstart.md` and research (R12+) with anything changed during implementation.
-- [ ] T029 Run `pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional typecheck-e2e e2e`; quickstart §5–§6.
-- [ ] T030 Final report per AGENTS.md §9 (SC-004 cache hit "Not done" per decision A).
+- [X] T027 [P] `BLD/README.md`: usage (`build <web|node>`, `build.config.ts`), micro-frontend contract (copy of `contracts/micro-frontend.md` rules), Node deploy steps (`contracts/node-app.md`).
+- [X] T028 Update `specs/005-finish-tools-build/quickstart.md` and research (R12+) with anything changed during implementation.
+- [X] T029 Run `pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional typecheck-e2e e2e`; quickstart §5–§6.
+- [X] T030 Final report per AGENTS.md §9 (SC-004 cache hit "Not done" per decision A).
 
 ---
 
