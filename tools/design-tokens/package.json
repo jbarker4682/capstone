@@ -1,0 +1,27 @@
+{
+  "name": "tools-design-tokens",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "design-tokens": "./bin/design-tokens.js"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --pretty false",
+    "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
+    "unit": "vitest run --passWithNoTests"
+  },
+  "nx": {
+    "tags": ["type:tool"]
+  },
+  "dependencies": {
+    "@terrazzo/cli": "catalog:",
+    "@terrazzo/parser": "catalog:",
+    "@terrazzo/plugin-css": "catalog:"
+  },
+  "devDependencies": {
+    "tools-lint": "workspace:*",
+    "tools-test-isolated": "workspace:*"
+  }
+}

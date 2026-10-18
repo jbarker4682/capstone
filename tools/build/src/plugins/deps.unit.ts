@@ -17,9 +17,11 @@ beforeAll(() => {
   writeJson(owner(), {
     name: 'app',
     dependencies: { zod: '^4', '@scope/pkg': '^1', lib: 'workspace:*', linked: 'link:../linked' },
+    peerDependencies: { react: '^19' },
   });
   writeJson(join(root, 'node_modules/zod/package.json'), { name: 'zod', version: '4.6.5' });
   writeJson(join(root, 'node_modules/@scope/pkg/package.json'), { name: '@scope/pkg', version: '1.2.3' });
+  writeJson(join(root, 'node_modules/react/package.json'), { name: 'react', version: '19.3.1' });
   importer = join(root, 'app/src/main.ts');
 });
 
@@ -71,9 +73,17 @@ describe('classifyImport', () => {
   });
 
   it('rejects undeclared packages', () => {
-    expect(classifyImport('react', `${importer}?x`, 'web', root)).toEqual({
+    expect(classifyImport('zod-extra', `${importer}?x`, 'web', root)).toEqual({
       kind: 'error',
-      message: "'react' is imported by app/src/main.ts but not declared in dependencies of app/package.json",
+      message: "'zod-extra' is imported by app/src/main.ts but not declared in dependencies of app/package.json",
+    });
+  });
+
+  it('accepts peer dependencies like dependencies', () => {
+    expect(classifyImport('react', importer, 'web', root)).toEqual({ kind: 'bundle' });
+    expect(classifyImport('react/jsx-runtime', importer, 'node', root)).toEqual({
+      kind: 'external',
+      use: { pkg: 'react', version: '19.3.1', owner: owner() },
     });
   });
 

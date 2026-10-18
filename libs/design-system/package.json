@@ -1,0 +1,50 @@
+{
+  "name": "design-system",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./.out-tsc/index.d.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "design-tokens": "design-tokens",
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --pretty false",
+    "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
+    "unit": "vitest run --passWithNoTests",
+    "typecheck-functional": "tsc -p tsconfig.functional.json --pretty false",
+    "functional": "vitest run --config vitest.functional.config.ts",
+    "typecheck-e2e": "tsc -p tsconfig.e2e.json --pretty false",
+    "e2e": "playwright test --config fixtures/playwright.config.ts"
+  },
+  "nx": {
+    "tags": ["type:lib"],
+    "targets": {
+      "typecheck": {
+        "dependsOn": ["^typecheck", "design-tokens"]
+      }
+    }
+  },
+  "peerDependencies": {
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "dependencies": {
+    "react-aria": "catalog:",
+    "react-aria-components": "catalog:"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "tools-build": "workspace:*",
+    "tools-design-tokens": "workspace:*",
+    "tools-lint": "workspace:*",
+    "tools-test-e2e": "workspace:*",
+    "tools-test-isolated": "workspace:*"
+  }
+}

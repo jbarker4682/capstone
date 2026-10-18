@@ -15,6 +15,10 @@
       "types": "./.out-tsc/react.d.ts",
       "default": "./src/react.ts"
     },
+    "./browser": {
+      "types": "./.out-tsc/functional/browser.d.ts",
+      "default": "./src/functional/browser.ts"
+    },
     "./unit": {
       "types": "./.out-tsc/unit/config.d.ts",
       "default": "./src/unit/config.ts"

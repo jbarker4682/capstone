@@ -1,0 +1,57 @@
+{
+  "theme": {
+    "$type": "color",
+    "accent": {
+      "$value": "{color.blue.300}"
+    },
+    "accent-text": {
+      "$value": "{color.neutral.900}"
+    },
+    "surface": {
+      "$value": "{color.neutral.900}"
+    },
+    "surface-raised": {
+      "$value": "{color.neutral.800}"
+    },
+    "text": {
+      "$value": "{color.neutral.0}"
+    },
+    "text-muted": {
+      "$value": "{color.neutral.400}"
+    },
+    "border": {
+      "$value": "{color.neutral.400}"
+    },
+    "focus": {
+      "$value": "{color.blue.300}"
+    },
+    "danger": {
+      "$value": "{color.red.300}"
+    },
+    "disabled": {
+      "$value": "{color.neutral.700}"
+    },
+    "shadow": {
+      "$type": "shadow",
+      "$value": {
+        "color": "{color.shadow.dark}",
+        "offsetX": {
+          "value": 0,
+          "unit": "px"
+        },
+        "offsetY": {
+          "value": 4,
+          "unit": "px"
+        },
+        "blur": {
+          "value": 12,
+          "unit": "px"
+        },
+        "spread": {
+          "value": 0,
+          "unit": "px"
+        }
+      }
+    }
+  }
+}

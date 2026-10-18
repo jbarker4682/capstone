@@ -26,6 +26,11 @@
       "{workspaceRoot}/tools/build/bin/**",
       "{workspaceRoot}/tools/build/src/**"
     ],
+    "tool-design-tokens": [
+      "{workspaceRoot}/tools/design-tokens/package.json",
+      "{workspaceRoot}/tools/design-tokens/bin/**",
+      "{workspaceRoot}/tools/design-tokens/src/**"
+    ],
     "tool-common": [
       "{workspaceRoot}/tools/test/common/package.json",
       "{workspaceRoot}/tools/test/common/src/**"
@@ -86,6 +91,11 @@
         "^packageJson"
       ],
       "outputs": ["{workspaceRoot}/dist/{projectRoot}"]
+    },
+    "design-tokens": {
+      "cache": true,
+      "inputs": ["workspace", "tool-design-tokens", "{projectRoot}/tokens/**", "packageJson"],
+      "outputs": ["{projectRoot}/src/generated"]
     },
     "typecheck": {
       "cache": true,

@@ -124,13 +124,23 @@ Risk: Terrazzo 2.9.0 is 3 days old. If the workspace's minimum release age block
 
 | Where | Change |
 |---|---|
-| `pnpm-workspace.yaml` catalog | + `react-aria-components: 1.22.1`, `react-aria: 3.53.1`, `'@terrazzo/parser': 2.9.0`, `'@terrazzo/plugin-css': 2.9.0`, `'@terrazzo/cli': 2.9.0` |
+| `pnpm-workspace.yaml` | overrides: + `yaml: 2.9.1` (R11, added during implementation, approved); catalog: + `react-aria-components: 1.22.1`, `react-aria: 3.53.1`, `'@terrazzo/parser': 2.9.0`, `'@terrazzo/plugin-css': 2.9.0`, `'@terrazzo/cli': 2.9.0` |
 | `tools/design-tokens/package.json` (new) | deps: `@terrazzo/parser`, `@terrazzo/plugin-css`, `@terrazzo/cli`; devDeps `tools-lint`, `tools-test-isolated` |
 | `libs/design-system/package.json` (new) | peer `react`, `react-dom`; deps `react-aria-components`, `react-aria`; devDeps `react`, `react-dom`, `@types/react`, `@types/react-dom`, `tools-design-tokens`, `tools-lint`, `tools-test-isolated`, `tools-test-e2e`, `tools-build` |
 | `nx.json` | named input `tool-design-tokens`; `targetDefaults["design-tokens"]` |
 | `.gitignore` | `**/src/generated/` |
 | `tools/build/src/plugins/deps.ts` | accept `peerDependencies` (FR-010) |
 | `AGENTS.md` §1 | list `tools/design-tokens` |
+
+## R11. Implementation findings (2026-10-17)
+
+- **`yaml` override (workaround)**: `@terrazzo/cli` requires `yaml ^2.9.1`; the workspace had resolved
+  `yaml@2.9.0`. Because `yaml` is an optional peer of vite, pnpm then created a second copy of
+  vite 8.3.4 (`…_yaml@2.9.0` and `…_yaml@2.9.1`), breaking spec 005 SC-003 (one vite). Fix:
+  `overrides: yaml: 2.9.1` in `pnpm-workspace.yaml` (commented there). Patch upgrade, tooling only.
+  Remove the override once all consumers resolve the same `yaml` on their own.
+- **Checking single installs**: `pnpm install` leaves orphaned folders in `node_modules/.pnpm`, so
+  count variants in `pnpm-lock.yaml` (`grep -cE '^  vite@8.3.4\(' pnpm-lock.yaml` → 1), not folders.
 
 ## Sources
 

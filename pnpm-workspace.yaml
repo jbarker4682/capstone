@@ -20,6 +20,11 @@ catalog:
   vite: 8.3.4
   zod: 4.6.5
   '@modelcontextprotocol/sdk': 1.32.1
+  react-aria-components: 1.22.1
+  react-aria: 3.53.1
+  '@terrazzo/parser': 2.9.0
+  '@terrazzo/plugin-css': 2.9.0
+  '@terrazzo/cli': 2.9.0
 
 overrides:
   # pinned versions to avoid dependabot alerts
@@ -33,6 +38,9 @@ overrides:
   '@types/react-dom': 'catalog:'
   # single accessibility rule engine across unit, functional, e2e (spec 004 FR-006)
   axe-core: 'catalog:'
+  # one vite install: @terrazzo/cli needs yaml ^2.9.1 while the rest resolved 2.9.0, and vite's optional
+  # yaml peer then split vite 8.3.4 into two copies (spec 006 research R11; spec 005 SC-003)
+  yaml: 2.9.1
 
 packages:
   - "apps/web/ui/*"

@@ -8,6 +8,7 @@ interface PackageJson {
   name?: string;
   version?: string;
   dependencies?: Record<string, string>;
+  peerDependencies?: Record<string, string>;
 }
 
 /** One external package import in a node build; `owner` is the importing package's package.json. */
@@ -75,7 +76,8 @@ export function classifyImport(
   const owner = nearestPackageJson(file);
   const manifest = readPackageJson(owner);
   if (manifest.name === pkg) return { kind: 'skip' };
-  const range = manifest.dependencies?.[pkg];
+  // Libraries declare packages the app provides (e.g. React) as peers; those count as declared too
+  const range = manifest.dependencies?.[pkg] ?? manifest.peerDependencies?.[pkg];
   if (range === undefined) {
     return {
       kind: 'error',

@@ -17,6 +17,9 @@ node_modules/
 # build
 dist/
 
+# generated sources (e.g. design tokens)
+**/src/generated/
+
 # test output
 coverage/
 
