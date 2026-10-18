@@ -33,7 +33,8 @@ Run through Nx: `pnpm nx run <project>:build` (cached; depends on `typecheck`).
 | Situation | Result |
 |---|---|
 | success | output in `dist/{projectRoot}/` (see data-model), exit 0 |
-| any failure | exit 1, one message naming file/package/limit, no output folder |
+| usage or config error | exit 1, one message; existing output left untouched |
+| any other failure | exit 1, one message naming file/package/limit, no output folder |
 | type error in source | not detected by `build` (strip-only); `typecheck` dependency fails first under Nx |
 
 ## Error messages (stable prefixes)

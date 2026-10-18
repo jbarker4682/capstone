@@ -45,8 +45,9 @@ package → build error naming both owners.
 
 ## Build run (state)
 
-`start → delete dist/{projectRoot} → load config → bundle (guards) → [node: write manifest] → done`;
-any error → exit 1 with message, output folder left absent.
+`start → parse type → load + validate config → delete dist/{projectRoot} → bundle (guards) → [node: write manifest] → done`;
+usage/config error → exit 1 with message, existing output left untouched; any later error → exit 1
+with message, output folder left absent.
 
 ## Dependency classification (per bare import from a non-`node_modules` file)
 

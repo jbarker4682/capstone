@@ -91,10 +91,10 @@ description: "Task list for finishing tools-build (web micro-frontends + Node ap
 
 ## Phase 6: User Story 4 - Failures, clean output (Priority: P4)
 
-- [ ] T023 [US4] `TST/failures.spec.ts`: copy a sample (with its `package.json`) to `FIX/.tmp/<case>/` — inside `BLD` so packages resolve from the tool's `node_modules` — and remove `FIX/.tmp/` in `afterAll`; inject each fault, run the bin, assert exit 1, message (contract), and no output folder: `.css` import, 20 KB asset, unresolved `./missing.ts`, undeclared `zod` (web) and `react` (node), `node:fs` in web, `build` with no type.
-- [ ] T024 [US4] Clean rebuild + strip-only (deliberate checks): build `FIX/web`, add a temporary extra lazy file, build, remove it, build — no stale chunk; add `const x: number = 'strip-only'` to a temp copy → bin exits 0; output contains no `*.spec.*`/`*.unit.*` names. Revert.
-- [ ] T025 [US4] Small asset (500 B) imported in a temp copy → inlined (`data:` in `main.js`), no extra file.
-- [ ] T026 [US4] Config-only SC-004 check: `pnpm nx show project tools-build --json` unaffected; document `build` target defaults (`cache: true`, `dependsOn: ["typecheck"]`, `outputs` `dist/{projectRoot}`) via `jq` on `nx.json`.
+- [X] T023 [US4] `TST/failures.spec.ts`: copy a sample (with its `package.json`) to `FIX/.tmp/<case>/` — inside `BLD` so packages resolve from the tool's `node_modules` — and remove `FIX/.tmp/` in `afterAll`; inject each fault, run the bin, assert exit 1, message (contract), and no output folder: `.css` import, 20 KB asset, unresolved `./missing.ts`, undeclared `zod` (web) and `react` (node), `node:fs` in web, `build` with no type.
+- [X] T024 [US4] Clean rebuild + strip-only (deliberate checks): build `FIX/web`, add a temporary extra lazy file, build, remove it, build — no stale chunk; add `const x: number = 'strip-only'` to a temp copy → bin exits 0; output contains no `*.spec.*`/`*.unit.*` names. Revert.
+- [X] T025 [US4] Small asset (500 B) imported in a temp copy → inlined (`data:` in `main.js`), no extra file.
+- [X] T026 [US4] Config-only SC-004 check: `pnpm nx show project tools-build --json` unaffected; document `build` target defaults (`cache: true`, `dependsOn: ["typecheck"]`, `outputs` `dist/{projectRoot}`) via `jq` on `nx.json`.
 
 ---
 

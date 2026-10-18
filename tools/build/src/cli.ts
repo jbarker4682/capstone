@@ -1,7 +1,7 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { stripVTControlCharacters } from 'node:util';
 import { build, createLogger, type InlineConfig, type Logger } from 'vite';
+import { formatError } from './errors.ts';
 import { parseAppType, resolveConfig, type ResolvedConfig } from './config.ts';
 import { collectDependencies, createManifest, type AppPackage } from './manifest.ts';
 import { nodeOptions } from './node.ts';
@@ -31,9 +31,10 @@ async function run(args: readonly string[], cwd: string): Promise<void> {
   const type = parseAppType(args);
   const root = findWorkspaceRoot(cwd);
   const outDir = outputDir(cwd, root);
+  // Usage and config errors leave the last good output alone; anything after this point leaves none
+  const config = await resolveConfig(type, cwd);
   rmSync(outDir, { recursive: true, force: true });
   try {
-    const config = await resolveConfig(type, cwd);
     if (type === 'web') await bundle(webOptions(config, root, outDir));
     else await buildNode(config, root, outDir);
   } catch (error) {
@@ -45,6 +46,6 @@ async function run(args: readonly string[], cwd: string): Promise<void> {
 try {
   await run(process.argv.slice(2), process.cwd());
 } catch (error) {
-  console.error(stripVTControlCharacters(error instanceof Error ? error.message : String(error)));
+  console.error(formatError(error));
   process.exitCode = 1;
 }
