@@ -15,6 +15,7 @@ describe('createUnitTestConfig', () => {
     expect(test?.environment).toBe('node');
     expect(test?.watch).toBe(false);
     expect(test?.setupFiles).toEqual([fileURLToPath(new URL('../shared/setup.ts', import.meta.url))]);
+    expect(test?.attachmentsDir).toBe(join(reportDir('unit'), 'attachments'));
   });
 
   it('maps the dom environment to jsdom', () => {

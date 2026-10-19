@@ -17,6 +17,8 @@ export function createUnitTestConfig(options: UnitTestConfigOptions = {}): ViteU
       include: ['src/**/*.unit.{ts,tsx}', 'tests/unit/**/*.{ts,tsx}'],
       environment: ENVIRONMENTS[options.environment ?? 'node'],
       watch: false,
+      // Attachments (context.annotate) belong in the reports folder, not the project
+      attachmentsDir: join(reportDir('unit'), 'attachments'),
       setupFiles: [fileURLToPath(new URL('../shared/setup.ts', import.meta.url))],
       ...(isCI() && { reporters: ['default', 'junit'], outputFile: { junit: join(reportDir('unit'), 'junit.xml') } }),
     },

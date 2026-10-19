@@ -24,7 +24,7 @@ describe('createFunctionalTestConfig', () => {
     expect(test?.browser?.enabled).toBe(true);
     expect(test?.browser?.headless).toBe(true);
     expect(test?.browser?.instances).toEqual([{ browser: 'chromium' }]);
-    expect(test?.browser?.screenshotDirectory).toBe(join(reportDir('functional'), 'screenshots'));
+    expect(test?.attachmentsDir).toBe(join(reportDir('functional'), 'attachments'));
   });
 
   it('merges overrides on top of defaults', () => {

@@ -1,0 +1,115 @@
+# Implementation Plan: Shell and registry
+
+**Branch**: `007-shell-registry` | **Date**: 2026-10-18 | **Spec**: [spec.md](./spec.md)
+
+**Input**: Feature specification from `/specs/007-shell-registry/spec.md`
+
+## Summary
+
+A shell at `/capstone` (React + TanStack Router) loads micro-frontends with Module Federation's
+runtime from immutable versioned folders listed in a separately deployed `registry.json`.
+`tools-build` builds web apps as federated remotes (`@module-federation/vite`), sharing their
+`peerDependencies` (React) with the shell and falling back to their own copies when versions don't
+match. A new `tools-deploy` publishes builds to versioned folders and serves a local CDN for
+development and e2e. Contract types, registry validation, and path resolution live in a new runtime
+library `micro-frontend`. The design-system sample becomes the first real micro-frontend app. Spike:
+every scenario passed ([research.md](./research.md)).
+
+## Technical Context
+
+**Language/Version**: TypeScript 7.0.2, ESM, React 19.3.1, Node ≥ 22.18
+
+**Primary Dependencies**: `@module-federation/vite` 1.23.5 (tools-build), `@module-federation/runtime`
+2.9.2 and `@tanstack/react-router` 1.170.45 (shell), `zod` 4.6.5 (micro-frontend). **Approval
+required** (research R10).
+
+**Storage**: registry document (static JSON); local CDN folder `dist/cdn/`
+
+**Testing**: unit (`tools-test-isolated`) for registry, resolution, overrides, federated options,
+publish; e2e (`tools-test-e2e`) for the shell against the local CDN; existing tools-build and
+design-system e2e updated to load through the federation runtime
+
+**Target Platform**: browsers (ES2022); Node 22 for tools
+
+**Project Type**: web shell app + micro-frontend app + runtime library + workspace tools
+
+**Performance Goals**: each shared framework downloaded once per page; micro-frontend switch without
+full reload; load failure shown within 10 s
+
+**Constraints**: build output = JS + `mf-manifest.json` only, host-independent; versions immutable;
+no shadow roots; plugins only for build/deploy needs (no Babel); tooling-only rule; no Nx plugins
+
+**Scale/Scope**: 3 new projects + 1 new tool, tools-build federation mode, 2 existing e2e suites
+adapted, constitution 1.6.0
+
+## Constitution Check
+
+*GATE: Must pass before Phase 0 research. Re-check after Phase 1 design.*
+
+| Principle | Pre-design | Post-design | Notes |
+|---|---|---|---|
+| I. Monorepo Discipline | PASS | PASS | New projects in existing globs (`apps/web/ui/*`, `libs/*`, `tools/*`); no Nx plugins; shell imports `micro-frontend` by entry point |
+| II. Tooling Through Tool Projects | PASS (amended) | PASS | Federation plugin inside `tools-build`; publish/serve in `tools-deploy`; runtime contract in `libs/micro-frontend`; `@module-federation/runtime` is a runtime dependency of the shell app (not tooling). Amendment 1.6.0 adds the build-plugin and build-output rules (R9) |
+| III. Test-Backed Changes | PASS | PASS | Unit + e2e per story; existing suites kept green |
+| IV. Strict, Minimal TypeScript | PASS | PASS | Typed contract; named exports; registry parsed from `unknown` with zod |
+| V. Accessible UI & Bounded AI | PASS | PASS | Shell views from the design system; axe 0; focus and announcements; no AI here |
+| Tech & dependency constraints | PASS | PASS | All new deps listed for approval (R10) |
+
+## Project Structure
+
+### Documentation (this feature)
+
+```text
+specs/007-shell-registry/
+├── plan.md
+├── research.md
+├── data-model.md
+├── quickstart.md
+├── contracts/
+│   ├── micro-frontend.md
+│   ├── registry.md
+│   └── deploy-cli.md
+└── tasks.md             # /speckit-tasks
+```
+
+### Source Code (repository root)
+
+```text
+libs/micro-frontend/                 # runtime library `micro-frontend`
+├── src/{index,contract,registry,resolve,overrides}.ts + *.unit.ts
+
+tools/build/
+├── src/web.ts                       # + federation (name, exposes ./mount, shared from peers)
+├── src/plugins/output.ts            # post-build output check (JS + mf-manifest.json)
+├── fixtures/{web,shell}/…           # web sample + test shell load via the federation runtime
+└── README.md                        # contract update
+
+tools/deploy/                        # new tool `tools-deploy`
+├── bin/{publish,serve-cdn}.js
+└── src/{publish,serve,paths}.ts + *.unit.ts
+
+apps/web/ui/shell/                   # web app `shell`
+├── src/{main.tsx,router.tsx,loader.ts,host.tsx,views/*.tsx}
+├── host/index.html                  # host page template (publish time)
+├── registry/local.json              # local registry (publish time)
+├── tests/e2e/*.spec.ts + fixtures/  # failure-case micro-frontends, playwright config
+└── build.config.ts (federation: off)
+
+apps/web/ui/design-system-sample/    # first micro-frontend app (from libs/design-system fixture)
+
+libs/design-system/fixtures/…        # e2e shell loads via the federation runtime
+.specify/memory/constitution.md      # 1.6.0
+AGENTS.md, nx.json, pnpm-workspace.yaml
+```
+
+**Structure Decision**: build (tools-build) and deploy (tools-deploy) stay separate tools; contract
+code is a runtime library; the shell is an app that provides shared libraries but is not a remote.
+
+## Complexity Tracking
+
+| Item | Why Needed | Simpler Alternative Rejected Because |
+|---|---|---|
+| Module Federation | Shared frameworks with per-app fallback (user requirement 7) | Import maps have no fallback and need a vendor ESM pipeline (later rework) |
+| New tool `tools-deploy` | Versioned publish + local CDN are deploy tooling (Constitution II) | Putting them in `tools-build` mixes build and deploy |
+| Promoting the sample to an app | The shell must not build another project's test fixture | Cross-project fixture reach-in |
+| Post-build output check | Federation metadata is written after the bundle hook | The existing bundle-hook guard misses those files |

@@ -18,6 +18,8 @@ export function createFunctionalTestConfig(options: FunctionalTestConfigOptions 
       globals: true,
       include: ['tests/functional/**/*.{ts,tsx}'],
       watch: false,
+      // Vitest stores failure screenshots as attachments; keep them in the reports folder, not the project
+      attachmentsDir: join(reportDir('functional'), 'attachments'),
       setupFiles: [fileURLToPath(new URL('../shared/setup.ts', import.meta.url))],
       ...(isCI() && {
         reporters: ['default', 'junit'],
@@ -28,7 +30,6 @@ export function createFunctionalTestConfig(options: FunctionalTestConfigOptions 
         headless: true,
         provider: playwright({}),
         instances: [{ browser: 'chromium' }],
-        screenshotDirectory: join(reportDir('functional'), 'screenshots'),
       },
     },
   });
