@@ -5,8 +5,12 @@
       "{workspaceRoot}/package.json",
       "{workspaceRoot}/pnpm-workspace.yaml"
     ],
-    "packageJson": ["{projectRoot}/package.json"],
-    "source": ["{projectRoot}/src/**/*.{ts,tsx}"],
+    "packageJson": [
+      "{projectRoot}/package.json"
+    ],
+    "source": [
+      "{projectRoot}/src/**/*.{ts,tsx}"
+    ],
     "production": [
       "source",
       "!{projectRoot}/src/**/*.unit.{ts,tsx}"
@@ -15,8 +19,12 @@
       "{projectRoot}/src/**/*.unit.{ts,tsx}",
       "{projectRoot}/tests/unit/**/*.{ts,tsx}"
     ],
-    "functionalTests": ["{projectRoot}/tests/functional/**/*.{ts,tsx}"],
-    "e2eTests": ["{projectRoot}/tests/e2e/**/*.{ts,tsx}"],
+    "functionalTests": [
+      "{projectRoot}/tests/functional/**/*.{ts,tsx}"
+    ],
+    "e2eTests": [
+      "{projectRoot}/tests/e2e/**/*.{ts,tsx}"
+    ],
     "tool-lint": [
       "{workspaceRoot}/tools/lint/**/*.{ts,js}",
       "{workspaceRoot}/tools/lint/package.json"
@@ -84,7 +92,9 @@
     },
     "build": {
       "cache": true,
-      "dependsOn": ["typecheck"],
+      "dependsOn": [
+        "typecheck"
+      ],
       "inputs": [
         "workspace",
         "tool-build",
@@ -95,27 +105,43 @@
         "^production",
         "^packageJson"
       ],
-      "outputs": ["{workspaceRoot}/dist/{projectRoot}"]
+      "outputs": [
+        "{workspaceRoot}/dist/{projectRoot}"
+      ]
     },
     "publish": {
       "cache": false,
-      "dependsOn": ["build"]
+      "dependsOn": [
+        "build"
+      ]
     },
     "design-tokens": {
       "cache": true,
-      "inputs": ["workspace", "tool-design-tokens", "{projectRoot}/tokens/**", "packageJson"],
-      "outputs": ["{projectRoot}/src/generated"]
+      "inputs": [
+        "workspace",
+        "tool-design-tokens",
+        "{projectRoot}/tokens/**",
+        "packageJson"
+      ],
+      "outputs": [
+        "{projectRoot}/src/generated"
+      ]
     },
     "typecheck": {
       "cache": true,
-      "dependsOn": ["^typecheck"],
+      "dependsOn": [
+        "^typecheck"
+      ],
       "inputs": [
         "workspace",
         "production",
         "packageJson",
         "{projectRoot}/tsconfig.json",
         "{workspaceRoot}/tsconfig.base.typecheck.json",
-        { "dependentTasksOutputFiles": "**/*.d.ts", "transitive": true }
+        {
+          "dependentTasksOutputFiles": "**/*.d.ts",
+          "transitive": true
+        }
       ],
       "outputs": [
         "{projectRoot}/.out-tsc/**/*.d.ts",
@@ -125,7 +151,9 @@
     },
     "typecheck-unit": {
       "cache": true,
-      "dependsOn": ["typecheck"],
+      "dependsOn": [
+        "typecheck"
+      ],
       "inputs": [
         "workspace",
         "tool-unit",
@@ -135,13 +163,20 @@
         "{projectRoot}/tsconfig.unit.json",
         "{projectRoot}/tsconfig.spec.json",
         "{workspaceRoot}/tsconfig.base.spec.json",
-        { "dependentTasksOutputFiles": "**/*.d.ts", "transitive": true }
+        {
+          "dependentTasksOutputFiles": "**/*.d.ts",
+          "transitive": true
+        }
       ],
-      "outputs": ["{projectRoot}/.out-tsc/tsconfig.unit.tsbuildinfo"]
+      "outputs": [
+        "{projectRoot}/.out-tsc/tsconfig.unit.tsbuildinfo"
+      ]
     },
     "unit": {
       "cache": true,
-      "dependsOn": ["typecheck-unit"],
+      "dependsOn": [
+        "typecheck-unit"
+      ],
       "inputs": [
         "workspace",
         "tool-unit",
@@ -155,7 +190,9 @@
     },
     "typecheck-functional": {
       "cache": true,
-      "dependsOn": ["typecheck"],
+      "dependsOn": [
+        "typecheck"
+      ],
       "inputs": [
         "workspace",
         "tool-functional",
@@ -165,13 +202,20 @@
         "{projectRoot}/tsconfig.functional.json",
         "{projectRoot}/tsconfig.spec.json",
         "{workspaceRoot}/tsconfig.base.spec.json",
-        { "dependentTasksOutputFiles": "**/*.d.ts", "transitive": true }
+        {
+          "dependentTasksOutputFiles": "**/*.d.ts",
+          "transitive": true
+        }
       ],
-      "outputs": ["{projectRoot}/.out-tsc/tsconfig.functional.tsbuildinfo"]
+      "outputs": [
+        "{projectRoot}/.out-tsc/tsconfig.functional.tsbuildinfo"
+      ]
     },
     "functional": {
       "cache": true,
-      "dependsOn": ["typecheck-functional"],
+      "dependsOn": [
+        "typecheck-functional"
+      ],
       "inputs": [
         "workspace",
         "tool-functional",
@@ -185,7 +229,9 @@
     },
     "typecheck-e2e": {
       "cache": true,
-      "dependsOn": ["typecheck"],
+      "dependsOn": [
+        "typecheck"
+      ],
       "inputs": [
         "workspace",
         "tool-e2e",
@@ -195,13 +241,20 @@
         "{projectRoot}/tsconfig.e2e.json",
         "{projectRoot}/tsconfig.spec.json",
         "{workspaceRoot}/tsconfig.base.spec.json",
-        { "dependentTasksOutputFiles": "**/*.d.ts", "transitive": true }
+        {
+          "dependentTasksOutputFiles": "**/*.d.ts",
+          "transitive": true
+        }
       ],
-      "outputs": ["{projectRoot}/.out-tsc/tsconfig.e2e.tsbuildinfo"]
+      "outputs": [
+        "{projectRoot}/.out-tsc/tsconfig.e2e.tsbuildinfo"
+      ]
     },
     "e2e": {
       "cache": false,
-      "dependsOn": ["typecheck-e2e"],
+      "dependsOn": [
+        "typecheck-e2e"
+      ],
       "inputs": [
         "workspace",
         "tool-e2e",
@@ -215,5 +268,5 @@
     }
   },
   "analytics": true,
-  "nxCloudId": "6ac46ac3c07f0a461c7e3c9b"
+  "nxCloudId": "6ad66a1b5f254f390fe68b15"
 }
