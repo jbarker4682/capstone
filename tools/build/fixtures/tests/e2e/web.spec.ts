@@ -26,12 +26,17 @@ function unmount(page: Page, base: string, selector: string): Promise<void> {
   return page.evaluate(([b, s]) => window.capstone.unmount(b, s), [base, selector] as const);
 }
 
-test('emits JavaScript only, with the catalog group as its own chunk', () => {
+test('emits JavaScript plus federation metadata, with the catalog group as its own chunk', () => {
   const files = readdirSync(output, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => relative(output, join(entry.parentPath, entry.name)));
   expect(files).toContain('main.js');
-  expect(files.filter((file) => !file.endsWith('.js'))).toEqual([]);
+  // Federation is wired in: the remote entry and the manifest the host loads
+  expect(files).toContain('remoteEntry.js');
+  expect(files).toContain('mf-manifest.json');
+  // Our output rule: nothing but JavaScript and the federation metadata tools-build allows
+  const ALLOWED = ['.vite/manifest.json', 'mf-manifest.json', 'mf-stats.json'];
+  expect(files.filter((file) => !file.endsWith('.js') && !ALLOWED.includes(file))).toEqual([]);
   expect(files.some((file) => /^chunks\/catalog-[\w-]+\.js$/.test(file))).toBe(true);
 });
 

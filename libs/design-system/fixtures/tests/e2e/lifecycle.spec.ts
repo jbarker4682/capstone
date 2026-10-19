@@ -16,6 +16,8 @@ type Page = Parameters<typeof checkA11y>[0];
 const output = resolve(import.meta.dirname, '../../../../../dist/libs/design-system/fixtures/sample-app');
 const A = '/mfe/a/';
 const B = '/mfe/b/';
+// Class names of components used only by the lazy form
+const FORM_ONLY = ['ds-select-trigger', 'ds-checkbox', 'ds-radio', 'ds-switch'];
 
 function mount(page: Page, base: string, selector: string, props: Record<string, unknown> = {}): Promise<void> {
   return page.evaluate(([b, s, p]) => window.capstone.mount(b, s, p), [base, selector, props] as const);
@@ -43,12 +45,15 @@ function stylesOf(page: Page, instance: string) {
   return page.locator(`style[data-ds-style^="${instance}:"]`);
 }
 
-test('emits JavaScript only, with the lazy form as its own chunk', () => {
+test('emits JavaScript plus federation metadata, with the lazy form as its own chunk', () => {
   const files = readdirSync(output, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => relative(output, join(entry.parentPath, entry.name)));
   expect(files).toContain('main.js');
-  expect(files.filter((file) => !file.endsWith('.js'))).toEqual([]);
+  expect(files).toContain('remoteEntry.js');
+  // Our output rule: nothing but JavaScript and the federation metadata tools-build allows
+  const ALLOWED = ['.vite/manifest.json', 'mf-manifest.json', 'mf-stats.json'];
+  expect(files.filter((file) => !file.endsWith('.js') && !ALLOWED.includes(file))).toEqual([]);
   expect(files.some((file) => /^chunks\/form-[\w-]+\.js$/.test(file))).toBe(true);
 });
 
@@ -58,7 +63,7 @@ test('components used only by the lazy form are not in the entry bundle', () => 
   const lazy = readdirSync(join(output, 'chunks'))
     .map((file) => readFileSync(join(output, 'chunks', file), 'utf8'))
     .join('\n');
-  for (const marker of ['ds-select-trigger', 'ds-checkbox', 'ds-radio', 'ds-switch']) {
+  for (const marker of FORM_ONLY) {
     expect(entry, marker).not.toContain(marker);
     expect(lazy, marker).toContain(marker);
   }
@@ -94,14 +99,21 @@ test.describe('in the shell', () => {
   });
 
   test('the lazy form loads on use, keeps its popover inside the container, and is cleaned up', async ({ page }) => {
+    // Federation loads start-up code from chunks/ too, so check what was loaded, not where from
+    const scripts: Promise<string>[] = [];
     const chunkRequests: string[] = [];
-    page.on('request', (request) => {
-      if (request.url().includes('/chunks/')) chunkRequests.push(request.url());
+    page.on('response', (response) => {
+      if (response.url().endsWith('.js')) scripts.push(response.text());
     });
     await mount(page, A, '#a', { theme: 'light' });
     const a = await instanceOf(page, '#a');
     const before = await stylesOf(page, a).count();
-    expect(chunkRequests).toEqual([]);
+    const loaded = (await Promise.all(scripts)).join('\n');
+    for (const marker of FORM_ONLY) expect(loaded, marker).not.toContain(marker);
+
+    page.on('request', (request) => {
+      if (request.url().includes('/chunks/')) chunkRequests.push(request.url());
+    });
 
     const container = page.locator('#a');
     await container.getByRole('button', { name: 'Show form' }).click();

@@ -9,6 +9,7 @@ const config: ResolvedConfig = {
   entry: join(cwd, 'src/main.tsx'),
   chunks: [{ name: 'catalog', paths: [join(cwd, 'src/catalog'), join(cwd, 'src/extra.tsx')] }],
   assetInlineLimit: 8192,
+  federation: false,
 };
 
 describe('chunkGroups', () => {
@@ -54,5 +55,25 @@ describe('webOptions', () => {
     };
     expect(output(config)).toHaveProperty('codeSplitting.includeDependenciesRecursively', false);
     expect(output({ ...config, chunks: [] })).not.toHaveProperty('codeSplitting');
+  });
+});
+
+describe('webOptions with federation', () => {
+  it('keeps the guards first and adds the federation plugins after them', () => {
+    const options = webOptions(config, '/repo', '/out', {
+      name: 'app',
+      filename: 'remoteEntry.js',
+      exposes: { './mount': config.entry },
+      shared: {},
+      manifest: true,
+      dts: false,
+    });
+    const plugins = options.plugins ?? [];
+    expect(plugins.slice(0, 3).map((plugin) => plugin && 'name' in plugin && plugin.name)).toEqual([
+      'tools-build:no-css',
+      'tools-build:deps',
+      'tools-build:assets',
+    ]);
+    expect(plugins.length).toBeGreaterThan(3);
   });
 });

@@ -31,6 +31,11 @@
       "{workspaceRoot}/tools/design-tokens/bin/**",
       "{workspaceRoot}/tools/design-tokens/src/**"
     ],
+    "tool-deploy": [
+      "{workspaceRoot}/tools/deploy/package.json",
+      "{workspaceRoot}/tools/deploy/bin/**",
+      "{workspaceRoot}/tools/deploy/src/**"
+    ],
     "tool-common": [
       "{workspaceRoot}/tools/test/common/package.json",
       "{workspaceRoot}/tools/test/common/src/**"
@@ -91,6 +96,10 @@
         "^packageJson"
       ],
       "outputs": ["{workspaceRoot}/dist/{projectRoot}"]
+    },
+    "publish": {
+      "cache": false,
+      "dependsOn": ["build"]
     },
     "design-tokens": {
       "cache": true,

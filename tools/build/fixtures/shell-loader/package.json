@@ -1,0 +1,11 @@
+{
+  "name": "sample-shell-loader",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@module-federation/runtime": "catalog:",
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  }
+}

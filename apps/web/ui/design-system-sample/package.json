@@ -1,0 +1,32 @@
+{
+  "name": "design-system-sample",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --pretty false",
+    "build": "build web",
+    "publish": "publish"
+  },
+  "nx": {
+    "tags": ["type:app"]
+  },
+  "peerDependencies": {
+    "react": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "dependencies": {
+    "design-system": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/react": "catalog:",
+    "@types/react-dom": "catalog:",
+    "federation-core": "workspace:*",
+    "react": "catalog:",
+    "react-dom": "catalog:",
+    "tools-build": "workspace:*",
+    "tools-deploy": "workspace:*",
+    "tools-lint": "workspace:*"
+  }
+}

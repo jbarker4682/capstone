@@ -11,6 +11,8 @@ export interface BuildConfig {
   chunks?: Record<string, string[]>;
   /** Web only: assets up to this many bytes are inlined; larger ones fail the build. Default 8192. */
   assetInlineLimit?: number;
+  /** Web only: build as a federated micro-frontend exposing `./mount`. Default true; the host sets false. */
+  federation?: boolean;
 }
 
 export interface ResolvedConfig {
@@ -19,13 +21,14 @@ export interface ResolvedConfig {
   entry: string;
   chunks: { name: string; paths: string[] }[];
   assetInlineLimit: number;
+  federation: boolean;
 }
 
 export const USAGE = 'usage: build <web|node>';
 export const CONFIG_FILE = 'build.config.ts';
 
-const FIELDS = new Set(['entry', 'chunks', 'assetInlineLimit']);
-const WEB_ONLY = new Set(['chunks', 'assetInlineLimit']);
+const FIELDS = new Set(['entry', 'chunks', 'assetInlineLimit', 'federation']);
+const WEB_ONLY = new Set(['chunks', 'assetInlineLimit', 'federation']);
 const CHUNK_NAME = /^[a-z0-9-]+$/;
 const DEFAULT_ENTRY: Record<AppType, string> = { web: 'src/main.tsx', node: 'src/main.ts' };
 
@@ -57,12 +60,13 @@ export function validateConfig(type: AppType, cwd: string, raw: unknown = {}): R
     if (type === 'node' && WEB_ONLY.has(field)) fail(`'${field}' is only supported for web builds`);
   }
 
-  const { entry = DEFAULT_ENTRY[type], chunks = {}, assetInlineLimit = 8192 } = raw;
+  const { entry = DEFAULT_ENTRY[type], chunks = {}, assetInlineLimit = 8192, federation = type === 'web' } = raw;
   if (typeof entry !== 'string') return fail("'entry' must be a string");
   if (!isRecord(chunks)) return fail("'chunks' must be an object");
   if (typeof assetInlineLimit !== 'number' || !(assetInlineLimit >= 0)) {
     return fail("'assetInlineLimit' must be a non-negative number");
   }
+  if (typeof federation !== 'boolean') return fail("'federation' must be true or false");
   const groups = Object.entries(chunks).map(([name, paths]) => {
     if (!CHUNK_NAME.test(name)) fail(`chunk name '${name}' must match [a-z0-9-]+`);
     if (!isStringList(paths)) return fail(`'chunks.${name}' must be a non-empty list of project paths`);
@@ -71,7 +75,7 @@ export function validateConfig(type: AppType, cwd: string, raw: unknown = {}): R
 
   const entryFile = resolve(cwd, entry);
   if (!existsSync(entryFile)) throw new Error(`entry '${entry}' does not exist`);
-  return { type, cwd, entry: entryFile, chunks: groups, assetInlineLimit };
+  return { type, cwd, entry: entryFile, chunks: groups, assetInlineLimit, federation };
 }
 
 export async function resolveConfig(type: AppType, cwd: string): Promise<ResolvedConfig> {

@@ -19,6 +19,13 @@ export function createESLintConfig(opts: LintOptions = {}): LintConfig[] {
   return defineConfig(
     js.configs.recommended,
     tseslint.configs.recommended,
+    {
+      // Parameters prefixed with "_" are intentionally unused: a callback must match a required
+      // signature, or an earlier positional parameter is skipped to reach a later one
+      rules: {
+        '@typescript-eslint/no-unused-vars': ['error', { args: 'after-used', argsIgnorePattern: '^_' }],
+      },
+    },
     { languageOptions: { globals: env } },
     { ignores: ['dist/**', 'coverage/**', '.out-tsc/**', ...(ignores ?? [])] },
     ...(a11yLevel

@@ -40,6 +40,9 @@ test('a small asset is inlined into the JavaScript', () => {
   writeFileSync(join(dir, 'src/dot.png'), Buffer.alloc(500, 1));
   edit(join(dir, 'src/main.tsx'), (text) => `${text}\nimport dot from './dot.png';\nexport { dot };\n`);
   expect(build(dir, ['web']).status).toBe(0);
-  expect(outputFiles(dir).filter((file) => !file.endsWith('.js'))).toEqual([]);
+  // Only JavaScript plus the federation metadata: the asset became part of the code
+  // Our output rule: nothing but JavaScript and the federation metadata tools-build allows
+  const ALLOWED = ['.vite/manifest.json', 'mf-manifest.json', 'mf-stats.json'];
+  expect(outputFiles(dir).filter((file) => !file.endsWith('.js') && !ALLOWED.includes(file))).toEqual([]);
   expect(readFileSync(join(outputOf(dir), 'main.js'), 'utf8')).toContain('data:image/png;base64,');
 });

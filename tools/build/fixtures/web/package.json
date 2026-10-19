@@ -3,9 +3,11 @@
   "version": "0.0.1",
   "private": true,
   "type": "module",
-  "dependencies": {
+  "peerDependencies": {
     "react": "catalog:",
-    "react-dom": "catalog:",
+    "react-dom": "catalog:"
+  },
+  "dependencies": {
     "sample-lib": "workspace:*"
   }
 }

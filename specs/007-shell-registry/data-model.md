@@ -1,11 +1,11 @@
-# Data Model: Shell and registry
+# Data Model: Host and registry
 
 ## Registry document (`registry.json`)
 
 ```jsonc
 {
   "version": 1,
-  "shared": { "react": "19.3.1", "react-dom": "19.3.1" },        // provided by the shell (informational, validated against entries)
+  "shared": { "react": "19.3.1", "react-dom": "19.3.1" },        // provided by the host (informational, validated against entries)
   "entries": [
     {
       "id": "design-system-sample",        // [a-z0-9-]+, unique
@@ -38,8 +38,8 @@ interface MicroFrontendModule {
 interface MountProps {
   basePath: string;              // e.g. "/capstone/chat"
   path: string;                  // current full path at mount time
-  navigate(to: string): void;    // shell navigation (leaving the micro-frontend, or within it)
-  onError(error: unknown): void; // report a fatal error; the shell shows its error view
+  navigate(to: string): void;    // host navigation (leaving the micro-frontend, or within it)
+  onError(error: unknown): void; // report a fatal error; the host shows its error view
 }
 ```
 
@@ -48,7 +48,7 @@ interface MountProps {
 `?mfe-override=<id>=<location>` (repeatable) → stored in `sessionStorage` (`mfe-overrides`), applied
 to matching entries at registry load, shown as a banner with "Clear"; location validated as above.
 
-## Shell view state
+## Host view state
 
 | State | Shown | Next |
 |---|---|---|
@@ -68,8 +68,8 @@ mount/unmount; superseded loads never mount; container cleaned exactly once.
 ```
 <cdn>/
 ├── registry.json                         # per environment
-├── capstone/index.html                   # shell page (served for every /capstone/* path)
-├── shell/<version>/main.js, chunks/…     # shell build
+├── capstone/index.html                   # host page (served for every /capstone/* path)
+├── host/<version>/main.js, chunks/…     # host build
 └── <app-id>/<version>/main.js, remoteEntry.js, mf-manifest.json, chunks/…
 ```
 

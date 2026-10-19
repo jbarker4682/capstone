@@ -8,10 +8,6 @@ export function assetMessage(file: string, size: number, limit: number): string 
   return `${file} is ${size} bytes, over the ${limit}-byte inline limit. Host it externally (shell or CDN) and reference it by URL.`;
 }
 
-export function outputMessage(fileName: string): string {
-  return `${fileName}: only JavaScript output is supported`;
-}
-
 export function assetsPlugin(limit: number, root: string): Plugin {
   return {
     name: 'tools-build:assets',
@@ -21,11 +17,6 @@ export function assetsPlugin(limit: number, root: string): Plugin {
       if (id.startsWith('\0') || CODE_FILE.test(file) || !existsSync(file)) return null;
       const { size } = statSync(file);
       return size > limit ? this.error(assetMessage(relative(root, file), size, limit)) : null;
-    },
-    generateBundle(_options, bundle) {
-      for (const output of Object.values(bundle)) {
-        if (!output.fileName.endsWith('.js')) this.error(outputMessage(output.fileName));
-      }
     },
   };
 }

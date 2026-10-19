@@ -3,7 +3,7 @@ import { rmSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 
 // Sample folder → app type; each sample is built with the real bin before any spec runs
-export const SAMPLES = { web: 'web', service: 'node', platform: 'node' } as const;
+export const SAMPLES = { web: 'web', 'shell-loader': 'web', service: 'node', platform: 'node' } as const;
 
 export default function globalSetup(): void {
   // Copies left by an interrupted run (specs remove their own in afterAll)

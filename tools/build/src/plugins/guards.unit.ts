@@ -1,4 +1,4 @@
-import { assetMessage, outputMessage } from './assets.ts';
+import { assetMessage } from './assets.ts';
 import { STYLE_FILE, cssMessage } from './no-css.ts';
 
 describe('no-css', () => {
@@ -25,9 +25,5 @@ describe('assets', () => {
     expect(assetMessage('src/logo.png', 20480, 8192)).toBe(
       'src/logo.png is 20480 bytes, over the 8192-byte inline limit. Host it externally (shell or CDN) and reference it by URL.',
     );
-  });
-
-  it('names non-JavaScript output', () => {
-    expect(outputMessage('logo.png')).toBe('logo.png: only JavaScript output is supported');
   });
 });

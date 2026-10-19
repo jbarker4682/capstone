@@ -1,0 +1,28 @@
+import { parseRegistry } from './registry.ts';
+import { resolve } from './resolve.ts';
+
+const registry = parseRegistry({
+  version: 1,
+  entries: [
+    { id: 'chat', name: 'Chat', path: '/capstone/chat', location: '/chat/1.0.0/' },
+    { id: 'docs', name: 'Docs', path: '/capstone/help/docs', location: '/docs/1.0.0/' },
+  ],
+});
+const chat = registry.entries[0];
+
+describe('resolve', () => {
+  it.each(['/capstone', '/capstone/'])('%s is home', (path) => {
+    expect(resolve(registry, path)).toEqual({ kind: 'home' });
+  });
+
+  it('gives an entry its path and everything below it', () => {
+    expect(resolve(registry, '/capstone/chat')).toEqual({ kind: 'entry', entry: chat, basePath: '/capstone/chat', path: '/capstone/chat' });
+    expect(resolve(registry, '/capstone/chat/')).toMatchObject({ kind: 'entry', path: '/capstone/chat' });
+    expect(resolve(registry, '/capstone/chat/threads/42')).toMatchObject({ kind: 'entry', path: '/capstone/chat/threads/42' });
+    expect(resolve(registry, '/capstone/help/docs/a')).toMatchObject({ kind: 'entry', basePath: '/capstone/help/docs' });
+  });
+
+  it.each(['/capstone/chats', '/capstone/Chat', '/capstone/help', '/elsewhere'])('%s is not found', (path) => {
+    expect(resolve(registry, path)).toEqual({ kind: 'notFound', path });
+  });
+});

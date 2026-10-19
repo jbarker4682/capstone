@@ -1,0 +1,27 @@
+{
+  "name": "tools-deploy",
+  "version": "0.0.1",
+  "private": true,
+  "type": "module",
+  "bin": {
+    "publish": "./bin/publish.js",
+    "release": "./bin/release.js",
+    "serve-cdn": "./bin/serve-cdn.js"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --pretty false",
+    "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
+    "unit": "vitest run --passWithNoTests"
+  },
+  "nx": {
+    "tags": ["type:tool"]
+  },
+  "dependencies": {
+    "federation-core": "workspace:*"
+  },
+  "devDependencies": {
+    "tools-lint": "workspace:*",
+    "tools-test-isolated": "workspace:*"
+  }
+}

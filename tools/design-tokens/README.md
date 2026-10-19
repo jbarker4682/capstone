@@ -28,8 +28,7 @@ custom properties plus a typed map, written as one TypeScript module. No `.css` 
 
 ## Checks before building
 
-Terrazzo lets a token missing from one theme fall back silently, and its build error for a broken alias does
-not name the alias, so the tool first applies each theme:
+Terrazzo lets a token missing from one theme fall back silently, and its build error for a broken alias does not name the alias, so the tool first applies each theme:
 
 | Situation | Message (exit 1, previous output kept) |
 |---|---|

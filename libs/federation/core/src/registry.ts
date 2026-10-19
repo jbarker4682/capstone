@@ -1,0 +1,84 @@
+import { z } from 'zod';
+
+export interface RegistryEntry {
+  id: string;
+  name: string;
+  path: string;
+  location: string;
+  description?: string;
+}
+
+export interface Registry {
+  version: 1;
+  /** Shared libraries the host provides (name → version); informational. */
+  shared: Record<string, string>;
+  entries: RegistryEntry[];
+}
+
+const ENTRY_FIELDS = ['id', 'name', 'path', 'location', 'description'] as const;
+const ID = /^[a-z0-9-]+$/;
+const PATH = /^\/capstone(\/[a-z0-9-]+)+$/;
+
+const documentSchema = z.strictObject({
+  version: z.literal(1),
+  shared: z.record(z.string(), z.string()).optional(),
+  entries: z.array(z.unknown()),
+});
+
+function fail(message: string): never {
+  throw new Error(`registry: ${message}`);
+}
+
+export function isLocation(value: string): boolean {
+  if (!value.endsWith('/')) return false;
+  if (value.startsWith('/')) return !value.startsWith('//');
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:';
+  } catch {
+    return false;
+  }
+}
+
+function parseEntry(raw: unknown, index: number): RegistryEntry {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return fail(`entry #${index + 1} must be an object`);
+  const record = raw as Record<string, unknown>;
+  const label = typeof record['id'] === 'string' && record['id'] !== '' ? record['id'] : `#${index + 1}`;
+  const prefix = `entry '${label}': `;
+  for (const field of Object.keys(record)) {
+    if (!(ENTRY_FIELDS as readonly string[]).includes(field)) fail(`${prefix}unknown field '${field}'`);
+  }
+  const text = (field: 'id' | 'name' | 'path' | 'location'): string => {
+    const value = record[field];
+    return typeof value === 'string' && value.trim() !== '' ? value : fail(`${prefix}${field} is required`);
+  };
+  const [id, name, path, location] = [text('id'), text('name'), text('path'), text('location')];
+  const description = record['description'];
+  if (!ID.test(id)) fail(`${prefix}id must match [a-z0-9-]+`);
+  if (!PATH.test(path)) fail(`${prefix}path '${path}' must look like /capstone/<segment>`);
+  if (!isLocation(location)) fail(`${prefix}location must be a URL ending in '/'`);
+  if (description !== undefined && typeof description !== 'string') fail(`${prefix}description must be text`);
+  return { id, name, path, location, ...(typeof description === 'string' && { description }) };
+}
+
+function overlaps(a: string, b: string): boolean {
+  return a === b || a.startsWith(`${b}/`) || b.startsWith(`${a}/`);
+}
+
+/** Validates a registry document; throws an Error whose message names the entry and the problem. */
+export function parseRegistry(raw: unknown): Registry {
+  const parsed = documentSchema.safeParse(raw);
+  if (!parsed.success) return fail('expected { version: 1, entries: [...] }');
+  const entries = parsed.data.entries.map(parseEntry);
+  const seen = new Set<string>();
+  for (const entry of entries) {
+    if (seen.has(entry.id)) fail(`duplicate id '${entry.id}'`);
+    seen.add(entry.id);
+  }
+  entries.forEach((entry, i) => {
+    for (const other of entries.slice(i + 1)) {
+      if (overlaps(entry.path, other.path)) fail(`entries '${entry.id}' and '${other.id}' own overlapping paths`);
+    }
+  });
+  return { version: 1, shared: parsed.data.shared ?? {}, entries };
+}

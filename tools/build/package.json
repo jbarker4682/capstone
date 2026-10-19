@@ -24,10 +24,12 @@
     "tags": ["type:tool"]
   },
   "dependencies": {
+    "@module-federation/vite": "catalog:",
     "vite": "catalog:"
   },
   "devDependencies": {
     "@modelcontextprotocol/sdk": "catalog:",
+    "@module-federation/runtime": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "react": "catalog:",

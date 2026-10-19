@@ -1,9 +1,9 @@
 ---
 
-description: "Task list for the shell and registry (Module Federation, versioned publish, TanStack Router shell)"
+description: "Task list for the host and registry (Module Federation, versioned publish, TanStack Router host)"
 ---
 
-# Tasks: Shell and registry
+# Tasks: Host and registry
 
 **Input**: Design documents from `/specs/007-shell-registry/`
 
@@ -17,7 +17,7 @@ description: "Task list for the shell and registry (Module Federation, versioned
 
 - **[P]**: Can run in parallel (different files, no dependencies)
 - **[Story]**: Which user story this task belongs to (US1–US5)
-- `MF` = `libs/micro-frontend`; `BLD` = `tools/build`; `DEP` = `tools/deploy`; `SH` = `apps/web/ui/shell`;
+- `FC` = `libs/federation/core`; `BLD` = `tools/build`; `DEP` = `tools/deploy`; `HOST` = `apps/web/ui/host`;
   `DSS` = `apps/web/ui/design-system-sample`; `DS` = `libs/design-system`
 
 ## Rules for every task
@@ -35,77 +35,77 @@ description: "Task list for the shell and registry (Module Federation, versioned
 
 ## Phase 1: Setup
 
-- [ ] T001 `pnpm-workspace.yaml` catalog: add `'@module-federation/vite': 1.23.5`, `'@module-federation/runtime': 2.9.2`, `'@tanstack/react-router': 1.170.45`.
-- [ ] T002 [P] Scaffold `MF` (name `micro-frontend`, `type:lib`, exports `.`, scripts lint/typecheck/typecheck-unit/unit, dep `zod: catalog:`, devDeps `tools-lint`, `tools-test-isolated`; tsconfig, tsconfig.unit, vitest config `environment: 'node'`, eslint `env: 'browser'`).
-- [ ] T003 [P] Scaffold `DEP` (name `tools-deploy`, `type:tool`, bins `publish` → `bin/publish.js`, `serve-cdn` → `bin/serve-cdn.js`, scripts lint/typecheck/typecheck-unit/unit, dep `micro-frontend: workspace:*`, devDeps `tools-lint`, `tools-test-isolated`; tsconfigs, vitest, eslint `env: 'node'`).
-- [ ] T004 [P] Scaffold `SH` (name `shell`, `type:app`, scripts lint, typecheck, typecheck-unit, unit, `build: "build web"`, `publish: "publish --shell"`, typecheck-e2e, `e2e: "playwright test"`; deps `react`, `react-dom`, `@tanstack/react-router`, `@module-federation/runtime` (catalog), `micro-frontend`, `design-system` (workspace); devDeps `@types/react`, `@types/react-dom`, `tools-build`, `tools-deploy`, `tools-lint`, `tools-test-isolated`, `tools-test-e2e`; `build.config.ts` `federation: false`; tsconfigs incl. `tsconfig.e2e.json` (`tests/e2e/**`, fixtures), eslint `env: 'browser'`, `jsxA11y: 'strict'`).
-- [ ] T005 [P] Scaffold `DSS` (name `design-system-sample`, version `0.0.1`, `type:app`, scripts lint, typecheck, `build: "build web"`, `publish: "publish"`; `peerDependencies` + devDependencies `react`, `react-dom` (catalog), deps `design-system: workspace:*`, devDeps `@types/react*`, `tools-build`, `tools-deploy`, `tools-lint`; `build.config.ts` `chunks: { form: ['src/lazy'] }`).
-- [ ] T006 `BLD/package.json`: dep `@module-federation/vite: catalog:`, devDep `@module-federation/runtime: catalog:`; `DS/package.json` devDep `@module-federation/runtime: catalog:`. Run `pnpm install`; verify `grep -cE '^  vite@8.3.4\(' pnpm-lock.yaml` → 1. If release age blocks a package, STOP (§0.2) and propose options.
-- [ ] T007 `nx.json`: named input `"tool-deploy": ["{workspaceRoot}/tools/deploy/package.json", "{workspaceRoot}/tools/deploy/bin/**", "{workspaceRoot}/tools/deploy/src/**"]`; `targetDefaults.publish = { "cache": false, "dependsOn": ["build"] }`. `AGENTS.md` §1: list `tools/deploy`.
-- [ ] T008 Verify `pnpm nx show projects` includes `micro-frontend`, `tools-deploy`, `shell`, `design-system-sample` and no fixture projects; `pnpm nx show project shell --json` has `build`, `publish` (dependsOn build), `e2e`.
+- [X] T001 `pnpm-workspace.yaml`: packages + `"libs/*/*"` (for `libs/federation/core`); catalog: add `'@module-federation/vite': 1.23.5`, `'@module-federation/runtime': 2.9.2`, `'@tanstack/react-router': 1.170.45`.
+- [X] T002 [P] Scaffold `FC` (name `federation-core`, `type:lib`, exports `.`, scripts lint/typecheck/typecheck-unit/unit, dep `zod: catalog:`, devDeps `tools-lint`, `tools-test-isolated`; tsconfig, tsconfig.unit, vitest config `environment: 'node'`, eslint `env: 'browser'`).
+- [X] T003 [P] Scaffold `DEP` (name `tools-deploy`, `type:tool`, bins `publish` → `bin/publish.js`, `release` → `bin/release.js`, `serve-cdn` → `bin/serve-cdn.js`, scripts lint/typecheck/typecheck-unit/unit, dep `federation-core: workspace:*`, devDeps `tools-lint`, `tools-test-isolated`; tsconfigs, vitest, eslint `env: 'node'`).
+- [X] T004 [P] Scaffold `HOST` (name `host`, `type:app`, scripts lint, typecheck, typecheck-unit, unit, `build: "build web"`, `publish: "publish --host"`, `release: "release --registry registry/local.json"`, typecheck-e2e, `e2e: "playwright test"`; deps `react`, `react-dom`, `@tanstack/react-router`, `@module-federation/runtime` (catalog), `federation-core`, `design-system` (workspace); devDeps `@types/react`, `@types/react-dom`, `tools-build`, `tools-deploy`, `tools-lint`, `tools-test-isolated`, `tools-test-e2e`; `build.config.ts` `federation: false`; tsconfigs incl. `tsconfig.e2e.json` (`tests/e2e/**`, fixtures), eslint `env: 'browser'`, `jsxA11y: 'strict'`).
+- [X] T005 [P] Scaffold `DSS` (name `design-system-sample`, version `0.0.1`, `type:app`, scripts lint, typecheck, `build: "build web"`, `publish: "publish"`; `peerDependencies` + devDependencies `react`, `react-dom` (catalog), deps `design-system: workspace:*`, devDeps `@types/react*`, `tools-build`, `tools-deploy`, `tools-lint`; `build.config.ts` `chunks: { form: ['src/lazy'] }`).
+- [X] T006 `BLD/package.json`: dep `@module-federation/vite: catalog:`, devDep `@module-federation/runtime: catalog:`; `DS/package.json` devDep `@module-federation/runtime: catalog:`. Run `pnpm install`; verify `grep -cE '^  vite@8.3.4\(' pnpm-lock.yaml` → 1. If release age blocks a package, STOP (§0.2) and propose options.
+- [X] T007 `nx.json`: named input `"tool-deploy": ["{workspaceRoot}/tools/deploy/package.json", "{workspaceRoot}/tools/deploy/bin/**", "{workspaceRoot}/tools/deploy/src/**"]`; `targetDefaults.publish = { "cache": false, "dependsOn": ["build"] }`. `AGENTS.md` §1: list `tools/deploy`.
+- [X] T008 Verify `pnpm nx show projects` includes `federation-core`, `tools-deploy`, `host`, `design-system-sample` and no fixture projects; `pnpm nx show project host --json` has `build`, `publish` (dependsOn build), `e2e`.
 
 ---
 
 ## Phase 2: Foundational
 
-- [ ] T009 [P] `MF/src/{contract,registry,resolve,overrides,index}.ts`: `MicroFrontendModule`, `MountProps` (data-model, verbatim); `parseRegistry(unknown)` (zod; rules from data-model: "ids `[a-z0-9-]+` and unique; `path` matches `^/capstone(/[a-z0-9-]+)+$` and no path is a prefix of another (segment-wise); `location` is a valid URL ending in `/`; `name` non-empty; unknown fields rejected"; messages from `contracts/registry.md`); `resolve(registry, pathname)` (home / entry + basePath + path / notFound; trailing slash ignored, case-sensitive); `parseOverrides(search, stored)` + `applyOverrides(registry, overrides)`. Unit tests per rule and message, plus type assertions (`expectTypeOf`, `@ts-expect-error` for a module without `unmount`).
-- [ ] T010 [P] `BLD/src/config.ts`: `federation?: boolean` (web only; `node` → config error naming the field), default `true`. `BLD/src/federation.ts`: `federationOptions(cwd, packageJson, entry)` → `{ name: <package name, non-[a-zA-Z0-9_] → _>, filename: 'remoteEntry.js', exposes: { './mount': entry }, shared: { <peer>: { singleton: true, requiredVersion: <peer range> } }, manifest: true, dts: false }`; `BLD/src/web.ts` adds `federation(...)` when enabled. Turn off `mf-stats.json` and `.vite/manifest.json` by configuration; if the plugin cannot, STOP and propose options. Unit tests (name sanitizing, peers → shared, disabled for `federation: false`).
-- [ ] T011 `BLD/src/plugins/output.ts` + `BLD/src/cli.ts`: after the web bundle is written, list the output folder; allowed `*.js` and `mf-manifest.json`; else fail `<file>: web output may contain only JavaScript and mf-manifest.json` and remove the output folder. Replace the bundle-hook `.js` check. Unit test for the checker.
-- [ ] T012 `BLD/fixtures/web` peers `react`/`react-dom`; `BLD/fixtures/shell/index.html` + loader load the sample through `@module-federation/runtime` (`createInstance` providing react, react/jsx-runtime, react-dom, react-dom/client; `registerRemotes`; `loadRemote('<name>/mount')`). Update `BLD/fixtures/tests/e2e/web.spec.ts` output assertion to "JavaScript + mf-manifest.json". Run lint, typecheck, typecheck-unit, unit, typecheck-e2e, e2e for `tools-build` (after `pnpm nx reset`).
-- [ ] T013 `DS/fixtures/sample-app/package.json` peers `react`/`react-dom`; `DS/fixtures/shell` loads through the runtime as in T012; update the output assertion in `DS/fixtures/tests/e2e/lifecycle.spec.ts`. Run `design-system` e2e.
-- [ ] T014 [P] `DEP/src/{paths,publish,serve}.ts`, `DEP/bin/{publish,serve-cdn}.js`: behavior and messages per `contracts/deploy-cli.md` (app id = federation name `_`→`-`; immutability; `--shell` writes `<cdn>/capstone/index.html` from `host/index.html` replacing `%SHELL_ENTRY%` and `%REGISTRY_URL%`; `--registry <file>` validates with `parseRegistry`; `--cdn`, `--version`; `serve-cdn` headers). Unit tests with temp folders (copy, refuse overwrite, missing build, registry validation, page rendering) and an HTTP test of `serve-cdn` headers on a free port.
+- [X] T009 [P] `FC/src/{contract,registry,resolve,overrides,index}.ts`: `MicroFrontendModule`, `MountProps` (data-model, verbatim); `parseRegistry(unknown)` (zod; rules from data-model: "ids `[a-z0-9-]+` and unique; `path` matches `^/capstone(/[a-z0-9-]+)+$` and no path is a prefix of another (segment-wise); `location` is a valid URL ending in `/`; `name` non-empty; unknown fields rejected"; messages from `contracts/registry.md`); `resolve(registry, pathname)` (home / entry + basePath + path / notFound; trailing slash ignored, case-sensitive); `parseOverrides(search, stored)` + `applyOverrides(registry, overrides)`. Unit tests per rule and message, plus type assertions (`expectTypeOf`, `@ts-expect-error` for a module without `unmount`).
+- [X] T010 [P] `BLD/src/config.ts`: `federation?: boolean` (web only; `node` → config error naming the field), default `true`. `BLD/src/federation.ts`: `federationOptions(cwd, packageJson, entry)` → `{ name: <package name, non-[a-zA-Z0-9_] → _>, filename: 'remoteEntry.js', exposes: { './mount': entry }, shared: { <peer>: { singleton: true, requiredVersion: <peer range> } }, manifest: true, dts: false }`; `BLD/src/web.ts` adds `federation(...)` when enabled. `mf-stats.json` and `.vite/manifest.json` cannot be turned off (option B chosen: allowed in build output, not published). Unit tests (name sanitizing, peers → shared, disabled for `federation: false`).
+- [X] T011 `BLD/src/plugins/output.ts` + `BLD/src/cli.ts`: after the web bundle is written, list the output folder; allowed `*.js`, `mf-manifest.json`, `mf-stats.json`, `.vite/manifest.json` (option B, 2026-10-19); else fail `<file>: web output may contain only JavaScript and federation metadata (mf-manifest.json, mf-stats.json, .vite/manifest.json)` and remove the output folder. Replace the bundle-hook `.js` check. Unit test for the checker.
+- [X] T012 `BLD/fixtures/web` peers `react`/`react-dom`; `BLD/fixtures/shell/index.html` + loader load the sample through `@module-federation/runtime` (`createInstance` providing react, react/jsx-runtime, react-dom, react-dom/client; `registerRemotes`; `loadRemote('<name>/mount')`). Update `BLD/fixtures/tests/e2e/web.spec.ts` output assertion (JavaScript + the allowed metadata) and assert `remoteEntry.js` and `mf-manifest.json` exist (proves federation is wired in). Run lint, typecheck, typecheck-unit, unit, typecheck-e2e, e2e for `tools-build` (after `pnpm nx reset`).
+- [X] T013 `DS/fixtures/sample-app/package.json` peers `react`/`react-dom`; `DS/fixtures/shell` loads through the runtime as in T012; update the output assertion in `DS/fixtures/tests/e2e/lifecycle.spec.ts`. Run `design-system` e2e.
+- [X] T014 [P] `DEP/src/{paths,publish,release,serve}.ts`, `DEP/bin/{publish,release,serve-cdn}.js`: behavior and messages per `contracts/deploy-cli.md` (app id = federation name `_`→`-`; copy only `*.js` + `mf-manifest.json`; immutability; `--host` writes `<cdn>/capstone/index.html` from `page/index.html` replacing `%HOST_ENTRY%` and `%REGISTRY_URL%`; `release --registry <file>` validates with `parseRegistry`, checks local locations are published, copies to `registry.json`; `--cdn`, `--version`; `serve-cdn` headers). Unit tests with temp folders (copy, refuse overwrite, missing build, registry validation, page rendering) and an HTTP test of `serve-cdn` headers on a free port.
 
 ---
 
 ## Phase 3: User Story 1 - Open a micro-frontend by URL (Priority: P1) 🎯 MVP
 
-**Independent test**: publish the sample + shell to a temp CDN, open its path and a deep link, home, not found.
+**Independent test**: publish the sample + host to a temp CDN, open its path and a deep link, home, not found.
 
 - [ ] T015 [P] [US1] `DSS/src/{main.tsx,lazy/Form.tsx}`: from `DS/fixtures/sample-app` (import `design-system` by name; `mount`/`unmount` typed with `MicroFrontendModule`/`MountProps`; show `props.path`). Build and publish locally (`pnpm nx run design-system-sample:publish`).
-- [ ] T016 [US1] `SH/src/loader.ts`: one cached module promise per entry id (dropped on failure), 10 s timeout (`<name> took longer than 10 seconds to load`), contract check (`mount`/`unmount` functions, else `<name> does not export mount and unmount`), federation instance providing react, react/jsx-runtime, react-dom, react-dom/client, @tanstack/react-router. `SH/src/registry.ts`: `loadRegistry(url)` (fetch → `parseRegistry` → `applyOverrides`). Unit tests with fakes.
-- [ ] T017 [US1] `SH/src/{main.tsx,router.tsx,host.tsx,views/*.tsx}`: read registry URL from `<meta name="mfe-registry">`; TanStack Router routes `/capstone`, `/capstone/$app`, `/capstone/$app/$`, not found; pending = announced `role="status"` "Loading <name>…"; error component = `role="alert"` naming the entry + "Try again" (invalidates the cached module); `Host` mounts into `<div data-mfe-container>`, effect keyed by entry id only, `navigate` via ref, `onError` → error view, unmount before leaving; site frame (design system: title, nav links to entries, `<main tabIndex={-1}>` focused on view change, `document.title` per view); site error view for registry failures.
-- [ ] T018 [US1] `SH/host/index.html` (`%SHELL_ENTRY%`, `%REGISTRY_URL%`, `lang`, title) and `SH/registry/local.json` (entry `design-system-sample`, path `/capstone/design-system`, location `/design-system-sample/0.0.1/`).
-- [ ] T019 [US1] `SH/playwright.config.ts` (createE2EConfig; webServer `serve-cdn --dir <workspace>/dist/reports/apps/web/ui/shell/e2e-cdn --port 4350`), `SH/tests/e2e/global-setup.ts` (build + publish shell, `DSS`, and test fixtures into that CDN; publish `SH/tests/e2e/fixtures/registry.json`), `SH/tests/e2e/open.spec.ts`: deep link receives basePath + path; home lists entries; not found; loading announced; axe 0; titles; focus on `<main>`.
-- [ ] T020 [US1] Run `pnpm nx run shell:e2e` (after `pnpm nx reset`); port 4350 freed.
+- [ ] T016 [US1] `HOST/src/loader.ts`: one cached module promise per entry id (dropped on failure), 10 s timeout (`<name> took longer than 10 seconds to load`), contract check (`mount`/`unmount` functions, else `<name> does not export mount and unmount`), federation instance providing react, react/jsx-runtime, react-dom, react-dom/client, @tanstack/react-router. `HOST/src/registry.ts`: `loadRegistry(url)` (fetch → `parseRegistry` → `applyOverrides`). Unit tests with fakes.
+- [ ] T017 [US1] `HOST/src/{main.tsx,router.tsx,slot.tsx,views/*.tsx}`: read registry URL from `<meta name="mfe-registry">`; TanStack Router routes `/capstone`, `/capstone/$app`, `/capstone/$app/$`, not found; pending = announced `role="status"` "Loading <name>…"; error component = `role="alert"` naming the entry + "Try again" (invalidates the cached module); `Slot` mounts into `<div data-mfe-container>`, effect keyed by entry id only, `navigate` via ref, `onError` → error view, unmount before leaving; site frame (design system: title, nav links to entries, `<main tabIndex={-1}>` focused on view change, `document.title` per view); site error view for registry failures.
+- [ ] T018 [US1] `HOST/page/index.html` (`%HOST_ENTRY%`, `%REGISTRY_URL%`, `lang`, title) and `HOST/registry/local.json` (entry `design-system-sample`, path `/capstone/design-system`, location `/design-system-sample/0.0.1/`).
+- [ ] T019 [US1] `HOST/playwright.config.ts` (createE2EConfig; webServer `serve-cdn --dir <workspace>/dist/reports/apps/web/ui/host/e2e-cdn --port 4350`), `HOST/tests/e2e/global-setup.ts` (build + publish host, `DSS`, and test fixtures into that CDN; `release --registry HOST/tests/e2e/fixtures/registry.json`), `HOST/tests/e2e/open.spec.ts`: deep link receives basePath + path; home lists entries; not found; loading announced; axe 0; titles; focus on `<main>`.
+- [ ] T020 [US1] Run `pnpm nx run host:e2e` (after `pnpm nx reset`); port 4350 freed.
 
 ---
 
 ## Phase 4: User Story 2 - Links and history (Priority: P2)
 
-- [ ] T021 [P] [US2] `SH/tests/e2e/fixtures/apps/nav-sample/`: micro-frontend with inner links (own router-free `history.pushState` + `popstate` handling) and a button calling `props.navigate('/capstone/design-system')`; increments `window.__mounts`.
-- [ ] T022 [US2] `SH/tests/e2e/navigation.spec.ts`: A → B, back, forward (1 mount per switch; previous container empty; 0 of its `style[data-ds-style]`); inner navigation and back within A without remount; `navigate` switch recorded in history; returning does not re-download (`mf-manifest.json` requested once per entry); hover/focus preload requests the manifest without mounting; rapid A → B → C mounts only C.
-- [ ] T023 [US2] Run shell e2e.
+- [ ] T021 [P] [US2] `HOST/tests/e2e/fixtures/apps/nav-sample/`: micro-frontend with inner links (own router-free `history.pushState` + `popstate` handling) and a button calling `props.navigate('/capstone/design-system')`; increments `window.__mounts`.
+- [ ] T022 [US2] `HOST/tests/e2e/navigation.spec.ts`: A → B, back, forward (1 mount per switch; previous container empty; 0 of its `style[data-ds-style]`); inner navigation and back within A without remount; `navigate` switch recorded in history; returning does not re-download (`mf-manifest.json` requested once per entry); hover/focus preload requests the manifest without mounting; rapid A → B → C mounts only C.
+- [ ] T023 [US2] Run host e2e.
 
 ---
 
 ## Phase 5: User Story 3 - Failures and loading (Priority: P3)
 
-- [ ] T024 [P] [US3] Fixtures in `SH/tests/e2e/fixtures/apps/`: `no-unmount` (exports only `mount`), `throws-on-mount`, `reports-error` (calls `onError` after mount), registered in the test registry with `missing` (location without a build).
-- [ ] T025 [US3] `SH/tests/e2e/failures.spec.ts`: each case shows the alert naming the entry and reason, "Try again" works once the cause is fixed (Playwright `page.route` to block, then allow), navigation to a healthy entry works; a stalled manifest (`page.route` never fulfilled) shows the timeout message within 10 s (use Playwright's clock control, not real waiting, if it fits; otherwise STOP and discuss); unreachable / invalid registry → site error.
-- [ ] T026 [US3] Run shell e2e.
+- [ ] T024 [P] [US3] Fixtures in `HOST/tests/e2e/fixtures/apps/`: `no-unmount` (exports only `mount`), `throws-on-mount`, `reports-error` (calls `onError` after mount), registered in the test registry with `missing` (location without a build).
+- [ ] T025 [US3] `HOST/tests/e2e/failures.spec.ts`: each case shows the alert naming the entry and reason, "Try again" works once the cause is fixed (Playwright `page.route` to block, then allow), navigation to a healthy entry works; a stalled manifest (`page.route` never fulfilled) shows the timeout message within 10 s (use Playwright's clock control, not real waiting, if it fits; otherwise STOP and discuss); unreachable / invalid registry → site error.
+- [ ] T026 [US3] Run host e2e.
 
 ---
 
 ## Phase 6: User Story 4 - Shared libraries (Priority: P4)
 
-- [ ] T027 [P] [US4] Fixture `SH/tests/e2e/fixtures/apps/peer-mismatch/` with peer `react: "^19.4.0"` (shell provides 19.3.1). If Module Federation does not fall back to the fixture's own copy for a range neither satisfies, STOP and report before changing the design.
-- [ ] T028 [US4] `SH/tests/e2e/shared.spec.ts`: visiting `DSS` and `nav-sample` downloads React once (no React chunk requested from either micro-frontend); `peer-mismatch` requests its own React chunk only when visited and works; `DSS` in the shell keeps its 006 behavior (themes, lazy `form` chunk, popover inside the container, 0 styles after leaving).
-- [ ] T029 [US4] Run shell e2e.
+- [ ] T027 [P] [US4] Fixture `HOST/tests/e2e/fixtures/apps/peer-mismatch/` with peer `react: "^19.4.0"` (host provides 19.3.1). If Module Federation does not fall back to the fixture's own copy for a range neither satisfies, STOP and report before changing the design.
+- [ ] T028 [US4] `HOST/tests/e2e/shared.spec.ts`: visiting `DSS` and `nav-sample` downloads React once (no React chunk requested from either micro-frontend); `peer-mismatch` requests its own React chunk only when visited and works; `DSS` in the host keeps its 006 behavior (themes, lazy `form` chunk, popover inside the container, 0 styles after leaving).
+- [ ] T029 [US4] Run host e2e.
 
 ---
 
 ## Phase 7: User Story 5 - Publish, register, override (Priority: P5)
 
-- [ ] T030 [P] [US5] `SH/tests/e2e/release.spec.ts`: publish `DSS` build as `--version 0.0.1` and `0.0.2` (fixture variant showing its version), switch the test registry's `location` between them, reload → the shown version changes; second publish of an existing version fails with the immutability message (spawn the bin).
-- [ ] T031 [US5] Override: `SH/src/overrides-banner.tsx` (visible banner "Override active: <id> → <location>", "Clear"); `SH/tests/e2e/override.spec.ts`: `?mfe-override=design-system-sample=<0.0.2 location>` affects only that entry, banner shown, "Clear" restores.
-- [ ] T032 [US5] Run shell e2e; `pnpm nx run-many -t lint typecheck typecheck-unit unit -p micro-frontend tools-deploy tools-build shell design-system-sample`.
+- [ ] T030 [P] [US5] `HOST/tests/e2e/release.spec.ts`: publish `DSS` build as `--version 0.0.1` and `0.0.2` (fixture variant showing its version), switch the test registry's `location` between them with `release`, reload → the shown version changes; second publish of an existing version fails with the immutability message (spawn the bin).
+- [ ] T031 [US5] Override: `HOST/src/overrides-banner.tsx` (visible banner "Override active: <id> → <location>", "Clear"); `HOST/tests/e2e/override.spec.ts`: `?mfe-override=design-system-sample=<0.0.2 location>` affects only that entry, banner shown, "Clear" restores.
+- [ ] T032 [US5] Run host e2e; `pnpm nx run-many -t lint typecheck typecheck-unit unit -p federation-core tools-deploy tools-build host design-system-sample`.
 
 ---
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
 - [ ] T033 `.specify/memory/constitution.md` 1.5.0 → 1.6.0 (research R9) with Sync Impact Report.
-- [ ] T034 [P] Docs: `BLD/README.md` (federated web output, peers shared, `federation: false`, build vs publish), note in `specs/005-finish-tools-build/contracts/micro-frontend.md` pointing to `specs/007-shell-registry/contracts/micro-frontend.md`, `DEP/README.md`, `MF/README.md`, `SH/README.md` (registry, overrides, local run with `serve-cdn`).
+- [ ] T034 [P] Docs: `BLD/README.md` (federated web output, peers shared, `federation: false`, build vs publish), note in `specs/005-finish-tools-build/contracts/micro-frontend.md` pointing to `specs/007-shell-registry/contracts/micro-frontend.md`, `DEP/README.md`, `FC/README.md`, `HOST/README.md` (registry, overrides, local run with `serve-cdn`).
 - [ ] T035 Research R11 (implementation findings, workarounds) and quickstart updates.
 - [ ] T036 `pnpm nx reset`; `pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional typecheck-e2e e2e`; `run-many` of default targets for all projects if `affected` misses shared changes; quickstart §5.
 - [ ] T037 Final report per AGENTS.md §9.
@@ -116,8 +116,8 @@ description: "Task list for the shell and registry (Module Federation, versioned
 
 - Phase 1 → Phase 2 → US1 → US2 → US3 → US4 → US5 → Polish.
 - T009 before T014 (registry validation) and T016; T010–T011 before T012–T013 and T015; T014 before T019.
-- US2–US5 build on US1's shell and e2e harness; they are independent of each other except shared fixtures.
-- Same-file sequencing: `BLD/src/web.ts` and `BLD/src/cli.ts` (T010, T011); `SH/tests/e2e/fixtures/registry.json` (T019, T021, T024, T027, T030).
+- US2–US5 build on US1's host and e2e harness; they are independent of each other except shared fixtures.
+- Same-file sequencing: `BLD/src/web.ts` and `BLD/src/cli.ts` (T010, T011); `HOST/tests/e2e/fixtures/registry.json` (T019, T021, T024, T027, T030).
 
 ### Parallel Opportunities
 
@@ -126,5 +126,5 @@ description: "Task list for the shell and registry (Module Federation, versioned
 
 ## Implementation Strategy
 
-MVP = Phases 1–3 (federated builds, deploy tool, contract library, shell opening micro-frontends by URL).
+MVP = Phases 1–3 (federated builds, deploy tool, contract library, host opening micro-frontends by URL).
 Then navigation, failures, sharing, release/override, polish. Stop for review after each phase.

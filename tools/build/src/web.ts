@@ -1,4 +1,5 @@
 import { sep } from 'node:path';
+import { federation, type ModuleFederationOptions } from '@module-federation/vite';
 import type { InlineConfig } from 'vite';
 import type { ResolvedConfig } from './config.ts';
 import { assetsPlugin } from './plugins/assets.ts';
@@ -17,7 +18,12 @@ export function chunkGroups(config: ResolvedConfig): ChunkGroup[] {
   }));
 }
 
-export function webOptions(config: ResolvedConfig, root: string, outDir: string): InlineConfig {
+export function webOptions(
+  config: ResolvedConfig,
+  root: string,
+  outDir: string,
+  federated?: ModuleFederationOptions,
+): InlineConfig {
   const groups = chunkGroups(config);
   return {
     configFile: false,
@@ -26,7 +32,12 @@ export function webOptions(config: ResolvedConfig, root: string, outDir: string)
     logLevel: 'warn',
     mode: 'production',
     define: { 'process.env.NODE_ENV': '"production"' },
-    plugins: [noCssPlugin(root), depsPlugin('web', root), assetsPlugin(config.assetInlineLimit, root)],
+    plugins: [
+      noCssPlugin(root),
+      depsPlugin('web', root),
+      assetsPlugin(config.assetInlineLimit, root),
+      ...(federated ? [federation(federated)] : []),
+    ],
     build: {
       outDir,
       emptyOutDir: true,

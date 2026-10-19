@@ -2,11 +2,13 @@ import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { build, createLogger, type InlineConfig, type Logger } from 'vite';
 import { formatError } from './errors.ts';
+import { federationOptions, type FederatedPackage } from './federation.ts';
 import { parseAppType, resolveConfig, type ResolvedConfig } from './config.ts';
 import { collectDependencies, createManifest, type AppPackage } from './manifest.ts';
 import { nodeOptions } from './node.ts';
 import { findWorkspaceRoot, outputDir } from './paths.ts';
 import type { ExternalUse } from './plugins/deps.ts';
+import { disallowedOutput, outputMessage } from './plugins/output.ts';
 import { webOptions } from './web.ts';
 
 // The CLI prints the one failure message itself, so Vite's own error lines are dropped
@@ -27,6 +29,17 @@ async function buildNode(config: ResolvedConfig, root: string, outDir: string): 
   writeFileSync(join(outDir, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
 }
 
+async function buildWeb(config: ResolvedConfig, root: string, outDir: string): Promise<void> {
+  const packageFile = join(config.cwd, 'package.json');
+  const federated = config.federation
+    ? federationOptions(JSON.parse(readFileSync(packageFile, 'utf8')) as FederatedPackage, packageFile, config.entry)
+    : undefined;
+  await bundle(webOptions(config, root, outDir, federated));
+  // Some plugin output is written after the bundle hooks, so the folder itself is checked
+  const disallowed = disallowedOutput(outDir);
+  if (disallowed.length > 0) throw new Error(disallowed.map(outputMessage).join('\n'));
+}
+
 async function run(args: readonly string[], cwd: string): Promise<void> {
   const type = parseAppType(args);
   const root = findWorkspaceRoot(cwd);
@@ -35,7 +48,7 @@ async function run(args: readonly string[], cwd: string): Promise<void> {
   const config = await resolveConfig(type, cwd);
   rmSync(outDir, { recursive: true, force: true });
   try {
-    if (type === 'web') await bundle(webOptions(config, root, outDir));
+    if (type === 'web') await buildWeb(config, root, outDir);
     else await buildNode(config, root, outDir);
   } catch (error) {
     rmSync(outDir, { recursive: true, force: true });

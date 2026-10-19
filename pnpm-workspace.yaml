@@ -25,6 +25,9 @@ catalog:
   '@terrazzo/parser': 2.9.0
   '@terrazzo/plugin-css': 2.9.0
   '@terrazzo/cli': 2.9.0
+  '@module-federation/vite': 1.23.5
+  '@module-federation/runtime': 2.9.2
+  '@tanstack/react-router': 1.170.45
 
 overrides:
   # pinned versions to avoid dependabot alerts
@@ -46,6 +49,7 @@ packages:
   - "apps/web/ui/*"
   - "apps/platform/*"
   - "libs/*"
+  - "libs/*/*"
   - "packages/*"
   - "tools/*"
   - "tools/test/*"

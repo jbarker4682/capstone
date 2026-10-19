@@ -35,8 +35,11 @@ describe('validateConfig', () => {
       entry: join(cwd, 'src/main.tsx'),
       chunks: [],
       assetInlineLimit: 8192,
+      federation: true,
     });
     expect(validateConfig('node', cwd).entry).toBe(join(cwd, 'src/main.ts'));
+    expect(validateConfig('node', cwd).federation).toBe(false);
+    expect(validateConfig('web', cwd, { federation: false }).federation).toBe(false);
   });
 
   it('resolves chunk paths from the project root', () => {
@@ -51,12 +54,13 @@ describe('validateConfig', () => {
     [{ chunks: { catalog: [] } }, "build.config.ts: 'chunks.catalog' must be a non-empty list of project paths"],
     [{ assetInlineLimit: -1 }, "build.config.ts: 'assetInlineLimit' must be a non-negative number"],
     [{ entry: 1 }, "build.config.ts: 'entry' must be a string"],
+    [{ federation: 'yes' }, "build.config.ts: 'federation' must be true or false"],
     [{ entry: 'src/missing.tsx' }, "entry 'src/missing.tsx' does not exist"],
   ])('rejects %j for web', (raw, message) => {
     expect(() => validateConfig('web', cwd, raw)).toThrow(message);
   });
 
-  it.each(['chunks', 'assetInlineLimit'])('rejects web-only field %s on a node build', (field) => {
+  it.each(['chunks', 'assetInlineLimit', 'federation'])('rejects web-only field %s on a node build', (field) => {
     expect(() => validateConfig('node', cwd, { [field]: {} })).toThrow(
       `build.config.ts: '${field}' is only supported for web builds`,
     );

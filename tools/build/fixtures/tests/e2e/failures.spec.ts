@@ -16,7 +16,9 @@ function prepend(dir: string, file: string, line: string): void {
 function expectFailure(dir: string, args: string[], message: string | RegExp): void {
   const result = build(dir, args);
   expect(result.status).toBe(1);
-  if (typeof message === 'string') expect(result.stderr.trim()).toBe(message);
+  // Our message must be there; third-party plugins may add their own lines (e.g. Module Federation's
+  // idle-timeout warning when a guard stops the build), which is not our contract
+  if (typeof message === 'string') expect(result.stderr).toContain(message);
   else expect(result.stderr).toMatch(message);
   expect(existsSync(outputOf(dir))).toBe(false);
 }

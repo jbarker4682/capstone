@@ -38,6 +38,7 @@
     "react-aria-components": "catalog:"
   },
   "devDependencies": {
+    "@module-federation/runtime": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "react": "catalog:",
