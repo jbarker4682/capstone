@@ -44,8 +44,14 @@ These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, s
   - `tools/lint` (ESLint 9, flat config), `tools/build`, `tools/design-tokens` (Terrazzo), `tools/deploy` (publish / release / local CDN), `tools/test/{common,isolated,e2e}`
   - Projects call the **tool's bin/interface**, never the underlying library directly.
     If a project needs a lint/build/test capability that doesn't exist, extend the tool package — don't import eslint/vitest/etc. into the consumer.
+    A tool package also exports the types its consumers can reasonably be expected to need (e.g. `tools-test-e2e` re-exports Playwright's `Page`, `Locator`, `Route`), so consumers never import the underlying library for types.
   - Tool projects hold **tooling only**: nothing from `tools/*` may end up in an application's runtime output.
     Test helpers imported by test files (e.g. `tools-test-e2e`'s `checkA11y`) are tooling. Runtime code (UI, design system, contract types) lives in `libs/*`, `packages/*`, or `apps/*`.
+- Web apps: `apps/web/ui/<name>/app` (project `<name>-app`) and, when it has e2e tests, `apps/web/ui/<name>/e2e`
+  (project `<name>-e2e`, tag `type:e2e`). Test micro-frontends live in the e2e project's `fixtures/`, never inside an app.
+  - `host-e2e` owns host behavior (routing, loading, failures, sharing, release), using its own test micro-frontends.
+  - Each real app's `<name>-e2e` owns that app's own user journeys, run through the deployed host.
+  - The build → deploy → test steps move into a test tool when a second e2e project needs them.
 - Outputs: build → `dist/{projectRoot}/`; test reports → `dist/reports/{projectRoot}/{unit|functional|e2e}/` — never inside a project's source or build output.
 - Source of truth for project graph: `pnpm nx show projects` / `pnpm nx graph --file=stdout`.
 

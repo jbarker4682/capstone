@@ -7,7 +7,7 @@
 ## 1. Library and tools
 
 ```bash
-pnpm nx run-many -t lint typecheck typecheck-unit unit -p federation-core tools-deploy tools-build host design-system-sample
+pnpm nx run-many -t lint typecheck typecheck-unit unit -p federation-core tools-deploy tools-build host-app host-e2e design-system-sample-app
 ```
 
 Registry validation messages (contracts/registry.md), path resolution, override parsing, federated
@@ -16,17 +16,17 @@ web options (peer → shared) are unit-tested.
 ## 2. Build and publish locally
 
 ```bash
-pnpm nx run-many -t publish -p design-system-sample host   # publish dependsOn build
-pnpm nx run host:release                                  # release --registry registry/local.json
+pnpm nx run-many -t publish -p design-system-sample-app host-app   # publish dependsOn build
+pnpm nx run host-app:release                                      # release --registry registry/local.json
 ```
 
-Expected: `dist/cdn/design-system-sample/<version>/`, `dist/cdn/host/<version>/`, `dist/cdn/capstone/index.html`, `dist/cdn/registry.json`;
+Expected: `dist/cdn/design-system-sample-app/<version>/`, `dist/cdn/host-app/<version>/`, `dist/cdn/capstone/index.html`, `dist/cdn/registry.json`;
 re-publishing the same version fails with the immutability message.
 
 ## 3. End to end (US1–US5)
 
 ```bash
-pnpm nx run host:e2e
+pnpm nx run host-e2e:e2e   # builds, deploys to dist/reports/apps/web/ui/host/e2e/cdn, then tests
 ```
 
 Expected: deep links; home and not found; A → B → back → forward with exactly one mount per switch and

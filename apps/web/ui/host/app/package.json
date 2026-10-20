@@ -1,5 +1,5 @@
 {
-  "name": "host",
+  "name": "host-app",
   "version": "0.0.1",
   "private": true,
   "type": "module",
@@ -10,22 +10,12 @@
     "unit": "vitest run --passWithNoTests",
     "build": "build web",
     "publish": "publish --host",
-    "release": "release --registry registry/local.json",
-    "typecheck-e2e": "tsc -p tsconfig.e2e.json --pretty false",
-    "e2e-deploy": "node tests/e2e/deploy.ts",
-    "e2e": "playwright test"
+    "release": "release --registry registry/local.json"
   },
   "nx": {
-    "tags": ["type:app"],
-    "targets": {
-      "e2e-deploy": {
-        "cache": false,
-        "dependsOn": ["build", { "projects": ["design-system-sample"], "target": "build" }]
-      },
-      "e2e": {
-        "dependsOn": ["typecheck-e2e", "e2e-deploy"]
-      }
-    }
+    "tags": [
+      "type:app"
+    ]
   },
   "dependencies": {
     "@module-federation/runtime": "catalog:",
@@ -41,7 +31,6 @@
     "tools-build": "workspace:*",
     "tools-deploy": "workspace:*",
     "tools-lint": "workspace:*",
-    "tools-test-e2e": "workspace:*",
     "tools-test-isolated": "workspace:*"
   }
 }

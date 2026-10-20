@@ -1,0 +1,19 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "design-system-sample",
+      "name": "Design system sample",
+      "path": "/capstone/design-system",
+      "location": "/design-system-sample-app/0.0.1/",
+      "description": "Form components from the design system"
+    },
+    {
+      "id": "nav-sample",
+      "name": "Nav sample",
+      "path": "/capstone/nav",
+      "location": "/nav-sample/0.0.1/",
+      "description": "Inner links and navigate for the navigation tests"
+    }
+  ]
+}

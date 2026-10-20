@@ -46,7 +46,7 @@ overrides:
   yaml: 2.9.1
 
 packages:
-  - "apps/web/ui/*"
+  - "apps/web/ui/*/*"
   - "apps/platform/*"
   - "libs/*"
   - "libs/*/*"

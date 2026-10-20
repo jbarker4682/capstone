@@ -43,6 +43,8 @@ Arguments: `$ARGUMENTS`
      `git switch -c <branch>`, then `git push -u origin <branch>` (publishes the branch at `main`'s commit;
      uncommitted work stays local).
 5. Report the issue URL and branch.
+6. Run `/speckit-implement` scoped to this phase (its checks: prerequisites, checklists, extension hooks,
+   context). Post the phase's implementation plan and stop for approval (`AGENTS.md` §0.1); implement one phase only.
 
 ## `start issue <N>`
 

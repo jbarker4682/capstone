@@ -1,7 +1,7 @@
 import { checkA11y, expect, test } from 'tools-test-e2e';
 
 const SAMPLE = '/capstone/design-system';
-const SAMPLE_MANIFEST = '**/design-system-sample/0.0.1/mf-manifest.json';
+const SAMPLE_MANIFEST = '**/design-system-sample-app/0.0.1/mf-manifest.json';
 
 test.describe('open a micro-frontend by URL', () => {
   test('a deep link mounts the owning micro-frontend with its base path and the full path', async ({ page }) => {

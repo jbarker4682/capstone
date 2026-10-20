@@ -3,7 +3,17 @@ import { expect as baseExpect, type Page } from '@playwright/test';
 import type { AxeResults } from 'axe-core';
 import { toHaveNoViolations } from 'tools-test-common/a11y';
 
-export { test } from '@playwright/test';
+export {
+  test,
+  type BrowserContext,
+  type Locator,
+  type Page,
+  type Request,
+  type Response,
+  type Route,
+  type TestInfo,
+} from '@playwright/test';
+export type { AxeResults } from 'axe-core';
 export const expect = baseExpect.extend({ toHaveNoViolations });
 
 export interface CheckA11yOptions {

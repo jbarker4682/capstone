@@ -17,8 +17,9 @@ description: "Task list for the host and registry (Module Federation, versioned 
 
 - **[P]**: Can run in parallel (different files, no dependencies)
 - **[Story]**: Which user story this task belongs to (US1–US5)
-- `FC` = `libs/federation/core`; `BLD` = `tools/build`; `DEP` = `tools/deploy`; `HOST` = `apps/web/ui/host`;
-  `DSS` = `apps/web/ui/design-system-sample`; `DS` = `libs/design-system`
+- `FC` = `libs/federation/core`; `BLD` = `tools/build`; `DEP` = `tools/deploy`; `HOST` = `apps/web/ui/host/app` (project `host-app`);
+  `HOSTE2E` = `apps/web/ui/host/e2e` (project `host-e2e`); `DSS` = `apps/web/ui/design-system-sample/app` (project `design-system-sample-app`); `DS` = `libs/design-system`
+- Layout change in Phase 4 (research R11, "App layout"): each app is `<name>/app`, with its e2e tests in `<name>/e2e`. Done tasks (T001–T020) keep the paths and project names of the old flat layout (`apps/web/ui/host`, `host`, `design-system-sample`, e2e under `HOST/tests/e2e/`).
 
 ## Rules for every task
 
@@ -27,7 +28,7 @@ description: "Task list for the host and registry (Module Federation, versioned 
 - Messages verbatim from `contracts/registry.md` and `contracts/deploy-cli.md`.
 - Named exports only (framework-required defaults in `playwright.config.ts` / `global-setup.ts` excepted); relative imports inside a project; other projects by package name.
 - Every workaround: inline comment + research R11 entry (memory rule). No retries, waits, or timeouts added to tests to make them pass; investigate root causes.
-- Test file patterns stay as today (unit `src/**/*.unit.ts(x)`, e2e `tests/e2e/*.spec.ts`); type assertions go in unit files (`expectTypeOf` / `@ts-expect-error` in `test()` blocks).
+- Test file patterns stay as today (unit `src/**/*.unit.ts(x)`, e2e `tests/e2e/*.spec.ts`; in an `<name>/e2e` project, `tests/*.spec.ts`); type assertions go in unit files (`expectTypeOf` / `@ts-expect-error` in `test()` blocks).
 - Approved at implementation start (plan R10): catalog entries, new projects and dependencies, `nx.json`, constitution 1.6.0, `AGENTS.md` §1. Also needed (added here): `@module-federation/runtime` as a devDependency of `BLD` and `DS` (their e2e test shells load through the runtime).
 - Stop for review after each phase; suggest commits only at milestones (MVP = end of Phase 3; spec complete).
 
@@ -72,33 +73,33 @@ description: "Task list for the host and registry (Module Federation, versioned 
 
 ## Phase 4: User Story 2 - Links and history (Priority: P2)
 
-- [ ] T021 [P] [US2] `HOST/tests/e2e/fixtures/apps/nav-sample/`: micro-frontend with inner links (own router-free `history.pushState` + `popstate` handling) and a button calling `props.navigate('/capstone/design-system')`; increments `window.__mounts`.
-- [ ] T022 [US2] `HOST/tests/e2e/navigation.spec.ts`: A → B, back, forward (1 mount per switch; previous container empty; 0 of its `style[data-ds-style]`); inner navigation and back within A without remount; `navigate` switch recorded in history; returning does not re-download (`mf-manifest.json` requested once per entry); hover/focus preload requests the manifest without mounting; rapid A → B → C mounts only C.
-- [ ] T023 [US2] Run host e2e.
+- [X] T021 [P] [US2] `HOSTE2E/fixtures/nav-sample/`: micro-frontend with inner links (own router-free `history.pushState` + `popstate` handling) and a button calling `props.navigate('/capstone/design-system')`; increments `window.__mounts`. Fixtures are plain folders built by the cached `host-e2e:e2e-fixtures` target (`scripts/build-fixtures.ts`) and published by `e2e-deploy`; registered in `HOSTE2E/fixtures/registry.json` at `/capstone/nav`.
+- [X] T022 [US2] `HOSTE2E/tests/navigation.spec.ts`: A → B, back, forward (1 mount per switch; one container at a time; 0 of A's own `style[data-ds-style^="<instance>:"]`, the host frame's styles not counted); inner navigation and back within A without remount; `navigate` switch recorded in history; returning does not re-download (`mf-manifest.json` requested once per entry); hover/focus preload requests the manifest without mounting; overlapping navigations (FR-008): nav-sample opened with its manifest held, then the design-system sample, then the manifest released; reopening nav-sample is its first mount (`__mounts` = 1), so the superseded load never mounted.
+- [X] T023 [US2] Run host e2e (`pnpm nx run host-e2e:e2e`).
 
 ---
 
 ## Phase 5: User Story 3 - Failures and loading (Priority: P3)
 
-- [ ] T024 [P] [US3] Fixtures in `HOST/tests/e2e/fixtures/apps/`: `no-unmount` (exports only `mount`), `throws-on-mount`, `reports-error` (calls `onError` after mount), registered in the test registry with `missing` (location without a build).
-- [ ] T025 [US3] `HOST/tests/e2e/failures.spec.ts`: each case shows the alert naming the entry and reason, "Try again" works once the cause is fixed (Playwright `page.route` to block, then allow), navigation to a healthy entry works; a stalled manifest (`page.route` never fulfilled) shows the timeout message within 10 s (use Playwright's clock control, not real waiting, if it fits; otherwise STOP and discuss); unreachable / invalid registry → site error.
+- [ ] T024 [P] [US3] Fixtures in `HOSTE2E/fixtures/`: `no-unmount` (exports only `mount`), `throws-on-mount`, `reports-error` (calls `onError` after mount), registered in the test registry with `missing` (location without a build).
+- [ ] T025 [US3] `HOSTE2E/tests/failures.spec.ts`: each case shows the alert naming the entry and reason, "Try again" works once the cause is fixed (Playwright `page.route` to block, then allow), navigation to a healthy entry works; a stalled manifest (`page.route` never fulfilled) shows the timeout message within 10 s (use Playwright's clock control, not real waiting, if it fits; otherwise STOP and discuss); unreachable / invalid registry → site error.
 - [ ] T026 [US3] Run host e2e.
 
 ---
 
 ## Phase 6: User Story 4 - Shared libraries (Priority: P4)
 
-- [ ] T027 [P] [US4] Fixture `HOST/tests/e2e/fixtures/apps/peer-mismatch/` with peer `react: "^19.4.0"` (host provides 19.3.1). If Module Federation does not fall back to the fixture's own copy for a range neither satisfies, STOP and report before changing the design.
-- [ ] T028 [US4] `HOST/tests/e2e/shared.spec.ts`: visiting `DSS` and `nav-sample` downloads React once (no React chunk requested from either micro-frontend); `peer-mismatch` requests its own React chunk only when visited and works; `DSS` in the host keeps its 006 behavior (themes, lazy `form` chunk, popover inside the container, 0 styles after leaving).
+- [ ] T027 [P] [US4] Fixture `HOSTE2E/fixtures/peer-mismatch/` with peer `react: "^19.4.0"` (host provides 19.3.1). If Module Federation does not fall back to the fixture's own copy for a range neither satisfies, STOP and report before changing the design.
+- [ ] T028 [US4] `HOSTE2E/tests/shared.spec.ts`: visiting `DSS` and `nav-sample` downloads React once (no React chunk requested from either micro-frontend); `peer-mismatch` requests its own React chunk only when visited and works; `DSS` in the host keeps its 006 behavior (themes, lazy `form` chunk, popover inside the container, 0 styles after leaving).
 - [ ] T029 [US4] Run host e2e.
 
 ---
 
 ## Phase 7: User Story 5 - Publish, register, override (Priority: P5)
 
-- [ ] T030 [P] [US5] `HOST/tests/e2e/release.spec.ts`: publish `DSS` build as `--version 0.0.1` and `0.0.2` (fixture variant showing its version), switch the test registry's `location` between them with `release`, reload → the shown version changes; second publish of an existing version fails with the immutability message (spawn the bin).
-- [ ] T031 [US5] Override: `HOST/src/overrides-banner.tsx` (visible banner "Override active: <id> → <location>", "Clear"); `HOST/tests/e2e/override.spec.ts`: `?mfe-override=design-system-sample=<0.0.2 location>` affects only that entry, banner shown, "Clear" restores.
-- [ ] T032 [US5] Run host e2e; `pnpm nx run-many -t lint typecheck typecheck-unit unit -p federation-core tools-deploy tools-build host design-system-sample`.
+- [ ] T030 [P] [US5] `HOSTE2E/tests/release.spec.ts`: publish `DSS` build as `--version 0.0.1` and `0.0.2` (fixture variant showing its version), switch the test registry's `location` between them with `release`, reload → the shown version changes; second publish of an existing version fails with the immutability message (spawn the bin).
+- [ ] T031 [US5] Override: `HOST/src/overrides-banner.tsx` (visible banner "Override active: <id> → <location>", "Clear"); `HOSTE2E/tests/override.spec.ts`: `?mfe-override=design-system-sample=<0.0.2 location>` affects only that entry, banner shown, "Clear" restores.
+- [ ] T032 [US5] Run host e2e; `pnpm nx run-many -t lint typecheck typecheck-unit unit -p federation-core tools-deploy tools-build host-app host-e2e design-system-sample-app`.
 
 ---
 
@@ -117,7 +118,7 @@ description: "Task list for the host and registry (Module Federation, versioned 
 - Phase 1 → Phase 2 → US1 → US2 → US3 → US4 → US5 → Polish.
 - T009 before T014 (registry validation) and T016; T010–T011 before T012–T013 and T015; T014 before T019.
 - US2–US5 build on US1's host and e2e harness; they are independent of each other except shared fixtures.
-- Same-file sequencing: `BLD/src/web.ts` and `BLD/src/cli.ts` (T010, T011); `HOST/tests/e2e/fixtures/registry.json` (T019, T021, T024, T027, T030).
+- Same-file sequencing: `BLD/src/web.ts` and `BLD/src/cli.ts` (T010, T011); `HOSTE2E/fixtures/registry.json` (T019, T021, T024, T027, T030).
 
 ### Parallel Opportunities
 

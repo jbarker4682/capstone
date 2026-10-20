@@ -48,7 +48,7 @@ adapted, constitution 1.6.0
 
 | Principle | Pre-design | Post-design | Notes |
 |---|---|---|---|
-| I. Monorepo Discipline | PASS | PASS | New projects in existing globs (`apps/web/ui/*`, `libs/*`, `tools/*`); no Nx plugins; host imports `federation-core` by entry point |
+| I. Monorepo Discipline | PASS | PASS | New projects in workspace globs (`apps/web/ui/*/*` since Phase 4, `libs/*`, `tools/*`); no Nx plugins; host imports `federation-core` by entry point |
 | II. Tooling Through Tool Projects | PASS (amended) | PASS | Federation plugin inside `tools-build`; publish/serve in `tools-deploy`; runtime contract in `libs/federation/core`; `@module-federation/runtime` is a runtime dependency of the host app (not tooling). Amendment 1.6.0 adds the build-plugin and build-output rules (R9) |
 | III. Test-Backed Changes | PASS | PASS | Unit + e2e per story; existing suites kept green |
 | IV. Strict, Minimal TypeScript | PASS | PASS | Typed contract; named exports; registry parsed from `unknown` with zod |
@@ -88,14 +88,19 @@ tools/deploy/                        # new tool `tools-deploy`
 ├── bin/{publish,release,serve-cdn}.js
 └── src/{publish,release,serve,paths}.ts + *.unit.ts
 
-apps/web/ui/host/                   # web app `host`
-├── src/{main.tsx,router.tsx,loader.ts,slot.tsx,views/*.tsx}
-├── page/index.html                  # page template (publish time)
-├── registry/local.json              # local registry (publish time)
-├── tests/e2e/*.spec.ts + fixtures/  # failure-case micro-frontends, playwright config
-└── build.config.ts (federation: off)
+apps/web/ui/host/
+├── app/                             # web app `host-app`
+│   ├── src/{main.tsx,router.tsx,loader.ts,slot.tsx,views/*.tsx}
+│   ├── page/index.html              # page template (publish time)
+│   ├── registry/local.json          # local registry (publish time)
+│   └── build.config.ts (federation: off)
+└── e2e/                             # e2e project `host-e2e` (host behavior)
+    ├── playwright.config.ts
+    ├── scripts/{cdn,deploy,build-fixtures,fixture-apps}.ts
+    ├── fixtures/registry.json + fixtures/<name>/   # test micro-frontends (built by e2e-fixtures)
+    └── tests/*.spec.ts
 
-apps/web/ui/design-system-sample/    # first micro-frontend app (from libs/design-system fixture)
+apps/web/ui/design-system-sample/app/  # first micro-frontend app `design-system-sample-app`
 
 libs/design-system/fixtures/…        # e2e host loads via the federation runtime
 .specify/memory/constitution.md      # 1.6.0

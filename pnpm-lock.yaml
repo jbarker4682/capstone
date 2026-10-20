@@ -250,11 +250,11 @@ importers:
         specifier: 'catalog:'
         version: 7.0.2
 
-  apps/web/ui/design-system-sample:
+  apps/web/ui/design-system-sample/app:
     dependencies:
       design-system:
         specifier: workspace:*
-        version: link:../../../../libs/design-system
+        version: link:../../../../../libs/design-system
     devDependencies:
       '@types/react':
         specifier: 19.3.0
@@ -264,7 +264,7 @@ importers:
         version: 19.3.0(@types/react@19.3.0)
       federation-core:
         specifier: workspace:*
-        version: link:../../../../libs/federation/core
+        version: link:../../../../../libs/federation/core
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -273,15 +273,15 @@ importers:
         version: 19.3.1(react@19.3.1)
       tools-build:
         specifier: workspace:*
-        version: link:../../../../tools/build
+        version: link:../../../../../tools/build
       tools-deploy:
         specifier: workspace:*
-        version: link:../../../../tools/deploy
+        version: link:../../../../../tools/deploy
       tools-lint:
         specifier: workspace:*
-        version: link:../../../../tools/lint
+        version: link:../../../../../tools/lint
 
-  apps/web/ui/host:
+  apps/web/ui/host/app:
     dependencies:
       '@module-federation/runtime':
         specifier: 'catalog:'
@@ -291,10 +291,10 @@ importers:
         version: 1.170.45(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
       design-system:
         specifier: workspace:*
-        version: link:../../../../libs/design-system
+        version: link:../../../../../libs/design-system
       federation-core:
         specifier: workspace:*
-        version: link:../../../../libs/federation/core
+        version: link:../../../../../libs/federation/core
       react:
         specifier: 19.3.1
         version: 19.3.1
@@ -310,19 +310,49 @@ importers:
         version: 19.3.0(@types/react@19.3.0)
       tools-build:
         specifier: workspace:*
-        version: link:../../../../tools/build
+        version: link:../../../../../tools/build
       tools-deploy:
         specifier: workspace:*
-        version: link:../../../../tools/deploy
+        version: link:../../../../../tools/deploy
       tools-lint:
         specifier: workspace:*
-        version: link:../../../../tools/lint
-      tools-test-e2e:
-        specifier: workspace:*
-        version: link:../../../../tools/test/e2e
+        version: link:../../../../../tools/lint
       tools-test-isolated:
         specifier: workspace:*
-        version: link:../../../../tools/test/isolated
+        version: link:../../../../../tools/test/isolated
+
+  apps/web/ui/host/e2e:
+    devDependencies:
+      '@types/react':
+        specifier: 19.3.0
+        version: 19.3.0
+      '@types/react-dom':
+        specifier: 19.3.0
+        version: 19.3.0(@types/react@19.3.0)
+      federation-core:
+        specifier: workspace:*
+        version: link:../../../../../libs/federation/core
+      host-app:
+        specifier: workspace:*
+        version: link:../app
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+      tools-build:
+        specifier: workspace:*
+        version: link:../../../../../tools/build
+      tools-deploy:
+        specifier: workspace:*
+        version: link:../../../../../tools/deploy
+      tools-lint:
+        specifier: workspace:*
+        version: link:../../../../../tools/lint
+      tools-test-e2e:
+        specifier: workspace:*
+        version: link:../../../../../tools/test/e2e
 
   libs/design-system:
     dependencies:

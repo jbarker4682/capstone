@@ -1,9 +1,0 @@
-{
-  "extends": ["../../../../tsconfig.base.spec.json", "tools-test-e2e/tsconfig.e2e.json"],
-  "compilerOptions": {
-    "tsBuildInfoFile": ".out-tsc/tsconfig.e2e.tsbuildinfo",
-    "lib": ["es2022", "dom", "dom.iterable"],
-    "jsx": "react-jsx"
-  },
-  "include": ["playwright.config.ts", "tests/e2e/**/*.ts", "tests/e2e/**/*.tsx"]
-}

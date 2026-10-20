@@ -11,7 +11,7 @@
       "id": "design-system-sample",        // [a-z0-9-]+, unique
       "name": "Design system sample",      // non-empty display name
       "path": "/capstone/design-system",   // under /capstone, no trailing slash, unique, no prefix overlap
-      "location": "https://cdn.example/design-system-sample/0.0.1/",  // absolute or root-relative URL ending in "/"; federation manifest = location + "mf-manifest.json"
+      "location": "https://cdn.example/design-system-sample-app/0.0.1/",  // absolute or root-relative URL ending in "/"; federation manifest = location + "mf-manifest.json"
       "description": "Optional text"
     }
   ]
@@ -69,7 +69,7 @@ mount/unmount; superseded loads never mount; container cleaned exactly once.
 <cdn>/
 ├── registry.json                         # per environment
 ├── capstone/index.html                   # host page (served for every /capstone/* path)
-├── host/<version>/main.js, chunks/…     # host build
+├── host-app/<version>/main.js, chunks/… # host build
 └── <app-id>/<version>/main.js, remoteEntry.js, mf-manifest.json, chunks/…
 ```
 

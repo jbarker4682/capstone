@@ -1,5 +1,5 @@
 {
-  "name": "design-system-sample",
+  "name": "design-system-sample-app",
   "version": "0.0.1",
   "private": true,
   "type": "module",
@@ -10,7 +10,9 @@
     "publish": "publish"
   },
   "nx": {
-    "tags": ["type:app"]
+    "tags": [
+      "type:app"
+    ]
   },
   "peerDependencies": {
     "react": "catalog:",

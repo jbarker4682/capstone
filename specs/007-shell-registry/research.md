@@ -84,7 +84,7 @@ installation stops (§0.2) and either an older patch or a documented exclusion i
 - **`libs/federation/core`** (runtime library): contract types (module, mount props), registry
   schema and validation, path resolution, override parsing. Used by the host; micro-frontends import
   its types.
-- **`apps/web/ui/host`** (web app): React + TanStack Router + `@module-federation/runtime` +
+- **`apps/web/ui/host/app`** (web app, project `host-app`; e2e in `apps/web/ui/host/e2e`, project `host-e2e`): React + TanStack Router + `@module-federation/runtime` +
   design system for its own views; built with `build web` as a non-federated bundle (it provides
   shared libraries, it is not a remote). Page template (`page/index.html`) and registry
   documents (`registry/<env>.json`) live in the project; they are CDN/environment files, added at
@@ -98,11 +98,11 @@ installation stops (§0.2) and either an older patch or a documented exclusion i
 
 ## R6b. The first registered micro-frontend
 
-- **Decision**: promote the design-system sample to a real app, `apps/web/ui/design-system-sample`
+- **Decision**: promote the design-system sample to a real app, `apps/web/ui/design-system-sample/app` (project `design-system-sample-app`)
   (same code as `libs/design-system/fixtures/sample-app`, importing `design-system` by package name,
   React as a peer so it is shared), with `build` and `publish` targets, registered in
-  `apps/web/ui/host/registry/local.json`. The library keeps its own e2e fixture for its own tests.
-- Host e2e fixtures (owned by the host) cover what a real app should not: missing bundle, wrong
+  `apps/web/ui/host/app/registry/local.json`. The library keeps its own e2e fixture for its own tests.
+- Host e2e fixtures (owned by the host, in `host-e2e`'s `fixtures/`) cover what a real app should not: missing bundle, wrong
   module shape, throwing `mount`, `onError`, slow load, incompatible shared version.
 - Rejected: the host building another project's test fixture (cross-project reach-in).
 
@@ -139,8 +139,8 @@ installation stops (§0.2) and either an older patch or a documented exclusion i
 | `tools/build` public interface | `build web` federated by default; `build.config.ts` gains `federation?: false` (the host, which hosts rather than exposes); post-build output check |
 | `tools/deploy/package.json` (new) | devDeps `tools-lint`, `tools-test-isolated`; dep `federation-core` (registry validation at publish) |
 | `libs/federation/core/package.json` (new) | deps `zod`; devDeps tools |
-| `apps/web/ui/host/package.json` (new) | deps `react`, `react-dom`, `@tanstack/react-router`, `@module-federation/runtime`, `federation-core`, `design-system`; devDeps tools (`tools-build`, `tools-deploy`, `tools-test-*`, `tools-lint`) |
-| `apps/web/ui/design-system-sample/package.json` (new) | peer + dev `react`, `react-dom`; deps `design-system`; devDeps tools (`tools-build`, `tools-deploy`, `tools-lint`, `tools-test-isolated`) |
+| `apps/web/ui/host/app/package.json` (new; was `apps/web/ui/host`) | deps `react`, `react-dom`, `@tanstack/react-router`, `@module-federation/runtime`, `federation-core`, `design-system`; devDeps tools (`tools-build`, `tools-deploy`, `tools-test-*`, `tools-lint`) |
+| `apps/web/ui/design-system-sample/app/package.json` (new; was `apps/web/ui/design-system-sample`) | peer + dev `react`, `react-dom`; deps `design-system`; devDeps tools (`tools-build`, `tools-deploy`, `tools-lint`, `tools-test-isolated`) |
 | `nx.json` | named input `tool-deploy`; `publish` target defaults (not cached, `dependsOn: ["build"]`) |
 | `.specify/memory/constitution.md` | R9 |
 | `AGENTS.md` §1 | list `tools/deploy` |
@@ -162,6 +162,28 @@ installation stops (§0.2) and either an older patch or a documented exclusion i
   target `e2e-deploy` publishes them into the test CDN, and Playwright only serves and tests, waiting for
   `/registry.json` (new `tools-test-e2e` option `webServer.readyPath`). Spec 006's e2e still builds in
   global setup; moving it to this shape is on the cleanup list.
+- **App layout (Phase 4)**: test micro-frontends (fixtures) first lived inside the host project and
+  were built into `dist/apps/web/ui/host/…`, which is inside the host's own build output. `build`
+  empties its output folder before writing, so building the host deleted the fixtures, and
+  `publish --host` would have copied fixture code into the host's version folder. Each app is now
+  `apps/web/ui/<name>/app` (project `<name>-app`) with its e2e tests in `apps/web/ui/<name>/e2e`
+  (project `<name>-e2e`), so a fixture's output never sits inside an app's output. pnpm pattern
+  `apps/web/ui/*/*`. The host app is `host-app`, its e2e `host-e2e`; the sample is
+  `design-system-sample-app` (CDN folder `design-system-sample-app/<version>/`; registry id unchanged).
+  Alternatives rejected: a sibling `host-e2e` project (one more top-level folder per app) and an
+  output-folder option for `build` / `publish` (changes two tool interfaces and the `dist/{projectRoot}` rule).
+- **Fixture builds**: fixtures are plain folders, not Nx projects. `host-e2e:e2e-fixtures` (cached,
+  inputs `fixtures/**`) runs `build web` in each, and `e2e-deploy` publishes them with the apps.
+  `host-e2e` has no `build` target, so nothing empties `dist/apps/web/ui/host/e2e`.
+- **E2E ownership**: `host-e2e` owns host behavior and uses its own test micro-frontends; each real
+  app gets `<name>-e2e` for its own journeys, run through the deployed host. The deploy steps move
+  into a test tool when the second e2e project appears (chat app).
+- **Playwright test folder**: `tools-test-e2e`'s default `testDir` is `tests/e2e`; `host-e2e` sets
+  `overrides: { testDir: 'tests' }` (existing option), because the whole project is e2e.
+- **Router version** (Phase 3): the host's federation shares `@tanstack/react-router` at the version
+  read from its `package.json` (`resolveJsonModule`), so the shared version always matches what is installed.
+- **Remote registration** (Phase 3): `registerRemotes(..., { force: true })`, so "Try again" after a
+  failed load re-registers the remote instead of reusing the failed entry.
 
 ## Sources
 
