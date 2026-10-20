@@ -98,7 +98,7 @@ const entryRoute = createRoute({
     return (
       <>
         <h1>{entry.name}</h1>
-        <Slot key={entry.id} module={module} basePath={basePath} path={path} />
+        <Slot key={entry.id} module={module} name={entry.name} basePath={basePath} path={path} />
       </>
     );
   },

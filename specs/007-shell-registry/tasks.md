@@ -81,9 +81,9 @@ description: "Task list for the host and registry (Module Federation, versioned 
 
 ## Phase 5: User Story 3 - Failures and loading (Priority: P3)
 
-- [ ] T024 [P] [US3] Fixtures in `HOSTE2E/fixtures/`: `no-unmount` (exports only `mount`), `throws-on-mount`, `reports-error` (calls `onError` after mount), registered in the test registry with `missing` (location without a build).
-- [ ] T025 [US3] `HOSTE2E/tests/failures.spec.ts`: each case shows the alert naming the entry and reason, "Try again" works once the cause is fixed (Playwright `page.route` to block, then allow), navigation to a healthy entry works; a stalled manifest (`page.route` never fulfilled) shows the timeout message within 10 s (use Playwright's clock control, not real waiting, if it fits; otherwise STOP and discuss); unreachable / invalid registry → site error.
-- [ ] T026 [US3] Run host e2e.
+- [X] T024 [P] [US3] Fixtures in `HOSTE2E/fixtures/`: `no-unmount` (exports only `mount`), `throws-on-mount` (and counts the host's cleanup `unmount`), `reports-error` (a "Report error" button calls `onError`), `throws-on-unmount`, registered in the test registry. No `missing` entry: `release` refuses a registry pointing at unpublished bundles, so an unreachable bundle is simulated in the test (`page.route` answers a real entry's manifest with 404).
+- [X] T025 [US3] `HOSTE2E/tests/failures.spec.ts`: each case shows the alert naming the entry and reason, "Try again" works once the cause is fixed (Playwright `page.route` to block, then allow), navigation to a healthy entry works; a stalled manifest (`page.route` never fulfilled) shows the timeout message within 10 s (Playwright clock: `clock.install`, `clock.runFor(10_000)`); a throwing `unmount` does not block leaving (logged with `console.error`); unreachable / invalid registry and a page without the registry URL → site error, with no unhandled error.
+- [X] T026 [US3] Run host e2e (`pnpm nx run host-e2e:e2e`).
 
 ---
 

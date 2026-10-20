@@ -178,6 +178,18 @@ installation stops (§0.2) and either an older patch or a documented exclusion i
 - **E2E ownership**: `host-e2e` owns host behavior and uses its own test micro-frontends; each real
   app gets `<name>-e2e` for its own journeys, run through the deployed host. The deploy steps move
   into a test tool when the second e2e project appears (chat app).
+- **Failures (Phase 5)**:
+  - A throwing `unmount` is logged (`console.error('<name>: unmount failed', error)`) and never blocks the
+    navigation that caused it; the container is removed with the slot. This reads spec scenario 3's
+    "the error view replaces it" as applying to `mount` and `onError` only: `unmount` runs when the user is
+    leaving, and showing an error for the app they left would block the page they asked for.
+  - After `mount` throws, the host calls `unmount` on the container (the contract makes that a no-op for a
+    never-mounted container) so the app can release whatever it set up, then shows the error view.
+  - The 10 s timeout is tested with Playwright's clock (`clock.install`, `clock.runFor`), not real waiting.
+  - `release` refuses registries that point at unpublished bundles, so the test registry has no
+    "missing" entry; the unreachable-bundle tests answer a real entry's manifest with 404 (`page.route`).
+  - A page without the registry URL shows the site error without an unhandled-rejection report
+    (checked with Playwright's `pageerror` event), so the registry still starts loading at page load.
 - **Playwright test folder**: `tools-test-e2e`'s default `testDir` is `tests/e2e`; `host-e2e` sets
   `overrides: { testDir: 'tests' }` (existing option), because the whole project is e2e.
 - **Router version** (Phase 3): the host's federation shares `@tanstack/react-router` at the version

@@ -14,6 +14,34 @@
       "path": "/capstone/nav",
       "location": "/nav-sample/0.0.1/",
       "description": "Inner links and navigate for the navigation tests"
+    },
+    {
+      "id": "no-unmount",
+      "name": "No unmount",
+      "path": "/capstone/no-unmount",
+      "location": "/no-unmount/0.0.1/",
+      "description": "Exports mount only (wrong module shape)"
+    },
+    {
+      "id": "throws-on-mount",
+      "name": "Throws on mount",
+      "path": "/capstone/throws-on-mount",
+      "location": "/throws-on-mount/0.0.1/",
+      "description": "Its mount throws"
+    },
+    {
+      "id": "reports-error",
+      "name": "Reports error",
+      "path": "/capstone/reports-error",
+      "location": "/reports-error/0.0.1/",
+      "description": "Reports a fatal error through onError"
+    },
+    {
+      "id": "throws-on-unmount",
+      "name": "Throws on unmount",
+      "path": "/capstone/throws-on-unmount",
+      "location": "/throws-on-unmount/0.0.1/",
+      "description": "Its unmount throws"
     }
   ]
 }
