@@ -53,10 +53,10 @@ These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, s
 
 ```bash
 pnpm install                              # only after a manifest change you were asked to make
-pnpm nx reset                             # clear the Nx cache before verifying new or modified behavior (§5)
+pnpm nx reset                             # clear the local Nx cache (does not touch the Nx Cloud cache)
 pnpm nx run <project>:<target>            # single target
-pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional   # default verification
-pnpm nx affected -t typecheck-e2e e2e     # e2e (ask first, see §4)
+pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional --skip-nx-cache   # default verification
+pnpm nx affected -t typecheck-e2e e2e --skip-nx-cache     # e2e (ask first, see §4)
 pnpm nx run-many -t build                 # full build (slow; only when asked)
 pnpm nx show project <project> --json     # inspect inferred targets
 ```
@@ -85,29 +85,37 @@ Stop and ask instead of improvising when: requirements are ambiguous, a test you
 - Editing `nx.json`, `pnpm-workspace.yaml`, root `tsconfig*.json`, CI config
 - Deleting or renaming files/projects; cross-project refactors
 - Running e2e suites, full builds, or anything with network/side effects
-- Any git operation beyond `status`/`diff`/`log`
+- Any git or `gh` operation beyond `status`/`diff`/`log` and read-only `gh` queries — except the milestone workflow below, once its plan is approved
 
 **Never**
 - Add Nx plugins or root deps
-- Commit, push, force-push, rebase, or rewrite history
+- Commit or push to `main`; force-push; rebase, amend pushed commits, or otherwise rewrite history
 - Edit lockfiles by hand
 - Touch `.env*`, secrets, credentials, `~/.ssh`, or anything outside the repo
 - Run `rm -rf`, `git clean -fdx`, `git reset --hard`, global installs, `sudo`
 - Disable/skip tests, add `eslint-disable`, `@ts-ignore`, `any`, or `--no-verify` to make checks pass
 - Fabricate output, test results, or file contents you didn't read
 
+**Milestone workflow** (`.claude/skills/milestone/SKILL.md`): one GitHub issue per spec phase, in that spec's GitHub
+milestone; one branch per issue (`<spec>/p<N>-<slug>`, e.g. `007/p3-open-by-url`); one squash-merged PR per issue.
+After the user approves the step's plan, the agent may create the milestone/issue, create and switch to the branch,
+stage the listed paths, commit on that branch, push that branch, and open the PR. Merging needs a separate explicit "merge".
+Every change to git-tracked files is tied to a GitHub issue: spec work uses phase issues, everything else uses
+`issue/<N>-<slug>` branches; every PR body has `Closes #<issue>`. Local environment changes (editor or tool
+settings, global config, gitignored files) are not GitHub issues.
+
 ## 5. Definition of done
 
-Before verifying new or modified behavior, run `pnpm nx reset` so every result comes from a fresh run, not
-from the Nx cache. Cache hits are only valid evidence when checking cache behavior itself (e.g. "second run is a hit").
+Run verification with `--skip-nx-cache` so every result comes from a fresh run, not from the local or Nx Cloud
+cache (`nx reset` clears only the local cache). Cache hits are only valid evidence when checking cache behavior itself (e.g. "second run is a hit").
 
 All must hold for the touched projects:
 
 ```bash
-pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional
+pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional --skip-nx-cache
 ```
 
-If e2e specs or the e2e tool changed, also run `pnpm nx affected -t typecheck-e2e e2e` (after asking, per §4).
+If e2e specs or the e2e tool changed, also run `pnpm nx affected -t typecheck-e2e e2e --skip-nx-cache` (after asking, per §4).
 
 - Zero new lint warnings, zero type errors
 - New behavior has tests; bug fixes include a regression test
@@ -129,6 +137,7 @@ If e2e specs or the e2e tool changed, also run `pnpm nx affected -t typecheck-e2
 - Load only what the task needs. Use `@file`/`@folder` references rather than pasting.
 - Long tasks: summarize state in the chat before context fills; start a fresh chat for a new task.
 - Generated/vendor output (`dist/`, `coverage/`, `.nx/`, `node_modules/`) is excluded via `.cursorignore` — don't read it.
+- For code-level questions (who calls X, how A reaches B), try `graphify query` / `graphify path` before broad searches; use nx-mcp for project-level questions.
 - If a rule here conflicts with a scoped `.cursor/rules/*.mdc` or nested `AGENTS.md`, the more specific one wins; flag the conflict.
 
 ## 8. Tools & MCP

@@ -10,6 +10,20 @@
   "enabledPlugins": {
     "nx@nx-claude-plugins": true
   },
+  "permissions": {
+    "deny": [
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push *--force*)",
+      "Bash(git push origin main*)",
+      "Bash(git push origin HEAD:main*)",
+      "Bash(git rebase*)",
+      "Bash(git reset --hard*)",
+      "Bash(git clean*)",
+      "Bash(git commit --amend*)",
+      "Bash(git commit *--no-verify*)"
+    ]
+  },
   "sandbox": {
     "filesystem": {
       "allowRead": [

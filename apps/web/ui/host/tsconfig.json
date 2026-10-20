@@ -3,7 +3,8 @@
   "compilerOptions": {
     "rootDir": "src",
     "outDir": ".out-tsc",
-    "tsBuildInfoFile": ".out-tsc/tsconfig.tsbuildinfo"
+    "tsBuildInfoFile": ".out-tsc/tsconfig.tsbuildinfo",
+    "resolveJsonModule": true
   },
   "include": ["src/**/*.ts", "src/**/*.tsx"],
   "exclude": ["src/**/*.unit.ts", "src/**/*.unit.tsx"]

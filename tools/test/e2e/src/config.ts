@@ -4,7 +4,12 @@ import { assertBrowserInstalled, type BrowserName } from 'tools-test-common/brow
 import { isCI, reportDir } from 'tools-test-common/reports';
 
 export interface E2EConfigOptions {
-  webServer: { command: string; port: number };
+  webServer: {
+    command: string;
+    port: number;
+    /** Path that answers once the server has something to test (a health check); default '/'. */
+    readyPath?: string;
+  };
   browsers?: BrowserName[];
   overrides?: PlaywrightTestConfig;
 }
@@ -37,7 +42,12 @@ export function createE2EConfig(options: E2EConfigOptions): PlaywrightTestConfig
     reporter,
     use: { baseURL, trace: 'retain-on-failure' },
     projects: browsers.map((name) => ({ name, use: { ...devices[DEVICES[name]] } })),
-    webServer: { command: options.webServer.command, url: baseURL, reuseExistingServer: false, timeout: 30_000 },
+    webServer: {
+      command: options.webServer.command,
+      url: `${baseURL}${options.webServer.readyPath ?? ''}`,
+      reuseExistingServer: false,
+      timeout: 30_000,
+    },
     ...options.overrides,
   });
 }

@@ -12,10 +12,20 @@
     "publish": "publish --host",
     "release": "release --registry registry/local.json",
     "typecheck-e2e": "tsc -p tsconfig.e2e.json --pretty false",
+    "e2e-deploy": "node tests/e2e/deploy.ts",
     "e2e": "playwright test"
   },
   "nx": {
-    "tags": ["type:app"]
+    "tags": ["type:app"],
+    "targets": {
+      "e2e-deploy": {
+        "cache": false,
+        "dependsOn": ["build", { "projects": ["design-system-sample"], "target": "build" }]
+      },
+      "e2e": {
+        "dependsOn": ["typecheck-e2e", "e2e-deploy"]
+      }
+    }
   },
   "dependencies": {
     "@module-federation/runtime": "catalog:",

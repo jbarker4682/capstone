@@ -22,6 +22,11 @@ describe('createE2EConfig', () => {
     expect(config.reporter).toEqual([['list']]);
   });
 
+  it('waits for the ready path when one is given', () => {
+    const config = createE2EConfig({ webServer: { ...webServer, readyPath: '/health' } });
+    expect(config.webServer).toMatchObject({ url: 'http://127.0.0.1:4310/health' });
+  });
+
   it('adds retries and junit + html reporters on CI', () => {
     vi.stubEnv('CI', '1');
     const config = createE2EConfig({ webServer });

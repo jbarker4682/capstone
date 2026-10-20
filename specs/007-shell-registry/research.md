@@ -156,6 +156,12 @@ installation stops (§0.2) and either an older patch or a documented exclusion i
   skipped positional parameters).
 - **Two instances of one remote**: registering the same build under two remote names (one per base
   path) gives two independent module instances, so existing two-instance tests keep their meaning.
+- **E2E pipeline (build → deploy → test)**: Playwright starts its web server before global setup, so a
+  global setup that builds and publishes leaves `serve-cdn` serving an empty folder (every path 404, never
+  "ready"). The host e2e therefore follows the CI shape: Nx builds the host and the sample (`dependsOn`),
+  target `e2e-deploy` publishes them into the test CDN, and Playwright only serves and tests, waiting for
+  `/registry.json` (new `tools-test-e2e` option `webServer.readyPath`). Spec 006's e2e still builds in
+  global setup; moving it to this shape is on the cleanup list.
 
 ## Sources
 
