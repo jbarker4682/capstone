@@ -64,7 +64,9 @@ Arguments: `$ARGUMENTS`
 
 Only on the user's explicit "merge":
 check the PR body has `Closes #<issue>` (`gh pr view --json body`; stop and report if not), then
-`gh pr merge --squash --delete-branch`, then `git switch main && git pull --ff-only`. Report the merge commit.
+`gh pr merge --squash --delete-branch --admin`, then `git switch main && git pull --ff-only`. Report the merge commit.
+`--admin` uses the Admin role's bypass of the `main` ruleset, which requires one approving review that the user
+cannot give their own PR. Drop it once there are collaborators who can review: then wait for an approval instead.
 
 ## Never
 
