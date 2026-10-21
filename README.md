@@ -14,6 +14,7 @@ agents do the implementation under explicit human approval.
 - [AI-assisted workflow](#ai-assisted-workflow)
 - [Getting started](#getting-started)
 - [Status and roadmap](#status-and-roadmap)
+- [License](#license)
 
 ## Purpose
 
@@ -255,3 +256,7 @@ Next (GitHub `Backlog` milestone): registry discovery without hand-written regis
 ([#9](../../issues/9)), the agent chat app and feature libraries ([#10](../../issues/10)), Storybook
 ([#11](../../issues/11)), GitHub Actions CI ([#18](../../issues/18)), and a cleanup spec
 ([#13](../../issues/13)) with a documentation pass ([#14](../../issues/14)).
+
+## License
+
+All rights reserved; see [LICENSE](LICENSE).

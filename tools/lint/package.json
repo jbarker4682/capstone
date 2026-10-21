@@ -2,6 +2,7 @@
   "name": "tools-lint",
   "version": "0.0.1",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "bin": {
     "eslint": "./bin/eslint.js"

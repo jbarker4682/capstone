@@ -2,6 +2,7 @@
   "name": "tools-design-tokens",
   "version": "0.0.1",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "bin": {
     "design-tokens": "./bin/design-tokens.js"

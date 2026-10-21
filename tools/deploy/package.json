@@ -2,6 +2,7 @@
   "name": "tools-deploy",
   "version": "0.0.1",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "bin": {
     "publish": "./bin/publish.js",

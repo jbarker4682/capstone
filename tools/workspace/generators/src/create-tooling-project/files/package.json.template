@@ -1,7 +1,8 @@
 {
   "name": "<%= packageName %>",
   "version": "0.0.1",
-  "private": true,<% if (description) { %>
+  "private": true,
+  "license": "UNLICENSED",<% if (description) { %>
   "description": <%- JSON.stringify(description) %>,<% } %>
   "type": "module",
   "exports": {

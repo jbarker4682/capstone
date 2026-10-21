@@ -2,6 +2,7 @@
   "name": "design-system-sample-app",
   "version": "0.0.1",
   "private": true,
+  "license": "UNLICENSED",
   "type": "module",
   "scripts": {
     "lint": "eslint .",

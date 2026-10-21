@@ -10,6 +10,7 @@ const WORKSPACE_YAML = 'packages:\n  - "tools/*"\n  - "tools/test/*"\n  - "tools
 interface Manifest {
   name: string;
   version: string;
+  license: string;
   description?: string;
   exports: Record<string, unknown>;
   scripts: Record<string, string>;
@@ -57,6 +58,11 @@ describe('createToolingProjectGenerator', () => {
       expect(manifest.version).toBe('0.0.1');
       expect(manifest.exports['.']).toEqual({ types: './.out-tsc/index.d.ts', default: './src/index.ts' });
       expect(manifest.nx.tags).toEqual(['type:tool']);
+    });
+
+    it('marks the project UNLICENSED, like the rest of the repo', async () => {
+      await createToolingProjectGenerator(tree, { name: 'lint2', skipInstall: true });
+      expect(readJson<Manifest>(tree, 'tools/lint2/package.json').license).toBe('UNLICENSED');
     });
 
     it('writes description only when provided', async () => {
