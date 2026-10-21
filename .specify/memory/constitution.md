@@ -1,14 +1,17 @@
 <!--
 Sync Impact Report
-- Version: 1.4.1 → 1.5.0 (MINOR: new constraint under Principle II)
-- Modified principles: II. Tooling Through Tool Projects — tool projects contain tooling only;
-  `tools/*` code never ships in an application's runtime output (test helpers imported only by
-  test files count as tooling); runtime code lives in libs/*, packages/*, or apps/*
+- Version: 1.5.0 → 1.6.0 (MINOR: materially expanded guidance under Principle II; workflow wording)
+- Modified principles: II. Tooling Through Tool Projects — tool list adds `tools/design-tokens` and
+  `tools/deploy`; build-tool plugins allowed for build or deploy requirements (legacy transform
+  plugins such as Babel are not; Nx plugins stay forbidden under Principle I); new build-output rule
+  (web builds emit JavaScript plus load metadata only; CDN and environment files come at publish time)
+- Development Workflow: commits follow the AGENTS.md milestone workflow (was human-only, which
+  conflicted with AGENTS.md §4); history rewrites stay human-only
 - Added sections: none
 - Removed sections: none
 - Templates: plan/spec/tasks templates read the constitution at runtime; no edits made
-- AGENTS.md §1 updated to match
-- Deferred TODOs: optional lint rule enforcing no tools-* imports from non-test files
+- Source: spec 007 research R9, FR-019
+- Deferred TODOs: none
 -->
 # Capstone Constitution
 
@@ -25,7 +28,7 @@ Rationale: explicit boundaries keep the project graph honest and `nx affected` a
 
 ### II. Tooling Through Tool Projects
 - Lint, build, and test capabilities MUST be provided by first-class projects under `tools/*`
-  (`tools/lint`, `tools/build`, `tools/test/{common,isolated,e2e}`).
+  (`tools/lint`, `tools/build`, `tools/design-tokens`, `tools/deploy`, `tools/test/{common,isolated,e2e}`).
 - Tool projects MUST contain tooling only. Code from `tools/*` MUST NOT be included in an
   application's runtime output; test helpers imported only by test files count as tooling.
   Runtime code (UI, design system, shared contracts) lives in `libs/*`, `packages/*`, or `apps/*`.
@@ -35,6 +38,10 @@ Rationale: explicit boundaries keep the project graph honest and `nx affected` a
 - Exception: browser-mode test runtimes (`vitest`, `@vitest/*`) MAY be hoisted via
   `publicHoistPattern` in `pnpm-workspace.yaml`, because browser bundles resolve them from the
   consumer's root. Consumers still MUST NOT declare them; no other packages may be hoisted.
+- Build-tool plugins MAY be added when they serve a build or deploy requirement (e.g. Module
+  Federation); legacy transform plugins (e.g. Babel) MUST NOT. Nx plugins remain forbidden (Principle I).
+- Web builds MUST emit JavaScript plus the metadata needed to load it (e.g. the federation manifest),
+  never HTML, CSS, or images; CDN and environment files are added at publish time.
 - Outputs: build output MUST go to `dist/{projectRoot}/`; test reports MUST go to
   `dist/reports/{projectRoot}/{unit|functional|e2e}/`, never inside a project's source or build output.
 - The foundational `tools-test-common` tests itself with the Node runtime's built-in test runner
@@ -87,7 +94,8 @@ Rationale: accessibility and safe AI integration are the core competencies this 
   zero new lint warnings and zero type errors, and no unrelated diffs.
 - Any failing target halts work until a human decides how to proceed; failures MUST NOT be
   retried blindly or worked around.
-- Changes are small and single-concern; commits and history rewrites are human-only.
+- Changes are small and single-concern; commits follow the AGENTS.md milestone
+  workflow; history rewrites are human-only.
 
 ## Governance
 
@@ -101,4 +109,4 @@ Rationale: accessibility and safe AI integration are the core competencies this 
 - Every `/speckit-plan` Constitution Check MUST verify compliance; any violation MUST be
   justified in the plan's Complexity Tracking section or the plan is rejected.
 
-**Version**: 1.5.0 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-10-17
+**Version**: 1.6.0 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-10-21

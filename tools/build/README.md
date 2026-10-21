@@ -1,7 +1,9 @@
 # tools-build
 
 Builds workspace **apps**: `web` micro-frontends and `node` processes (services, platform jobs).
-Vite 8 (Rolldown + Oxc) through its JS API, no plugins. The build only strips TypeScript; type errors
+Vite 8 (Rolldown + Oxc) through its JS API. Web builds use one plugin, `@module-federation/vite`, so a
+host can load them at runtime (constitution Principle II allows build plugins that serve a build or
+deploy requirement). The build only strips TypeScript; type errors
 are caught by the `typecheck` target that `build` depends on. Libraries are never compiled; apps
 bundle them from source.
 
@@ -23,6 +25,7 @@ export const config = defineBuildConfig({
   entry: 'src/main.tsx',             // default: src/main.tsx (web), src/main.ts (node)
   chunks: { catalog: ['src/catalog'] }, // web only: lazy group → chunks/catalog-<hash>.js
   assetInlineLimit: 8192,            // web only: larger assets fail the build
+  federation: false,                 // web only: default true; false for a host, which is not a remote
 });
 ```
 
@@ -37,20 +40,23 @@ Usage and config errors leave the last good output in place; any later failure l
 
 ## Web: micro-frontend bundle
 
-Output: `main.js` + `chunks/*.js`. JavaScript only (no HTML, CSS, maps, or asset files).
+A federated remote (Module Federation): `main.js`, `remoteEntry.js`, `chunks/*.js`, `mf-manifest.json`,
+plus the build diagnostics `mf-stats.json` and `.vite/manifest.json`. No HTML, CSS, maps, or asset files.
+The output is location-independent (`publicPath: auto`): it works from whatever folder it is served.
 
-```ts
-export function mount(container: Element, props?: Record<string, unknown>): void;
-export function unmount(container: Element): void;
-```
+- Federation name: the package name with characters outside `[a-zA-Z0-9_]` replaced by `_`.
+- Exposes `./mount`: the build entry, which exports `mount(container, props)` and `unmount(container)`
+  (types `MicroFrontendModule` and `MountProps` from `federation-core`).
+- Shared libraries: the app's `peerDependencies` (e.g. React), as singletons that the host provides.
+  Regular `dependencies` stay bundled in the app.
+- `federation: false` builds a plain bundle (the host uses this).
 
-Shell rules:
+**Build vs publish.** `build` only produces the folder above. Deciding what a CDN serves and where
+(`<cdn>/<app-id>/<version>/`, only `*.js` and `mf-manifest.json`) is `publish`'s job in `tools-deploy`;
+making a version live is `release`. See `tools/deploy/README.md`.
 
-1. Load with `await import('<base>/main.js')`: a plain URL, no query or hash (chunks import
-   `../main.js`; a different URL creates a second instance).
-2. Call `mount(container, props)` on an element the shell owns; call `unmount(container)` before
-   removing or reusing it.
-3. Serve `main.js` and `chunks/` from the same base path; any base path works.
+The shell-side contract (how a host loads, mounts, and unmounts a remote) is
+`specs/007-shell-registry/contracts/micro-frontend.md`; it supersedes spec 005's for web apps.
 
 Micro-frontend obligations:
 
@@ -65,7 +71,7 @@ Micro-frontend obligations:
 - Two micro-frontends (or two instances) never affect each other's styles: scope token variables to
   the container and reference-count shared styles per container.
 
-Runtime helpers and types for this contract belong in a runtime library, not here.
+Runtime helpers and types for this contract live in `libs/federation/core`, not here.
 
 ## Node: deployable output
 

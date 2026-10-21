@@ -105,11 +105,12 @@ description: "Task list for the host and registry (Module Federation, versioned 
 
 ## Phase 8: Polish & Cross-Cutting Concerns
 
-- [ ] T033 `.specify/memory/constitution.md` 1.5.0 → 1.6.0 (research R9) with Sync Impact Report.
-- [ ] T034 [P] Docs: `BLD/README.md` (federated web output, peers shared, `federation: false`, build vs publish), note in `specs/005-finish-tools-build/contracts/micro-frontend.md` pointing to `specs/007-shell-registry/contracts/micro-frontend.md`, `DEP/README.md`, `FC/README.md`, `HOST/README.md` (registry, overrides, local run with `serve-cdn`).
-- [ ] T035 Research R11 (implementation findings, workarounds) and quickstart updates.
-- [ ] T036 `pnpm nx reset`; `pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional typecheck-e2e e2e`; `run-many` of default targets for all projects if `affected` misses shared changes; quickstart §5.
-- [ ] T037 Final report per AGENTS.md §9.
+- [X] T033 `.specify/memory/constitution.md` 1.5.0 → 1.6.0 (research R9) with Sync Impact Report.
+- [X] T034 [P] Docs: `BLD/README.md` (federated web output, peers shared, `federation: false`, build vs publish), note in `specs/005-finish-tools-build/contracts/micro-frontend.md` pointing to `specs/007-shell-registry/contracts/micro-frontend.md`, `DEP/README.md`, `FC/README.md`, `HOST/README.md` (registry, overrides, local run with `serve-cdn`).
+- [X] T035 Research R11 (implementation findings, workarounds) and quickstart updates.
+- [X] T036 With `--skip-nx-cache` (AGENTS §5): `pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional typecheck-e2e e2e`; `run-many` of default targets for all projects if `affected` misses shared changes; quickstart §5.
+- [X] T037 Final report per AGENTS.md §9.
+- [X] T038 Root `README.md` (purpose, architecture flow, one section per technology and why, workflow, getting started) and `docs/{architecture,testing,ai-workflow,tooling}/` pages for depth.
 
 ---
 

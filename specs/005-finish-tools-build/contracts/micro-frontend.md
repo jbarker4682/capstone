@@ -1,5 +1,9 @@
 # Contract: Micro-frontend bundle (FR-006, FR-007, FR-014)
 
+> **Superseded for web apps** by [spec 007's micro-frontend contract](../../007-shell-registry/contracts/micro-frontend.md):
+> web builds are now Module Federation remotes loaded through `@module-federation/runtime`, not by
+> importing `main.js`. The obligations below still apply.
+
 Shape of a `web` build's output and how a shell uses it. Runtime helpers or types for this
 contract belong in a runtime library (shell spec), not in `tools-build`.
 

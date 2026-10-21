@@ -196,6 +196,20 @@ installation stops (§0.2) and either an older patch or a documented exclusion i
   read from its `package.json` (`resolveJsonModule`), so the shared version always matches what is installed.
 - **Remote registration** (Phase 3): `registerRemotes(..., { force: true })`, so "Try again" after a
   failed load re-registers the remote instead of reusing the failed entry.
+- **Shared libraries (Phase 6)**: the incompatible-version fallback (US4 scenario 2, FR-013 fallback,
+  T027) was dropped: every app uses the catalog React, so no app can require another version. A
+  singleton with an unsatisfied range would only log a warning in `@module-federation/runtime`.
+- **Overrides (Phase 7)**: overrides are kept in `sessionStorage` (`mfe-overrides`), as data-model
+  says; the host had read them from `localStorage` and never written them, so an override set by URL
+  was lost on reload. "Clear" removes them and reloads without the `mfe-override` parameter, because
+  the registry (with overrides applied) is loaded once per page.
+- **Release test (Phase 7)**: `release.spec.ts` publishes and releases into its own CDN folder served
+  on its own port (4351), so switching `registry.json` never affects the parallel tests. It checks
+  the switch with a new browser context rather than a same-tab reload, because `serve-cdn` lets
+  browsers cache `registry.json` for 60 s. It asserts which version folder the host loads from
+  instead of a fixture that prints its version.
+- **Local e2e flake**: on this WSL2 machine Chromium intermittently aborts local requests with
+  `net::ERR_NETWORK_CHANGED`, failing random tests. Environmental, shelved in issue #3.
 
 ## Sources
 
