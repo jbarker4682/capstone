@@ -91,15 +91,15 @@ description: "Task list for the host and registry (Module Federation, versioned 
 
 - [X] ~~T027~~ Removed: all apps use the catalog version of React, so no incompatible-version fixture (spec US4 scenario 2 and the FR-013 fallback are out of scope). Was: Fixture `HOSTE2E/fixtures/peer-mismatch/` with peer `react: "^19.4.0"` (host provides 19.3.1). If Module Federation does not fall back to the fixture's own copy for a range neither satisfies, STOP and report before changing the design.
 - [X] T028 [US4] `HOSTE2E/tests/shared.spec.ts`: visiting `DSS` and `nav-sample` downloads React once (neither requests its own shared-library files listed in its `mf-manifest.json`); `DSS` in the host keeps its 006 behavior (theme follows the user preference, lazy `form` chunk on use, popover inside the container, 0 of its own styles after leaving).
-- [ ] T029 [US4] Run host e2e (`pnpm nx run host-e2e:e2e`). All 4 new tests pass; full runs are blocked by intermittent `net::ERR_NETWORK_CHANGED` aborts on this machine (#3, shelved).
+- [X] T029 [US4] Run host e2e (`pnpm nx run host-e2e:e2e`). Clean full run in Phase 7 (30 passed); runs on this machine are intermittently interrupted by `net::ERR_NETWORK_CHANGED` aborts (#3, shelved).
 
 ---
 
 ## Phase 7: User Story 5 - Publish, register, override (Priority: P5)
 
-- [ ] T030 [P] [US5] `HOSTE2E/tests/release.spec.ts`: publish `DSS` build as `--version 0.0.1` and `0.0.2` (fixture variant showing its version), switch the test registry's `location` between them with `release`, reload → the shown version changes; second publish of an existing version fails with the immutability message (spawn the bin).
-- [ ] T031 [US5] Override: `HOST/src/overrides-banner.tsx` (visible banner "Override active: <id> → <location>", "Clear"); `HOSTE2E/tests/override.spec.ts`: `?mfe-override=design-system-sample=<0.0.2 location>` affects only that entry, banner shown, "Clear" restores.
-- [ ] T032 [US5] Run host e2e; `pnpm nx run-many -t lint typecheck typecheck-unit unit -p federation-core tools-deploy tools-build host-app host-e2e design-system-sample-app`.
+- [X] T030 [P] [US5] `HOSTE2E/tests/release.spec.ts`: publish `DSS` build as `--version 0.0.1` and `0.0.2` into the test's own CDN (served on its own port, so the shared registry never changes), switch the registry's `location` between them with `release`, a new visit → the version folder the host loads from changes (a new browser context, since `registry.json` may be cached for 60 s); second publish of an existing version fails with the immutability message (spawn the bin).
+- [X] T031 [US5] Override: `HOST/src/views/overrides-banner.tsx`, overrides kept in `sessionStorage` (`HOST/src/overrides.ts`) (visible banner "Override active: <id> → <location>", "Clear"); `HOSTE2E/tests/override.spec.ts`: `?mfe-override=design-system-sample=<0.0.2 location>` affects only that entry, banner shown, "Clear" restores.
+- [X] T032 [US5] Run host e2e; `pnpm nx run-many -t lint typecheck typecheck-unit unit -p federation-core tools-deploy tools-build host-app host-e2e design-system-sample-app`.
 
 ---
 

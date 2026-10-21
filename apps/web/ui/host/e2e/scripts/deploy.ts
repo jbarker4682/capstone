@@ -19,6 +19,8 @@ rmSync(E2E_CDN, { recursive: true, force: true });
 mkdirSync(E2E_CDN, { recursive: true });
 
 run('publish', ['--cdn', E2E_CDN], sample);
+// A second version the registry never points at: the override tests load it by override only
+run('publish', ['--version', '0.0.2', '--cdn', E2E_CDN], sample);
 for (const app of fixtureApps()) run('publish', ['--cdn', E2E_CDN], app);
 run('publish', ['--host', '--cdn', E2E_CDN], host);
 run('release', ['--registry', 'fixtures/registry.json', '--cdn', E2E_CDN], e2e);

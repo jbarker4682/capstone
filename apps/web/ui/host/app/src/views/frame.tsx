@@ -2,16 +2,18 @@ import { Link } from '@tanstack/react-router';
 import { DesignSystemRoot } from 'design-system';
 import { SITE_ROOT, type RegistryEntry } from 'federation-core';
 import { useEffect, useRef, type ReactNode } from 'react';
+import { OverridesBanner, type ActiveOverride } from './overrides-banner.tsx';
 import { SITE_NAME } from './title.ts';
 
 export interface FrameProps {
   entries: RegistryEntry[];
+  overrides: ActiveOverride[];
   /** Identifies the view (home, an entry, not found); focus moves to the main area when it changes. */
   viewKey: string;
   children: ReactNode;
 }
 
-export function Frame({ entries, viewKey, children }: FrameProps) {
+export function Frame({ entries, overrides, viewKey, children }: FrameProps) {
   const main = useRef<HTMLElement>(null);
   const shownKey = useRef(viewKey);
 
@@ -24,6 +26,7 @@ export function Frame({ entries, viewKey, children }: FrameProps) {
 
   return (
     <DesignSystemRoot>
+      <OverridesBanner overrides={overrides} />
       <header>
         <Link to={SITE_ROOT}>{SITE_NAME}</Link>
         <nav aria-label="Micro-frontends">

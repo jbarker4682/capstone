@@ -25,7 +25,11 @@ export interface HostContext {
 }
 
 const rootRoute = createRootRouteWithContext<HostContext>()({
-  loader: async ({ context }) => (await context.registry).registry,
+  loader: async ({ context }) => {
+    const { registry, applied } = await context.registry;
+    const overrides = registry.entries.filter((entry) => applied.includes(entry.id)).map(({ id, location }) => ({ id, location }));
+    return { registry, overrides };
+  },
   pendingComponent: SitePending,
   errorComponent: ({ error }: ErrorComponentProps) => <SiteError error={error} />,
   component: RootView,
@@ -40,10 +44,10 @@ function usePathname(): string {
 }
 
 function RootView() {
-  const registry = rootRoute.useLoaderData();
+  const { registry, overrides } = rootRoute.useLoaderData();
   const pathname = usePathname();
   return (
-    <Frame entries={registry.entries} viewKey={viewKey(resolve(registry, pathname))}>
+    <Frame entries={registry.entries} overrides={overrides} viewKey={viewKey(resolve(registry, pathname))}>
       <Outlet />
     </Frame>
   );
@@ -56,13 +60,13 @@ const homeRoute = createRoute({
   getParentRoute: () => siteRoute,
   path: '/',
   component: function HomeView() {
-    return <Home entries={rootRoute.useLoaderData().entries} />;
+    return <Home entries={rootRoute.useLoaderData().registry.entries} />;
   },
 });
 
 /** The entry owning the path being shown (or loaded); pending and error views have no loader data. */
 function useEntryAtPath(): RegistryEntry | undefined {
-  const resolution = resolve(rootRoute.useLoaderData(), usePathname());
+  const resolution = resolve(rootRoute.useLoaderData().registry, usePathname());
   return resolution.kind === 'entry' ? resolution.entry : undefined;
 }
 
