@@ -89,9 +89,9 @@ description: "Task list for the host and registry (Module Federation, versioned 
 
 ## Phase 6: User Story 4 - Shared libraries (Priority: P4)
 
-- [ ] T027 [P] [US4] Fixture `HOSTE2E/fixtures/peer-mismatch/` with peer `react: "^19.4.0"` (host provides 19.3.1). If Module Federation does not fall back to the fixture's own copy for a range neither satisfies, STOP and report before changing the design.
-- [ ] T028 [US4] `HOSTE2E/tests/shared.spec.ts`: visiting `DSS` and `nav-sample` downloads React once (no React chunk requested from either micro-frontend); `peer-mismatch` requests its own React chunk only when visited and works; `DSS` in the host keeps its 006 behavior (themes, lazy `form` chunk, popover inside the container, 0 styles after leaving).
-- [ ] T029 [US4] Run host e2e.
+- [X] ~~T027~~ Removed: all apps use the catalog version of React, so no incompatible-version fixture (spec US4 scenario 2 and the FR-013 fallback are out of scope). Was: Fixture `HOSTE2E/fixtures/peer-mismatch/` with peer `react: "^19.4.0"` (host provides 19.3.1). If Module Federation does not fall back to the fixture's own copy for a range neither satisfies, STOP and report before changing the design.
+- [X] T028 [US4] `HOSTE2E/tests/shared.spec.ts`: visiting `DSS` and `nav-sample` downloads React once (neither requests its own shared-library files listed in its `mf-manifest.json`); `DSS` in the host keeps its 006 behavior (theme follows the user preference, lazy `form` chunk on use, popover inside the container, 0 of its own styles after leaving).
+- [ ] T029 [US4] Run host e2e (`pnpm nx run host-e2e:e2e`). All 4 new tests pass; full runs are blocked by intermittent `net::ERR_NETWORK_CHANGED` aborts on this machine (#3, shelved).
 
 ---
 

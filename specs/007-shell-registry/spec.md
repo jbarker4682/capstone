@@ -155,7 +155,7 @@ micro-frontend whose React range the host does not satisfy and confirm it uses i
 
 1. **Given** the host and two micro-frontends sharing a compatible React, **When** both are visited,
    **Then** React is downloaded once for the page.
-2. **Given** a micro-frontend needing a version the host does not provide, **When** it loads, **Then**
+2. *(Out of scope: all apps use the catalog version of shared libraries.)* **Given** a micro-frontend needing a version the host does not provide, **When** it loads, **Then**
    it loads its own copy only then (not before it is needed) and works.
 3. **Given** a library a micro-frontend bundles normally (not shared), **When** it loads, **Then**
    nothing changes for it.
@@ -243,7 +243,7 @@ between them, and confirm the site shows each without other changes; apply an ov
   to the main area on view change, and announced loading and error states.
 - **FR-013**: Shared libraries MUST be loaded at most once per page when versions are compatible; an
   incompatible or unprovided shared library MUST fall back to the micro-frontend's own copy, loaded
-  lazily when first needed.
+  lazily when first needed. *(Fallback out of scope: all apps use the catalog version.)*
 - **FR-014**: The build tool MUST build web micro-frontends (and the host) so they can share libraries as
   in FR-013, keeping the existing guarantees (no HTML/CSS/image output, named lazy groups, dependency
   checks, stale output removed). Build output MUST be environment-independent: identical output works
