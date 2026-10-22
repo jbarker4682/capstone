@@ -1,7 +1,7 @@
 ---
 name: "milestone"
-description: "Start or finish work on GitHub: one issue per spec phase (in the spec's milestone) or per other change, one branch per issue, one squash-merged PR per issue. Use `start <spec-dir> <phase>` before a phase's first task, `start issue <N>` for any other issue, and `finish` when the work is done."
-argument-hint: "start <spec-dir> <phase> | start issue <N> | finish | merge"
+description: "Start or finish work on GitHub: one issue per spec phase (in the spec's milestone) or per other change, one branch per issue, one squash-merged PR per issue. Use `start <spec-dir> <phase>` before a phase's first task, `start issue <N>` for any other issue, `handoff <spec-dir>` before a new spec's first Spec Kit step, and `finish` when the work is done."
+argument-hint: "start <spec-dir> <phase> | start issue <N> | handoff <spec-dir> | finish | merge"
 user-invocable: true
 ---
 
@@ -27,7 +27,8 @@ Arguments: `$ARGUMENTS`
 
 ## `start <spec-dir> <phase>`
 
-1. Read the phase section of `<spec-dir>/tasks.md` and the spec title.
+1. Read the phase section of `<spec-dir>/tasks.md` and the spec title. If this is the spec's first phase, the
+   spec was written in an earlier chat, and `<spec-dir>/handoff.md` is missing, run `handoff` first.
 2. Look up existing state (read-only): `gh api repos/{owner}/{repo}/milestones --paginate`,
    `gh issue list --state all --search "<issue title> in:title"`, `git status`, `git branch --list`.
 3. Post the plan: milestone (existing or new), issue (an existing open one is reused; otherwise its title and body),
@@ -52,6 +53,20 @@ Arguments: `$ARGUMENTS`
 2. Post the plan: branch `issue/<N>-<slug>` and any uncommitted work that will carry over. Stop and wait for approval.
 3. After approval: the same git steps as `start` step 4 (switch to `main`, pull, create the branch, push it).
 4. Report the branch. `finish` and `merge` work the same as for phases.
+
+## `handoff <spec-dir>`
+
+A new spec starts in a new chat (`AGENTS.md` §7). Run this before the spec's first Spec Kit step
+(`/speckit-specify`), or whenever the user asks to continue a spec in a fresh chat.
+
+1. Read `git log -1 main`, `git status`, and the spec's GitHub issues (read-only).
+2. Draft `<spec-dir>/handoff.md` (create `<spec-dir>` if needed) with only what the repo and memory don't record:
+   - **Where we are**: last `main` commit, the spec's issues and branch, uncommitted work, done and next steps.
+   - **Decisions from conversation** not yet in the spec, each with its reason.
+   - **Open questions** for the next step.
+   - **Read first**: the files the next chat needs, in order.
+3. Show the draft and stop for approval; write it after approval. It is committed with the spec's next commit.
+4. Tell the user to start a new chat that begins with: read `<spec-dir>/handoff.md`.
 
 ## `finish`
 

@@ -141,7 +141,13 @@ If e2e specs or the e2e tool changed, also run `pnpm nx affected -t typecheck-e2
 ## 7. Context discipline
 
 - Load only what the task needs. Use `@file`/`@folder` references rather than pasting.
-- Long tasks: summarize state in the chat before context fills; start a fresh chat for a new task.
+- Long tasks: summarize state in the chat before context fills.
+- New spec → new chat. Before a new spec's first Spec Kit step (`/speckit-specify`), write
+  `specs/<NNN>-<name>/handoff.md` (milestone skill, `handoff`) and stop; the user starts a fresh chat that
+  begins by reading it. The hand-off holds only what the repo and memory don't already record: where things
+  stand (last `main` commit, the spec's issues and branch, done and next steps), decisions made in conversation
+  that aren't in the spec yet, open questions, and the files to read first. It doesn't restate `AGENTS.md`,
+  memory, or the spec.
 - Generated/vendor output (`dist/`, `coverage/`, `.nx/`, `node_modules/`) is excluded via `.cursorignore` — don't read it.
 - For code-level questions (who calls X, how A reaches B), try `graphify query` / `graphify path` before broad searches; use nx-mcp for project-level questions.
 - If a rule here conflicts with a scoped `.cursor/rules/*.mdc` or nested `AGENTS.md`, the more specific one wins; flag the conflict.

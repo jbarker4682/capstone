@@ -47,6 +47,8 @@ flowchart LR
 
 - One GitHub issue per spec phase, in the spec's milestone; one branch and one squash-merged pull
   request per issue. Work outside specs uses `issue/<N>-<slug>` branches.
+- A new spec starts in a new chat: `milestone handoff <spec-dir>` writes `specs/<NNN>-<name>/handoff.md`
+  (state, decisions, open questions, files to read first), and the next chat starts by reading it.
 - Every change to tracked files is tied to an issue. Future specs wait in the `Backlog` milestone.
 - The skill is `.claude/skills/milestone/SKILL.md` (Cursor: `.cursor/commands/milestone.md`).
 
