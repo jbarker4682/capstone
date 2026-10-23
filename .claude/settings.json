@@ -21,7 +21,9 @@
       "Bash(git reset --hard*)",
       "Bash(git clean*)",
       "Bash(git commit --amend*)",
-      "Bash(git commit *--no-verify*)"
+      "Bash(git commit *--no-verify*)",
+      "Bash(*review.js critique-skip*)",
+      "Bash(*review.js pr-skip*)"
     ]
   },
   "sandbox": {

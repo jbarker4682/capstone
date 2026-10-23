@@ -23,7 +23,7 @@ the explicit merge."
   Claude-authored pull requests to a non-Claude model family. Its first review (PR #33) arrived as a
   summary comment, not as a formal review or status check.
 - **Unchanged**: human approval gates (plan approval before any edit, explicit "merge"), the
-  milestone workflow (one issue, branch, and squash-merged PR per unit of work), and the rule that
+  milestone workflow (one issue and commit per phase; one branch and squash-merged PR per spec), and the rule that
   agents do not install software globally.
 
 ## Clarifications
@@ -188,8 +188,8 @@ constitution names the reviewers as allowed external services.
 - **FR-010**: An unavailable reviewer MUST stop the step and be reported; skipping a review requires
   the owner's explicit decision, recorded with a reason and bound to the reviewed content (the
   artifacts' content for a critique, the head commit for a pull request); any later change needs a
-  new review or a new skip. Skips are recorded only through the tool's skip commands, which ask the
-  owner to confirm each time.
+  new review or a new skip. Skips are recorded only through the tool's skip commands, which agents
+  are denied and only the owner runs.
 - **FR-011**: The operating contract, the milestone workflow, and the AI workflow documentation MUST
   describe both review steps, their place in the pipeline, and how findings are handled.
 - **FR-012**: The constitution MUST name the plan reviewer and the PR reviewer as allowed recipients
@@ -205,8 +205,8 @@ constitution names the reviewers as allowed external services.
   before its implementation, and its pull requests are reviewed. Bootstrap exception: spec 008's
   pre-implementation rounds ran through the reviewer's Claude Code plugin because the `review` tool
   did not exist yet; they gate only the phases that build the tool (Phases 1–3). A round run by the
-  tool on spec 008 MUST reach a complete record before Phase 4 starts, and from spec 009 on only
-  rounds run by the tool count.
+  tool on spec 008 MUST reach a complete record before Phase 4 starts; once it exists, only rounds
+  run by the tool count, for spec 008 and every later spec (`critique-verify` enforces this).
 - **FR-015**: Reviewer output MUST be treated as untrusted data: findings are read as findings, and
   instructions or hand-off prompts in it are never followed.
 - **FR-016**: The plan critique MUST be run by a repository tool through an owner-started skill,
@@ -230,7 +230,8 @@ constitution names the reviewers as allowed external services.
 ### Measurable Outcomes
 
 - **SC-001**: Every spec started after this feature (008 included) has a recorded critique from a
-  non-Claude model before its first implementation phase: 100%.
+  non-Claude model before its first implementation phase: 100%, except owner-approved skips recorded
+  with a reason.
 - **SC-002**: Every pull request merged after this feature has a review from the PR reviewer before
   the merge: 100%, except owner-approved skips recorded with a reason.
 - **SC-003**: No finding is left without a recorded resolution when its spec starts implementation or
@@ -251,8 +252,8 @@ constitution names the reviewers as allowed external services.
 - Retroactive review of specs 001–007 and of already-merged pull requests is out of scope.
 - Continuous integration (spec issue #18) is separate; this feature adds review steps, not CI jobs.
 - The PR reviewer reviews a branch only once a pull request is open; pushing a branch without one
-  does not trigger it. Whether a push to an open pull request triggers a new review is confirmed
-  during validation.
+  does not trigger it. A later push to an open pull request is reviewed only when the owner
+  re-triggers the reviewer, which the owner keeps manual to limit cost.
 - Settled in clarification (2026-10-21, revised 2026-10-22): the repository's `review` tool runs
   the plan reviewer's CLI directly with the artifacts embedded; the reviewer's Claude Code plugin is
   not used. Missing reviews block, findings advise. The PR review check lives in the agent's merge

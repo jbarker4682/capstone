@@ -1,0 +1,57 @@
+# tools-review
+
+Review checks for the milestone workflow (spec 008): Grok Build's critique of a spec's plan, and
+Greptile's review of a pull request. The skills call the bin; nothing imports it.
+
+```bash
+node tools/review/bin/review.js <command> [args]
+```
+
+## Commands
+
+Every check and message is in
+[`specs/008-ai-review-agents/contracts/review-cli.md`](../../specs/008-ai-review-agents/contracts/review-cli.md).
+Exit codes: `0` pass, `1` a check failed (one line per reason on stderr), `2` usage error.
+
+| Command | Does |
+|---|---|
+| `critique-run <spec-dir>` | sends spec, plan, tasks, and the constitution to Grok Build and records a round in `<spec-dir>/critique.md` |
+| `critique-verify <spec-dir> [--update-status]` | checks the record is complete and its hashes match the files; `--update-status` writes `complete` or `open` |
+| `critique-skip <spec-dir> --reason <text>` | owner only: records a skip bound to the current files |
+| `pr-check <pr>` | checks Greptile's latest summary covers the head commit and every item is answered; prints `verified <sha>` |
+| `pr-findings <pr> --from <file>` | writes the answers into the PR body's `## Review findings` section |
+| `pr-skip <pr> --reason <text>` | owner only: records a skip bound to the head commit |
+
+## How the skills call it
+
+- `/review-critique <spec-dir>` (`.claude/skills/review-critique/SKILL.md`): `critique-run`, then
+  resolutions, then `critique-verify --update-status`.
+- `milestone` (`.claude/skills/milestone/SKILL.md`): `critique-verify` in `start` and `finish`;
+  `pr-check` and `pr-findings` in `review`; `pr-check` in `merge`, whose SHA goes to
+  `gh pr merge --match-head-commit`.
+- `.claude/settings.json` denies agents both skip commands; the owner runs them with `!`.
+
+## How grok is run
+
+`critique-run` copies the three files and the constitution to a temporary folder and runs
+`grok --prompt-file … --json-schema … --cwd <folder> --sandbox read-only --permission-mode plan
+--disable-web-search --tools todo_write --disallowed-tools search_tool,use_tool`
+(spec 008 research R1):
+
+- The model gets no tool that reads files, so it sees only the prompt; the sandbox stops writes.
+- Environment: only `PATH`, `USER`, `LANG`, `TERM`, `TMPDIR`, `SHELL`, an empty temporary `HOME`,
+  and `GROK_HOME` set to the owner's real `~/.grok` (for sign-in; the sandbox refuses a symlinked
+  `GROK_HOME`).
+- `<spec-dir>/critique.md.lock` keeps two runs apart; it and the folders are removed on every exit.
+  A killed run can leave the lock: delete it by hand.
+- `tasks.md` is hashed with its checkboxes cleared, so ticking finished tasks does not make a
+  critique stale.
+
+## Tests
+
+```bash
+pnpm nx run tools-review:unit --skip-nx-cache
+```
+
+Unit tests use a fake process runner. The PR tests run on PR #36's real Greptile comments
+(`tests/unit/fixtures/pr-36-*.json`), so the parser follows Greptile's actual format.

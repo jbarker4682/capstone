@@ -1,6 +1,6 @@
 # Implementation Plan: AI review agents
 
-**Branch**: `issue/35-spec-008-authoring` (authoring); phase branches `008/p<N>-<slug>` | **Date**: 2026-10-21 | **Spec**: [spec.md](./spec.md)
+**Branch**: `008-ai-review-agents` (one branch and one PR per spec; authoring was `issue/35-spec-008-authoring`) | **Date**: 2026-10-21 | **Spec**: [spec.md](./spec.md)
 
 **Input**: Feature specification from `specs/008-ai-review-agents/spec.md`
 
@@ -10,8 +10,8 @@ Add two review steps from other model families to the milestone workflow. Before
 implementation phase, the owner runs `/review-critique`, which has the repository's `review` tool
 run the `grok` CLI with the full text of the spec, plan, tasks, and constitution embedded in the
 prompt, and records the result as a round in a critique record next to the spec. `milestone start`
-refuses every phase without a complete, current record, checked again on the new branch after it is
-cut from `main`, and `milestone finish` refuses to commit artifact content no round reviewed. On
+refuses every phase without a complete, current record, checked on the spec branch the phase
+implements, and `milestone finish` refuses to commit artifact content no round reviewed. On
 the PR side, Greptile's summary and inline comments are answered in the PR body by a new `milestone
 review` step, and `milestone merge` refuses to merge until Greptile's summary covers the PR's head
 commit and every item is answered, then merges only that commit. The checks live in a new tested
@@ -50,9 +50,9 @@ workflow configuration and documentation in an Nx monorepo
 (SC-004); a Grok run itself takes about 10 minutes and runs in the background
 
 **Constraints**: `grok` runs with `--prompt-file`, `--json-schema`, `--cwd <temporary folder>`,
-`--sandbox read-only`, `--permission-mode plan`, `--disable-web-search`, and an environment of only
-`PATH`, `HOME`, `USER`, `LANG`, `TERM`, `TMPDIR`, `SHELL`, with `HOME` a temporary home holding only
-a link to `~/.grok` (research R1); the folder holds only the
+`--sandbox read-only`, `--permission-mode plan`, `--disable-web-search`, `--tools todo_write --disallowed-tools search_tool,use_tool`, and an environment of only
+`PATH`, `HOME`, `GROK_HOME`, `USER`, `LANG`, `TERM`, `TMPDIR`, `SHELL`, with `HOME` an empty
+temporary home and `GROK_HOME` the owner's `~/.grok` (research R1); the folder holds only the
 three artifacts and the constitution; Grok's sandbox needs `bubblewrap` on Linux; Greptile posts
 comments, not a GitHub review or status check, and reviews only once a PR is open; agents install
 nothing (FR-013); reviewer output is untrusted (FR-015); the gates assume a careless, not a
@@ -72,7 +72,7 @@ review per PR head commit; single owner, no collaborators yet
 | III. Test-Backed Changes | Every check that decides whether a step proceeds is code with unit tests (FR-017); the remaining skill prose only sequences commands | Pass |
 | IV. Strict, Minimal TypeScript | Strict, ESM, named exports, no `any`; `grok` and `gh` output parsed from `unknown` with narrowing | Pass |
 | V. Bounded AI Integration | Repository contents go to xAI and Greptile, which the current wording allows only "unless the feature requires it": this feature requires it (spec 008's own critique rounds ran under that clause). FR-012 amends Principle V in Phase 1, before the tool sends anything: Grok receives only the three artifacts and the constitution, in a temporary folder, with a minimal environment. Reviewer output is untrusted data, parsed and stored, never followed (FR-015) | Pass, with amendment (R6) |
-| Tech & Dependency Constraints | No new external dependency; the generator's `pnpm install` links the new project (approved with this plan); `.claude/settings.json` gains only `permissions.ask` rules, through an approved plan. Secrets rule: Grok gets no environment beyond the named variables, a temporary `HOME` holding only a link to `~/.grok`, and no file beyond the four copied | Pass once T003 holds; T003 failing stops Phase 1 |
+| Tech & Dependency Constraints | No new external dependency; the generator's `pnpm install` links the new project (approved with this plan); `.claude/settings.json` gains only `deny` rules for the two skip commands, through an approved plan. Secrets rule: Grok gets no environment beyond the named variables and an empty temporary `HOME`; its own process reads its sign-in from `GROK_HOME` (`~/.grok`), while the model has no file or command tools (`--tools todo_write --disallowed-tools search_tool,use_tool`), so it receives only the prompt with the four files (T003 (b), (b2)); without `bubblewrap` the sandbox refuses to start | Pass once T003 holds; T003 failing stops Phase 1 |
 | Development Workflow | Review steps add to restate → plan → approval → edit → verify → report; they replace no gate | Pass |
 | Governance | Constitution amendment via `/speckit-constitution` with owner approval and a Sync Impact Report, 1.6.0 → 1.7.0 | Pass |
 
@@ -106,7 +106,7 @@ specs/008-ai-review-agents/
 │   ├── milestone-commands.md
 │   └── critique-record.md
 ├── checklists/requirements.md
-├── critique.md          # critique record (FR-014), complete before implementation
+├── critique.md          # critique record (FR-014): complete before each phase (spec 008 Phases 1–3 ran on the bootstrap exception)
 └── tasks.md             # /speckit-tasks
 ```
 
@@ -127,7 +127,7 @@ tools/review/                      # new: tools-review, type:tool (create-toolin
 ├── eslint.config.ts, tsconfig.json, tsconfig.unit.json, vitest.config.ts
 └── README.md
 .claude/
-├── settings.json                  # + permissions.ask for the two skip commands
+├── settings.json                  # + deny rules for the two skip commands
 └── skills/
     ├── review-critique/SKILL.md   # new, owner-invoked
     └── milestone/SKILL.md         # + critique, review; start, finish, merge call the tool

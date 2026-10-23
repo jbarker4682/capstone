@@ -38,17 +38,17 @@ Run on spec 008 itself (FR-014). Formats: [contracts/](./contracts/), [data-mode
    - Legal path: commit the `plan.md` change on its own (`docs(spec): …`), run `/review-critique`,
      resolve the round; then `finish` passes.
    - `finish` with `critique.md` missing also stops (spec 008 and later).
-   - After the authoring PR is squash-merged, a re-critique on a phase branch is just
+   - After the authoring PR is squash-merged, a re-critique on the spec branch is just
      `/review-critique` again: all three files are sent in full, whatever changed.
 
 4. **PR review answered** (US2, FR-007, FR-008)
-   - Open a phase PR with `milestone finish` (Greptile starts only once the PR is open); wait for
+   - Open the spec's PR with the last phase's `milestone finish` (Greptile starts only once the PR is open); wait for
      its review; run `milestone review`.
    - Expect: each summary and inline item listed with a proposal; after approval the PR body has
      `## Review findings` with one line per item and still has `Closes #<issue>`.
 
 5. **No current review, no merge** (US2 scenario 3, FR-009)
-   - Push a commit to a reviewed PR and say "merge" before Greptile reviews it.
+   - Push a commit to a reviewed PR and re-trigger Greptile, then say "merge" before it finishes.
    - Expect: stop with "Greptile has not reviewed <sha>"; merges once it has and findings are
      answered, with `--match-head-commit` set to the SHA `pr-check` verified.
 

@@ -1,0 +1,308 @@
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { run, type Io } from './cli.ts';
+import type { RunResult } from './exec.ts';
+import { field, gitBlobHash, parseRecord } from './record.ts';
+
+type Call = { command: string; args: readonly string[]; cwd: string; env: NodeJS.ProcessEnv; files: string[] };
+
+const PARENT_ENV = {
+  PATH: '/usr/bin',
+  HOME: '/home/owner',
+  USER: 'owner',
+  LANG: 'C.UTF-8',
+  TERM: 'xterm',
+  TMPDIR: '/tmp',
+  SHELL: '/bin/bash',
+  GITHUB_TOKEN: 'secret',
+};
+
+const FINDING = {
+  severity: 'high',
+  title: 'Gap | here',
+  body: 'The plan misses X.',
+  file: 'plan.md',
+  line_start: 3,
+  line_end: 4,
+  confidence: 0.8,
+  recommendation: 'Add a task for X.',
+};
+
+function grokOutput(findings: unknown[], models: string[] = ['grok-4.6-build']): string {
+  return JSON.stringify({
+    text: '…',
+    modelUsage: Object.fromEntries(models.map((model) => [model, { modelCalls: 1 }])),
+    structuredOutput: { verdict: 'needs-attention', summary: 'One gap.', findings },
+  });
+}
+
+function setup(spec = '008-sample') {
+  const root = mkdtempSync(join(tmpdir(), 'review-repo-'));
+  mkdirSync(join(root, '.specify/memory'), { recursive: true });
+  writeFileSync(join(root, '.specify/memory/constitution.md'), '# Constitution\n\n**Version**: 1.7.0 | **Ratified**: x\n');
+  const dirArg = `specs/${spec}`;
+  const dir = join(root, dirArg);
+  mkdirSync(dir, { recursive: true });
+  writeFileSync(join(dir, 'spec.md'), '# Feature Specification: Sample\n');
+  writeFileSync(join(dir, 'plan.md'), '# Plan\n');
+  writeFileSync(join(dir, 'tasks.md'), '# Tasks\n');
+
+  const state = {
+    head: 'a'.repeat(40),
+    dirty: new Set<string>(),
+    grokInstalled: true,
+    grok: { code: 0, stdout: grokOutput([FINDING]), stderr: '' } as RunResult,
+    duringGrok: () => undefined as void,
+  };
+  const calls: Call[] = [];
+  const out: string[] = [];
+  const err: string[] = [];
+
+  const io: Io = {
+    cwd: root,
+    env: PARENT_ENV,
+    now: () => new Date('2026-10-22T12:00:00Z'),
+    out: (line) => out.push(line),
+    err: (line) => err.push(line),
+    run: async (command, args, { cwd, env }) => {
+      calls.push({ command, args, cwd, env, files: command === 'grok' && args[0] !== '--version' ? readdirSync(cwd).sort() : [] });
+      if (command === 'git') {
+        if (args[1] === '--show-toplevel') return { code: 0, stdout: `${root}\n`, stderr: '' };
+        if (args[0] === 'rev-parse') return { code: 0, stdout: `${state.head}\n`, stderr: '' };
+        const name = args[args.length - 1] ?? '';
+        return { code: 0, stdout: state.dirty.has(name) ? ` M ${name}\n` : '', stderr: '' };
+      }
+      if (args[0] === '--version') {
+        return state.grokInstalled ? { code: 0, stdout: 'grok 1.0.62 (abc)\n', stderr: '' } : { code: 1, stdout: '', stderr: 'ENOENT' };
+      }
+      state.duringGrok();
+      return state.grok;
+    },
+  };
+
+  const record = () => readFileSync(join(dir, 'critique.md'), 'utf8');
+  const writeRecord = (text: string) => writeFileSync(join(dir, 'critique.md'), text);
+  return { root, dir, dirArg, state, calls, out, err, io, record, writeRecord };
+}
+
+function recordText(dir: string, options: { reviewer?: string; status?: string; rounds: string[] }): string {
+  const hash = (name: string) => gitBlobHash(readFileSync(join(dir, name)));
+  return [
+    '# Critique: Sample',
+    '',
+    `- **Status**: ${options.status ?? 'open'}`,
+    `- **Reviewer**: ${options.reviewer ?? 'Grok Build (xAI), grok CLI 1.0.62, via tools-review'}`,
+    '- **Model**: grok-4.6-build',
+    '- **Date**: 2026-10-22',
+    `- **Reviewed commit**: ${'a'.repeat(40)}`,
+    '- **Inputs**: spec.md, plan.md, tasks.md (full text), constitution 1.7.0',
+    '- **Artifact hashes**:',
+    `  - spec.md: ${hash('spec.md')}`,
+    `  - plan.md: ${hash('plan.md')}`,
+    `  - tasks.md: ${hash('tasks.md')}`,
+    '- **Verdict**: needs-attention',
+    '',
+    options.rounds.join('\n\n'),
+    '',
+  ].join('\n');
+}
+
+function round(number: number, resolutions: string[]): string {
+  const rows = resolutions.map((resolution, index) => `| R${number}-C${index + 1} | high | T | plan.md:1-1 | ${resolution} | why |`);
+  return [`## Round ${number}`, '', 'Summary.', '', '| ID | Severity | Title | Location | Resolution | Reason |', '|---|---|---|---|---|---|', ...rows].join('\n');
+}
+
+describe('critique-run', () => {
+  it('runs grok on copies with a minimal environment and records a round', async () => {
+    const t = setup();
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(0);
+
+    const grok = t.calls.find((call) => call.command === 'grok' && call.args[0] !== '--version');
+    expect(Object.keys(grok?.env ?? {}).sort()).toEqual(['GROK_HOME', 'HOME', 'LANG', 'PATH', 'SHELL', 'TERM', 'TMPDIR', 'USER']);
+    expect(grok?.env['GROK_HOME']).toBe('/home/owner/.grok');
+    expect(grok?.env['HOME']).not.toBe('/home/owner');
+    expect(grok?.args.slice(grok.args.indexOf('--cwd'), grok.args.indexOf('--cwd') + 2)).toEqual(['--cwd', grok?.cwd]);
+    expect(grok?.files).toEqual(['constitution.md', 'plan.md', 'prompt.md', 'spec.md', 'tasks.md']);
+    expect(grok?.args).toEqual(expect.arrayContaining(['--tools', 'todo_write', '--disallowed-tools', 'search_tool,use_tool', '--sandbox', 'read-only']));
+    expect(existsSync(grok?.cwd ?? '')).toBe(false);
+    expect(existsSync(grok?.env['HOME'] ?? '')).toBe(false);
+    expect(existsSync(join(t.dir, 'critique.md.lock'))).toBe(false);
+
+    const record = parseRecord(t.record());
+    expect(field(record, 'Reviewer')).toBe('Grok Build (xAI), grok CLI 1.0.62 (abc), via tools-review');
+    expect(field(record, 'Model')).toBe('grok-4.6-build');
+    expect(field(record, 'Inputs')).toBe('spec.md, plan.md, tasks.md (full text), constitution 1.7.0');
+    expect(record.hashes['plan.md']).toBe(gitBlobHash('# Plan\n'));
+    expect(record.rounds[0]?.findings).toEqual([
+      { id: 'R1-C1', severity: 'high', title: 'Gap | here', location: 'plan.md:3-4', resolution: '?', reason: '?' },
+    ]);
+    expect(t.out).toEqual([
+      'round 1: 1 findings, verdict needs-attention',
+      'untrusted reviewer text follows',
+      'R1-C1 [high] Gap | here',
+      '  body: The plan misses X.',
+      '  recommendation: Add a task for X.',
+    ]);
+  });
+
+  it('refuses uncommitted artifacts', async () => {
+    const t = setup();
+    t.state.dirty.add('plan.md');
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual(['commit the artifacts first: plan.md']);
+  });
+
+  it('refuses while another run holds the lock', async () => {
+    const t = setup();
+    writeFileSync(join(t.dir, 'critique.md.lock'), '');
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual([`a critique run is already in progress for ${t.dirArg}`]);
+    expect(existsSync(join(t.dir, 'critique.md.lock'))).toBe(true);
+  });
+
+  it('stops when grok is not installed', async () => {
+    const t = setup();
+    t.state.grokInstalled = false;
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual(['grok not found: install and sign in (quickstart prerequisites)']);
+    expect(existsSync(join(t.dir, 'critique.md.lock'))).toBe(false);
+  });
+
+  it.each([
+    ['grok exits non-zero', { code: 3, stdout: '', stderr: 'boom' }, 'the critique run failed: grok exited 3; no round recorded'],
+    ['output is not JSON', { code: 0, stdout: 'not json', stderr: '' }, 'the critique run failed: unexpected output; no round recorded'],
+    ['output has the wrong shape', { code: 0, stdout: grokOutput([{ title: 'x' }]), stderr: '' }, 'the critique run failed: unexpected output; no round recorded'],
+    ['the model is a Claude model', { code: 0, stdout: grokOutput([], ['claude-opus-5-5']), stderr: '' }, 'the critique run failed: model claude-opus-5-5 is missing or not another family; no round recorded'],
+    ['two models answered', { code: 0, stdout: grokOutput([], ['grok-4.6-build', 'grok-4.7']), stderr: '' }, 'the critique run failed: model grok-4.6-build, grok-4.7 is missing or not another family; no round recorded'],
+  ])('records no round when %s', async (_case, result, message) => {
+    const t = setup();
+    t.state.grok = result;
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual([message]);
+    expect(existsSync(join(t.dir, 'critique.md'))).toBe(false);
+  });
+
+  it('records no round when HEAD or an artifact changes during the run', async () => {
+    const t = setup();
+    t.state.duringGrok = () => {
+      t.state.head = 'b'.repeat(40);
+      writeFileSync(join(t.dir, 'plan.md'), '# Plan, edited\n');
+    };
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual(['HEAD changed during the run; no round recorded', 'plan.md changed during the run; no round recorded']);
+    expect(existsSync(join(t.dir, 'critique.md'))).toBe(false);
+  });
+
+  it('needs a spec folder', async () => {
+    const t = setup();
+    expect(await run(['critique-run'], t.io)).toBe(2);
+  });
+});
+
+describe('critique-verify', () => {
+  it('fails without a record from spec 008 on, and passes for earlier specs', async () => {
+    const t = setup('008-sample');
+    expect(await run(['critique-verify', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual([`No critique for ${t.dirArg}; run /review-critique ${t.dirArg} first`]);
+
+    const old = setup('007-sample');
+    expect(await run(['critique-verify', old.dirArg], old.io)).toBe(0);
+  });
+
+  it('fails when an artifact changed since the critique', async () => {
+    const t = setup();
+    t.writeRecord(recordText(t.dir, { rounds: [round(1, ['kept'])] }));
+    writeFileSync(join(t.dir, 'tasks.md'), '# Tasks, edited\n');
+    expect(await run(['critique-verify', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual(['tasks.md changed since the critique; run a new round']);
+  });
+
+  it('ignores ticked tasks', async () => {
+    const t = setup();
+    writeFileSync(join(t.dir, 'tasks.md'), '# Tasks\n\n- [ ] T001 Do it\n');
+    t.writeRecord(recordText(t.dir, { rounds: [round(1, ['kept'])] }));
+    writeFileSync(join(t.dir, 'tasks.md'), '# Tasks\n\n- [X] T001 Do it\n');
+    expect(await run(['critique-verify', t.dirArg], t.io)).toBe(0);
+  });
+
+  it('passes a skip record that covers the current files', async () => {
+    const t = setup();
+    expect(await run(['critique-skip', t.dirArg, '--reason', 'reviewer down'], t.io)).toBe(0);
+    expect(await run(['critique-verify', t.dirArg, '--update-status'], t.io)).toBe(0);
+    expect(t.out).toContain('critique skipped by owner: reviewer down');
+    expect(field(parseRecord(t.record()), 'Status')).toBe('skipped');
+  });
+
+  it('needs a tool-made latest round from spec 008 on', async () => {
+    const t = setup('008-sample');
+    t.writeRecord(recordText(t.dir, { reviewer: 'Grok Build (xAI), plugin grok-build 0.2.1', rounds: [round(1, ['kept'])] }));
+    expect(await run(['critique-verify', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual([`round 1 was not run by tools-review; run /review-critique ${t.dirArg}`]);
+  });
+
+  it('fails when the constitution changed since the critique', async () => {
+    const t = setup();
+    t.writeRecord(recordText(t.dir, { rounds: [round(1, ['kept'])] }).replace('constitution 1.7.0', 'constitution 1.6.0'));
+    expect(await run(['critique-verify', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual(['constitution changed since the critique; run a new round']);
+  });
+
+  it('blocks on a ? in an earlier round even when the latest round is empty', async () => {
+    const t = setup();
+    t.writeRecord(recordText(t.dir, { rounds: ['## Round 2\n\nNothing new.\n\nNo findings.', round(1, ['kept', '?'])] }));
+    expect(await run(['critique-verify', t.dirArg, '--update-status'], t.io)).toBe(1);
+    expect(t.err).toEqual(['unresolved findings: R1-C2']);
+    expect(field(parseRecord(t.record()), 'Status')).toBe('open');
+  });
+
+  it('fails a record with no rounds', async () => {
+    const t = setup();
+    t.writeRecord(recordText(t.dir, { rounds: [] }));
+    expect(await run(['critique-verify', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual([`critique.md has no rounds; run /review-critique ${t.dirArg}`]);
+  });
+
+  it('treats a resolution without a reason as unresolved', async () => {
+    const t = setup();
+    t.writeRecord(recordText(t.dir, { rounds: [round(1, ['kept', 'kept'])] }).replace('| kept | why |', '| kept |  |'));
+    expect(await run(['critique-verify', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual(['unresolved findings: R1-C1']);
+  });
+
+  it('needs another round when the latest round changed the artifacts', async () => {
+    const t = setup();
+    t.writeRecord(recordText(t.dir, { rounds: [round(2, ['changed']), round(1, ['kept'])] }));
+    expect(await run(['critique-verify', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual(['Critique round 2 changed the artifacts; run the next round']);
+  });
+
+  it('marks a resolved, current record complete', async () => {
+    const t = setup();
+    t.writeRecord(recordText(t.dir, { rounds: [round(2, ['kept']), round(1, ['changed'])] }));
+    expect(await run(['critique-verify', t.dirArg, '--update-status'], t.io)).toBe(0);
+    expect(field(parseRecord(t.record()), 'Status')).toBe('complete');
+  });
+});
+
+describe('critique-skip', () => {
+  it('records the reason and the current hashes', async () => {
+    const t = setup();
+    expect(await run(['critique-skip', t.dirArg, '--reason', 'reviewer down'], t.io)).toBe(0);
+    const record = parseRecord(t.record());
+    expect(field(record, 'Reason')).toBe('reviewer down');
+    expect(record.hashes['spec.md']).toBe(gitBlobHash('# Feature Specification: Sample\n'));
+  });
+
+  it('refuses uncommitted artifacts', async () => {
+    const t = setup();
+    t.state.dirty.add('spec.md');
+    expect(await run(['critique-skip', t.dirArg, '--reason', 'x'], t.io)).toBe(1);
+    expect(t.err).toEqual(['commit the artifacts first: spec.md']);
+  });
+
+  it('needs a reason', async () => {
+    const t = setup();
+    expect(await run(['critique-skip', t.dirArg], t.io)).toBe(2);
+  });
+});

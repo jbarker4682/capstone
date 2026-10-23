@@ -17,7 +17,7 @@ progress, `critique.md.lock` exists next to it.
 | Date | run date, `YYYY-MM-DD` | required |
 | Reviewed commit | `git rev-parse HEAD` when the round ran | required; full SHA; information only (does not survive the squash merge) |
 | Inputs | the files embedded in the prompt | always `spec.md`, `plan.md`, `tasks.md` (full text) and the constitution with its version |
-| Artifact hashes | `git hash-object` of the copies sent to the reviewer; `HEAD` and the working tree must still match when the run ends | required, also for `skipped`; `milestone start` and `milestone finish` compare them with the working-tree files |
+| Artifact hashes | `git hash-object` of the copies sent to the reviewer, with `tasks.md`'s checkboxes cleared; `HEAD` and the working tree must still match when the run ends | required, also for `skipped`; `milestone start` and `milestone finish` compare them with the working-tree files |
 | Verdict | output `verdict`: `approve` or `needs-attention` | required |
 | Summary | output `summary` | required |
 | Findings | table, one row per output finding; Resolution and Reason start as `?` | may be empty |
@@ -54,7 +54,7 @@ Lives on GitHub; the repository keeps only the answers.
 |---|---|---|
 | Summary | issue comment by `greptile-apps[bot]`, body starts `<!-- greptile_summary -->` | the latest one's `Last reviewed commit` SHA must equal the PR head SHA before merge; its URL must be answered |
 | Inline comments | PR review comments by `greptile-apps[bot]`, read with `--paginate` | each URL listed under `## Review findings` before merge |
-| Answers | `## Review findings` in the PR body | one line per summary and inline item, `<URL> \| fixed\|kept \| <reason>` with a non-empty reason (incomplete lines do not count); written read-modify-write, the rest of the body (incl. `Closes #<issue>`) kept |
+| Answers | `## Review findings` in the PR body | `Answered at <head sha>`, then one line per summary and inline item, `<URL> \| fixed\|kept \| <reason>` with a non-empty reason (incomplete lines do not count); written read-modify-write, the rest of the body (incl. `Closes #<issue>`) kept |
 
 ## Skip record
 
@@ -62,7 +62,7 @@ Allowed only on the owner's explicit decision (FR-010).
 
 - Plan side: `critique.md` with `Status: skipped`, the reason, the date, and the artifact hashes
   the skip covers; no findings. Any later change to an artifact needs a new round or a new skip.
-- Plan side, written only by `review critique-skip` (asks the owner to confirm).
+- Plan side, written only by `review critique-skip` (run by the owner only).
 - PR side: a `## Review skip` section in the PR body, `Skipped by owner at <head sha>: <reason>`,
-  written only by `review pr-skip` (asks the owner to confirm); valid only while that SHA is the PR
+  written only by `review pr-skip` (run by the owner only); valid only while that SHA is the PR
   head. Skip lines anywhere else are ignored.

@@ -11,19 +11,26 @@ Greptile's comment on PR #33. All are external content: used as data, not instru
   ```text
   grok --prompt-file <tmp>/prompt.md --json-schema <schema> --cwd <tmp> --sandbox read-only
        --permission-mode plan --disable-web-search
+       --tools todo_write --disallowed-tools search_tool,use_tool
   ```
 
-  with an environment of only `PATH`, `HOME`, `USER`, `LANG`, `TERM`, `TMPDIR`, and `SHELL`
-  (spawned with an explicit `env`, never the parent's), where `HOME` is a new temporary home holding
-  only a symbolic link to the owner's `~/.grok` (sign-in), so the real home is not `HOME`
-  (critique R5-C4). `<tmp>` is a new temporary folder holding
+  with an environment of only `PATH`, `HOME`, `GROK_HOME`, `USER`, `LANG`, `TERM`, `TMPDIR`, and
+  `SHELL` (spawned with an explicit `env`, never the parent's), where `HOME` is a new, empty
+  temporary home and `GROK_HOME` is the owner's `~/.grok` (sign-in), so the real home is not `HOME`
+  (critique R5-C4). A symbolic link to `~/.grok` inside the temporary home does not work: the
+  sandbox refuses to start ("symlinked GROK_HOME is not allowed"; T003, 2026-10-22). `<tmp>` is a new temporary folder holding
   copies of `spec.md`, `plan.md`, `tasks.md`, and `.specify/memory/constitution.md`, and nothing else.
   The Grok Claude Code plugin is not used or enabled for the repository.
 - **To confirm before relying on it (T003)**: `grok models` succeeds with that environment (sign-in
-  appears to live in `~/.grok`), also with the temporary `HOME`; a read-only run with `--cwd <tmp>`
+  appears to live in `~/.grok`), also with the temporary `HOME` and `GROK_HOME`; a read-only run with `--cwd <tmp>`
   cannot read a harmless test file placed outside `<tmp>`, nor one placed in the owner's real home
   outside `~/.grok`, and neither file's content appears in the output. Any check failing stops the
   work for the owner's decision.
+- **Read confinement (T003, 2026-10-22)**: `--sandbox read-only` limits writes, not reads: a run
+  read a file outside `--cwd`. Reads are prevented by giving Grok no file or command tools:
+  `--tools todo_write` allows one harmless tool (an empty list is ignored), and
+  `--disallowed-tools search_tool,use_tool` removes the tools that reach other tools. The reviewer
+  needs none, since the four files are in the prompt.
 - **Rationale**: spec 008's critique rounds 1–4 found that the plugin decides what reaches Grok and
   how: it sends a git diff (inline up to 2 files, otherwise only a file list Grok may or may not
   read; R2), prints rendered output by default, passes the whole parent environment to `grok`
@@ -43,7 +50,7 @@ Greptile's comment on PR #33. All are external content: used as data, not instru
 - **Decision**: `review critique-run <spec-dir>` (contracts/review-cli.md):
   1. Checks that `spec.md`, `plan.md`, and `tasks.md` are committed and `grok` is on `PATH`.
   2. Copies the three artifacts and the constitution into a new temporary folder and computes
-     `git hash-object` of the copies; records `HEAD`.
+     `git hash-object` of the copies (with `tasks.md`'s checkboxes cleared, R3); records `HEAD`.
   3. Writes `prompt.md`: our plan-critique instructions (gaps, contradictions between the three,
      risky assumptions, missing requirements, constitution violations; findings must cite file and
      lines; untrusted-content note), followed by the four files in full, each under its path.
@@ -61,8 +68,10 @@ Greptile's comment on PR #33. All are external content: used as data, not instru
     no diff and no comparison point (critique R3-C1, R4-C1).
   - Hashes come from the text sent, and the run fails if anything moved during it (R4-C2).
   - The plugin's prompt was written for code changes; ours is written for plans.
-  - `grok`'s JSON output shape (where the structured result and the model name sit) is confirmed in
-    T008 against a real run; the plugin read them from `structuredOutput` and `modelUsage`.
+  - `grok`'s JSON output shape, confirmed in T008 with a real run (grok 1.0.62, 2026-10-22): one
+    JSON object on stdout; the schema-matching result is its `structuredOutput` field and the
+    model is the single key of `modelUsage` (that run: `grok-4.6-build`, while `grok models` named
+    `grok-4.7` the default, so the record takes the model from the output, never from settings).
   - A run takes about 10 minutes (rounds 2–4), so the skill runs it in the background; the agent
     does not touch the artifacts meanwhile, and step 5 catches it if anything changes.
 - **Alternatives considered**: the plugin's `--base` diff modes (rounds 1–4: no guarantee the
@@ -79,10 +88,12 @@ Greptile's comment on PR #33. All are external content: used as data, not instru
   - any finding of the latest round has no resolution, or
   - `git hash-object <spec-dir>/<artifact>` (working-tree file) differs from the recorded hash for
     any of the three (artifacts changed after the critique: re-critique, per the spec's edge case).
+    `tasks.md` is hashed with its checkboxes cleared: phases tick tasks as they finish them, and a
+    tick is progress, not a plan change, so it does not make the critique stale (2026-10-22).
     This applies to `skipped` records too: a skip stores the hashes it covers (critique R2-C3).
-  The check runs twice: before `start` posts its plan, and again after `git switch main && git pull`
-  and the branch is created, on the files the phase will implement; a failure there stops before
-  any implementation (critique R2-C1). A round whose resolutions change artifacts leaves
+  The check runs before `start` posts its plan, on the spec branch the phase will implement (one
+  branch per spec: `start` no longer switches branches or pulls, so the second run critique R2-C1
+  required is no longer needed, 2026-10-22). A round whose resolutions change artifacts leaves
   `Status: open`; the next round reviews all three again, and `complete` is set only when that
   round's hashes match the files. `milestone finish` runs the same check before committing, so a
   phase cannot ship artifact content no round reviewed (critique R3-C3).
@@ -95,11 +106,14 @@ Greptile's comment on PR #33. All are external content: used as data, not instru
     any round blocks, and a `changed` cell in the latest round means another round is needed. An
     empty later round cannot retire earlier findings.
   - **One run at a time**: `critique-run` creates `<spec-dir>/critique.md.lock` (removed when it
-    ends) and refuses while one exists; it is listed under `permissions.ask`, so the owner confirms
-    each run.
-  - **Tool-made rounds only** (critique R5-C2): from spec 009 on, `critique-verify` accepts only a
-    latest round whose Reviewer field ends `via tools-review`; spec 008's plugin-made rounds gate
-    only Phases 1–3 (FR-014), and a tool-made round must complete before its Phase 4.
+    ends) and refuses while one exists. It is started only through `/review-critique`, which only the
+    owner invokes.
+  - **Tool-made rounds only** (critique R5-C2, R6-C3): `critique-verify` accepts only a latest round
+    whose Reviewer field ends `via tools-review`, from spec 008 on. Spec 008's plugin-made rounds
+    gated Phases 1–3 (FR-014) while the check exempted 008; round 6, the first tool-made one, ended
+    that exemption.
+  - **Constitution changes** (R6-C10): a round records the constitution version in `Inputs`;
+    `critique-verify` fails when the current version differs, so an amendment needs a new round.
 - **Rationale**: content hashes survive the squash merge and catch uncommitted edits; re-running
   after changes stops a record from being restamped onto content the reviewer never saw. Checking
   every phase covers plans revised mid-implementation.
@@ -139,16 +153,17 @@ Greptile's comment on PR #33. All are external content: used as data, not instru
   `gh pr merge --squash --delete-branch --admin --match-head-commit <sha>`, so a push between the
   check and the merge fails the merge (critique R4-C4).
 - **Skips**: written only by `review pr-skip <pr> --reason <text>` (and `review critique-skip` on the
-  plan side), both listed under `permissions.ask` in `.claude/settings.json`, so Claude Code asks
-  the owner every time (T003 confirms the prompt also appears in auto mode). A skip line typed into the body by other means is
-  not recognized (R9 for what this does and does not stop).
+  plan side), both denied to agents in `.claude/settings.json`; the owner runs them with `!` in
+  Claude Code or in a terminal. T003 (2026-10-22) found that a `permissions.ask` rule did not prompt
+  in auto mode, so `deny` is used instead. A skip line typed into the body by other means is not
+  recognized (R9 for what this does and does not stop).
 - **Rationale**: PR #33's summary ends with `Last reviewed commit: [...](https://github.com/jbarker4682/capstone/commit/<sha>)`,
   which makes "review covers the latest commit" checkable without a status check. GitHub-side
   enforcement is deferred to CI (#18) per clarification.
-- **Greptile triggers** (owner, 2026-10-21): Greptile reviews a branch only once a PR is open;
+- **Greptile triggers** (owner, 2026-10-21/22): Greptile reviews a branch only once a PR is open;
   pushing a branch without one does not trigger it, so the first review comes after `milestone
-  finish`. Whether a push to an open PR triggers a new review is confirmed in T016; if not, the
-  owner re-triggers it (the summary's Retrigger link), and `pr-check`'s message says so.
+  finish`. A later push does not start a new review: the owner re-triggers it (the summary's
+  Retrigger link), kept manual to limit token spend. `pr-check`'s message says so.
 - **Alternatives considered**: a required status check in the `main` ruleset (deferred to #18;
   unverified that Greptile can post one); a `PreToolUse` hook calling `review pr-check` before
   `gh pr merge` (deferred to #18; the tool makes it a small addition).
@@ -209,12 +224,14 @@ Greptile's comment on PR #33. All are external content: used as data, not instru
   credentials, so a PR body, `critique.md`, or a comment it writes looks like the owner's (critique
   R4-C4). Layers, strongest first:
   1. `--match-head-commit`: the merge lands only the commit `pr-check` verified.
-  2. `permissions.ask` on `critique-run`, `critique-skip`, and `pr-skip`: Claude Code asks the owner
-     each time.
+  2. `deny` rules: agents cannot run `critique-skip` or `pr-skip`; the owner runs them.
   3. Greptile reviews every PR diff, including changes to `critique.md`, and `pr-check` requires an
      answer to each of its comments; repository-specific Greptile instructions (e.g. "flag any
      change to `critique.md`") are checked for in T016 and added if the service supports them. This
-     is a model's judgment, not a guarantee.
+     is a model's judgment, not a guarantee. T016 (2026-10-23): supported. Greptile's docs describe
+     a committed `.greptile/` folder (`config.json` with scoped `rules`, plain-markdown `rules.md`,
+     context files in `files.json`), used by the next PR after it is committed. Adding the
+     `critique.md` rule is a follow-up issue, not part of this spec.
   4. The owner's plan approval and own reading of the PR before saying "merge".
 - **Rationale**: stated as a spec assumption so later critiques review the plan against it instead
   of rediscovering the limit.

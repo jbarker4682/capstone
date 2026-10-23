@@ -26,12 +26,12 @@ missing). Started by the owner only (`/review-critique` or a terminal).
 | `HEAD` and the three working-tree hashes still equal those taken when the files were copied | `<file or HEAD> changed during the run; no round recorded` |
 
 Run: copy the three artifacts and `.specify/memory/constitution.md` into a new temporary folder;
-hash the copies (`git hash-object`); write `prompt.md` (plan-critique instructions, then the four
+hash the copies (`git hash-object`, with `tasks.md`'s checkboxes cleared); write `prompt.md` (plan-critique instructions, then the four
 files in full); run `grok --prompt-file <tmp>/prompt.md --json-schema <schema> --cwd <tmp> --sandbox
-read-only --permission-mode plan --disable-web-search` with an environment of only `PATH`, `HOME`,
-`USER`, `LANG`, `TERM`, `TMPDIR`, `SHELL`, where `HOME` is a new temporary home holding only a
-symbolic link to `~/.grok`; remove the folder, the temporary home, and the lock afterwards. Listed
-under `permissions.ask`.
+read-only --permission-mode plan --disable-web-search --tools todo_write --disallowed-tools search_tool,use_tool` with an environment of only `PATH`, `HOME`,
+`GROK_HOME`, `USER`, `LANG`, `TERM`, `TMPDIR`, `SHELL`, where `HOME` is a new, empty temporary home
+and `GROK_HOME` is the owner's `~/.grok`; remove the folder, the temporary home, and the lock afterwards. Agents run it
+only as `/review-critique` step 1.
 
 On success: writes the header (Status `open`, reviewer, model, date, reviewed commit, inputs, the
 three hashes, verdict) and a new `## Round <n>` with the summary and one row per finding; Resolution
@@ -48,10 +48,13 @@ Used by `milestone start` (both runs) and `milestone finish`.
 | Check | Failure message |
 |---|---|
 | `critique.md` exists (specs numbered 008 and above; 001–007 pass) | `No critique for <spec-dir>; run /review-critique <spec-dir> first` |
-| `git hash-object` of each artifact equals its recorded hash (any status) | `<file> changed since the critique; run a new round` |
+| `git hash-object` of each artifact (with `tasks.md`'s checkboxes cleared) equals its recorded hash (any status) | `<file> changed since the critique; run a new round` |
+| the constitution version in the record's `Inputs` (when present) equals the current one | `constitution changed since the critique; run a new round` |
 | `Status: skipped` | pass (prints the recorded reason) |
-| from spec 009 on, the latest round's Reviewer ends `via tools-review` | `round <n> was not run by tools-review; run /review-critique <spec-dir>` |
-| every Resolution in every round is `changed` or `kept` | `unresolved findings: <IDs>` |
+| the record has at least one round | `critique.md has no rounds; run /review-critique <spec-dir>` |
+| from spec 008 on, the latest round's Reviewer ends `via tools-review` | `round <n> was not run by tools-review; run /review-critique <spec-dir>` |
+| every Resolution in every round is `changed` or `kept`, with a reason | `unresolved findings: <IDs>` |
+| every table row in a round is a finding row (`R<n>-C<m>` or `R<n>-N<m>`, six cells, not indented) | `unrecognized finding row: <line>` |
 | no latest-round Resolution is `changed` | `Critique round <n> changed the artifacts; run the next round` |
 
 `--update-status` writes `Status: complete` when every check passes and `open` otherwise; without
@@ -60,7 +63,7 @@ it the file is not changed.
 ## `critique-skip <spec-dir> --reason <text>`
 
 Writes a skip record (`Status: skipped`, reason, date, the three current hashes). Only on the
-owner's explicit decision (FR-010); listed under `permissions.ask`. Fails with
+owner's explicit decision (FR-010); denied to agents, run by the owner. Fails with
 `commit the artifacts first: <file>` like `critique-run`.
 
 ## `pr-check <pr>`
@@ -73,15 +76,15 @@ Used by `milestone review` and `milestone merge`. Reads with `gh` (`--paginate`)
 | body contains `Closes #<n>` | `PR body has no Closes #<issue>` |
 | body has a `## Review skip` section (written by `pr-skip`) for the head SHA | pass (prints the reason) |
 | a summary comment exists (body starts `<!-- greptile_summary -->`); the latest one's `Last reviewed commit: …/commit/<sha>` equals head | `Greptile has not reviewed <head>: wait, or re-trigger its review` |
-| the latest summary URL and every inline comment URL have a complete answer line under `## Review findings`: `<URL> \| fixed\|kept \| <reason>`, the reason non-empty; lines missing a decision or reason do not count | `unanswered: <URL>` (one line each) |
+| `## Review findings` starts with `Answered at <head sha>` (Greptile edits its summary in place, so answers count only for the commit they were written at), and the latest summary URL and every inline comment URL have a complete answer line under it: `<URL> \| fixed\|kept \| <reason>`, the reason non-empty; lines missing a decision or reason do not count | `unanswered: <URL>` (one line each) |
 
-Always prints the items (URL, kind, first line of text, answered or not). On success the last line
+Always prints the items (URL, kind, answered or not, then the full text with HTML removed), after `untrusted reviewer text follows`. On success the last line
 is `verified <head sha>`, which `merge` passes to `gh pr merge --match-head-commit`. Skip lines
 anywhere else in the body are ignored.
 
 ## `pr-findings <pr> --from <file>`
 
-Replaces only the `## Review findings` section of the PR body with the contents of `<file>`
+Replaces only the `## Review findings` section of the PR body with `Answered at <head sha>` and the contents of `<file>`
 (read-modify-write: `gh pr view --json body`, then `gh pr edit --body-file`). Every non-empty line of
 `<file>` must be `<URL> | fixed|kept | <reason>` with a non-empty reason, else it fails with
 `incomplete answer: <line>` and edits nothing. Fails with `refusing to edit: Closes #<issue> would
@@ -91,4 +94,4 @@ be missing` when the resulting body lacks it; every other section is kept byte f
 
 Writes a `## Review skip` section (`Skipped by owner at <head sha>: <reason>`) the same
 read-modify-write way, with the same `Closes #` refusal. Only on the owner's explicit decision
-(FR-010); listed under `permissions.ask`. Valid only while that SHA is the head.
+(FR-010); denied to agents, run by the owner. Valid only while that SHA is the head.
