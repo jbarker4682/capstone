@@ -134,8 +134,9 @@ Only on the user's explicit "merge":
 check the PR body has `Closes #<issue>` (`gh pr view --json body`; stop and report if not), then
 `REVIEW pr-check <pr>`; exit 1 → stop with its messages. Then
 `gh pr merge --squash --delete-branch --admin --match-head-commit <sha>` with the SHA from its
-`verified <sha>` line (a push in between fails the merge), then `git switch main && git pull --ff-only`.
-Report the merge commit and "spec complete" (or "issue complete").
+`verified <sha>` line (a push in between fails the merge), then `git switch main && git pull --ff-only`,
+then `graphify update .` so code-level queries reflect `main` (a failure is reported, not retried; automation: #16).
+Report the merge commit, the graph refresh, and "spec complete" (or "issue complete").
 `--admin` uses the Admin role's bypass of the `main` ruleset, which requires one approving review that the user
 cannot give their own PR. Drop it once there are collaborators who can review: then wait for an approval instead.
 
