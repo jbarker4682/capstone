@@ -70,6 +70,7 @@ flowchart LR
    error, or a 10 s timeout replaces only that app with an error view and "Try again".
 
 Details: [docs/architecture/micro-frontends.md](docs/architecture/micro-frontends.md).
+Why it is built this way: the [architecture decision records](docs/adr/README.md).
 
 ## Repository layout
 

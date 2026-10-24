@@ -54,6 +54,7 @@ These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, s
   - The build → deploy → test steps move into a test tool when a second e2e project needs them.
 - Outputs: build → `dist/{projectRoot}/`; test reports → `dist/reports/{projectRoot}/{unit|functional|e2e}/` — never inside a project's source or build output.
 - Source of truth for project graph: `pnpm nx show projects` / `pnpm nx graph --file=stdout`.
+- Architecture decisions and their reasons: `docs/adr/` (index `docs/adr/README.md`). A change that makes or reverses one adds an ADR or supersedes the old one.
 
 ## 2. Commands
 
