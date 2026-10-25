@@ -14,8 +14,10 @@ reviewer from the same family tends to share its blind spots.
 
 - Before a spec's first implementation phase, Grok Build (xAI) critiques its spec, plan, and tasks
   against the constitution. The owner starts `/review-critique`; the `tools-review` tool runs the
-  `grok` CLI with the full text of the four files in a temporary folder, a minimal environment, and no
-  file or command tools, and records the round in `specs/<NNN>-<name>/critique.md`.
+  `grok` CLI on copies of the four files in a temporary folder, with a minimal environment, a file
+  read tool and no command tools, inside a `bwrap` jail where nothing outside that folder can be read,
+  and records the round in `specs/<NNN>-<name>/critique.md` only when the model read every line
+  (amended 2026-10-24, #53: grok cuts large prompts, so the files are no longer inlined).
 - Greptile reviews every pull request. Its summary and inline comments are answered in the PR body
   (`milestone review`); `merge` checks that the review covers the head commit and merges only that
   commit.

@@ -1,11 +1,11 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { run, type Io } from './cli.ts';
 import type { RunResult } from './exec.ts';
 import { field, gitBlobHash, parseRecord } from './record.ts';
 
-type Call = { command: string; args: readonly string[]; cwd: string; env: NodeJS.ProcessEnv; files: string[] };
+type Call = { command: string; args: readonly string[]; cwd: string; env: NodeJS.ProcessEnv; files: string[]; prompt: string };
 
 const PARENT_ENV = {
   PATH: '/usr/bin',
@@ -32,13 +32,29 @@ const FINDING = {
 function grokOutput(findings: unknown[], models: string[] = ['grok-4.6-build']): string {
   return JSON.stringify({
     text: '…',
+    sessionId: 'session-1',
     modelUsage: Object.fromEntries(models.map((model) => [model, { modelCalls: 1 }])),
     structuredOutput: { verdict: 'needs-attention', summary: 'One gap.', findings },
   });
 }
 
+const FILES = ['spec.md', 'plan.md', 'tasks.md', 'constitution.md'];
+
+// grok's session rows for read_file calls that return the whole of each named file from the folder.
+function readRows(work: string, names: string[]): unknown[] {
+  return names.flatMap((name, index) => {
+    const lines = readFileSync(join(work, name), 'utf8').replace(/\n$/, '').split('\n');
+    return [
+      { type: 'assistant', content: '', tool_calls: [{ id: `call-${index}`, name: 'read_file', arguments: JSON.stringify({ target_file: join(work, name) }) }] },
+      { type: 'tool_result', tool_call_id: `call-${index}`, content: `1→${lines.join('\n')}\n` },
+    ];
+  });
+}
+
 function setup(spec = '008-sample') {
   const root = mkdtempSync(join(tmpdir(), 'review-repo-'));
+  mkdirSync(join(root, 'bin'));
+  writeFileSync(join(root, 'bin/grok'), '');
   mkdirSync(join(root, '.specify/memory'), { recursive: true });
   writeFileSync(join(root, '.specify/memory/constitution.md'), '# Constitution\n\n**Version**: 1.7.0 | **Ratified**: x\n');
   const dirArg = `specs/${spec}`;
@@ -52,7 +68,9 @@ function setup(spec = '008-sample') {
     head: 'a'.repeat(40),
     dirty: new Set<string>(),
     grokInstalled: true,
+    bwrapInstalled: true,
     grok: { code: 0, stdout: grokOutput([FINDING]), stderr: '' } as RunResult,
+    session: (work: string): unknown[] | undefined => [{ type: 'user', content: [{ type: 'text', text: '<user_query>…' }] }, ...readRows(work, FILES)],
     duringGrok: () => undefined as void,
   };
   const calls: Call[] = [];
@@ -61,22 +79,30 @@ function setup(spec = '008-sample') {
 
   const io: Io = {
     cwd: root,
-    env: PARENT_ENV,
+    env: { ...PARENT_ENV, PATH: join(root, 'bin') },
     now: () => new Date('2026-10-22T12:00:00Z'),
     out: (line) => out.push(line),
     err: (line) => err.push(line),
     run: async (command, args, { cwd, env }) => {
-      calls.push({ command, args, cwd, env, files: command === 'grok' && args[0] !== '--version' ? readdirSync(cwd).sort() : [] });
+      const isRun = command === 'bwrap' && args[0] !== '--version';
+      calls.push({ command, args, cwd, env, files: isRun ? readdirSync(cwd).sort() : [], prompt: isRun ? readFileSync(join(cwd, 'prompt.md'), 'utf8') : '' });
       if (command === 'git') {
         if (args[1] === '--show-toplevel') return { code: 0, stdout: `${root}\n`, stderr: '' };
         if (args[0] === 'rev-parse') return { code: 0, stdout: `${state.head}\n`, stderr: '' };
         const name = args[args.length - 1] ?? '';
         return { code: 0, stdout: state.dirty.has(name) ? ` M ${name}\n` : '', stderr: '' };
       }
-      if (args[0] === '--version') {
+      if (command === 'grok') {
         return state.grokInstalled ? { code: 0, stdout: 'grok 1.0.62 (abc)\n', stderr: '' } : { code: 1, stdout: '', stderr: 'ENOENT' };
       }
+      if (args[0] === '--version') return state.bwrapInstalled ? { code: 0, stdout: 'bubblewrap 0.9.0\n', stderr: '' } : { code: 1, stdout: '', stderr: 'ENOENT' };
       state.duringGrok();
+      const sessions = args[args.indexOf('/home/owner/.grok/sessions') - 1] ?? '';
+      const rows = state.session(cwd);
+      if (rows !== undefined) {
+        mkdirSync(join(sessions, 'encoded-cwd/session-1'), { recursive: true });
+        writeFileSync(join(sessions, 'encoded-cwd/session-1/chat_history.jsonl'), rows.map((row) => JSON.stringify(row)).join('\n'));
+      }
       return state.grok;
     },
   };
@@ -114,19 +140,30 @@ function round(number: number, resolutions: string[]): string {
 }
 
 describe('critique-run', () => {
-  it('runs grok on copies with a minimal environment and records a round', async () => {
+  it('runs grok in a jail on copies with a minimal environment and records a round', async () => {
     const t = setup();
     expect(await run(['critique-run', t.dirArg], t.io)).toBe(0);
 
-    const grok = t.calls.find((call) => call.command === 'grok' && call.args[0] !== '--version');
+    const grok = t.calls.find((call) => call.command === 'bwrap' && call.args[0] !== '--version');
+    const args = grok?.args ?? [];
+    const work = grok?.cwd ?? '';
+    const binary = realpathSync(join(t.root, 'bin/grok'));
     expect(Object.keys(grok?.env ?? {}).sort()).toEqual(['GROK_HOME', 'HOME', 'LANG', 'PATH', 'SHELL', 'TERM', 'TMPDIR', 'USER']);
     expect(grok?.env['GROK_HOME']).toBe('/home/owner/.grok');
     expect(grok?.env['HOME']).not.toBe('/home/owner');
-    expect(grok?.args.slice(grok.args.indexOf('--cwd'), grok.args.indexOf('--cwd') + 2)).toEqual(['--cwd', grok?.cwd]);
+    expect(args[args.indexOf('--chdir') + 2]).toBe(binary);
+    expect(args.slice(args.indexOf('--cwd'), args.indexOf('--cwd') + 2)).toEqual(['--cwd', work]);
+    expect(args.slice(args.indexOf('--chdir'), args.indexOf('--chdir') + 2)).toEqual(['--chdir', work]);
+    expect(args.slice(args.lastIndexOf('--bind'), args.lastIndexOf('--bind') + 3)).toEqual(['--bind', work, work]);
+    expect(args).toEqual(expect.arrayContaining(['--unshare-all', '--tmpfs', '/home/owner/.grok/logs', '--ro-bind', binary]));
+    expect(args).not.toContain('/home/owner');
     expect(grok?.files).toEqual(['constitution.md', 'plan.md', 'prompt.md', 'spec.md', 'tasks.md']);
-    expect(grok?.args).toEqual(expect.arrayContaining(['--tools', 'todo_write', '--disallowed-tools', 'search_tool,use_tool', '--sandbox', 'read-only']));
-    expect(existsSync(grok?.cwd ?? '')).toBe(false);
+    expect(args).toEqual(expect.arrayContaining(['--tools', 'read_file,todo_write', '--disallowed-tools', 'search_tool,use_tool', '--sandbox', 'read-only']));
+    expect(grok?.prompt).toContain('- tasks.md (1 lines)\n- constitution.md (3 lines)');
+    expect(grok?.prompt).not.toContain('# Tasks');
+    expect(existsSync(work)).toBe(false);
     expect(existsSync(grok?.env['HOME'] ?? '')).toBe(false);
+    expect(existsSync(args[args.indexOf('/home/owner/.grok/sessions') - 1] ?? '')).toBe(false);
     expect(existsSync(join(t.dir, 'critique.md.lock'))).toBe(false);
 
     const record = parseRecord(t.record());
@@ -169,10 +206,79 @@ describe('critique-run', () => {
     expect(existsSync(join(t.dir, 'critique.md.lock'))).toBe(false);
   });
 
+  it('stops when bubblewrap is not installed', async () => {
+    const t = setup();
+    t.state.bwrapInstalled = false;
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual(['bwrap not found: install bubblewrap (quickstart prerequisites)']);
+  });
+
   it.each([
-    ['grok exits non-zero', { code: 3, stdout: '', stderr: 'boom' }, 'the critique run failed: grok exited 3; no round recorded'],
-    ['output is not JSON', { code: 0, stdout: 'not json', stderr: '' }, 'the critique run failed: unexpected output; no round recorded'],
-    ['output has the wrong shape', { code: 0, stdout: grokOutput([{ title: 'x' }]), stderr: '' }, 'the critique run failed: unexpected output; no round recorded'],
+    ['output is not JSON', 'not json', /^not JSON \(.+\)$/],
+    ['output holds two JSON objects', `${grokOutput([])}${grokOutput([])}`, /^2 JSON objects in the output, expected 1$/],
+    ['output has the wrong shape', grokOutput([{ title: 'x' }]), /^structuredOutput\.findings\[0\] has a missing or invalid severity$/],
+  ])('keeps the raw output and names the reason when %s', async (_case, stdout, reason) => {
+    const t = setup();
+    t.state.grok = { code: 0, stdout, stderr: '' };
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
+    const match = /^the critique run failed: (.+); raw output in (\S+); no round recorded$/.exec(t.err[0] ?? '');
+    expect(t.err).toHaveLength(1);
+    expect(match?.[1]).toMatch(reason);
+    expect(match?.[2]).toBe('dist/reports/tools/review/critique/2026-10-22T12-00-00-000Z.out');
+    expect(readFileSync(join(t.root, match?.[2] ?? ''), 'utf8')).toBe(`${stdout}\n--- stderr ---\n`);
+    expect(existsSync(join(t.dir, 'critique.md'))).toBe(false);
+  });
+
+  it.each([
+    ['grok shortened the prompt', (work: string) => [{ type: 'user', content: [{ type: 'text', text: 'start\n\n…[middle omitted — see the offload note for how to read it]…\n\nend' }] }, ...readRows(work, FILES)], ['the critique run failed: grok shortened the prompt; no round recorded']],
+    ['a file was not read in full', (work: string) => readRows(work, ['spec.md', 'plan.md', 'tasks.md']), ['the critique run failed: grok did not read constitution.md in full (lines 1-3 unread); no round recorded']],
+    ['grok kept no session', () => undefined, ['the critique run failed: grok session session-1 not found; no round recorded']],
+  ])('records no round when %s', async (_case, session, messages) => {
+    const t = setup();
+    t.state.session = session;
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual(messages);
+    expect(existsSync(join(t.dir, 'critique.md'))).toBe(false);
+  });
+
+  it('counts pages of a long file read in parts', async () => {
+    const t = setup();
+    const lines = Array.from({ length: 2500 }, (_value, index) => `line ${index + 1}`);
+    writeFileSync(join(t.dir, 'tasks.md'), `${lines.join('\n')}\n`);
+    const page = (from: number, to: number) => lines.slice(from - 1, to).map((line, index, all) => (index === 0 || index === all.length - 1 ? `${from + index}→${line}` : line)).join('\n');
+    t.state.session = (work) => [
+      ...readRows(work, ['spec.md', 'plan.md', 'constitution.md']),
+      { type: 'assistant', content: '', tool_calls: [1, 1001, 2001].map((offset) => ({ id: `page-${offset}`, name: 'read_file', arguments: JSON.stringify({ target_file: 'tasks.md', offset, limit: 1000 }) })) },
+      { type: 'tool_result', tool_call_id: 'page-1', content: page(1, 1000) },
+      { type: 'tool_result', tool_call_id: 'page-2001', content: page(2001, 2400) },
+      { type: 'tool_result', tool_call_id: 'page-1001', content: page(1001, 2000) },
+    ];
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual(['the critique run failed: grok did not read tasks.md in full (lines 2401-2500 unread); no round recorded']);
+  });
+
+  it('counts a read retried after a call with malformed arguments', async () => {
+    const t = setup();
+    t.state.session = (work) => [
+      { type: 'assistant', content: '', tool_calls: [{ id: 'bad', name: 'read_file', arguments: '{"target_file": "spec.md"' }] },
+      { type: 'tool_result', tool_call_id: 'bad', content: 'Error: invalid arguments' },
+      ...readRows(work, FILES),
+    ];
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(0);
+    expect(t.err).toEqual([]);
+  });
+
+  it('keeps the error output when bwrap or grok exits non-zero', async () => {
+    const t = setup();
+    t.state.grok = { code: 1, stdout: '', stderr: 'bwrap: No permissions to creating new namespace' };
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
+    const path = 'dist/reports/tools/review/critique/2026-10-22T12-00-00-000Z.out';
+    expect(t.err).toEqual([`the critique run failed: bwrap or grok exited 1; output in ${path}; no round recorded`]);
+    expect(readFileSync(join(t.root, path), 'utf8')).toBe('\n--- stderr ---\nbwrap: No permissions to creating new namespace');
+    expect(existsSync(join(t.dir, 'critique.md'))).toBe(false);
+  });
+
+  it.each([
     ['the model is a Claude model', { code: 0, stdout: grokOutput([], ['claude-opus-5-5']), stderr: '' }, 'the critique run failed: model claude-opus-5-5 is missing or not another family; no round recorded'],
     ['two models answered', { code: 0, stdout: grokOutput([], ['grok-4.6-build', 'grok-4.7']), stderr: '' }, 'the critique run failed: model grok-4.6-build, grok-4.7 is missing or not another family; no round recorded'],
   ])('records no round when %s', async (_case, result, message) => {

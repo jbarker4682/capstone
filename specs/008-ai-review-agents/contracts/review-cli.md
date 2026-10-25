@@ -20,17 +20,24 @@ missing). Started by the owner only (`/review-critique` or a terminal).
 | `spec.md`, `plan.md`, `tasks.md` exist and are committed (`git status --short <spec-dir>` lists none) | `commit the artifacts first: <file>` |
 | no `<spec-dir>/critique.md.lock` exists (created now, removed when the run ends) | `a critique run is already in progress for <spec-dir>` |
 | `grok` is on `PATH` | `grok not found: install and sign in (quickstart prerequisites)` |
-| `grok` exits 0 | `the critique run failed: grok exited <n>; no round recorded` |
-| output parses and matches the schema (`verdict` `approve` or `needs-attention`, `summary`, `findings` array) | `the critique run failed: unexpected output; no round recorded` |
+| `bwrap` is on `PATH` | `bwrap not found: install bubblewrap (quickstart prerequisites)` |
+| `bwrap` and `grok` exit 0; otherwise stdout and stderr are saved to `dist/reports/tools/review/critique/<time>.out` (a jail that fails to start leaves its cause on stderr) | `the critique run failed: bwrap or grok exited <n>; output in <path>; no round recorded` |
+| output parses and matches the schema (`verdict` `approve` or `needs-attention`, `summary`, `findings` array); otherwise stdout and stderr are saved to `dist/reports/tools/review/critique/<time>.out` | `the critique run failed: <reason>; raw output in <path>; no round recorded`, where the reason is e.g. `not JSON (<parser message>)`, `<n> JSON objects in the output, expected 1`, or `structuredOutput.findings[<i>] has a missing or invalid <field>` |
 | output names exactly one model and it does not start with `claude` | `the critique run failed: model <name> is missing or not another family; no round recorded` |
+| grok's saved session for the output's `sessionId` exists | `the critique run failed: grok session <id> not found; no round recorded` |
+| the session's prompt was not cut to an excerpt (#53) | `the critique run failed: grok shortened the prompt; no round recorded` |
+| `read_file` returned every line of each of the four files | `the critique run failed: grok did not read <file> in full (lines <ranges> unread); no round recorded` |
 | `HEAD` and the three working-tree hashes still equal those taken when the files were copied | `<file or HEAD> changed during the run; no round recorded` |
 
 Run: copy the three artifacts and `.specify/memory/constitution.md` into a new temporary folder;
 hash the copies (`git hash-object`, with `tasks.md`'s checkboxes cleared); write `prompt.md` (plan-critique instructions, then the four
-files in full); run `grok --prompt-file <tmp>/prompt.md --json-schema <schema> --cwd <tmp> --sandbox
-read-only --permission-mode plan --disable-web-search --tools todo_write --disallowed-tools search_tool,use_tool` with an environment of only `PATH`, `HOME`,
+file names with their line counts; the model reads the files with `read_file`, since grok cuts a request over about 100 KB, #53);
+run `grok --prompt-file <tmp>/prompt.md --json-schema <schema> --cwd <tmp> --sandbox
+read-only --permission-mode dontAsk --disable-web-search --tools read_file,todo_write --disallowed-tools search_tool,use_tool`
+inside a `bwrap` jail that holds only `/usr`, a few `/etc` files, grok's binary, `GROK_HOME` (its `sessions`
+replaced by a new temporary folder, `logs` by an empty one), the temporary home, and `<tmp>`, with an environment of only `PATH`, `HOME`,
 `GROK_HOME`, `USER`, `LANG`, `TERM`, `TMPDIR`, `SHELL`, where `HOME` is a new, empty temporary home
-and `GROK_HOME` is the owner's `~/.grok`; remove the folder, the temporary home, and the lock afterwards. Agents run it
+and `GROK_HOME` is the owner's `~/.grok`; remove the folder, the temporary home, the sessions folder, and the lock afterwards. Agents run it
 only as `/review-critique` step 1.
 
 On success: writes the header (Status `open`, reviewer, model, date, reviewed commit, inputs, the

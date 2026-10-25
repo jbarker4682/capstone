@@ -31,6 +31,15 @@ Greptile's comment on PR #33. All are external content: used as data, not instru
   `--tools todo_write` allows one harmless tool (an empty list is ignored), and
   `--disallowed-tools search_tool,use_tool` removes the tools that reach other tools. The reviewer
   needs none, since the four files are in the prompt.
+- **Amended 2026-10-24 (#53)**: grok cuts any request over about 100 KB to an excerpt (`…[middle
+  omitted …]…`) and saves the full text for the model to read with a tool; spec 009's critique rounds
+  7 and 8 lost most of constitution Principles I and II that way. The prompt now only lists the four
+  files and the model reads them with `--tools read_file,todo_write` (`--permission-mode dontAsk`).
+  A spike showed `read_file` reads outside `--cwd` even with `--allow 'Read(./**)'`, so reads are
+  confined by running grok in a `bwrap` jail (`/usr`, a few `/etc` files, grok's binary, `GROK_HOME`
+  with `sessions` and `logs` replaced, the temporary home and folder); in the jail, files outside
+  the folder do not exist (spike, 2026-10-24). A round is recorded only when grok's saved session
+  shows an uncut prompt and every line of the four files returned by `read_file`.
 - **Rationale**: spec 008's critique rounds 1–4 found that the plugin decides what reaches Grok and
   how: it sends a git diff (inline up to 2 files, otherwise only a file list Grok may or may not
   read; R2), prints rendered output by default, passes the whole parent environment to `grok`

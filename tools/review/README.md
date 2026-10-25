@@ -34,14 +34,22 @@ Exit codes: `0` pass, `1` a check failed (one line per reason on stderr), `2` us
 ## How grok is run
 
 `critique-run` copies the three files and the constitution to a temporary folder and runs
-`grok --prompt-file … --json-schema … --cwd <folder> --sandbox read-only --permission-mode plan
---disable-web-search --tools todo_write --disallowed-tools search_tool,use_tool`
-(spec 008 research R1):
+`grok --prompt-file … --json-schema … --cwd <folder> --sandbox read-only --permission-mode dontAsk
+--disable-web-search --tools read_file,todo_write --disallowed-tools search_tool,use_tool`
+inside a `bwrap` jail (spec 008 research R1, #53):
 
-- The model gets no tool that reads files, so it sees only the prompt; the sandbox stops writes.
+- The prompt lists the four files and the model reads them with `read_file`. Inlining them does not
+  work: grok cuts any request over about 100 KB to an excerpt.
+- Neither grok's sandbox nor its permission rules stop `read_file` outside `--cwd`, so the jail holds
+  only `/usr`, a few `/etc` files (DNS, TLS, `passwd`), grok's binary, `GROK_HOME` with its earlier
+  sessions and logs hidden, the empty `HOME`, and the folder. Nothing else exists for the model to read.
 - Environment: only `PATH`, `USER`, `LANG`, `TERM`, `TMPDIR`, `SHELL`, an empty temporary `HOME`,
   and `GROK_HOME` set to the owner's real `~/.grok` (for sign-in; the sandbox refuses a symlinked
   `GROK_HOME`).
+- A round is recorded only when grok's saved session shows the prompt was not cut and every line of
+  every file was returned by `read_file`.
+- Output that does not parse or match the schema is saved to
+  `dist/reports/tools/review/critique/<time>.out`, and the error names the reason.
 - `<spec-dir>/critique.md.lock` keeps two runs apart; it and the folders are removed on every exit.
   A killed run can leave the lock: delete it by hand.
 - `tasks.md` is hashed with its checkboxes cleared, so ticking finished tasks does not make a

@@ -5,7 +5,7 @@ export type RunResult = { code: number; stdout: string; stderr: string };
 // `env` is required so no caller can pass the parent's environment on by default: grok must
 // see only the variables the critique names (spec 008 research R1).
 export type Runner = (
-  command: 'git' | 'gh' | 'grok',
+  command: 'git' | 'gh' | 'grok' | 'bwrap',
   args: readonly string[],
   options: { cwd: string; env: NodeJS.ProcessEnv },
 ) => Promise<RunResult>;

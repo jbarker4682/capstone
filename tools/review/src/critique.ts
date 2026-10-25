@@ -1,8 +1,9 @@
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { closeSync, existsSync, mkdirSync, mkdtempSync, openSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { basename, dirname, join, resolve } from 'node:path';
+import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { Io } from './cli.ts';
-import { buildPrompt, OUTPUT_SCHEMA } from './prompt.ts';
+import type { RunResult } from './exec.ts';
+import { buildPrompt, lineCount, OUTPUT_SCHEMA } from './prompt.ts';
 import { addRound, artifactHash, ARTIFACTS, field, parseRecord, renderRecord, setStatus, skipRecord, type Hashes } from './record.ts';
 
 // Checks and messages: specs/008-ai-review-agents/contracts/review-cli.md
@@ -34,46 +35,167 @@ function isLine(value: unknown): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 1;
 }
 
-function isFinding(value: unknown): value is GrokFinding {
-  return (
-    isRecord(value) &&
-    typeof value['severity'] === 'string' &&
-    SEVERITIES.includes(value['severity']) &&
-    isText(value['title']) &&
-    isText(value['body']) &&
-    isText(value['file']) &&
-    isLine(value['line_start']) &&
-    isLine(value['line_end']) &&
-    typeof value['confidence'] === 'number' &&
-    value['confidence'] >= 0 &&
-    value['confidence'] <= 1 &&
-    typeof value['recommendation'] === 'string'
-  );
+const FINDING_FIELDS: [string, (value: unknown) => boolean][] = [
+  ['severity', (value) => typeof value === 'string' && SEVERITIES.includes(value)],
+  ['title', isText],
+  ['body', isText],
+  ['file', isText],
+  ['line_start', isLine],
+  ['line_end', isLine],
+  ['confidence', (value) => typeof value === 'number' && value >= 0 && value <= 1],
+  ['recommendation', (value) => typeof value === 'string'],
+];
+
+function findingProblem(value: unknown): string | undefined {
+  if (!isRecord(value)) return 'is not an object';
+  const bad = FINDING_FIELDS.find(([name, check]) => !check(value[name]));
+  return bad === undefined ? undefined : `has a missing or invalid ${bad[0]}`;
 }
 
-function parseOutput(stdout: string): { result: GrokResult; models: string[] } | undefined {
+function isFinding(value: unknown): value is GrokFinding {
+  return findingProblem(value) === undefined;
+}
+
+// How many top-level JSON objects or arrays follow one another in the text, to name why it does not parse.
+function topLevelValues(text: string): number {
+  let depth = 0;
+  let count = 0;
+  let inString = false;
+  let escaped = false;
+  for (const char of text) {
+    if (inString) {
+      if (escaped) escaped = false;
+      else if (char === '\\') escaped = true;
+      else if (char === '"') inString = false;
+    } else if (char === '"') {
+      inString = true;
+    } else if (char === '{' || char === '[') {
+      depth += 1;
+    } else if ((char === '}' || char === ']') && depth > 0) {
+      depth -= 1;
+      if (depth === 0) count += 1;
+    }
+  }
+  return count;
+}
+
+type Parsed = { ok: true; result: GrokResult; models: string[]; sessionId: string | undefined } | { ok: false; problem: string };
+
+function parseOutput(stdout: string): Parsed {
   let output: unknown;
   try {
     output = JSON.parse(stdout);
-  } catch {
-    return undefined;
+  } catch (error) {
+    const values = topLevelValues(stdout);
+    const problem = values > 1 ? `${values} JSON objects in the output, expected 1` : `not JSON (${error instanceof Error ? error.message : String(error)})`;
+    return { ok: false, problem };
   }
-  if (!isRecord(output)) return undefined;
+  if (!isRecord(output)) return { ok: false, problem: 'the output is not a JSON object' };
   const result = output['structuredOutput'];
-  if (
-    !isRecord(result) ||
-    (result['verdict'] !== 'approve' && result['verdict'] !== 'needs-attention') ||
-    !isText(result['summary']) ||
-    !Array.isArray(result['findings']) ||
-    !result['findings'].every(isFinding)
-  ) {
-    return undefined;
-  }
+  if (!isRecord(result)) return { ok: false, problem: 'structuredOutput is missing' };
+  const verdict = result['verdict'];
+  if (verdict !== 'approve' && verdict !== 'needs-attention') return { ok: false, problem: 'structuredOutput.verdict is not approve or needs-attention' };
+  const summary = result['summary'];
+  if (!isText(summary)) return { ok: false, problem: 'structuredOutput.summary is missing' };
+  const findings: unknown = result['findings'];
+  if (!Array.isArray(findings)) return { ok: false, problem: 'structuredOutput.findings is not a list' };
+  const index = findings.findIndex((finding) => !isFinding(finding));
+  if (index >= 0) return { ok: false, problem: `structuredOutput.findings[${index}] ${findingProblem(findings[index]) ?? ''}` };
   const usage = output['modelUsage'];
+  const sessionId = output['sessionId'];
   return {
-    result: { verdict: result['verdict'], summary: result['summary'], findings: result['findings'] },
+    ok: true,
+    result: { verdict, summary, findings: findings.filter(isFinding) },
     models: isRecord(usage) ? Object.keys(usage) : [],
+    sessionId: typeof sessionId === 'string' ? sessionId : undefined,
   };
+}
+
+// Output that cannot be recorded is kept for the owner instead of being thrown away (#53).
+function saveRawOutput(root: string, io: Io, run: RunResult): string {
+  const folder = join(root, 'dist/reports/tools/review/critique');
+  mkdirSync(folder, { recursive: true });
+  const file = join(folder, `${io.now().toISOString().replace(/[:.]/g, '-')}.out`);
+  writeFileSync(file, `${run.stdout}\n--- stderr ---\n${run.stderr}`);
+  return relative(root, file);
+}
+
+function contentText(content: unknown): string {
+  if (typeof content === 'string') return content;
+  if (!Array.isArray(content)) return '';
+  return content.map((block) => (isRecord(block) && typeof block['text'] === 'string' ? block['text'] : '')).join('');
+}
+
+// grok's saved session (GROK_HOME/sessions/<encoded cwd>/<id>/chat_history.jsonl, one JSON row per line).
+function sessionRows(sessions: string, id: string | undefined): unknown[] | undefined {
+  if (id === undefined) return undefined;
+  for (const folder of readdirSync(sessions)) {
+    const file = join(sessions, folder, id, 'chat_history.jsonl');
+    if (existsSync(file)) {
+      return readFileSync(file, 'utf8')
+        .split('\n')
+        .filter((line) => line.trim() !== '')
+        .map((line): unknown => JSON.parse(line));
+    }
+  }
+  return undefined;
+}
+
+// What grok puts in place of a request it cut to an excerpt (#53).
+const CUT_MARKERS = ['[Full request offloaded', '…[middle omitted'];
+
+function promptCut(rows: unknown[]): boolean {
+  return rows.some((row) => isRecord(row) && row['type'] === 'user' && CUT_MARKERS.some((marker) => contentText(row['content']).includes(marker)));
+}
+
+// read_file results number the first line of a page, and the last one when the page is long: `12→text`.
+const NUMBERED = /^(\d+)→/;
+
+// The lines of each file (by name relative to the folder) that read_file returned to the model.
+function linesRead(rows: unknown[], work: string): Map<string, Set<number>> {
+  const targets = new Map<string, string>();
+  const read = new Map<string, Set<number>>();
+  for (const row of rows) {
+    if (!isRecord(row)) continue;
+    const calls: unknown = row['tool_calls'];
+    for (const call of Array.isArray(calls) ? calls : []) {
+      if (!isRecord(call) || call['name'] !== 'read_file' || typeof call['id'] !== 'string' || typeof call['arguments'] !== 'string') continue;
+      // A call with malformed arguments fails inside grok and is retried; only the calls that ran count.
+      let args: unknown;
+      try {
+        args = JSON.parse(call['arguments']);
+      } catch {
+        continue;
+      }
+      if (isRecord(args) && typeof args['target_file'] === 'string') targets.set(call['id'], relative(work, resolve(work, args['target_file'])));
+    }
+    const name = typeof row['tool_call_id'] === 'string' ? targets.get(row['tool_call_id']) : undefined;
+    if (row['type'] !== 'tool_result' || name === undefined) continue;
+    const lines = contentText(row['content']).replace(/\n$/, '').split('\n');
+    const first = NUMBERED.exec(lines[0] ?? '')?.[1];
+    if (first === undefined) continue;
+    const start = Number(first);
+    const last = lines.length > 1 ? NUMBERED.exec(lines[lines.length - 1] ?? '')?.[1] : undefined;
+    const end = last === undefined ? start + lines.length - 1 : Number(last);
+    const lineSet = read.get(name) ?? new Set<number>();
+    for (let line = start; line <= end; line += 1) lineSet.add(line);
+    read.set(name, lineSet);
+  }
+  return read;
+}
+
+function unreadRanges(total: number, read: Set<number> | undefined): string[] {
+  const ranges: string[] = [];
+  let start: number | undefined;
+  for (let line = 1; line <= total + 1; line += 1) {
+    const missing = line <= total && read?.has(line) !== true;
+    if (missing && start === undefined) start = line;
+    if (!missing && start !== undefined) {
+      ranges.push(start === line - 1 ? `${start}` : `${start}-${line - 1}`);
+      start = undefined;
+    }
+  }
+  return ranges;
 }
 
 async function git(io: Io, args: string[], cwd: string): Promise<string> {
@@ -130,6 +252,60 @@ function grokEnv(parent: NodeJS.ProcessEnv, home: string): NodeJS.ProcessEnv {
   return env;
 }
 
+// The real file behind `grok` on PATH, so the jail can mount that one file.
+function grokBinary(env: NodeJS.ProcessEnv): string | undefined {
+  for (const folder of (env['PATH'] ?? '').split(':')) {
+    const file = join(folder, 'grok');
+    if (folder !== '' && existsSync(file)) return realpathSync(file);
+  }
+  return undefined;
+}
+
+// The model reads the files with read_file, and neither --sandbox read-only nor grok's permission rules
+// stop a read outside --cwd (spec 008 research R1, #53). So grok runs in a bubblewrap jail that holds only
+// the system files it needs, its binary, GROK_HOME (sign-in) with earlier sessions and logs hidden, the
+// empty HOME, and the folder of copies.
+function jailArgs(paths: { binary: string; grokHome: string; home: string; work: string; sessions: string }): string[] {
+  const { binary, grokHome, home, work, sessions } = paths;
+  return [
+    '--unshare-all',
+    '--share-net',
+    '--die-with-parent',
+    '--new-session',
+    '--ro-bind',
+    '/usr',
+    '/usr',
+    ...['bin', 'lib', 'lib64', 'sbin'].flatMap((name) => ['--symlink', `usr/${name}`, `/${name}`]),
+    '--dir',
+    '/etc',
+    ...['resolv.conf', 'hosts', 'nsswitch.conf', 'passwd', 'ssl'].flatMap((name) => ['--ro-bind-try', `/etc/${name}`, `/etc/${name}`]),
+    '--proc',
+    '/proc',
+    '--dev',
+    '/dev',
+    '--tmpfs',
+    '/tmp',
+    '--bind',
+    grokHome,
+    grokHome,
+    '--bind',
+    sessions,
+    join(grokHome, 'sessions'),
+    '--tmpfs',
+    join(grokHome, 'logs'),
+    '--ro-bind',
+    binary,
+    binary,
+    '--dir',
+    home,
+    '--bind',
+    work,
+    work,
+    '--chdir',
+    work,
+  ];
+}
+
 function grokArgs(work: string): string[] {
   return [
     '--prompt-file',
@@ -141,12 +317,10 @@ function grokArgs(work: string): string[] {
     '--sandbox',
     'read-only',
     '--permission-mode',
-    'plan',
+    'dontAsk',
     '--disable-web-search',
-    // --sandbox read-only limits writes, not reads; with no file or command tools grok can read
-    // nothing beyond its prompt (spec 008 research R1, T003).
     '--tools',
-    'todo_write',
+    'read_file,todo_write',
     '--disallowed-tools',
     'search_tool,use_tool',
   ];
@@ -171,8 +345,13 @@ export async function critiqueRun(dirArg: string, io: Io): Promise<number> {
   const folders: string[] = [];
   try {
     const version = await io.run('grok', ['--version'], { cwd: dir, env: io.env });
-    if (version.code !== 0) {
+    const binary = grokBinary(io.env);
+    if (version.code !== 0 || binary === undefined) {
       io.err('grok not found: install and sign in (quickstart prerequisites)');
+      return 1;
+    }
+    if ((await io.run('bwrap', ['--version'], { cwd: dir, env: io.env })).code !== 0) {
+      io.err('bwrap not found: install bubblewrap (quickstart prerequisites)');
       return 1;
     }
 
@@ -181,6 +360,8 @@ export async function critiqueRun(dirArg: string, io: Io): Promise<number> {
     folders.push(work);
     const home = mkdtempSync(join(tmpdir(), 'review-home-'));
     folders.push(home);
+    const sessions = mkdtempSync(join(tmpdir(), 'review-sessions-'));
+    folders.push(sessions);
 
     const files = [
       ...ARTIFACTS.map((name) => ({ name, text: readFileSync(join(dir, name), 'utf8') })),
@@ -191,20 +372,43 @@ export async function critiqueRun(dirArg: string, io: Io): Promise<number> {
     const head = await git(io, ['rev-parse', 'HEAD'], dir);
     writeFileSync(join(work, 'prompt.md'), buildPrompt(files));
 
-    const run = await io.run('grok', grokArgs(work), { cwd: work, env: grokEnv(io.env, home) });
+    const env = grokEnv(io.env, home);
+    const grokHome = env['GROK_HOME'] ?? '';
+    const jail = jailArgs({ binary, grokHome, home, work, sessions });
+    const run = await io.run('bwrap', [...jail, binary, ...grokArgs(work)], { cwd: work, env });
     if (run.code !== 0) {
-      io.err(`the critique run failed: grok exited ${run.code}; no round recorded`);
+      // A jail that fails to start (no user namespaces, a failed mount) exits here too; its cause is on stderr.
+      io.err(`the critique run failed: bwrap or grok exited ${run.code}; output in ${saveRawOutput(root, io, run)}; no round recorded`);
       return 1;
     }
     const output = parseOutput(run.stdout);
-    if (output === undefined) {
-      io.err('the critique run failed: unexpected output; no round recorded');
+    if (!output.ok) {
+      io.err(`the critique run failed: ${output.problem}; raw output in ${saveRawOutput(root, io, run)}; no round recorded`);
       return 1;
     }
     const [model] = output.models;
     if (output.models.length !== 1 || model === undefined || model.toLowerCase().startsWith('claude')) {
       const name = output.models.length === 0 ? '(none)' : output.models.join(', ');
       io.err(`the critique run failed: model ${name} is missing or not another family; no round recorded`);
+      return 1;
+    }
+
+    // A round counts only when the model saw every line of every file (#53).
+    const rows = sessionRows(sessions, output.sessionId);
+    if (rows === undefined) {
+      io.err(`the critique run failed: grok session ${output.sessionId ?? '(no id)'} not found; no round recorded`);
+      return 1;
+    }
+    if (promptCut(rows)) {
+      io.err('the critique run failed: grok shortened the prompt; no round recorded');
+      return 1;
+    }
+    const read = linesRead(rows, work);
+    const unread = files
+      .map((file) => ({ name: file.name, ranges: unreadRanges(lineCount(file.text), read.get(file.name)) }))
+      .filter((file) => file.ranges.length > 0);
+    if (unread.length > 0) {
+      unread.forEach((file) => io.err(`the critique run failed: grok did not read ${file.name} in full (lines ${file.ranges.join(', ')} unread); no round recorded`));
       return 1;
     }
 
