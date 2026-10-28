@@ -52,3 +52,6 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0028](0028-nx-packages-as-tooling-libraries.md) | Nx packages as libraries inside tool projects | Accepted | 2026-10-26 |
 | [0029](0029-unit-tests-in-tests-folder.md) | Unit tests in a tests folder next to the file they test | Accepted | 2026-10-26 |
 | [0030](0030-runtime-tag-declares-environment.md) | The runtime tag declares where a project runs: browser, node, or agnostic | Accepted | 2026-10-26 |
+| [0031](0031-postgresql.md) | PostgreSQL as the platform database | Accepted | 2026-10-27 |
+| [0032](0032-data-access-and-migrations.md) | Data access through pg with our own interface; consumer-owned, forward-only SQL migrations | Accepted | 2026-10-28 |
+| [0033](0033-test-database-testcontainers.md) | Functional-test database through Testcontainers in tools-test-isolated | Accepted | 2026-10-28 |

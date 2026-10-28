@@ -3,5 +3,5 @@
   "compilerOptions": {
     "tsBuildInfoFile": ".out-tsc/tsconfig.functional.tsbuildinfo"
   },
-  "include": ["fixtures/**/*.ts", "fixtures/**/*.tsx", "types/functional.d.ts"]
+  "include": ["fixtures/**/*.ts", "fixtures/**/*.tsx", "types/functional.d.ts", "types/functional-node.d.ts"]
 }

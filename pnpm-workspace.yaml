@@ -4,6 +4,12 @@ allowBuilds:
   # eslint-plugin-import-x's resolver: its prebuilt platform binary installs as an optional dependency,
   # so its install script is not needed (spec 009 research R3)
   unrs-resolver: false
+  # Testcontainers' Docker client (dockerode): ssh2's install script and its optional cpu-features only compile
+  # native speedups for Docker over SSH, which the local Docker socket doesn't use (ssh2 falls back to pure
+  # JavaScript); protobufjs's postinstall only prints a version-prefix warning (spec 010 research R3)
+  cpu-features: false
+  protobufjs: false
+  ssh2: false
 
 catalog:
   nx: 23.2.1
@@ -37,6 +43,9 @@ catalog:
   publint: 0.3.25
   '@arethetypeswrong/cli': 0.18.5
   '@microsoft/api-extractor': 7.59.4
+  pg: 8.23.1
+  '@types/pg': 8.23.1
+  '@testcontainers/postgresql': 12.2.1
 
 overrides:
   # pinned versions to avoid dependabot alerts

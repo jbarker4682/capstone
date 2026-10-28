@@ -1,0 +1,60 @@
+import { checkConfig } from '../config.ts';
+import { DatabaseConfigError } from '../errors.ts';
+
+const URL_OK = 'postgres://app:secret@localhost:5432/app';
+
+function configError(run: () => unknown): DatabaseConfigError {
+  try {
+    run();
+  } catch (error) {
+    if (error instanceof DatabaseConfigError) return error;
+    throw error;
+  }
+  throw new Error('expected a DatabaseConfigError');
+}
+
+describe('checkConfig', () => {
+  it('fills in the defaults', () => {
+    expect(checkConfig({ url: URL_OK })).toEqual({
+      url: URL_OK,
+      maxConnections: 10,
+      connectTimeoutMs: 5000,
+      statementTimeoutMs: 30000,
+    });
+  });
+
+  it('keeps settings that are given', () => {
+    const config = { url: URL_OK, maxConnections: 2, connectTimeoutMs: 1000, statementTimeoutMs: 500 };
+    expect(checkConfig(config)).toEqual(config);
+  });
+
+  it('accepts the postgresql: scheme', () => {
+    expect(checkConfig({ url: 'postgresql://localhost/app' }).url).toBe('postgresql://localhost/app');
+  });
+
+  it.each([
+    ['empty', ''],
+    ['not a URL', 'not a url'],
+    ['another scheme', 'mysql://localhost/app'],
+    ['no host', 'postgres:///app'],
+    ['no database name', 'postgres://localhost'],
+    ['an empty database name', 'postgres://localhost/'],
+  ])('rejects a url that is %s', (_label, url) => {
+    expect(configError(() => checkConfig({ url })).setting).toBe('url');
+  });
+
+  it('never repeats the url in its message', () => {
+    expect(configError(() => checkConfig({ url: 'mysql://app:secret@localhost/app' })).message).not.toContain('secret');
+  });
+
+  it.each(['maxConnections', 'connectTimeoutMs', 'statementTimeoutMs'] as const)(
+    'rejects %s below 1 or not an integer',
+    (setting) => {
+      for (const value of [0, -1, 1.5, Number.NaN]) {
+        const error = configError(() => checkConfig({ url: URL_OK, [setting]: value }));
+        expect(error.setting).toBe(setting);
+        expect(error.message).toContain(setting);
+      }
+    },
+  );
+});

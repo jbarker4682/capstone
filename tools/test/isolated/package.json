@@ -28,14 +28,22 @@
       "types": "./.out-tsc/functional/config.d.ts",
       "default": "./src/functional/config.ts"
     },
+    "./postgres": {
+      "types": "./.out-tsc/postgres/index.d.ts",
+      "default": "./src/postgres/index.ts"
+    },
     "./globals/unit": {
       "types": "./types/unit.d.ts"
     },
     "./globals/functional": {
       "types": "./types/functional.d.ts"
     },
+    "./globals/functional-node": {
+      "types": "./types/functional-node.d.ts"
+    },
     "./tsconfig.unit.json": "./presets/tsconfig.unit.json",
-    "./tsconfig.functional.json": "./presets/tsconfig.functional.json"
+    "./tsconfig.functional.json": "./presets/tsconfig.functional.json",
+    "./tsconfig.functional.node.json": "./presets/tsconfig.functional.node.json"
   },
   "scripts": {
     "lint": "eslint .",
@@ -43,16 +51,18 @@
     "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
     "unit": "vitest run --passWithNoTests",
     "typecheck-functional": "tsc -p tsconfig.functional.json --pretty false",
-    "functional": "vitest run --config vitest.functional.config.ts"
+    "functional": "vitest run --config vitest.functional.config.ts && vitest run --config vitest.functional.node.config.ts"
   },
   "nx": {
     "tags": ["scope:tooling", "type:tool", "runtime:node"]
   },
   "dependencies": {
+    "@testcontainers/postgresql": "catalog:",
     "@vitejs/plugin-react": "6.1.2",
     "@vitest/browser-playwright": "catalog:",
     "axe-core": "catalog:",
     "jsdom": "^30",
+    "pg": "catalog:",
     "playwright": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
@@ -62,6 +72,7 @@
     "vitest-browser-react": "2.3.0"
   },
   "devDependencies": {
+    "@types/pg": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",
     "tools-lint": "workspace:*"
