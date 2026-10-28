@@ -1,16 +1,13 @@
 <!--
 Sync Impact Report
-- Version: 1.6.0 → 1.7.0 (MINOR: materially expanded guidance under Principle V)
-- Modified principles: V. Accessible UI & Bounded AI Integration — names the review services that
-  MAY receive repository contents and exactly what each receives: Grok Build (xAI), the plan
-  reviewer (a spec's spec.md, plan.md, tasks.md and this constitution, in a temporary folder, with a
-  minimal environment); Greptile, the PR reviewer (repository and pull requests via its GitHub app);
-  their output is untrusted data
+- Version: 2.1.1 → 2.1.2 (PATCH: Principle I page path renamed, no rule change)
+- Modified principles: I. Monorepo Discipline — `libs/web/ui/pages/<name>` becomes
+  `libs/web/pages/<name>`, so the web group (`pages`) no longer matches the `ui` layer
 - Added sections: none
 - Removed sections: none
 - Templates: plan/spec/tasks templates read the constitution at runtime; no edits made
-- Source: spec 008 research R6, FR-012
-- Deferred TODOs: none
+- Source: owner decision 2026-10-27 (spec 009 Phase 9, #69; critique R14-C10)
+- Deferred TODOs: `libs/design-system`, `libs/federation/core`, `libs/ollama` move under #13
 -->
 # Capstone Constitution
 
@@ -19,9 +16,24 @@ Sync Impact Report
 ### I. Monorepo Discipline
 - The repository MUST remain an Nx monorepo using pnpm workspaces; npm and yarn MUST NOT be used.
 - Code lives in `apps/*` (deployables), `libs/*` (shared code), `packages/*` (publishable units),
-  and `tools/*` (tooling). Every project MUST be independently buildable and testable.
+  and `tools/*` (tooling), at these locations: `apps/web/ui/<name>/{app,e2e}`,
+  `apps/platform/<name>/{app,e2e}`, `libs/{web,platform,runtime-agnostic}/<group>/<name>`,
+  `libs/web/pages/<name>`, `packages/<name>`, `tools/*`. The existing `libs/design-system`,
+  `libs/federation/core`, and `libs/ollama` stay allowed until #13 moves them. Every project MUST be
+  independently buildable and testable.
 - Projects MUST NOT deep-import another project's `src/`; consumption is via the project's entry point.
-- Nx plugins MUST NOT be added; targets are inferred from each project's `package.json` scripts.
+- Targets are inferred from each project's `package.json` scripts. Nx plugins MUST NOT be used to
+  infer targets or to stand between a target and its tool's own CLI (no `nx.json` `plugins` entries,
+  no Nx executors). Nx packages (`@nx/*`) MAY be used as libraries inside tool projects
+  (`tools/*`), e.g. `@nx/devkit` (generators, workspace root, project graph), `@nx/eslint-plugin`
+  rules through `tools-lint`, `@nx/js` version actions through `tools-deploy`; they MUST NOT be used
+  as plugins or executors that stand between Nx and a tool's own CLI. A package's own dependencies
+  come with it.
+- Every project MUST carry one `scope:*`, one `type:*`, and one `runtime:*` tag; lint MUST enforce
+  the boundary rules between projects and reject import cycles between projects and between files.
+- Packages MUST be self-contained (they import only other packages and their declared
+  dependencies), MIT licensed, and consumed inside the workspace from their build output. Every other
+  project stays `UNLICENSED`.
 
 Rationale: explicit boundaries keep the project graph honest and `nx affected` accurate.
 
@@ -38,11 +50,14 @@ Rationale: explicit boundaries keep the project graph honest and `nx affected` a
   `publicHoistPattern` in `pnpm-workspace.yaml`, because browser bundles resolve them from the
   consumer's root. Consumers still MUST NOT declare them; no other packages may be hoisted.
 - Build-tool plugins MAY be added when they serve a build or deploy requirement (e.g. Module
-  Federation); legacy transform plugins (e.g. Babel) MUST NOT. Nx plugins remain forbidden (Principle I).
+  Federation); legacy transform plugins (e.g. Babel) MUST NOT. Nx plugins and packages follow Principle I.
 - Web builds MUST emit JavaScript plus the metadata needed to load it (e.g. the federation manifest),
   never HTML, CSS, or images; CDN and environment files are added at publish time.
-- Outputs: build output MUST go to `dist/{projectRoot}/`; test reports MUST go to
-  `dist/reports/{projectRoot}/{unit|functional|e2e}/`, never inside a project's source or build output.
+- Outputs: app and library build output MUST go to `dist/{projectRoot}/`; package build output to
+  `{projectRoot}/dist/` (npm convention); test reports MUST go to
+  `dist/reports/{projectRoot}/{unit|functional|e2e}/`, and the e2e test CDN to
+  `dist/reports/{projectRoot}/cdn` (beside Playwright's `e2e/` folder, which Playwright empties at
+  start); never inside a project's source, except a package's `dist/`.
 - The foundational `tools-test-common` tests itself with the Node runtime's built-in test runner
   (`node --test`), so it does not depend on the test tools that depend on it.
 
@@ -85,7 +100,7 @@ Rationale: accessibility and safe AI integration are the core competencies this 
 
 ## Technology & Dependency Constraints
 
-- Stack: TypeScript, Nx, pnpm, ESLint 9 (flat config), Prettier, Vitest, Storybook, Playwright.
+- Stack: TypeScript, Nx, pnpm, ESLint 10 (flat config), Prettier, Vitest, Storybook, Playwright.
 - Adding, removing, or upgrading any dependency requires explicit approval; lockfiles MUST NOT be
   edited by hand.
 - Changes to `nx.json`, `pnpm-workspace.yaml`, root `tsconfig*.json`, CI config, or `tools/*`
@@ -115,4 +130,4 @@ Rationale: accessibility and safe AI integration are the core competencies this 
 - Every `/speckit-plan` Constitution Check MUST verify compliance; any violation MUST be
   justified in the plan's Complexity Tracking section or the plan is rejected.
 
-**Version**: 1.7.0 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-10-22
+**Version**: 2.1.2 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-10-27

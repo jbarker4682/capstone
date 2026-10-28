@@ -1,6 +1,6 @@
 # 0011. Build and test output locations
 
-- Status: Accepted
+- Status: Accepted; partly superseded by [0027](0027-package-standards-and-license.md) (packages build into their own dist/)
 - Date: 2026-10-15
 - Source: [spec 004](../../specs/004-finish-tools-test-e2e/spec.md) FR-011 to FR-013;
   constitution Principle II

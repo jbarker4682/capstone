@@ -1,0 +1,25 @@
+{
+  "name": "<%= appName %>",
+  "version": "0.0.1",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --pretty false",
+    "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
+    "unit": "vitest run --passWithNoTests",
+    "build": "build node"
+  },
+  "nx": {
+    "tags": [<%- tags.map((tag) => JSON.stringify(tag)).join(", ") %>]
+  },
+  "dependencies": {
+    "platform-shared-logging": "workspace:*"
+  },
+  "devDependencies": {
+    "tools-build": "workspace:*",
+    "tools-lint": "workspace:*",
+    "tools-test-isolated": "workspace:*"
+  }
+}

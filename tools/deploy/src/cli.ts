@@ -2,10 +2,11 @@ import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { buildDir, defaultCdn, findWorkspaceRoot } from './paths.ts';
 import { publish } from './publish.ts';
+import { publishPackage } from './publish-package.ts';
 import { release } from './release.ts';
 import { createCdnServer } from './serve.ts';
 
-export type Command = 'publish' | 'release' | 'serve-cdn';
+export type Command = 'publish' | 'publish-package' | 'release' | 'serve-cdn';
 
 const DEFAULT_PORT = 4300;
 
@@ -23,6 +24,11 @@ function runPublish(args: string[], cwd: string): void {
     ...(values.version === undefined ? {} : { version: values.version }),
   });
   console.log(`published ${target}`);
+}
+
+function runPublishPackage(args: string[], cwd: string): void {
+  const { values } = parseArgs({ args, options: { 'dry-run': { type: 'boolean' } } });
+  console.log(publishPackage({ cwd, dryRun: values['dry-run'] ?? false }));
 }
 
 function runRelease(args: string[], cwd: string): void {
@@ -46,6 +52,7 @@ function runServe(args: string[], cwd: string): void {
 
 const COMMANDS: Record<Command, (args: string[], cwd: string) => void> = {
   publish: runPublish,
+  'publish-package': runPublishPackage,
   release: runRelease,
   'serve-cdn': runServe,
 };

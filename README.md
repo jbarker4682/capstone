@@ -75,10 +75,14 @@ Why it is built this way: the [architecture decision records](docs/adr/README.md
 ## Repository layout
 
 ```text
-apps/web/ui/<name>/app     web app (Nx project <name>-app)
+apps/web/ui/<name>/app     web app (Nx project <name>-app), a thin wrapper around its page
 apps/web/ui/<name>/e2e     its end-to-end tests and test micro-frontends (<name>-e2e)
-libs/*                     runtime libraries (design system, federation contract, model client)
-tools/*                    tooling projects (lint, build, test, design tokens, deploy, generators)
+apps/platform/<name>/app   Node service (platform-<name>-app), optional e2e beside it
+libs/web/pages/<name>      a web app's page (<name>-page): the screen and its feature folders
+libs/<family>/<group>/<name>  libraries by family (web, platform, runtime-agnostic), group (scope), and layer
+libs/*                     earlier libraries (design system, federation contract, model client), moving in #13
+packages/<name>            publishable MIT packages (@jrb-capstone/<name>), built into their own dist/
+tools/*                    tooling projects (lint, build, test, design tokens, deploy, review, generators)
 specs/NNN-*                Spec Kit specifications, plans, tasks, and research per feature
 .specify/                  Spec Kit templates, scripts, and the project constitution
 .claude/, .cursor/         agent skills, commands, and rules
@@ -92,9 +96,13 @@ specs/NNN-*                Spec Kit specifications, plans, tasks, and research p
 | `design-system` | `libs/design-system` | accessible components ([README](libs/design-system/README.md)) |
 | `federation-core` | `libs/federation/core` | host/micro-frontend contract, registry, routing, overrides ([README](libs/federation/core/README.md)) |
 | `ollama-lib` | `libs/ollama` | local-model client (early: a structured-output smoke script) |
+| `platform-shared-logging` | `libs/platform/shared/logging` | JSON-line logging with request IDs for platform code ([README](libs/platform/shared/logging/README.md)) |
 | `tools-*` | `tools/*` | see [Tooling projects](#tooling-projects) |
 
-The live list is always `pnpm nx show projects`.
+The live list is always `pnpm nx show projects`. New projects come from the generators
+([README](tools/workspace/generators/README.md)); the layout and its reasons are
+[ADR 0025](docs/adr/0025-project-layout.md), and lint enforces the boundaries between projects
+([ADR 0026](docs/adr/0026-module-boundaries.md)).
 
 ## Technologies
 
@@ -147,14 +155,16 @@ components only from design tokens. `tools-design-tokens` uses Terrazzo to turn 
 a typed TypeScript module with light and dark themes. Styles are added when components render, scoped
 to their container, and removed on unmount, so two micro-frontends never affect each other's styles.
 
-### ESLint 9 and jsx-a11y
+### ESLint 10 and jsx-a11y
 
 One flat config in `tools-lint` (with `typescript-eslint` and `eslint-plugin-jsx-a11y`) used by every
-project through the tool's `eslint` bin. Zero warnings is part of the definition of done.
+project through the tool's `eslint` bin. It also enforces the module boundaries (tags, a rule table through
+`@nx/enforce-module-boundaries`, and file cycles with `import-x/no-cycle`). Zero warnings is part of the
+definition of done.
 
 ### Vitest 5
 
-`tools-test-isolated` provides Vitest for **unit** tests (Node, or jsdom by opt-in; next to the code as `*.unit.ts`) and
+`tools-test-isolated` provides Vitest for **unit** tests (Node, or jsdom by opt-in; `*.unit.ts` in a `tests/` folder next to the code) and
 **functional** tests (Vitest browser mode in real Chromium via Playwright, under `tests/functional`).
 
 ### Playwright and axe-core
@@ -183,13 +193,14 @@ in an application's runtime output.
 | Tool | Bin(s) | Docs |
 |---|---|---|
 | `tools-lint` | `eslint` | [docs/tooling](docs/tooling/README.md#tools-lint) |
-| `tools-build` | `build web`, `build node` | [README](tools/build/README.md) |
+| `tools-build` | `build web`, `build node`, `build package`, `check-package` | [README](tools/build/README.md) |
 | `tools-design-tokens` | `design-tokens` | [README](tools/design-tokens/README.md) |
-| `tools-deploy` | `publish`, `release`, `serve-cdn` | [README](tools/deploy/README.md) |
+| `tools-deploy` | `publish`, `release`, `serve-cdn`, `publish-package` | [README](tools/deploy/README.md) |
 | `tools-test-common` | (shared browser and axe helpers) | [docs/tooling](docs/tooling/README.md#tools-test-common) |
 | `tools-test-isolated` | `vitest` | [docs/tooling](docs/tooling/README.md#tools-test-isolated) |
-| `tools-test-e2e` | `playwright`, `serve-static` | [docs/tooling](docs/tooling/README.md#tools-test-e2e) |
-| `tools-workspace-generators` | Nx generator `create-tooling-project` | [docs/tooling](docs/tooling/README.md#tools-workspace-generators) |
+| `tools-test-e2e` | `playwright`, `serve-static`, `e2e-fixtures`, `e2e-deploy` | [docs/tooling](docs/tooling/README.md#tools-test-e2e) |
+| `tools-review` | `review` (plan critique and PR review checks) | [README](tools/review/README.md) |
+| `tools-workspace-generators` | Nx generators `create-web-app`, `create-platform-app`, `create-library`, `create-package`, `create-tooling-project` | [README](tools/workspace/generators/README.md) |
 
 Overview: [docs/tooling/README.md](docs/tooling/README.md).
 
@@ -197,7 +208,7 @@ Overview: [docs/tooling/README.md](docs/tooling/README.md).
 
 | Level | Runner | Runs in | Where | Target |
 |---|---|---|---|---|
-| unit | Vitest | Node (jsdom by opt-in) | `src/**/*.unit.ts` | `unit` |
+| unit | Vitest | Node (jsdom by opt-in) | `src/**/tests/*.unit.ts` | `unit` |
 | functional | Vitest browser mode | Chromium | `tests/functional/` | `functional` |
 | end to end | Playwright | Chromium, against deployed output | `tests/e2e/` or an `<name>-e2e` project | `e2e` |
 
@@ -252,6 +263,8 @@ Run the site locally: see [host-app's README](apps/web/ui/host/app/README.md#run
 | 005 | `tools-build`: web micro-frontends and Node processes |
 | 006 | `design-system` and `tools-design-tokens` |
 | 007 | `host-app`, `federation-core`, `tools-deploy`: host and registry |
+| 008 | `tools-review`: cross-family AI review of plans (Grok Build) and pull requests (Greptile) |
+| 009 (in progress) | generators for web apps, platform apps, libraries, and packages; module boundaries; package build, checks, and dry-run release |
 
 Next (GitHub `Backlog` milestone): registry discovery without hand-written registry files
 ([#9](../../issues/9)), the agent chat app and feature libraries ([#10](../../issues/10)), Storybook

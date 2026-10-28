@@ -1,6 +1,6 @@
 # 0024. Repository license: UNLICENSED
 
-- Status: Accepted
+- Status: Accepted; partly superseded by [0027](0027-package-standards-and-license.md) (packages are MIT)
 - Date: 2026-10-21
 - Source: issue [#32](https://github.com/jbarker4682/capstone/issues/32), 1f5a8db
 

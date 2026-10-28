@@ -1,0 +1,37 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "CreateLibrary",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Library name: creates libs/<family>/<group>/<name> (package <family>-<group>-<name>).",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "$default": { "$source": "argv", "index": 0 },
+      "x-prompt": "Library name (lowercase, hyphens allowed)?"
+    },
+    "family": {
+      "type": "string",
+      "description": "web (runtime:browser), platform (runtime:node), or runtime-agnostic (runtime:agnostic); decides the runtime and the allowed layers",
+      "enum": ["web", "platform", "runtime-agnostic"],
+      "x-prompt": "Family (web, platform, runtime-agnostic)?"
+    },
+    "group": {
+      "type": "string",
+      "description": "Group folder; becomes scope:<group> (scope:shared for the group shared). The web group pages is reserved for pages; a group may not be a family or layer name.",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "x-prompt": "Group (e.g. chat, or shared)?"
+    },
+    "layer": {
+      "type": "string",
+      "description": "web: feature, ui, data-access, util; platform: domain, application, adapters, api, util; runtime-agnostic: contracts, util",
+      "x-prompt": "Layer?"
+    },
+    "skipInstall": {
+      "type": "boolean",
+      "description": "Skip pnpm install after generation",
+      "default": false
+    }
+  },
+  "required": ["name", "family", "group", "layer"]
+}

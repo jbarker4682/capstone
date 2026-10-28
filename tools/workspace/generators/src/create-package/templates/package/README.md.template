@@ -1,0 +1,30 @@
+# <%= packageName %>
+
+<%= description %>
+<% if (runtime === 'browser') { %>
+Runs in browsers; the build targets ES2022.
+<% } else if (runtime === 'node') { %>
+Runs on Node.js 22 or later.
+<% } else { %>
+Runs anywhere modern JavaScript does (Node.js 22 or later, current browsers): it uses only ECMAScript and the
+globals both share.
+<% } %>
+## Install
+
+```bash
+npm install <%= packageName %>
+```
+
+## Usage
+
+```ts
+import { packageName } from '<%= packageName %>';
+
+console.log(packageName); // '<%= packageName %>'
+```
+
+## Development
+
+Built from `src/` into `dist/` with `pnpm nx run <%= packageName %>:build`; `pnpm nx run <%= packageName %>:package-check`
+checks the build (publint, type resolution, manifest, and the API report in `api/<%= reportName %>.api.md`, which a
+changed API rewrites locally: review and commit it). Releases: `pnpm nx release --dry-run --yes`.

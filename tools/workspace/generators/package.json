@@ -16,13 +16,14 @@
     "unit": "vitest run --passWithNoTests"
   },
   "nx": {
-    "tags": ["type:tool"]
+    "tags": ["scope:tooling", "type:tool", "runtime:node"]
   },
   "dependencies": {
-    "@nx/devkit": "catalog:"
+    "@nx/devkit": "catalog:",
+    "federation-core": "workspace:*",
+    "tools-lint": "workspace:*"
   },
   "devDependencies": {
-    "tools-lint": "workspace:*",
     "tools-test-isolated": "workspace:*"
   }
 }

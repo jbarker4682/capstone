@@ -1,6 +1,6 @@
 # 0013. Only apps are built, with a transform-only Vite build
 
-- Status: Accepted
+- Status: Accepted; partly superseded by [0027](0027-package-standards-and-license.md) (packages are built)
 - Date: 2026-10-17
 - Source: [spec 005](../../specs/005-finish-tools-build/spec.md) and
   [plan](../../specs/005-finish-tools-build/plan.md)

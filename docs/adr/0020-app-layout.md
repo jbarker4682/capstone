@@ -1,6 +1,6 @@
 # 0020. App layout: apps/web/ui/<name>/{app,e2e}
 
-- Status: Accepted
+- Status: Accepted; extended by [0025](0025-project-layout.md) (pages, platform apps)
 - Date: 2026-10-20
 - Source: [spec 007](../../specs/007-shell-registry/spec.md) phase 4 (2da5d3e); `AGENTS.md` §1
 

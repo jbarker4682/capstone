@@ -7,14 +7,12 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck-e2e": "tsc -p tsconfig.json --pretty false",
-    "e2e-fixtures": "node scripts/build-fixtures.ts",
-    "e2e-deploy": "node scripts/deploy.ts",
+    "e2e-fixtures": "e2e-fixtures",
+    "e2e-deploy": "e2e-deploy",
     "e2e": "playwright test"
   },
   "nx": {
-    "tags": [
-      "type:e2e"
-    ],
+    "tags": ["scope:host", "type:e2e", "runtime:node"],
     "targets": {
       "e2e-fixtures": {
         "inputs": [

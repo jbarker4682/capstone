@@ -1,0 +1,25 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "CreatePlatformApp",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "App name: creates apps/platform/<name>/app (platform-<name>-app), a Node service with a health check.",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "$default": { "$source": "argv", "index": 0 },
+      "x-prompt": "App name (lowercase, hyphens allowed, e.g. orders)?"
+    },
+    "e2e": {
+      "type": "boolean",
+      "description": "Also create apps/platform/<name>/e2e (platform-<name>-e2e), which tests the built service",
+      "default": false
+    },
+    "skipInstall": {
+      "type": "boolean",
+      "description": "Skip pnpm install after generation",
+      "default": false
+    }
+  },
+  "required": ["name"]
+}

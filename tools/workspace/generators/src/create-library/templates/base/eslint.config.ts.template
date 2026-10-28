@@ -1,0 +1,3 @@
+import { createESLintConfig } from 'tools-lint';
+
+export default createESLintConfig(<% if (component) { %>{ jsxA11y: 'strict' }<% } %>);

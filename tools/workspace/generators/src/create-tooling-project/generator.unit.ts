@@ -52,12 +52,12 @@ describe('createToolingProjectGenerator', () => {
       });
     });
 
-    it('exposes types from .out-tsc and runtime from src, tagged type:tool', async () => {
+    it('exposes types from .out-tsc and runtime from src, tagged as a tool', async () => {
       await createToolingProjectGenerator(tree, { name: 'lint2', skipInstall: true });
       const manifest = readJson<Manifest>(tree, 'tools/lint2/package.json');
       expect(manifest.version).toBe('0.0.1');
       expect(manifest.exports['.']).toEqual({ types: './.out-tsc/index.d.ts', default: './src/index.ts' });
-      expect(manifest.nx.tags).toEqual(['type:tool']);
+      expect(manifest.nx.tags).toEqual(['scope:tooling', 'type:tool', 'runtime:node']);
     });
 
     it('marks the project UNLICENSED, like the rest of the repo', async () => {
@@ -121,7 +121,7 @@ describe('createToolingProjectGenerator', () => {
   describe('install (FR-014)', () => {
     it('skips pnpm install when skipInstall is set', async () => {
       const callback = await createToolingProjectGenerator(tree, { name: 'lint2', skipInstall: true });
-      callback();
+      callback?.();
       expect(execSync).not.toHaveBeenCalled();
     });
   });

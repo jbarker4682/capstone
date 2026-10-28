@@ -14,9 +14,7 @@
     "release": "release --registry registry/local.json"
   },
   "nx": {
-    "tags": [
-      "type:app"
-    ]
+    "tags": ["scope:host", "type:app", "runtime:browser"]
   },
   "dependencies": {
     "@module-federation/runtime": "catalog:",

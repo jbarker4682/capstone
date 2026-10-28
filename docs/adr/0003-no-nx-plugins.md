@@ -1,6 +1,6 @@
 # 0003. No Nx plugins; targets come from package.json scripts
 
-- Status: Accepted
+- Status: Accepted; refined by [0028](0028-nx-packages-as-tooling-libraries.md) (Nx packages as libraries inside tool projects)
 - Date: 2026-10-14
 - Source: constitution Principle I; `AGENTS.md` §1
 

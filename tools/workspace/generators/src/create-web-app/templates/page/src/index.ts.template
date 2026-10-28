@@ -1,0 +1,1 @@
+export { <%= className %>Page, type <%= className %>PageProps } from './<%= className %>Page.tsx';

@@ -1,0 +1,49 @@
+import { readConfig, readSetting, type Setting } from '../config.ts';
+
+describe('readConfig', () => {
+  it('uses the defaults when nothing is set', () => {
+    expect(readConfig({})).toEqual({ ok: true, config: { port: 3000, shutdownTimeoutMs: 10_000, logLevel: 'info' } });
+  });
+
+  it('reads valid values', () => {
+    expect(readConfig({ PORT: '8080', SHUTDOWN_TIMEOUT_MS: '0', LOG_LEVEL: 'debug' })).toEqual({
+      ok: true,
+      config: { port: 8080, shutdownTimeoutMs: 0, logLevel: 'debug' },
+    });
+  });
+
+  it.each([
+    ['PORT', 'x'],
+    ['PORT', '0'],
+    ['PORT', '65536'],
+    ['PORT', '80.5'],
+    ['SHUTDOWN_TIMEOUT_MS', '-1'],
+    ['SHUTDOWN_TIMEOUT_MS', 'soon'],
+    ['LOG_LEVEL', 'trace'],
+  ])('refuses %s=%s, naming it', (name, value) => {
+    const result = readConfig({ [name]: value });
+    expect(result).toEqual({ ok: false, errors: [expect.stringContaining(`${name} must be`)] });
+  });
+
+  it('reports every invalid value together', () => {
+    const result = readConfig({ PORT: 'x', SHUTDOWN_TIMEOUT_MS: '-1', LOG_LEVEL: 'loud' });
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.errors.map((error) => error.split(' ')[0])).toEqual([
+      'PORT',
+      'SHUTDOWN_TIMEOUT_MS',
+      'LOG_LEVEL',
+    ]);
+  });
+});
+
+describe('readSetting', () => {
+  const API_KEY: Setting<string> = { name: 'API_KEY', parse: (raw) => raw || undefined, expected: 'a non-empty key' };
+
+  it('reports a missing required setting (no default)', () => {
+    expect(readSetting({}, API_KEY)).toEqual({ error: 'API_KEY is required (a non-empty key)' });
+  });
+
+  it('reads a required setting that is set', () => {
+    expect(readSetting({ API_KEY: 'k' }, API_KEY)).toEqual({ value: 'k' });
+  });
+});

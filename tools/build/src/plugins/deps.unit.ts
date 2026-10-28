@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { classifyImport, installedVersion, packageName } from './deps.ts';
+import { classifyImport, installedVersion, packageName, type PackageRuntime } from './deps.ts';
 
 let root: string;
 let importer: string;
@@ -16,12 +16,14 @@ beforeAll(() => {
   root = mkdtempSync(join(tmpdir(), 'tools-build-deps-'));
   writeJson(owner(), {
     name: 'app',
-    dependencies: { zod: '^4', '@scope/pkg': '^1', lib: 'workspace:*', linked: 'link:../linked' },
+    dependencies: { zod: '^4', '@scope/pkg': '^1', lib: 'workspace:*', linked: 'link:../linked', '@pub/pkg': 'workspace:^' },
     peerDependencies: { react: '^19' },
   });
   writeJson(join(root, 'node_modules/zod/package.json'), { name: 'zod', version: '4.6.5' });
   writeJson(join(root, 'node_modules/@scope/pkg/package.json'), { name: '@scope/pkg', version: '1.2.3' });
   writeJson(join(root, 'node_modules/react/package.json'), { name: 'react', version: '19.3.1' });
+  writeJson(join(root, 'node_modules/lib/package.json'), { name: 'lib', nx: { tags: ['type:util'] } });
+  writeJson(join(root, 'node_modules/@pub/pkg/package.json'), { name: '@pub/pkg', nx: { tags: ['type:package'] } });
   importer = join(root, 'app/src/main.ts');
 });
 
@@ -99,6 +101,39 @@ describe('classifyImport', () => {
     expect(classifyImport('@scope/pkg/server.js', importer, 'node', root)).toEqual({
       kind: 'external',
       use: { pkg: '@scope/pkg', version: '1.2.3', owner: owner() },
+    });
+  });
+
+  describe('packages (spec 009 contracts/package-tooling.md)', () => {
+    it('keeps node built-ins external only in a node package', () => {
+      expect(classifyImport('node:path', importer, 'package', root, 'node')).toEqual({ kind: 'external' });
+      const runtimes: PackageRuntime[] = ['browser', 'agnostic'];
+      for (const runtime of runtimes) {
+        expect(classifyImport('node:path', importer, 'package', root, runtime)).toEqual({
+          kind: 'error',
+          message: `Node built-in 'node:path' imported by app/src/main.ts in a ${runtime} package`,
+        });
+      }
+    });
+
+    it('keeps declared dependencies and peers external', () => {
+      expect(classifyImport('zod', importer, 'package', root, 'agnostic')).toEqual({ kind: 'external' });
+      expect(classifyImport('react/jsx-runtime', importer, 'package', root, 'browser')).toEqual({ kind: 'external' });
+    });
+
+    it('keeps another workspace package external', () => {
+      expect(classifyImport('@pub/pkg', importer, 'package', root, 'agnostic')).toEqual({ kind: 'external' });
+    });
+
+    it('rejects a workspace library', () => {
+      expect(classifyImport('lib', importer, 'package', root, 'agnostic')).toEqual({
+        kind: 'error',
+        message: "'lib' imported by app/src/main.ts is a workspace library or app; a package can depend only on other packages",
+      });
+    });
+
+    it('rejects undeclared packages', () => {
+      expect(classifyImport('zod-extra', importer, 'package', root, 'agnostic')).toMatchObject({ kind: 'error' });
     });
   });
 });

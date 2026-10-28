@@ -1,7 +1,11 @@
 {
   "name": "capstone",
   "version": "0.0.1",
-  "author": "jbarker4682@gmail.com",
+  "author": "Joshua Barker <jbarker4682@gmail.com>",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/jbarker4682/capstone.git"
+  },
   "license": "UNLICENSED",
   "private": "true",
   "scripts": {},

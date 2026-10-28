@@ -1,6 +1,7 @@
 # tools-build
 
-Builds workspace **apps**: `web` micro-frontends and `node` processes (services, platform jobs).
+Builds workspace **apps** (`web` micro-frontends and `node` processes: services, platform jobs) and
+publishable **packages** (`package`), and checks packages before release (`check-package`).
 Vite 8 (Rolldown + Oxc) through its JS API. Web builds use one plugin, `@module-federation/vite`, so a
 host can load them at runtime (constitution Principle II allows build plugins that serve a build or
 deploy requirement). The build only strips TypeScript; type errors
@@ -87,6 +88,32 @@ node main.js
 
 Running `dist/<projectRoot>/main.js` in place is not supported (packages are not installed there).
 Configuration comes from the environment (e.g. `PORT`).
+
+## Package: publishable output
+
+`build package` runs from `packages/<name>` (its `build` script) and writes the package's own `dist/` (npm
+convention; the package's `build` target declares `outputs: ["{projectRoot}/dist"]`):
+
+- `index.js`: one ESM entry from `src/index.ts`, not minified, with a source map. The package's `runtime:*` tag sets
+  the target: `node` (Node 22, `node:` built-ins external), `browser` (ES2022), `agnostic` (ES2022, Rolldown
+  `platform: 'neutral'`). Every declared dependency and peer stays external.
+- `index.d.ts`: the declarations `typecheck` emits to `.out-tsc`, rolled up by API Extractor (on the workspace's one
+  TypeScript 6, `pnpm-workspace.yaml` overrides).
+
+Fails naming the file or package for: a missing or ambiguous `runtime:*` tag; a missing `LICENSE` or `README.md`; an
+undeclared import; an import of a workspace library or app (only other packages); a `node:` import in a `browser`
+or `agnostic` package. Contract: `specs/009-workspace-generators/contracts/package-tooling.md`.
+
+## `check-package`
+
+A package's `package-check` script (after `build`, cached). Reports every problem, exit 1 if any:
+
+1. publint on the packed package (warnings and errors);
+2. manifest rules: `license` is `MIT`, `LICENSE` exists, `private` is not set;
+3. type resolution with arethetypeswrong (`node10`, `node16` ESM, `bundler`; `node16` CommonJS is ignored, as
+   packages are ESM-only);
+4. API report: API Extractor compares the API with `api/<name>.api.md`. A match leaves it untouched; locally a
+   difference rewrites it with a notice (review and commit it); with `CI=true` a difference fails.
 
 ## Samples and tests
 

@@ -5,7 +5,8 @@
   "license": "UNLICENSED",
   "type": "module",
   "bin": {
-    "build": "./bin/build.js"
+    "build": "./bin/build.js",
+    "check-package": "./bin/check-package.js"
   },
   "exports": {
     ".": {
@@ -22,10 +23,13 @@
     "e2e": "playwright test --config fixtures/playwright.config.ts"
   },
   "nx": {
-    "tags": ["type:tool"]
+    "tags": ["scope:tooling", "type:tool", "runtime:node"]
   },
   "dependencies": {
+    "@arethetypeswrong/cli": "catalog:",
+    "@microsoft/api-extractor": "catalog:",
     "@module-federation/vite": "catalog:",
+    "publint": "catalog:",
     "vite": "catalog:"
   },
   "devDependencies": {

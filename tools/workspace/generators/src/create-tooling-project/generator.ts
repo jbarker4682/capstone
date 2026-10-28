@@ -1,7 +1,9 @@
 import { generateFiles, joinPathFragments, offsetFromRoot, type Tree } from '@nx/devkit';
-import { execSync } from 'node:child_process';
 import { join } from 'node:path';
-import { matchesWorkspaceGlob, readWorkspaceGlobs } from '../shared/workspace-globs.ts';
+import { installCallback } from '../shared/install.ts';
+import { toolName } from '../shared/names.ts';
+import { assertNewProject } from '../shared/paths.ts';
+import { toolTags } from '../shared/tags.ts';
 import type { CreateToolingProjectSchema } from './schema.d.ts';
 
 const TOOL_DEPS = ['tools-lint', 'tools-test-isolated'];
@@ -16,16 +18,8 @@ export async function createToolingProjectGenerator(tree: Tree, options: CreateT
 
   const segments = options.name.split('/');
   const projectRoot = joinPathFragments('tools', ...segments);
-  const packageName = `tools-${segments.join('-')}`;
-
-  const globs = readWorkspaceGlobs(tree);
-  if (!matchesWorkspaceGlob(projectRoot, globs)) {
-    throw new Error(`${projectRoot} is not covered by pnpm-workspace.yaml packages: ${globs.join(', ')}`);
-  }
-
-  if (tree.exists(joinPathFragments(projectRoot, 'package.json'))) {
-    throw new Error(`${projectRoot} already exists`);
-  }
+  const packageName = toolName(segments);
+  assertNewProject(tree, projectRoot, packageName);
 
   // ESM: __dirname doesn't exist; import.meta.dirname is Node 20.11+
   generateFiles(tree, join(import.meta.dirname, 'files'), projectRoot, {
@@ -33,10 +27,9 @@ export async function createToolingProjectGenerator(tree: Tree, options: CreateT
     offset: offsetFromRoot(projectRoot),
     devDependencies: TOOL_DEPS.filter((dep) => dep !== packageName),
     description: options.description ?? '',
+    tags: toolTags(),
     tmpl: '',
   });
 
-  return () => {
-    if (!options.skipInstall) execSync('pnpm install', { stdio: 'inherit' });
-  };
+  return installCallback(options.skipInstall);
 }

@@ -19,6 +19,12 @@ export function reportDir(target: TestTarget, cwd: string = process.cwd()): stri
   return join(root, 'dist', 'reports', relative(root, cwd), target);
 }
 
+// The e2e test CDN sits next to Playwright's e2e/ output folder, not inside it: Playwright empties that folder at start.
+export function cdnDir(cwd: string = process.cwd()): string {
+  const root = findWorkspaceRoot(cwd);
+  return join(root, 'dist', 'reports', relative(root, cwd), 'cdn');
+}
+
 export function isCI(): boolean {
   return Boolean(process.env['CI']);
 }

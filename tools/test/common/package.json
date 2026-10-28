@@ -26,7 +26,7 @@
     "install-browsers": "playwright install chromium"
   },
   "nx": {
-    "tags": ["type:tool"]
+    "tags": ["scope:tooling", "type:tool", "runtime:node"]
   },
   "devDependencies": {
     "tools-lint": "workspace:*"

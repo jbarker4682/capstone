@@ -46,7 +46,7 @@
     "functional": "vitest run --config vitest.functional.config.ts"
   },
   "nx": {
-    "tags": ["type:tool"]
+    "tags": ["scope:tooling", "type:tool", "runtime:node"]
   },
   "dependencies": {
     "@vitejs/plugin-react": "6.1.2",

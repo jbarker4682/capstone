@@ -1,6 +1,9 @@
 allowBuilds:
   esbuild: true
   nx: true
+  # eslint-plugin-import-x's resolver: its prebuilt platform binary installs as an optional dependency,
+  # so its install script is not needed (spec 009 research R3)
+  unrs-resolver: false
 
 catalog:
   nx: 23.2.1
@@ -28,6 +31,12 @@ catalog:
   '@module-federation/vite': 1.23.5
   '@module-federation/runtime': 2.9.2
   '@tanstack/react-router': 1.170.45
+  '@nx/eslint-plugin': 23.2.1
+  eslint-plugin-import-x: 4.17.1
+  '@nx/js': 23.2.1
+  publint: 0.3.25
+  '@arethetypeswrong/cli': 0.18.5
+  '@microsoft/api-extractor': 7.59.4
 
 overrides:
   # pinned versions to avoid dependabot alerts
@@ -44,16 +53,37 @@ overrides:
   # one vite install: @terrazzo/cli needs yaml ^2.9.1 while the rest resolved 2.9.0, and vite's optional
   # yaml peer then split vite 8.3.4 into two copies (spec 006 research R11; spec 005 SC-003)
   yaml: 2.9.1
+  # Tools that read code through TypeScript's JavaScript API share one TypeScript 6 (TypeScript 7 has none):
+  # API Extractor pins 5.9.3 and arethetypeswrong pins 5.6.1-rc; the 6.0 notes keep API compatibility with 5.9,
+  # and spikes T001 b and T044 ran both on 6 (spec 009 research R11). The @typescript/typescript6 wrapper keeps
+  # its bin as tsc6 so TypeScript 7 owns tsc; its own compiler is pinned here too. Upgrading TypeScript 6 means
+  # changing the wrapper version (6.0.2, also in packageExtensions and tools-lint) and the compiler (6.0.3).
+  '@microsoft/api-extractor>typescript': 'npm:@typescript/typescript6@6.0.2'
+  '@arethetypeswrong/core>typescript': 'npm:@typescript/typescript6@6.0.2'
+  '@typescript/typescript6>@typescript/old': 'npm:typescript@6.0.3'
+
+# @nx/enforce-module-boundaries asks nx and @nx/js to resolve imports through TypeScript's JS API, which
+# TypeScript 7 (the root's) does not have; give both TypeScript 6 (spec 009 research R3)
+packageExtensions:
+  nx:
+    dependencies:
+      typescript: 'npm:@typescript/typescript6@6.0.2'
+  '@nx/js':
+    dependencies:
+      typescript: 'npm:@typescript/typescript6@6.0.2'
 
 packages:
   - "apps/web/ui/*/*"
-  - "apps/platform/*"
+  - "apps/platform/*/*"
   - "libs/*"
   - "libs/*/*"
+  - "libs/*/*/*"
   - "packages/*"
   - "tools/*"
   - "tools/test/*"
   - "tools/workspace/*"
+  # fixture folders are samples built by their parent, not workspace projects (spec 009 FR-023)
+  - "!**/fixtures/**"
 
 # browser-mode bundles resolve the runner from the consumer root (Constitution v1.2.0, Principle II exception)
 publicHoistPattern:

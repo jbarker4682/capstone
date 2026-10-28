@@ -1,0 +1,10 @@
+import { renderToStaticMarkup } from 'react-dom/server';
+import { <%= className %>Page } from '../<%= className %>Page.tsx';
+
+describe('<%= className %>Page', () => {
+  it('shows its heading and the base path', () => {
+    const html = renderToStaticMarkup(<<%= className %>Page basePath="/capstone/<%= name %>" />);
+    expect(html).toContain(renderToStaticMarkup(<h2>{<%- JSON.stringify(title) %>}</h2>));
+    expect(html).toContain('Base path: /capstone/<%= name %>');
+  });
+});

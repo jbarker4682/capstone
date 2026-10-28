@@ -11,9 +11,7 @@
     "publish": "publish"
   },
   "nx": {
-    "tags": [
-      "type:app"
-    ]
+    "tags": ["scope:design-system-sample", "type:app", "runtime:browser"]
   },
   "peerDependencies": {
     "react": "catalog:",

@@ -1,0 +1,46 @@
+{
+  "name": "<%= packageName %>",
+  "version": "0.0.0",
+  "description": <%- JSON.stringify(description) %>,
+  "license": "MIT",
+  "repository": <%- JSON.stringify(repository) %>,
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    }
+  },
+  "types": "./dist/index.d.ts",
+  "sideEffects": false,<% if (runtime !== 'browser') { %>
+  "engines": {
+    "node": ">=22"
+  },<% } %>
+  "files": ["dist"],
+  "publishConfig": {
+    "access": "public"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --pretty false",
+    "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
+    "unit": "vitest run --passWithNoTests",
+    "build": "build package",
+    "package-check": "check-package",
+    "nx-release-publish": "publish-package --dry-run"
+  },
+  "nx": {
+    "tags": [<%- tags.map((tag) => JSON.stringify(tag)).join(", ") %>],
+    "targets": {
+      "build": {
+        "outputs": ["{projectRoot}/dist"]
+      }
+    }
+  },
+  "devDependencies": {
+    "tools-build": "workspace:*",
+    "tools-deploy": "workspace:*",
+    "tools-lint": "workspace:*",
+    "tools-test-isolated": "workspace:*"
+  }
+}

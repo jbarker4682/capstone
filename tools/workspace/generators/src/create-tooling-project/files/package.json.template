@@ -18,7 +18,7 @@
     "unit": "vitest run --passWithNoTests"
   },
   "nx": {
-    "tags": ["type:tool"]
+    "tags": [<%- tags.map((tag) => JSON.stringify(tag)).join(", ") %>]
   },
   "devDependencies": {
 <%- devDependencies.map((dep) => `    "${dep}": "workspace:*"`).join(',\n') %>

@@ -1,7 +1,7 @@
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { USAGE, parseAppType, resolveConfig, validateConfig } from './config.ts';
+import { USAGE, parseAppType, resolveConfig, validateConfig, type AppType } from './config.ts';
 
 let cwd: string;
 
@@ -20,6 +20,7 @@ describe('parseAppType', () => {
   it('accepts web and node', () => {
     expect(parseAppType(['web'])).toBe('web');
     expect(parseAppType(['node'])).toBe('node');
+    expect(parseAppType(['package'])).toBe('package');
   });
 
   it.each<[string[]]>([[[]], [['browser']], [['web', 'extra']]])('rejects %j with the usage message', (args) => {
@@ -60,8 +61,14 @@ describe('validateConfig', () => {
     expect(() => validateConfig('web', cwd, raw)).toThrow(message);
   });
 
-  it.each(['chunks', 'assetInlineLimit', 'federation'])('rejects web-only field %s on a node build', (field) => {
-    expect(() => validateConfig('node', cwd, { [field]: {} })).toThrow(
+  it.each<[AppType, string]>([
+    ['node', 'chunks'],
+    ['node', 'assetInlineLimit'],
+    ['node', 'federation'],
+    ['package', 'chunks'],
+    ['package', 'federation'],
+  ])('rejects web-only field on a %s build: %s', (type, field) => {
+    expect(() => validateConfig(type, cwd, { [field]: {} })).toThrow(
       `build.config.ts: '${field}' is only supported for web builds`,
     );
   });

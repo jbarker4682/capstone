@@ -79,7 +79,7 @@ test('a Node built-in fails in a web build', () => {
 
 test('a missing type argument prints usage', () => {
   const dir = copySample('web', 'usage');
-  expectFailure(dir, [], 'usage: build <web|node>');
+  expectFailure(dir, [], 'usage: build <web|node|package>');
 });
 
 test('a bundling failure removes the previous output', () => {

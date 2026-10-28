@@ -5,6 +5,8 @@
   "license": "UNLICENSED",
   "type": "module",
   "bin": {
+    "e2e-deploy": "./bin/e2e-deploy.js",
+    "e2e-fixtures": "./bin/e2e-fixtures.js",
     "playwright": "./bin/playwright.js",
     "serve-static": "./bin/serve-static.js"
   },
@@ -28,7 +30,7 @@
     "e2e": "playwright test --config fixtures/app/playwright.config.ts"
   },
   "nx": {
-    "tags": ["type:tool"]
+    "tags": ["scope:tooling", "type:tool", "runtime:node"]
   },
   "devDependencies": {
     "tools-lint": "workspace:*",
@@ -36,6 +38,7 @@
   },
   "dependencies": {
     "@axe-core/playwright": "catalog:",
+    "@nx/devkit": "catalog:",
     "@playwright/test": "catalog:",
     "axe-core": "catalog:",
     "tools-test-common": "workspace:*"

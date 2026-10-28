@@ -6,6 +6,7 @@
   "type": "module",
   "bin": {
     "publish": "./bin/publish.js",
+    "publish-package": "./bin/publish-package.js",
     "release": "./bin/release.js",
     "serve-cdn": "./bin/serve-cdn.js"
   },
@@ -16,9 +17,10 @@
     "unit": "vitest run --passWithNoTests"
   },
   "nx": {
-    "tags": ["type:tool"]
+    "tags": ["scope:tooling", "type:tool", "runtime:node"]
   },
   "dependencies": {
+    "@nx/js": "catalog:",
     "federation-core": "workspace:*"
   },
   "devDependencies": {

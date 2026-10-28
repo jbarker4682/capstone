@@ -1,0 +1,32 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema",
+  "$id": "CreatePackage",
+  "type": "object",
+  "properties": {
+    "name": {
+      "type": "string",
+      "description": "Package name: creates packages/<name> (@jrb-capstone/<name>), an MIT package published from its own dist/.",
+      "pattern": "^[a-z][a-z0-9]*(-[a-z0-9]+)*$",
+      "$default": { "$source": "argv", "index": 0 },
+      "x-prompt": "Package name (lowercase, hyphens allowed, e.g. retry)?"
+    },
+    "description": {
+      "type": "string",
+      "description": "The published description (package.json and README)",
+      "minLength": 1,
+      "x-prompt": "One-line description?"
+    },
+    "runtime": {
+      "type": "string",
+      "description": "Where the package runs: lint and the package build take their environment from it",
+      "enum": ["agnostic", "node", "browser"],
+      "default": "agnostic"
+    },
+    "skipInstall": {
+      "type": "boolean",
+      "description": "Skip pnpm install after generation",
+      "default": false
+    }
+  },
+  "required": ["name", "description"]
+}

@@ -1,0 +1,10 @@
+import { vars } from 'design-system';
+
+export interface <%= className %>Props {
+  label: string;
+}
+
+// Styled from design-system tokens only, so it follows the theme of the DesignSystemRoot it renders in
+export function <%= className %>({ label }: <%= className %>Props) {
+  return <p style={{ color: vars['theme.text'], padding: vars['space.2'] }}>{label}</p>;
+}

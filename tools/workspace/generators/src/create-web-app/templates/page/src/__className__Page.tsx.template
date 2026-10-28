@@ -1,0 +1,16 @@
+import { vars } from 'design-system';
+
+export interface <%= className %>PageProps {
+  /** The path the host gives the app, e.g. "/capstone/<%= name %>"; the base for the page's own routes. */
+  basePath: string;
+}
+
+// The host already shows the app name as the page's h1, so the page starts at h2
+export function <%= className %>Page({ basePath }: <%= className %>PageProps) {
+  return (
+    <div style={{ padding: vars['space.4'] }}>
+      <h2>{<%- JSON.stringify(title) %>}</h2>
+      <p style={{ color: vars['theme.text-muted'] }}>Base path: {basePath}</p>
+    </div>
+  );
+}

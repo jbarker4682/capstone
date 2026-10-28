@@ -15,7 +15,7 @@
     "typecheck": "tsc -p tsconfig.json --pretty false"
   },
   "nx": {
-    "tags": ["type:lib"]
+    "tags": ["scope:shared", "type:adapters", "runtime:node"]
   },
   "dependencies": {
     "ollama": "^0.6.4",

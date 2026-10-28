@@ -1,13 +1,14 @@
 # tools-deploy
 
-Publishes built web apps to a CDN folder and makes versions live. Three bins, used by app projects and
-e2e projects; no build happens here (that is `tools-build`).
+Publishes built web apps to a CDN folder and makes versions live, and dry-runs package publishing for
+`nx release`. Four bins, used by app, e2e, and package projects; no build happens here (that is `tools-build`).
 
 | Bin | Does | Never does |
 |---|---|---|
 | `publish` | copies a build into `<cdn>/<app-id>/<version>/` | overwrite an existing version |
 | `release` | validates a registry document and copies it to `<cdn>/registry.json` | build or upload code |
 | `serve-cdn` | serves a CDN folder locally (dev and e2e) | run anywhere but `127.0.0.1` |
+| `publish-package` | `--dry-run`: packs a package and prints its files and manifest | run `pnpm publish`, contact a registry, or read credentials |
 
 Publishing (artifacts) and releasing (what users see) are separate commands, so a publish can never
 change the live site. Rolling back is releasing a registry that points at the previous version.
@@ -47,6 +48,16 @@ Validates the document with `federation-core`'s `parseRegistry` and refuses entr
 Default port 4300. `/capstone` and `/capstone/*` serve the host page; every file is sent with
 `access-control-allow-origin: *`; version folders are cached as immutable for a year,
 `registry.json` for 60 seconds. Agents never run it in the foreground (AGENTS.md §2).
+
+## `publish-package --dry-run`
+
+A package's `nx-release-publish` script, which `pnpm nx release --dry-run --yes` runs after the package's
+`package-check`. `pnpm pack` into a temporary folder (pnpm replaces `workspace:` ranges, as on publish), prints the
+tarball's file list and `package.json`, and deletes the tarball. Without `--dry-run` it refuses: real publishing
+is not enabled until #18.
+
+`src/release/version-actions.cjs` re-exports `@nx/js`'s version actions for `nx.json`
+`release.version.versionActions` (CommonJS on purpose: spec 009 research R12).
 
 ## Errors
 

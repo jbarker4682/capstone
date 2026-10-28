@@ -83,6 +83,7 @@
         "workspace",
         "tool-lint",
         "packageJson",
+        "^packageJson",
         "{projectRoot}/eslint.config.ts",
         "source",
         "unitTests",
@@ -93,7 +94,8 @@
     "build": {
       "cache": true,
       "dependsOn": [
-        "typecheck"
+        "typecheck",
+        "^build"
       ],
       "inputs": [
         "workspace",
@@ -115,6 +117,25 @@
         "build"
       ]
     },
+    "package-check": {
+      "cache": true,
+      "dependsOn": [
+        "build"
+      ],
+      "inputs": [
+        "{projectRoot}/dist/**",
+        "{projectRoot}/api/**",
+        "{projectRoot}/LICENSE",
+        "{projectRoot}/README.md",
+        "packageJson",
+        "tool-build"
+      ]
+    },
+    "nx-release-publish": {
+      "dependsOn": [
+        "package-check"
+      ]
+    },
     "design-tokens": {
       "cache": true,
       "inputs": [
@@ -130,7 +151,8 @@
     "typecheck": {
       "cache": true,
       "dependsOn": [
-        "^typecheck"
+        "^typecheck",
+        "^build"
       ],
       "inputs": [
         "workspace",
@@ -152,7 +174,8 @@
     "typecheck-unit": {
       "cache": true,
       "dependsOn": [
-        "typecheck"
+        "typecheck",
+        "^build"
       ],
       "inputs": [
         "workspace",
@@ -175,7 +198,8 @@
     "unit": {
       "cache": true,
       "dependsOn": [
-        "typecheck-unit"
+        "typecheck-unit",
+        "^build"
       ],
       "inputs": [
         "workspace",
@@ -191,7 +215,8 @@
     "typecheck-functional": {
       "cache": true,
       "dependsOn": [
-        "typecheck"
+        "typecheck",
+        "^build"
       ],
       "inputs": [
         "workspace",
@@ -214,7 +239,8 @@
     "functional": {
       "cache": true,
       "dependsOn": [
-        "typecheck-functional"
+        "typecheck-functional",
+        "^build"
       ],
       "inputs": [
         "workspace",
@@ -230,7 +256,8 @@
     "typecheck-e2e": {
       "cache": true,
       "dependsOn": [
-        "typecheck"
+        "typecheck",
+        "^build"
       ],
       "inputs": [
         "workspace",
@@ -252,8 +279,10 @@
     },
     "e2e": {
       "cache": false,
+      "parallelism": false,
       "dependsOn": [
-        "typecheck-e2e"
+        "typecheck-e2e",
+        "^build"
       ],
       "inputs": [
         "workspace",
@@ -265,6 +294,27 @@
         "^production",
         "^packageJson"
       ]
+    }
+  },
+  "release": {
+    "projects": [
+      "packages/*"
+    ],
+    "projectsRelationship": "independent",
+    "version": {
+      "specifierSource": "conventional-commits",
+      "currentVersionResolver": "git-tag",
+      "fallbackCurrentVersionResolver": "disk",
+      "versionActions": "./tools/deploy/src/release/version-actions.cjs"
+    },
+    "changelog": {
+      "projectChangelogs": true,
+      "workspaceChangelog": false,
+      "automaticFromRef": true
+    },
+    "git": {
+      "commit": false,
+      "tag": false
     }
   },
   "analytics": true,

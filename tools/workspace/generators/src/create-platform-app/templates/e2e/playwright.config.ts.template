@@ -1,0 +1,10 @@
+import { createE2EConfig } from 'tools-test-e2e/config';
+
+// The built service, as it would run in production; 4360 keeps clear of the test CDN (4350) and the default 3000
+export default createE2EConfig({
+  webServer: {
+    command: 'PORT=4360 node <%= offset %>dist/<%= appRoot %>/main.js',
+    port: 4360,
+    readyPath: '/health',
+  },
+});

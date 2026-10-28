@@ -18,7 +18,7 @@
     "unit": "vitest run --passWithNoTests"
   },
   "nx": {
-    "tags": ["type:lib"]
+    "tags": ["scope:shared", "type:contracts", "runtime:agnostic"]
   },
   "dependencies": {
     "zod": "catalog:"

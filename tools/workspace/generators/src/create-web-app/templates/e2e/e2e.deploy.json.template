@@ -1,0 +1,5 @@
+{
+  "apps": [{ "project": "<%= appName %>" }],
+  "host": "host-app",
+  "registry": "fixtures/registry.json"
+}

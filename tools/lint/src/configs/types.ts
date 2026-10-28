@@ -3,6 +3,10 @@ import type { Linter } from 'eslint';
 export type LintConfig = Linter.Config;
 
 export interface LintOptions {
+  /**
+   * Overrides the globals the project's `runtime:*` tag selects. Kept for configs written before
+   * the tag was the one declaration (ADR 0030); new configs omit it.
+   */
   env?: 'node' | 'browser';
   ignores?: string[];
   overrides?: LintConfig[];

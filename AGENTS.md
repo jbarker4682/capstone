@@ -39,20 +39,29 @@ These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, s
 
 - Nx monorepo, **pnpm** workspaces. No yarn, no npm.
 - Root holds only `nx` and `typescript`. Do **not** add root dependencies.
-- **No Nx plugins.** Targets are inferred from each project's `package.json` scripts.
+- **No Nx plugins or executors.** Targets are inferred from each project's `package.json` scripts; Nx packages are
+  used only as libraries in `tools/*`, never as plugins or executors (constitution Principle I).
 - Tooling lives in first-class projects under `tools/*`:
-  - `tools/lint` (ESLint 9, flat config), `tools/build`, `tools/design-tokens` (Terrazzo), `tools/deploy` (publish / release / local CDN), `tools/review` (review checks for the milestone workflow: plan critique, PR review), `tools/test/{common,isolated,e2e}`
+  - `tools/lint` (ESLint 10, flat config), `tools/build`, `tools/design-tokens` (Terrazzo), `tools/deploy` (publish / release / local CDN), `tools/review` (review checks for the milestone workflow: plan critique, PR review), `tools/test/{common,isolated,e2e}`
   - Projects call the **tool's bin/interface**, never the underlying library directly.
     If a project needs a lint/build/test capability that doesn't exist, extend the tool package — don't import eslint/vitest/etc. into the consumer.
     A tool package also exports the types its consumers can reasonably be expected to need (e.g. `tools-test-e2e` re-exports Playwright's `Page`, `Locator`, `Route`), so consumers never import the underlying library for types.
   - Tool projects hold **tooling only**: nothing from `tools/*` may end up in an application's runtime output.
     Test helpers imported by test files (e.g. `tools-test-e2e`'s `checkA11y`) are tooling. Runtime code (UI, design system, contract types) lives in `libs/*`, `packages/*`, or `apps/*`.
-- Web apps: `apps/web/ui/<name>/app` (project `<name>-app`) and, when it has e2e tests, `apps/web/ui/<name>/e2e`
-  (project `<name>-e2e`, tag `type:e2e`). Test micro-frontends live in the e2e project's `fixtures/`, never inside an app.
+- Layout (constitution Principle I): web apps `apps/web/ui/<name>/app` (project `<name>-app`) wrap a one-to-one page
+  `libs/web/pages/<name>` (`<name>-page`), whose features are folders until a second app needs one; e2e projects
+  `apps/web/ui/<name>/e2e` (`<name>-e2e`, tag `type:e2e`); platform apps `apps/platform/<name>/{app,e2e}`
+  (`platform-<name>-app`); libraries `libs/<family>/<group>/<name>` (families `web`, `platform`, `runtime-agnostic`; group
+  `shared` means `scope:shared`; web group `pages` is reserved for pages; no group is a family or layer name); packages `packages/<name>` (`@jrb-capstone/<name>`,
+  MIT, built to `{projectRoot}/dist/`). Test micro-frontends live in the e2e project's `fixtures/`, never inside an app.
   - `host-e2e` owns host behavior (routing, loading, failures, sharing, release), using its own test micro-frontends.
   - Each real app's `<name>-e2e` owns that app's own user journeys, run through the deployed host.
-  - The build → deploy → test steps move into a test tool when a second e2e project needs them.
-- Outputs: build → `dist/{projectRoot}/`; test reports → `dist/reports/{projectRoot}/{unit|functional|e2e}/` — never inside a project's source or build output.
+  - E2e build, deploy and serve steps are `tools-test-e2e` bins (`e2e-fixtures`, `e2e-deploy`, `createE2EConfig({ cdn })`).
+- Tags and boundaries: every project has one `scope:*`, `type:*`, and `runtime:*` tag; `tools-lint` enforces the boundary
+  rules (`specs/009-workspace-generators/contracts/boundary-rules.md`) and file cycles. Layer rules apply between
+  projects, not inside a page or the platform starter app.
+- Generators: `pnpm nx g tools-workspace-generators:<create-web-app|create-library|create-platform-app|create-package|create-tooling-project>`.
+- Outputs: build → `dist/{projectRoot}/` (packages: `{projectRoot}/dist/`); test reports → `dist/reports/{projectRoot}/{unit|functional|e2e}/` — never inside a project's source or build output.
 - Source of truth for project graph: `pnpm nx show projects` / `pnpm nx graph --file=stdout`.
 - Architecture decisions and their reasons: `docs/adr/` (index `docs/adr/README.md`). A change that makes or reverses one adds an ADR or supersedes the old one.
 
@@ -66,6 +75,7 @@ pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional func
 pnpm nx affected -t typecheck-e2e e2e --skip-nx-cache     # e2e (ask first, see §4)
 pnpm nx run-many -t build                 # full build (slow; only when asked)
 pnpm nx show project <project> --json     # inspect inferred targets
+pnpm nx release --dry-run --yes           # package versions, changelogs, packed files; changes nothing (real publishing: #18)
 ```
 
 Prefer `affected` over `run-many`. Never run watch/dev servers in the foreground — they block the agent loop.
@@ -95,7 +105,7 @@ Stop and ask instead of improvising when: requirements are ambiguous, a test you
 - Any git or `gh` operation beyond `status`/`diff`/`log` and read-only `gh` queries — except the milestone workflow below, once its plan is approved
 
 **Never**
-- Add Nx plugins or root deps
+- Add Nx plugins, Nx executors, Nx packages outside `tools/*` (constitution Principle I), or root deps
 - Commit or push to `main`; force-push; rebase, amend pushed commits, or otherwise rewrite history
 - Edit lockfiles by hand
 - Touch `.env*`, secrets, credentials, `~/.ssh`, or anything outside the repo
@@ -146,6 +156,9 @@ If e2e specs or the e2e tool changed, also run `pnpm nx affected -t typecheck-e2
 - Comments explain *why*, not *what*. No commented-out code.
 - Keep public APIs minimal; export from the project's entry point only.
 - Respect Nx project boundaries — no deep imports into another project's `src/`.
+- New unit tests go in a `tests/` folder next to the file they test (`src/foo/bar.ts` → `src/foo/tests/bar.unit.ts`);
+  helper files there are also named `*.unit.ts`; existing co-located tests move under #12 (ADR 0029).
+  Generator templates live in `src/<generator>/templates/<kind>/`.
 
 ## 7. Context discipline
 

@@ -1,5 +1,25 @@
 {
   "generators": {
+    "create-library": {
+      "factory": "./src/create-library/generator.ts#createLibraryGenerator",
+      "schema": "./src/create-library/schema.json",
+      "description": "Scaffold a library in libs/<family>/<group>/<name>, tagged by family and layer"
+    },
+    "create-web-app": {
+      "factory": "./src/create-web-app/generator.ts#createWebAppGenerator",
+      "schema": "./src/create-web-app/schema.json",
+      "description": "Scaffold a web app the host loads, its page library, and optionally its e2e project"
+    },
+    "create-platform-app": {
+      "factory": "./src/create-platform-app/generator.ts#createPlatformAppGenerator",
+      "schema": "./src/create-platform-app/schema.json",
+      "description": "Scaffold a Node service with config, structured logs, a health check, and graceful shutdown, and optionally its e2e project"
+    },
+    "create-package": {
+      "factory": "./src/create-package/generator.ts#createPackageGenerator",
+      "schema": "./src/create-package/schema.json",
+      "description": "Scaffold an MIT package in packages/<name> that builds into its own dist/, passes package checks, and dry-runs a release"
+    },
     "create-tooling-project": {
       "factory": "./src/create-tooling-project/generator.ts#createToolingProjectGenerator",
       "schema": "./src/create-tooling-project/schema.json",

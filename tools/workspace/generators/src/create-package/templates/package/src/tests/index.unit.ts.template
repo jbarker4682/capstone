@@ -1,0 +1,7 @@
+import { packageName } from '../index.ts';
+
+describe('<%= packageName %>', () => {
+  it('exports its package name', () => {
+    expect(packageName).toBe('<%= packageName %>');
+  });
+});

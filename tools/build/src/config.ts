@@ -2,10 +2,10 @@ import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 
-export type AppType = 'web' | 'node';
+export type AppType = 'web' | 'node' | 'package';
 
 export interface BuildConfig {
-  /** Project-relative entry file. Default: `src/main.tsx` (web), `src/main.ts` (node). */
+  /** Project-relative entry file. Default: `src/main.tsx` (web), `src/main.ts` (node), `src/index.ts` (package). */
   entry?: string;
   /** Web only: lazy chunk group name → project-relative folders/files. Emits `chunks/<name>-<hash>.js`. */
   chunks?: Record<string, string[]>;
@@ -24,13 +24,13 @@ export interface ResolvedConfig {
   federation: boolean;
 }
 
-export const USAGE = 'usage: build <web|node>';
+export const USAGE = 'usage: build <web|node|package>';
 export const CONFIG_FILE = 'build.config.ts';
 
 const FIELDS = new Set(['entry', 'chunks', 'assetInlineLimit', 'federation']);
 const WEB_ONLY = new Set(['chunks', 'assetInlineLimit', 'federation']);
 const CHUNK_NAME = /^[a-z0-9-]+$/;
-const DEFAULT_ENTRY: Record<AppType, string> = { web: 'src/main.tsx', node: 'src/main.ts' };
+const DEFAULT_ENTRY: Record<AppType, string> = { web: 'src/main.tsx', node: 'src/main.ts', package: 'src/index.ts' };
 
 export function defineBuildConfig(config: BuildConfig): BuildConfig {
   return config;
@@ -38,7 +38,7 @@ export function defineBuildConfig(config: BuildConfig): BuildConfig {
 
 export function parseAppType(args: readonly string[]): AppType {
   const [type, ...rest] = args;
-  if ((type === 'web' || type === 'node') && rest.length === 0) return type;
+  if ((type === 'web' || type === 'node' || type === 'package') && rest.length === 0) return type;
   throw new Error(USAGE);
 }
 
@@ -57,7 +57,7 @@ export function validateConfig(type: AppType, cwd: string, raw: unknown = {}): R
   if (!isRecord(raw)) return fail("'config' must be an object");
   for (const field of Object.keys(raw)) {
     if (!FIELDS.has(field)) fail(`unknown field '${field}'`);
-    if (type === 'node' && WEB_ONLY.has(field)) fail(`'${field}' is only supported for web builds`);
+    if (type !== 'web' && WEB_ONLY.has(field)) fail(`'${field}' is only supported for web builds`);
   }
 
   const { entry = DEFAULT_ENTRY[type], chunks = {}, assetInlineLimit = 8192, federation = type === 'web' } = raw;

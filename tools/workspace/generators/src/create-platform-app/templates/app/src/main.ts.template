@@ -1,0 +1,29 @@
+import { createLogger } from 'platform-shared-logging';
+import { readConfig } from './config.ts';
+import { createAppServer, shutdown } from './server.ts';
+
+const result = readConfig(process.env);
+if (!result.ok) {
+  // Nothing listens until the configuration is valid (spec 009 data model "Platform app lifecycle")
+  for (const error of result.errors) console.error(error);
+  process.exit(1);
+}
+
+const { port, shutdownTimeoutMs, logLevel } = result.config;
+const logger = createLogger({ name: '<%= appName %>', level: logLevel });
+const server = createAppServer({ logger });
+
+let stopping = false;
+async function stop(signal: NodeJS.Signals): Promise<void> {
+  if (stopping) return;
+  stopping = true;
+  logger.info('stopping', { signal });
+  const code = await shutdown(server, shutdownTimeoutMs);
+  if (code !== 0) logger.error('shutdown timed out', { timeoutMs: shutdownTimeoutMs });
+  process.exit(code);
+}
+
+process.on('SIGTERM', (signal) => void stop(signal));
+process.on('SIGINT', (signal) => void stop(signal));
+
+server.listen(port, () => logger.info('listening', { port }));

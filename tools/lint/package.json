@@ -11,21 +11,30 @@
     ".": {
       "types": "./.out-tsc/index.d.ts",
       "default": "./src/index.ts"
+    },
+    "./boundaries": {
+      "types": "./.out-tsc/boundaries/layers.d.ts",
+      "default": "./src/boundaries/layers.ts"
     }
   },
   "scripts": {
-    "typecheck": "tsc -p tsconfig.json --pretty false"
+    "typecheck": "tsc -p tsconfig.json --pretty false",
+    "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
+    "unit": "node --test \"src/**/*.unit.ts\""
   },
   "nx": {
-    "tags": ["type:tool"]
+    "tags": ["scope:tooling", "type:tool", "runtime:node"]
   },
   "dependencies": {
     "@eslint/js": "^10",
+    "@nx/devkit": "catalog:",
+    "@nx/eslint-plugin": "catalog:",
     "eslint": "^10",
+    "eslint-plugin-import-x": "catalog:",
     "eslint-plugin-jsx-a11y": "^6.10.2",
     "globals": "^16",
     "jiti": "^2",
-    "typescript": "npm:@typescript/typescript6@^6.0.2",
+    "typescript": "npm:@typescript/typescript6@6.0.2",
     "typescript-eslint": "^8"
   }
 }
