@@ -1,6 +1,6 @@
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { run, type Io } from './cli.ts';
 import type { RunResult } from './exec.ts';
 import { field, gitBlobHash, parseRecord } from './record.ts';
@@ -67,6 +67,8 @@ function setup(spec = '008-sample') {
   const state = {
     head: 'a'.repeat(40),
     dirty: new Set<string>(),
+    tracked: new Set<string>(),
+    committed: new Set<string>(),
     grokInstalled: true,
     bwrapInstalled: true,
     grok: { code: 0, stdout: grokOutput([FINDING]), stderr: '' } as RunResult,
@@ -89,6 +91,8 @@ function setup(spec = '008-sample') {
       if (command === 'git') {
         if (args[1] === '--show-toplevel') return { code: 0, stdout: `${root}\n`, stderr: '' };
         if (args[0] === 'rev-parse') return { code: 0, stdout: `${state.head}\n`, stderr: '' };
+        if (args[0] === 'ls-files') return { code: 0, stdout: [...state.tracked].map((name) => `${name}\0`).join(''), stderr: '' };
+        if (args[0] === 'ls-tree') return { code: 0, stdout: [...state.committed].map((name) => `${name}\0`).join(''), stderr: '' };
         const name = args[args.length - 1] ?? '';
         return { code: 0, stdout: state.dirty.has(name) ? ` M ${name}\n` : '', stderr: '' };
       }
@@ -109,10 +113,25 @@ function setup(spec = '008-sample') {
 
   const record = () => readFileSync(join(dir, 'critique.md'), 'utf8');
   const writeRecord = (text: string) => writeFileSync(join(dir, 'critique.md'), text);
-  return { root, dir, dirArg, state, calls, out, err, io, record, writeRecord };
+  const writeSpecFile = (name: string, text: string) => {
+    mkdirSync(dirname(join(dir, name)), { recursive: true });
+    writeFileSync(join(dir, name), text);
+  };
+  return { root, dir, dirArg, state, calls, out, err, io, record, writeRecord, writeSpecFile };
 }
 
-function recordText(dir: string, options: { reviewer?: string; status?: string; rounds: string[] }): string {
+// Design documents, and files in the spec folder a critique does not cover.
+function addDesignDocuments(t: ReturnType<typeof setup>): void {
+  t.writeSpecFile('data-model.md', '# Data model\n');
+  t.writeSpecFile('contracts/b.md', '# B\n');
+  t.writeSpecFile('contracts/a.md', '# A\n');
+  t.writeSpecFile('checklists/requirements.md', '# Checklist\n');
+  t.writeSpecFile('handoff.md', '# Hand-off\n');
+}
+
+const DESIGN_FILES = ['data-model.md', 'contracts/a.md', 'contracts/b.md'];
+
+function recordText(dir: string, options: { reviewer?: string; status?: string; design?: string[]; rounds: string[] }): string {
   const hash = (name: string) => gitBlobHash(readFileSync(join(dir, name)));
   return [
     '# Critique: Sample',
@@ -127,6 +146,7 @@ function recordText(dir: string, options: { reviewer?: string; status?: string; 
     `  - spec.md: ${hash('spec.md')}`,
     `  - plan.md: ${hash('plan.md')}`,
     `  - tasks.md: ${hash('tasks.md')}`,
+    ...(options.design ?? []).map((name) => `  - ${name}: ${hash(name)}`),
     '- **Verdict**: needs-attention',
     '',
     options.rounds.join('\n\n'),
@@ -181,6 +201,57 @@ describe('critique-run', () => {
       '  body: The plan misses X.',
       '  recommendation: Add a task for X.',
     ]);
+  });
+
+  it('sends the design documents and records their hashes', async () => {
+    const t = setup();
+    addDesignDocuments(t);
+    t.state.session = (work) => readRows(work, [...FILES, ...DESIGN_FILES]);
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(0);
+
+    const grok = t.calls.find((call) => call.command === 'bwrap' && call.args[0] !== '--version');
+    expect(grok?.files).toEqual(['constitution.md', 'contracts', 'data-model.md', 'plan.md', 'prompt.md', 'spec.md', 'tasks.md']);
+    expect(grok?.prompt).toContain('- tasks.md (1 lines)\n- data-model.md (1 lines)\n- contracts/a.md (1 lines)\n- contracts/b.md (1 lines)\n- constitution.md (3 lines)');
+    const record = parseRecord(t.record());
+    expect(Object.keys(record.hashes)).toEqual(['spec.md', 'plan.md', 'tasks.md', ...DESIGN_FILES]);
+    expect(record.hashes['contracts/a.md']).toBe(gitBlobHash('# A\n'));
+    expect(field(record, 'Inputs')).toBe('spec.md, plan.md, tasks.md, data-model.md, contracts/a.md, contracts/b.md (full text), constitution 1.7.0');
+  });
+
+  it('refuses an uncommitted design document', async () => {
+    const t = setup();
+    addDesignDocuments(t);
+    t.state.dirty.add('contracts/a.md');
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual(['commit the artifacts first: contracts/a.md']);
+  });
+
+  it('refuses a tracked design document deleted without a commit', async () => {
+    const t = setup();
+    addDesignDocuments(t);
+    t.state.tracked = new Set(DESIGN_FILES);
+    rmSync(join(t.dir, 'contracts/a.md'));
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual(['commit the artifacts first: contracts/a.md']);
+  });
+
+  it('refuses a staged deletion of a committed design document', async () => {
+    const t = setup();
+    addDesignDocuments(t);
+    t.state.committed = new Set(DESIGN_FILES);
+    t.state.tracked = new Set(['data-model.md', 'contracts/b.md']);
+    rmSync(join(t.dir, 'contracts/a.md'));
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual(['commit the artifacts first: contracts/a.md']);
+  });
+
+  it('records no round when a design document was not read in full', async () => {
+    const t = setup();
+    addDesignDocuments(t);
+    t.state.session = (work) => readRows(work, [...FILES, 'data-model.md', 'contracts/b.md']);
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual(['the critique run failed: grok did not read contracts/a.md in full (lines 1 unread); no round recorded']);
+    expect(existsSync(join(t.dir, 'critique.md'))).toBe(false);
   });
 
   it('refuses uncommitted artifacts', async () => {
@@ -322,6 +393,44 @@ describe('critique-verify', () => {
     writeFileSync(join(t.dir, 'tasks.md'), '# Tasks, edited\n');
     expect(await run(['critique-verify', t.dirArg], t.io)).toBe(1);
     expect(t.err).toEqual(['tasks.md changed since the critique; run a new round']);
+  });
+
+  it('fails when a design document changed since the critique', async () => {
+    const t = setup();
+    addDesignDocuments(t);
+    t.writeRecord(recordText(t.dir, { design: DESIGN_FILES, rounds: [round(1, ['kept'])] }));
+    t.writeSpecFile('contracts/a.md', '# A, edited\n');
+    expect(await run(['critique-verify', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual(['contracts/a.md changed since the critique; run a new round']);
+  });
+
+  it.each([
+    ['is added after the round', 'spec.md, plan.md, tasks.md, data-model.md, contracts/a.md, contracts/b.md (full text), constitution 1.7.0'],
+    ['predates design document review', 'spec.md, plan.md, tasks.md (full text), constitution 1.7.0'],
+  ])('fails when a design document is not covered: the record %s', async (_case, inputs) => {
+    const t = setup();
+    addDesignDocuments(t);
+    t.writeRecord(recordText(t.dir, { design: ['data-model.md', 'contracts/b.md'], rounds: [round(1, ['kept'])] }).replace(/^- \*\*Inputs\*\*: .*$/m, `- **Inputs**: ${inputs}`));
+    expect(await run(['critique-verify', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual(['contracts/a.md is not covered by the critique; run a new round']);
+  });
+
+  it('fails when a design document was removed since the critique', async () => {
+    const t = setup();
+    addDesignDocuments(t);
+    t.writeRecord(recordText(t.dir, { design: DESIGN_FILES, rounds: [round(1, ['kept'])] }));
+    rmSync(join(t.dir, 'contracts/b.md'));
+    expect(await run(['critique-verify', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual(['contracts/b.md was removed since the critique; run a new round']);
+  });
+
+  it('ignores checklists and the hand-off', async () => {
+    const t = setup();
+    addDesignDocuments(t);
+    t.writeRecord(recordText(t.dir, { design: DESIGN_FILES, rounds: [round(1, ['kept'])] }));
+    t.writeSpecFile('checklists/requirements.md', '# Checklist, edited\n');
+    t.writeSpecFile('handoff.md', '# Hand-off, edited\n');
+    expect(await run(['critique-verify', t.dirArg], t.io)).toBe(0);
   });
 
   it('ignores ticked tasks', async () => {

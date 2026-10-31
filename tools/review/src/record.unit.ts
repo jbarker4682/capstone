@@ -32,6 +32,14 @@ describe('critique record', () => {
     expect(renderRecord(record)).toBe(fixture);
   });
 
+  it.each(['contracts/review-cli.md', 'contracts/API_v1.2.md'])('reads the design document hash %s and writes it back in place', (name) => {
+    const text = fixture.replace(/^( {2}- tasks\.md: [0-9a-f]+)$/m, `$1\n  - ${name}: ${'e'.repeat(40)}`);
+    const record = parseRecord(text);
+    expect(record.hashes[name]).toBe('e'.repeat(40));
+    expect(field(record, 'Verdict')).toBe(field(parseRecord(fixture), 'Verdict'));
+    expect(renderRecord(record)).toBe(text);
+  });
+
   it('adds a round with ? cells and keeps every earlier table', () => {
     const before = parseRecord(fixture);
     const after = parseRecord(renderRecord(addRound(before, 'unused', newRound([{ severity: 'high', title: 'Gap', location: 'plan.md:1-2' }]))));

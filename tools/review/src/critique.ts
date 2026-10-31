@@ -4,7 +4,7 @@ import { basename, dirname, join, relative, resolve } from 'node:path';
 import type { Io } from './cli.ts';
 import type { RunResult } from './exec.ts';
 import { buildPrompt, lineCount, OUTPUT_SCHEMA } from './prompt.ts';
-import { addRound, artifactHash, ARTIFACTS, field, parseRecord, renderRecord, setStatus, skipRecord, type Hashes } from './record.ts';
+import { addRound, artifactHash, ARTIFACTS, DESIGN_DOCUMENTS, field, parseRecord, renderRecord, setStatus, skipRecord, specArtifacts, type Hashes } from './record.ts';
 
 // Checks and messages: specs/008-ai-review-agents/contracts/review-cli.md
 
@@ -205,8 +205,13 @@ async function git(io: Io, args: string[], cwd: string): Promise<string> {
 }
 
 async function uncommitted(io: Io, dir: string): Promise<string[]> {
+  // A design document deleted from the working folder is no longer on disk, so git names it too: the index
+  // holds an unstaged deletion, HEAD a staged one. -z keeps names unquoted (core.quotePath).
+  const names = (output: string) => output.split('\0').filter((name) => name.endsWith('.md'));
+  const indexed = names(await git(io, ['ls-files', '-z', '--', ...DESIGN_DOCUMENTS, 'contracts/*.md'], dir));
+  const committed = names(await git(io, ['ls-tree', '-r', '-z', '--name-only', 'HEAD', '--', ...DESIGN_DOCUMENTS, 'contracts'], dir));
   const problems: string[] = [];
-  for (const name of ARTIFACTS) {
+  for (const name of new Set([...specArtifacts(dir), ...indexed, ...committed])) {
     const missing = !existsSync(join(dir, name));
     if (missing || (await git(io, ['status', '--porcelain', '--', name], dir)) !== '') {
       problems.push(`commit the artifacts first: ${name}`);
@@ -215,9 +220,8 @@ async function uncommitted(io: Io, dir: string): Promise<string[]> {
   return problems;
 }
 
-function workingHashes(dir: string): Hashes {
-  const [spec, plan, tasks] = ARTIFACTS.map((name) => artifactHash(name, readFileSync(join(dir, name), 'utf8')));
-  return { 'spec.md': spec ?? '', 'plan.md': plan ?? '', 'tasks.md': tasks ?? '' };
+function workingHashes(dir: string, names = specArtifacts(dir)): Hashes {
+  return Object.fromEntries(names.map((name) => [name, artifactHash(name, readFileSync(join(dir, name), 'utf8'))]));
 }
 
 function specTitle(dir: string): string {
@@ -363,12 +367,16 @@ export async function critiqueRun(dirArg: string, io: Io): Promise<number> {
     const sessions = mkdtempSync(join(tmpdir(), 'review-sessions-'));
     folders.push(sessions);
 
+    const names = specArtifacts(dir);
     const files = [
-      ...ARTIFACTS.map((name) => ({ name, text: readFileSync(join(dir, name), 'utf8') })),
+      ...names.map((name) => ({ name, text: readFileSync(join(dir, name), 'utf8') })),
       { name: 'constitution.md', text: readFileSync(join(root, '.specify/memory/constitution.md'), 'utf8') },
     ];
-    files.forEach((file) => writeFileSync(join(work, file.name), file.text));
-    const sent = workingHashes(work);
+    files.forEach((file) => {
+      mkdirSync(dirname(join(work, file.name)), { recursive: true });
+      writeFileSync(join(work, file.name), file.text);
+    });
+    const sent = workingHashes(work, names);
     const head = await git(io, ['rev-parse', 'HEAD'], dir);
     writeFileSync(join(work, 'prompt.md'), buildPrompt(files));
 
@@ -412,10 +420,11 @@ export async function critiqueRun(dirArg: string, io: Io): Promise<number> {
       return 1;
     }
 
+    // A design document added or removed during the run changes the list, and counts as a change too.
     const now = workingHashes(dir);
     const changed = [
       ...((await git(io, ['rev-parse', 'HEAD'], dir)) === head ? [] : ['HEAD']),
-      ...ARTIFACTS.filter((name) => now[name] !== sent[name]),
+      ...[...new Set([...Object.keys(sent), ...Object.keys(now)])].filter((name) => now[name] !== sent[name]),
     ];
     if (changed.length > 0) {
       changed.forEach((name) => io.err(`${name} changed during the run; no round recorded`));
@@ -424,13 +433,14 @@ export async function critiqueRun(dirArg: string, io: Io): Promise<number> {
 
     const recordFile = join(dir, 'critique.md');
     const existing = existsSync(recordFile) ? parseRecord(readFileSync(recordFile, 'utf8')) : undefined;
-    const constitutionVersion = /\*\*Version\*\*: (\S+)/.exec(files[3]?.text ?? '')?.[1] ?? 'unknown';
+    const constitution = files.find((file) => file.name === 'constitution.md')?.text ?? '';
+    const constitutionVersion = /\*\*Version\*\*: (\S+)/.exec(constitution)?.[1] ?? 'unknown';
     const record = addRound(existing, specTitle(dir), {
       reviewer: `Grok Build (xAI), grok CLI ${version.stdout.trim().replace(/^grok /, '')}, via tools-review`,
       model,
       date: today(io),
       reviewedCommit: head,
-      inputs: `spec.md, plan.md, tasks.md (full text), constitution ${constitutionVersion}`,
+      inputs: `${names.join(', ')} (full text), constitution ${constitutionVersion}`,
       hashes: sent,
       verdict: output.result.verdict,
       summary: output.result.summary,
@@ -467,10 +477,18 @@ function verifyRecord(dir: string, dirArg: string): { lines: string[]; pass: boo
 
   const record = parseRecord(readFileSync(recordFile, 'utf8'));
   const now = workingHashes(dir);
-  const changed = ARTIFACTS.filter((name) => record.hashes[name] !== now[name]);
-  if (changed.length > 0) {
-    return { lines: changed.map((name) => `${name} changed since the critique; run a new round`), pass: false, skipped: false };
-  }
+  const stale = [
+    ...Object.keys(now).flatMap((name) => {
+      const recorded = record.hashes[name];
+      // Records from before ADR 0044 hold only the three required hashes, so their design documents are not covered.
+      if (recorded === undefined && !ARTIFACTS.some((artifact) => artifact === name)) return [`${name} is not covered by the critique; run a new round`];
+      return recorded === now[name] ? [] : [`${name} changed since the critique; run a new round`];
+    }),
+    ...Object.keys(record.hashes)
+      .filter((name) => now[name] === undefined)
+      .map((name) => `${name} was removed since the critique; run a new round`),
+  ];
+  if (stale.length > 0) return { lines: stale, pass: false, skipped: false };
 
   const reviewedVersion = /constitution (\S+)/.exec(field(record, 'Inputs') ?? '')?.[1];
   if (reviewedVersion !== undefined && reviewedVersion !== currentConstitutionVersion(dir)) {

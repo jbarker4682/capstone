@@ -15,7 +15,7 @@ Exit codes: `0` pass, `1` a check failed (one line per reason on stderr), `2` us
 
 | Command | Does |
 |---|---|
-| `critique-run <spec-dir>` | sends spec, plan, tasks, and the constitution to Grok Build and records a round in `<spec-dir>/critique.md` |
+| `critique-run <spec-dir>` | sends spec, plan, tasks, design documents, and the constitution to Grok Build and records a round in `<spec-dir>/critique.md` |
 | `critique-verify <spec-dir> [--update-status]` | checks the record is complete and its hashes match the files; `--update-status` writes `complete` or `open` |
 | `critique-skip <spec-dir> --reason <text>` | owner only: records a skip bound to the current files |
 | `pr-check <pr>` | checks Greptile's latest summary covers the head commit and every item is answered; prints `verified <sha>` |

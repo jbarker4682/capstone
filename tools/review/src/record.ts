@@ -1,10 +1,14 @@
 import { createHash } from 'node:crypto';
+import { existsSync, readdirSync } from 'node:fs';
+import { join } from 'node:path';
 
 // Format: specs/008-ai-review-agents/contracts/critique-record.md
 
 export const ARTIFACTS = ['spec.md', 'plan.md', 'tasks.md'] as const;
-export type Artifact = (typeof ARTIFACTS)[number];
-export type Hashes = Record<Artifact, string>;
+// Plan-phase outputs that decide data shapes and interfaces; reviewed when a spec has them (ADR 0044).
+export const DESIGN_DOCUMENTS = ['data-model.md', 'research.md', 'quickstart.md'];
+// Keyed by path relative to the spec folder.
+export type Hashes = Record<string, string>;
 
 export type Finding = {
   id: string;
@@ -21,7 +25,7 @@ export type ParsedRecord = {
   title: string;
   // Header fields in file order; 'Artifact hashes' holds '' and its values live in `hashes`.
   header: Array<[key: string, value: string]>;
-  hashes: Partial<Hashes>;
+  hashes: Hashes;
   preamble: string;
   rounds: Round[];
 };
@@ -41,7 +45,8 @@ export type NewRound = {
 const HASHES_KEY = 'Artifact hashes';
 const TABLE_HEAD = '| ID | Severity | Title | Location | Resolution | Reason |\n|---|---|---|---|---|---|';
 const FIELD = /^- \*\*(.+?)\*\*:(?: (.*))?$/;
-const HASH_LINE = /^ {2}- (spec\.md|plan\.md|tasks\.md): ([0-9a-f]+)$/;
+// Any path specArtifacts can return, as long as it has no spaces.
+const HASH_LINE = /^ {2}- (\S+\.md): ([0-9a-f]+)$/;
 const ROUND_HEADING = /^## Round (\d+)$/;
 // N rows are the next-step items of plugin-era rounds.
 const FINDING_ID = /^R\d+-[CN]\d+$/;
@@ -52,9 +57,22 @@ export function gitBlobHash(content: string | Buffer): string {
   return createHash('sha1').update(`blob ${body.length}\0`).update(body).digest('hex');
 }
 
+// The files a critique covers, relative to the spec folder: the three required artifacts, then the design
+// documents present, contracts in name order. checklists/, critique.md and handoff.md are not covered.
+export function specArtifacts(dir: string): string[] {
+  const contracts = join(dir, 'contracts');
+  const contractFiles = existsSync(contracts)
+    ? readdirSync(contracts, { withFileTypes: true })
+        .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
+        .map((entry) => `contracts/${entry.name}`)
+        .sort()
+    : [];
+  return [...ARTIFACTS, ...DESIGN_DOCUMENTS.filter((name) => existsSync(join(dir, name))), ...contractFiles];
+}
+
 // Phases tick tasks as they finish them; a tick is progress, not a plan change, so it must not
 // make a critique stale. tasks.md is hashed with every checkbox cleared.
-export function artifactHash(name: Artifact, content: string): string {
+export function artifactHash(name: string, content: string): string {
   return gitBlobHash(name === 'tasks.md' ? content.replace(/^(\s*- )\[[xX]\]/gm, '$1[ ]') : content);
 }
 
@@ -97,14 +115,14 @@ export function parseRecord(text: string): ParsedRecord {
   if (!titleLine.startsWith('# Critique: ')) throw new Error('critique.md does not start with "# Critique: "');
 
   const header: Array<[string, string]> = [];
-  const hashes: Partial<Hashes> = {};
+  const hashes: Hashes = {};
   let i = 1;
   while (i < lines.length && lines[i]?.trim() === '') i++;
   for (; i < lines.length; i++) {
     const line = lines[i] ?? '';
     const hash = HASH_LINE.exec(line);
     if (hash?.[1] !== undefined && hash[2] !== undefined) {
-      hashes[hash[1] as Artifact] = hash[2];
+      hashes[hash[1]] = hash[2];
       continue;
     }
     const field = FIELD.exec(line);
@@ -133,10 +151,11 @@ export function field(record: ParsedRecord, key: string): string | undefined {
   return record.header.find(([name]) => name === key)?.[1];
 }
 
+// Hashes keep the order they were recorded in: specArtifacts order, or the file's order when parsed.
 export function renderRecord(record: ParsedRecord): string {
   const header = record.header.flatMap(([key, value]) =>
     key === HASHES_KEY
-      ? [`- **${key}**:`, ...ARTIFACTS.flatMap((name) => (record.hashes[name] === undefined ? [] : [`  - ${name}: ${record.hashes[name]}`]))]
+      ? [`- **${key}**:`, ...Object.entries(record.hashes).map(([name, hash]) => `  - ${name}: ${hash}`)]
       : [`- **${key}**: ${value}`],
   );
   const blocks = [`# Critique: ${record.title}`, header.join('\n')];

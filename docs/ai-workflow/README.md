@@ -34,7 +34,7 @@ Each feature is a folder `specs/NNN-<name>/` produced by Spec Kit commands:
 | `/speckit-clarify` | answers to the spec's open questions, written back into it |
 | `/speckit-plan` | `plan.md`, `research.md`, `data-model.md`, `contracts/`, `quickstart.md` |
 | `/speckit-tasks` | `tasks.md`: tasks grouped into phases, one phase per user story |
-| `/review-critique` | `critique.md`: Grok Build's critique of spec, plan, and tasks; each finding changed or kept |
+| `/review-critique` | `critique.md`: Grok Build's critique of spec, plan, tasks, and design documents; each finding changed or kept |
 | `/speckit-analyze` | a consistency check across spec, plan, and tasks |
 | `/speckit-implement` | implementation of one phase at a time |
 
@@ -42,7 +42,7 @@ Each feature is a folder `specs/NNN-<name>/` produced by Spec Kit commands:
 
 ```mermaid
 flowchart LR
-  Q["/review-critique<br/>Grok Build reviews<br/>spec, plan, tasks"] --> A["milestone start<br/>issue per phase,<br/>branch NNN-name"]
+  Q["/review-critique<br/>Grok Build reviews<br/>spec, plan, tasks,<br/>design documents"] --> A["milestone start<br/>issue per phase,<br/>branch NNN-name"]
   A --> B["/speckit-implement<br/>plan → approval → edit"] --> C["verify<br/>(--skip-nx-cache)"]
   C --> D["milestone finish<br/>commit, push, close issue;<br/>last phase opens the PR"]
   D --> R["milestone review<br/>answer Greptile's review"] --> E["merge<br/>only on an explicit 'merge'"]
@@ -64,7 +64,7 @@ wrote it, so it catches what the authoring model is blind to. Checks and message
 
 | Reviewer | Reviews | Receives (constitution Principle V) |
 |---|---|---|
-| Grok Build (xAI) | spec, plan, and tasks, before a phase starts | the full text of the three files and the constitution, copied to a temporary folder; the owner's xAI account; a minimal environment; no tools that read files |
+| Grok Build (xAI) | spec, plan, tasks, and design documents, before a phase starts | the full text of those files and the constitution, copied to a temporary folder; the owner's xAI account; a minimal environment; no tools that read files |
 | Greptile | each pull request, before merge | the repository and its pull requests, through its GitHub app |
 
 - **Owner prerequisites**: `grok` on `PATH` and signed in; on Linux/WSL, `bubblewrap` (Grok's

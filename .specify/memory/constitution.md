@@ -1,12 +1,13 @@
 <!--
 Sync Impact Report
-- Version: 2.1.1 → 2.1.2 (PATCH: Principle I page path renamed, no rule change)
-- Modified principles: I. Monorepo Discipline — `libs/web/ui/pages/<name>` becomes
-  `libs/web/pages/<name>`, so the web group (`pages`) no longer matches the `ui` layer
+- Version: 2.1.2 → 2.2.0 (MINOR: Grok Build may also receive a spec's design documents)
+- Modified principles: V — the plan reviewer receives `data-model.md`, `research.md`,
+  `quickstart.md` and `contracts/*.md` when a spec has them, besides spec, plan, tasks and this
+  constitution
 - Added sections: none
 - Removed sections: none
 - Templates: plan/spec/tasks templates read the constitution at runtime; no edits made
-- Source: owner decision 2026-10-27 (spec 009 Phase 9, #69; critique R14-C10)
+- Source: owner decision 2026-10-31 (#101, ADR 0044)
 - Deferred TODOs: `libs/design-system`, `libs/federation/core`, `libs/ollama` move under #13
 -->
 # Capstone Constitution
@@ -90,7 +91,8 @@ Rationale: strictness catches defects at compile time and keeps APIs reviewable.
 - Repository contents MUST NOT be sent to external services unless the feature requires it.
 - Repository contents MAY be sent to these review services only:
   - Grok Build (xAI), the plan reviewer: the full text of a spec's `spec.md`, `plan.md`,
-    `tasks.md` and of this constitution, copied to a temporary folder, through the owner's xAI
+    `tasks.md`, its design documents when present (`data-model.md`, `research.md`,
+    `quickstart.md`, `contracts/*.md`), and of this constitution, copied to a temporary folder, through the owner's xAI
     account, with a minimal environment; nothing else from the working copy.
   - Greptile, the PR reviewer: the repository and its pull requests, through its GitHub app.
 
@@ -130,4 +132,4 @@ Rationale: accessibility and safe AI integration are the core competencies this 
 - Every `/speckit-plan` Constitution Check MUST verify compliance; any violation MUST be
   justified in the plan's Complexity Tracking section or the plan is rejected.
 
-**Version**: 2.1.2 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-10-27
+**Version**: 2.2.0 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-10-31

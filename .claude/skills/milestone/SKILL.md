@@ -95,7 +95,8 @@ A new spec starts in a new chat (`AGENTS.md` §7). Run this before the spec's fi
 
 1. Confirm the current branch is the spec branch (or an `issue/…` branch), not `main`.
    Spec phase (Phase 0 included): run `node tools/review/bin/review.js critique-verify <spec-dir>` before
-   staging; exit 1 → stop: a phase cannot ship artifact content no critique round reviewed.
+   staging; exit 1 → stop: a phase cannot ship artifact content (spec, plan, tasks, and design documents) no
+   critique round reviewed.
 2. Run the §5 verification with `--skip-nx-cache` (and e2e if it applies, after asking).
    While #3 is open, when `affected` covers every project only because `pnpm-lock.yaml` changed, run the
    same targets with `run-many -p <projects the phase changed>` instead, and say so in the report.
@@ -110,7 +111,8 @@ A new spec starts in a new chat (`AGENTS.md` §7). Run this before the spec's fi
 
 ### Artifact changes during a phase
 
-An approved change to `spec.md`, `plan.md`, or `tasks.md` gets its own commit on the spec branch
+An approved change to `spec.md`, `plan.md`, `tasks.md`, or a design document (`data-model.md`, `research.md`,
+`quickstart.md`, `contracts/*.md`) gets its own commit on the spec branch
 (`docs(spec): …`), then `/review-critique <spec-dir>`, then `finish`: `critique-run` needs committed artifacts
 and `finish` needs a current round, so this is the one legal order.
 

@@ -1,6 +1,6 @@
 # 0022. Cross-family AI review of plans and pull requests
 
-- Status: Accepted
+- Status: Accepted; partly superseded by [0044](0044-critique-covers-design-documents.md) (the critique also covers design documents)
 - Date: 2026-10-21
 - Source: [spec 008](../../specs/008-ai-review-agents/spec.md),
   [plan](../../specs/008-ai-review-agents/plan.md); constitution Principle V (1.7.0)

@@ -43,7 +43,7 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0019](0019-host-react-tanstack-router.md) | Host on React and TanStack Router, isolated by container | Accepted | 2026-10-18 |
 | [0020](0020-app-layout.md) | App layout: apps/web/ui/\<name\>/{app,e2e} | Accepted; extended by 0025 | 2026-10-20 |
 | [0021](0021-milestone-workflow.md) | Milestone workflow: issues, branches, and pull requests | Accepted | 2026-10-23 |
-| [0022](0022-cross-family-ai-review.md) | Cross-family AI review of plans and pull requests | Accepted | 2026-10-21 |
+| [0022](0022-cross-family-ai-review.md) | Cross-family AI review of plans and pull requests | Accepted; partly superseded by 0044 | 2026-10-21 |
 | [0023](0023-nx-cloud-remote-cache.md) | Nx Cloud remote cache | Accepted | 2026-10-19 |
 | [0024](0024-repository-license.md) | Repository license: UNLICENSED | Accepted; partly superseded by 0027 | 2026-10-21 |
 | [0025](0025-project-layout.md) | Project layout: families, groups, layers, and app → page → features | Accepted | 2026-10-23 |
@@ -55,3 +55,4 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0031](0031-postgresql.md) | PostgreSQL as the platform database | Accepted | 2026-10-27 |
 | [0032](0032-data-access-and-migrations.md) | Data access through pg with our own interface; consumer-owned, forward-only SQL migrations | Accepted | 2026-10-28 |
 | [0033](0033-test-database-testcontainers.md) | Functional-test database through Testcontainers in tools-test-isolated | Accepted | 2026-10-28 |
+| [0044](0044-critique-covers-design-documents.md) | The plan critique covers a spec's design documents | Accepted | 2026-10-31 |
