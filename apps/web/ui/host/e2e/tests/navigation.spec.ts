@@ -25,6 +25,12 @@ async function dssStyles(page: Page) {
 }
 
 test.describe('links and history', () => {
+  test("the entry's registry config reaches mount", async ({ page }) => {
+    await page.goto(NAV);
+    await showsNav(page, NAV);
+    await expect(containers(page).getByText('Config: {"greeting":"hello"}', { exact: true })).toBeVisible();
+  });
+
   test('switching apps unmounts the previous one completely; back and forward follow', async ({ page }) => {
     await page.goto(DSS);
     await showsDss(page);

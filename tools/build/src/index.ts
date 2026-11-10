@@ -1,1 +1,1 @@
-export { defineBuildConfig, type BuildConfig } from './config.ts';
+export { defineBuildConfig, type BuildConfig, type FileCopy } from './config.ts';

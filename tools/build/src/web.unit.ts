@@ -10,6 +10,9 @@ const config: ResolvedConfig = {
   chunks: [{ name: 'catalog', paths: [join(cwd, 'src/catalog'), join(cwd, 'src/extra.tsx')] }],
   assetInlineLimit: 8192,
   federation: false,
+  bundleDependencies: false,
+  external: [],
+  files: [],
 };
 
 describe('chunkGroups', () => {

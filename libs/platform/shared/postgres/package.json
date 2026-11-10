@@ -23,6 +23,7 @@
     "tags": ["scope:shared", "type:adapters", "runtime:node"]
   },
   "dependencies": {
+    "drizzle-orm": "catalog:",
     "pg": "catalog:"
   },
   "devDependencies": {

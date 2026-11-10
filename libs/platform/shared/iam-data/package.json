@@ -1,0 +1,48 @@
+{
+  "name": "platform-shared-iam-data",
+  "version": "0.0.1",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./.out-tsc/index.d.ts",
+      "default": "./src/index.ts"
+    },
+    "./schema": {
+      "types": "./.out-tsc/helpers/index.d.ts",
+      "default": "./src/helpers/index.ts"
+    }
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --pretty false",
+    "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
+    "unit": "vitest run --passWithNoTests",
+    "typecheck-functional": "tsc -p tsconfig.functional.json --pretty false",
+    "functional": "vitest run --config vitest.functional.config.ts",
+    "schema-sync": "schema sync",
+    "schema-add-sql": "schema add-sql"
+  },
+  "nx": {
+    "tags": ["scope:shared", "type:adapters", "runtime:node"],
+    "targets": {
+      "schema-sync": { "cache": false },
+      "schema-add-sql": { "cache": false }
+    }
+  },
+  "dependencies": {
+    "drizzle-orm": "catalog:",
+    "drizzle-zod": "catalog:",
+    "platform-shared-logging": "workspace:*",
+    "platform-shared-postgres": "workspace:*",
+    "runtime-agnostic-shared-data-contracts": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "tools-lint": "workspace:*",
+    "tools-schema": "workspace:*",
+    "tools-test-isolated": "workspace:*"
+  }
+}

@@ -1,0 +1,30 @@
+{
+  "name": "platform-audit-app",
+  "version": "0.0.1",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --pretty false",
+    "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
+    "unit": "vitest run --passWithNoTests",
+    "typecheck-functional": "tsc -p tsconfig.functional.json --pretty false",
+    "functional": "vitest run --config vitest.functional.config.ts",
+    "build": "build node"
+  },
+  "nx": {
+    "tags": ["scope:audit", "type:app", "runtime:node"]
+  },
+  "dependencies": {
+    "platform-shared-fin-data": "workspace:*",
+    "platform-shared-iam-data": "workspace:*",
+    "platform-shared-logging": "workspace:*",
+    "platform-shared-postgres": "workspace:*"
+  },
+  "devDependencies": {
+    "tools-build": "workspace:*",
+    "tools-lint": "workspace:*",
+    "tools-test-isolated": "workspace:*"
+  }
+}

@@ -55,6 +55,13 @@ describe('toDatabaseError', () => {
     expect(error).toMatchObject({ code: undefined });
   });
 
+  it('redacts a password-file password, which the checked url carries percent-encoded', () => {
+    const url = new URL('postgres://app@localhost/app');
+    url.password = encodeURIComponent('file p@ss/word%41');
+    const error = toDatabaseError(new Error('rejected file p@ss/word%41'), url.href);
+    expect(error.message).not.toContain('file p@ss/word%41');
+  });
+
   it('redacts the password from every message', () => {
     const errors = [
       toDatabaseError(databaseError('bad p@ss/word', '28P01'), URL_WITH_PASSWORD),

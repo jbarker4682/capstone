@@ -1,6 +1,6 @@
 # 0021. Milestone workflow: issues, branches, and pull requests
 
-- Status: Accepted
+- Status: Accepted; refined by [0045](0045-side-issues-branch-from-the-spec-branch.md) (where issue branches start)
 - Date: 2026-10-23 (first version 2026-10-20)
 - Source: `.claude/skills/milestone/SKILL.md`; `AGENTS.md` §4; 3e8c348;
   [spec 008](../../specs/008-ai-review-agents/plan.md) (d9dde23)

@@ -1,0 +1,1742 @@
+{
+  "migrations": [
+    {
+      "file": "0000_create_fin_categories_and_expenses_tables.sql",
+      "sha256": "6d81014d0c2e9b43c4e7dc37f477d74323c3caa374c37dc17dc38928eb665d1c"
+    }
+  ],
+  "helpers": [
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "fin",
+        "role": "audit_reader"
+      },
+      "sha256": "2035cb375d0a25a0143417d7f9a7e1d74c58ed75f4fddd5ba0446b2fc1a013c0"
+    },
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "fin",
+        "role": "fin_reader"
+      },
+      "sha256": "d9bd5988a8c1773f56b9db2f933360ece5b5b33d6f3f6029ddf90148988da9f3"
+    },
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "fin",
+        "role": "fin_writer"
+      },
+      "sha256": "6b016846244d02014a66785612f025f47ecafcfa6339f359edc9b8d9f23f2746"
+    },
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "sys",
+        "role": "audit_reader"
+      },
+      "sha256": "3187da012ebe41852ed8a7b6568ea1e579e85c52a89b8995e84109497bb858a3"
+    },
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "sys",
+        "role": "fin_reader"
+      },
+      "sha256": "825f61d8716cbe7450276e7d463738a591bf6e1d0e02376337c3e5133774f0cf"
+    },
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "sys",
+        "role": "fin_writer"
+      },
+      "sha256": "c44cde391f94e7a6feb35a58bc2899af75002df8021b59cecd18a9f124958602"
+    }
+  ],
+  "tables": [
+    {
+      "name": "fin.categories",
+      "columns": [
+        {
+          "name": "created_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "now()",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_id')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_version')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_user",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.user_id')::uuid",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": true,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "label",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        }
+      ],
+      "other": {
+        "rowLevelSecurity": false,
+        "primaryKeys": [],
+        "uniques": [
+          {
+            "name": "categories_label_key",
+            "columns": [
+              "label"
+            ],
+            "nullsNotDistinct": false
+          }
+        ],
+        "foreignKeys": [
+          {
+            "name": "categories_created_by_user_id_users_id_fk",
+            "columns": [
+              "created_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "categories_deleted_by_user_id_users_id_fk",
+            "columns": [
+              "deleted_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "categories_updated_by_user_id_users_id_fk",
+            "columns": [
+              "updated_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          }
+        ],
+        "indexes": [
+          {
+            "name": "categories_created_at_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "created_at"
+            ],
+            "where": null
+          },
+          {
+            "name": "categories_label_trgm",
+            "unique": false,
+            "method": "gin",
+            "columns": [
+              "label"
+            ],
+            "where": null
+          }
+        ],
+        "checks": [
+          {
+            "name": "categories_deleted_all_or_none",
+            "value": "(deleted_at IS NULL) = (deleted_by_user_id IS NULL) AND (deleted_at IS NULL) = (deleted_by_app_id IS NULL) AND (deleted_at IS NULL) = (deleted_by_app_version IS NULL) AND (deleted_at IS NULL) = (deleted_by_db_role IS NULL)"
+          },
+          {
+            "name": "categories_updated_all_or_none",
+            "value": "(updated_at IS NULL) = (updated_by_user_id IS NULL) AND (updated_at IS NULL) = (updated_by_app_id IS NULL) AND (updated_at IS NULL) = (updated_by_app_version IS NULL) AND (updated_at IS NULL) = (updated_by_db_role IS NULL)"
+          }
+        ],
+        "policies": []
+      },
+      "createdIn": "0000_create_fin_categories_and_expenses_tables.sql",
+      "helpers": [
+        {
+          "key": {
+            "kind": "function",
+            "schema": "fin",
+            "name": "categories_set_identity"
+          },
+          "sha256": "2edff71104bcf3dd9ac924a6a7d23fd90a89f712e1d4d89d39c565063e8e40ed"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fin",
+            "table": "categories",
+            "name": "set_identity"
+          },
+          "sha256": "cac85b712b754d2574bd2b1f40fd1261e7bd0885ebbaca0431274d5da1827971"
+        },
+        {
+          "key": {
+            "kind": "function",
+            "schema": "fin",
+            "name": "categories_set_updated"
+          },
+          "sha256": "5bd318652c5a480a84fe67252013612ca89f6c61361ff322df8999ec9aa4dbc6"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fin",
+            "table": "categories",
+            "name": "set_updated"
+          },
+          "sha256": "3e6541b56b218c08875387a4483153429901fe60ce5ed1204ae4f86804e88c65"
+        },
+        {
+          "key": {
+            "kind": "function",
+            "schema": "fin",
+            "name": "categories_soft_delete"
+          },
+          "sha256": "623d7186e72059bd4b734560604421f400778563de86c4698c9dbccc97ee4260"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fin",
+            "table": "categories",
+            "name": "soft_delete"
+          },
+          "sha256": "81268a2da5dba0d1999369af7fa99ab617893c18352675ea9484da346a6eb82f"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fin",
+            "table": "categories",
+            "name": "refuse_delete"
+          },
+          "sha256": "b8ad44c7d1332077364100b36caec30f19bc69f2005bb3a210581ce1eb05afb2"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fin",
+            "table": "categories",
+            "name": "refuse_truncate"
+          },
+          "sha256": "a82807731a44f381b958f7460ad035e098410de6f44933b0c2303ac02ac99227"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "fin",
+            "table": "categories",
+            "role": "fin_reader",
+            "privilege": "select"
+          },
+          "sha256": "381300616ffc954934b6c2fa2f9e8b59b79ba62a5fddec70410220d33adeb5e4"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "fin",
+            "table": "categories",
+            "role": "fin_writer",
+            "privilege": "select"
+          },
+          "sha256": "9f73c288fd756b1dce3ffdf1d5f81ac1e368f4ee1efb5ad1cc3b6617289e9633"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "fin",
+            "table": "categories",
+            "role": "audit_reader",
+            "privilege": "select"
+          },
+          "sha256": "9956ed399aca81012c526af81efdd7efdb9ab0c7bd076a4b6fa277d35dc4889c"
+        },
+        {
+          "key": {
+            "kind": "function",
+            "schema": "fin",
+            "name": "category_record_change"
+          },
+          "sha256": "399f6ac45e11dc6c08feb9cc5cf228a0b817c85a0fb0f38531830165a30564bc"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fin",
+            "table": "categories",
+            "name": "record_change"
+          },
+          "sha256": "edb2c014169a201fdd00791acdffb4cd803f751a17160f3b78ee72bf691c13d6"
+        }
+      ],
+      "lookupRows": [
+        {
+          "key": "food",
+          "value": "Food"
+        },
+        {
+          "key": "transport",
+          "value": "Transport"
+        },
+        {
+          "key": "housing",
+          "value": "Housing"
+        },
+        {
+          "key": "utilities",
+          "value": "Utilities"
+        },
+        {
+          "key": "entertainment",
+          "value": "Entertainment"
+        },
+        {
+          "key": "health",
+          "value": "Health"
+        },
+        {
+          "key": "other",
+          "value": "Other"
+        }
+      ]
+    },
+    {
+      "name": "fin.category_changes",
+      "columns": [
+        {
+          "name": "after",
+          "definition": {
+            "type": "jsonb",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "before",
+          "definition": {
+            "type": "jsonb",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "category_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "now()",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_id')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_version')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_user",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.user_id')::uuid",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "id",
+          "definition": {
+            "type": "bigint",
+            "notNull": true,
+            "primaryKey": true,
+            "default": null,
+            "unique": null,
+            "identity": "{\"type\":\"always\"}",
+            "generated": null
+          }
+        },
+        {
+          "name": "kind",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "span_id",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "trace_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        }
+      ],
+      "other": {
+        "rowLevelSecurity": false,
+        "primaryKeys": [],
+        "uniques": [],
+        "foreignKeys": [
+          {
+            "name": "category_changes_category_id_categories_id_fk",
+            "columns": [
+              "category_id"
+            ],
+            "references": "fin.categories",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "category_changes_created_by_user_id_users_id_fk",
+            "columns": [
+              "created_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          }
+        ],
+        "indexes": [
+          {
+            "name": "category_changes_category_id_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "category_id"
+            ],
+            "where": null
+          },
+          {
+            "name": "category_changes_created_at_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "created_at"
+            ],
+            "where": null
+          },
+          {
+            "name": "category_changes_trace_id_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "trace_id"
+            ],
+            "where": null
+          }
+        ],
+        "checks": [
+          {
+            "name": "category_changes_kind_check",
+            "value": "kind IN ('created', 'updated', 'soft_deleted')"
+          },
+          {
+            "name": "category_changes_span_id_check",
+            "value": "span_id ~ '^[0-9a-f]{16}$'"
+          },
+          {
+            "name": "category_changes_trace_id_check",
+            "value": "trace_id ~ '^[0-9a-f]{32}$'"
+          }
+        ],
+        "policies": []
+      },
+      "createdIn": "0000_create_fin_categories_and_expenses_tables.sql",
+      "helpers": [
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fin",
+            "table": "category_changes",
+            "name": "refuse_change"
+          },
+          "sha256": "1ac5d3a3ef41e3726d186b97af2b2fe67b378d5091d88c94a10f12290729093e"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fin",
+            "table": "category_changes",
+            "name": "refuse_truncate"
+          },
+          "sha256": "ac36ce7c7a0d011fb14fd5e6b63047e9209293fc3bb6114953980cbf192a3e03"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "fin",
+            "table": "category_changes",
+            "role": "audit_reader",
+            "privilege": "select"
+          },
+          "sha256": "cf4ed26e60cad0ab92ce6a5db26660d2c4f6c27509f09be195e67769630e6b83"
+        }
+      ]
+    },
+    {
+      "name": "fin.expense_changes",
+      "columns": [
+        {
+          "name": "after",
+          "definition": {
+            "type": "jsonb",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "before",
+          "definition": {
+            "type": "jsonb",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "now()",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_id')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_version')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_user",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.user_id')::uuid",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "expense_id",
+          "definition": {
+            "type": "bigint",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "id",
+          "definition": {
+            "type": "bigint",
+            "notNull": true,
+            "primaryKey": true,
+            "default": null,
+            "unique": null,
+            "identity": "{\"type\":\"always\"}",
+            "generated": null
+          }
+        },
+        {
+          "name": "kind",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "owner_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "span_id",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "trace_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        }
+      ],
+      "other": {
+        "rowLevelSecurity": false,
+        "primaryKeys": [],
+        "uniques": [],
+        "foreignKeys": [
+          {
+            "name": "expense_changes_created_by_user_id_users_id_fk",
+            "columns": [
+              "created_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "expense_changes_expense_id_expenses_id_fk",
+            "columns": [
+              "expense_id"
+            ],
+            "references": "fin.expenses",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "expense_changes_owner_user_id_users_id_fk",
+            "columns": [
+              "owner_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          }
+        ],
+        "indexes": [
+          {
+            "name": "expense_changes_created_at_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "created_at"
+            ],
+            "where": null
+          },
+          {
+            "name": "expense_changes_expense_id_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "expense_id"
+            ],
+            "where": null
+          },
+          {
+            "name": "expense_changes_trace_id_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "trace_id"
+            ],
+            "where": null
+          }
+        ],
+        "checks": [
+          {
+            "name": "expense_changes_kind_check",
+            "value": "kind IN ('created', 'updated', 'soft_deleted')"
+          },
+          {
+            "name": "expense_changes_span_id_check",
+            "value": "span_id ~ '^[0-9a-f]{16}$'"
+          },
+          {
+            "name": "expense_changes_trace_id_check",
+            "value": "trace_id ~ '^[0-9a-f]{32}$'"
+          }
+        ],
+        "policies": [
+          {
+            "name": "audit_read_every_user",
+            "as": "permissive",
+            "for": "select",
+            "to": [
+              "audit_reader"
+            ],
+            "using": "true",
+            "withCheck": null
+          },
+          {
+            "name": "history_insert",
+            "as": "permissive",
+            "for": "insert",
+            "to": [
+              "db_migrator"
+            ],
+            "using": null,
+            "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
+          },
+          {
+            "name": "read_accessible_changes",
+            "as": "permissive",
+            "for": "select",
+            "to": [
+              "fin_reader"
+            ],
+            "using": "owner_user_id = current_setting('ctx.user_id')::uuid",
+            "withCheck": null
+          }
+        ]
+      },
+      "createdIn": "0000_create_fin_categories_and_expenses_tables.sql",
+      "helpers": [
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fin",
+            "table": "expense_changes",
+            "name": "refuse_change"
+          },
+          "sha256": "6868d1d5a703de7a4962b51d1931d4b1ff8618c089f87543d68334a69652057c"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fin",
+            "table": "expense_changes",
+            "name": "refuse_truncate"
+          },
+          "sha256": "9dd2fbfcf2d92f0ad8095e239ebd43803fb08d8a1966ed9837d89c62f5f1c382"
+        },
+        {
+          "key": {
+            "kind": "force-rls",
+            "schema": "fin",
+            "table": "expense_changes"
+          },
+          "sha256": "59e4c097d8fc204624a8c7541544d8082a612caf6d7bc1d48d1a7456ed45213d"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "fin",
+            "table": "expense_changes",
+            "role": "audit_reader",
+            "privilege": "select"
+          },
+          "sha256": "17e0859bab1854dbd8b9292ed22f0760b663b36b764eaf9cd8ac1645e25e3169"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "fin",
+            "table": "expense_changes",
+            "role": "fin_reader",
+            "privilege": "select"
+          },
+          "sha256": "744217f465b66e4ee79bd09b0a1d0ddb297029809c7b0072dcedd85b3f21ed03"
+        }
+      ]
+    },
+    {
+      "name": "fin.expenses",
+      "columns": [
+        {
+          "name": "amount",
+          "definition": {
+            "type": "numeric(12, 2)",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "category_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "now()",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_id')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_version')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_user",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.user_id')::uuid",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "description",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "id",
+          "definition": {
+            "type": "bigint",
+            "notNull": true,
+            "primaryKey": true,
+            "default": null,
+            "unique": null,
+            "identity": "{\"type\":\"always\"}",
+            "generated": null
+          }
+        },
+        {
+          "name": "owner_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.user_id')::uuid",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "spent_on",
+          "definition": {
+            "type": "date",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        }
+      ],
+      "other": {
+        "rowLevelSecurity": false,
+        "primaryKeys": [],
+        "uniques": [],
+        "foreignKeys": [
+          {
+            "name": "expenses_category_id_categories_id_fk",
+            "columns": [
+              "category_id"
+            ],
+            "references": "fin.categories",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "expenses_created_by_user_id_users_id_fk",
+            "columns": [
+              "created_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "expenses_deleted_by_user_id_users_id_fk",
+            "columns": [
+              "deleted_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "expenses_owner_user_id_users_id_fk",
+            "columns": [
+              "owner_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "expenses_updated_by_user_id_users_id_fk",
+            "columns": [
+              "updated_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          }
+        ],
+        "indexes": [
+          {
+            "name": "expenses_created_at_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "created_at"
+            ],
+            "where": null
+          },
+          {
+            "name": "expenses_description_trgm",
+            "unique": false,
+            "method": "gin",
+            "columns": [
+              "description"
+            ],
+            "where": null
+          },
+          {
+            "name": "expenses_owner_user_id_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "owner_user_id"
+            ],
+            "where": null
+          },
+          {
+            "name": "expenses_owner_user_id_spent_on_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "owner_user_id",
+              "spent_on"
+            ],
+            "where": null
+          }
+        ],
+        "checks": [
+          {
+            "name": "expenses_amount_check",
+            "value": "\"amount\" > 0"
+          },
+          {
+            "name": "expenses_deleted_all_or_none",
+            "value": "(deleted_at IS NULL) = (deleted_by_user_id IS NULL) AND (deleted_at IS NULL) = (deleted_by_app_id IS NULL) AND (deleted_at IS NULL) = (deleted_by_app_version IS NULL) AND (deleted_at IS NULL) = (deleted_by_db_role IS NULL)"
+          },
+          {
+            "name": "expenses_description_check",
+            "value": "char_length(btrim(\"description\")) BETWEEN 1 AND 200"
+          },
+          {
+            "name": "expenses_updated_all_or_none",
+            "value": "(updated_at IS NULL) = (updated_by_user_id IS NULL) AND (updated_at IS NULL) = (updated_by_app_id IS NULL) AND (updated_at IS NULL) = (updated_by_app_version IS NULL) AND (updated_at IS NULL) = (updated_by_db_role IS NULL)"
+          }
+        ],
+        "policies": [
+          {
+            "name": "audit_read_every_user",
+            "as": "permissive",
+            "for": "select",
+            "to": [
+              "audit_reader"
+            ],
+            "using": "true",
+            "withCheck": null
+          },
+          {
+            "name": "insert_own",
+            "as": "permissive",
+            "for": "insert",
+            "to": [
+              "fin_writer"
+            ],
+            "using": null,
+            "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
+          },
+          {
+            "name": "read_accessible_all",
+            "as": "permissive",
+            "for": "select",
+            "to": [
+              "fin_writer"
+            ],
+            "using": "owner_user_id = current_setting('ctx.user_id')::uuid",
+            "withCheck": null
+          },
+          {
+            "name": "read_accessible_non_deleted",
+            "as": "permissive",
+            "for": "select",
+            "to": [
+              "fin_reader"
+            ],
+            "using": "owner_user_id = current_setting('ctx.user_id')::uuid AND deleted_at IS NULL",
+            "withCheck": null
+          },
+          {
+            "name": "update_accessible",
+            "as": "permissive",
+            "for": "update",
+            "to": [
+              "fin_writer"
+            ],
+            "using": "owner_user_id = current_setting('ctx.user_id')::uuid",
+            "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
+          }
+        ]
+      },
+      "createdIn": "0000_create_fin_categories_and_expenses_tables.sql",
+      "helpers": [
+        {
+          "key": {
+            "kind": "function",
+            "schema": "fin",
+            "name": "expenses_set_identity"
+          },
+          "sha256": "19990f67a5f6bfe808cb4c00c04f3a7b33c928a558e68a895ffc32f4ef0319f4"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fin",
+            "table": "expenses",
+            "name": "set_identity"
+          },
+          "sha256": "d10b9d4c1affa66da3ebd19afb6b070de1031b99ad730d236775a506c7e862ff"
+        },
+        {
+          "key": {
+            "kind": "function",
+            "schema": "fin",
+            "name": "expenses_set_updated"
+          },
+          "sha256": "21beff91169a435617f6bdf753287e65098841db279b8f94e72f42bcfd199ddd"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fin",
+            "table": "expenses",
+            "name": "set_updated"
+          },
+          "sha256": "389b60b1b48cb8decad8c8d5da71bbab3bebac5cd58381a3f7dec77cea5f15f9"
+        },
+        {
+          "key": {
+            "kind": "function",
+            "schema": "fin",
+            "name": "expenses_soft_delete"
+          },
+          "sha256": "62676e1eba3c3af61cc85eb75cda94d2f6f8a8b1f790b2189a87c338f77d30cc"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fin",
+            "table": "expenses",
+            "name": "soft_delete"
+          },
+          "sha256": "59c1337fa66a7e13a37f52b9bc4c5238c4c3857695ad02cad3f83351e621fcb0"
+        },
+        {
+          "key": {
+            "kind": "force-rls",
+            "schema": "fin",
+            "table": "expenses"
+          },
+          "sha256": "66a9efc5e6443c9d762d8d5276490f06beaff7b39928b70b718283f2baba392e"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fin",
+            "table": "expenses",
+            "name": "refuse_delete"
+          },
+          "sha256": "ab25e6cdef1c8a474f8693478cbd7c8f361c7047625296f33b6f3013e48accc2"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fin",
+            "table": "expenses",
+            "name": "refuse_truncate"
+          },
+          "sha256": "db6f127da1419e3cbe7a8e9dec0cc200008ccd5cddd28d6133f553b0b7834d2e"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "fin",
+            "table": "expenses",
+            "role": "fin_reader",
+            "privilege": "select"
+          },
+          "sha256": "eec1fbdf4abc01554d445ea0ae3ed6d8d368c5f3be75f52139a8c07e24558dfa"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "fin",
+            "table": "expenses",
+            "role": "fin_writer",
+            "privilege": "select"
+          },
+          "sha256": "345a8d09e5134d31ef1e6e2ef813e36f322ed36e63caf153402795e77f5bcc85"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "fin",
+            "table": "expenses",
+            "role": "fin_writer",
+            "privilege": "insert",
+            "column": "spent_on"
+          },
+          "sha256": "55848f425d7294ad64ecbfe224a367bfc275943caaf9923c1907e21b852fac3b"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "fin",
+            "table": "expenses",
+            "role": "fin_writer",
+            "privilege": "insert",
+            "column": "description"
+          },
+          "sha256": "a14d3d97eced8eac31c15231428154897b2684e3ddf9e04bfd94aa6f81575382"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "fin",
+            "table": "expenses",
+            "role": "fin_writer",
+            "privilege": "insert",
+            "column": "category_id"
+          },
+          "sha256": "ae6dd0b83b0f80e1fe677fbd74b784ec36495eab4e0afb0d4d0ff3736fd99568"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "fin",
+            "table": "expenses",
+            "role": "fin_writer",
+            "privilege": "insert",
+            "column": "amount"
+          },
+          "sha256": "4608af5e59832c958be4cac2b9ce2e6bed9519dc1d58d4a8180e39cc0c4670c7"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "fin",
+            "table": "expenses",
+            "role": "fin_writer",
+            "privilege": "update",
+            "column": "spent_on"
+          },
+          "sha256": "4a27e9b36f08c21cccab0256271d7c3f8fe72230cc43fcbbe2a13445be6594f3"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "fin",
+            "table": "expenses",
+            "role": "fin_writer",
+            "privilege": "update",
+            "column": "description"
+          },
+          "sha256": "a91426ef2c48e02503ae373e3c455ccb228a6162a66420e0c9eb650ba9c73106"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "fin",
+            "table": "expenses",
+            "role": "fin_writer",
+            "privilege": "update",
+            "column": "category_id"
+          },
+          "sha256": "2aaf1480a1d4e708866cfc0b19cfa3462678aed5647caf4902f49eeaa019fa87"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "fin",
+            "table": "expenses",
+            "role": "fin_writer",
+            "privilege": "update",
+            "column": "amount"
+          },
+          "sha256": "c16b47511d1f1d59d04c9b2fca12ba9f14bd779d322e72ef31c97ebc6139c9ab"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "fin",
+            "table": "expenses",
+            "role": "fin_writer",
+            "privilege": "update",
+            "column": "deleted_at"
+          },
+          "sha256": "bec6724bc94596ee3fa3509376de3063439fa9bedad5cea23bf8586053c4db96"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "fin",
+            "table": "expenses",
+            "role": "audit_reader",
+            "privilege": "select"
+          },
+          "sha256": "8537c47f72b80bfc2dfb5f9615313747fe6414502554cdb7cef20cc3329ea461"
+        },
+        {
+          "key": {
+            "kind": "function",
+            "schema": "fin",
+            "name": "expense_record_change"
+          },
+          "sha256": "8173ade0b3000dc2ed6fa94dcabb9d70fdb503bb6531f152afa037d2e320a133"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fin",
+            "table": "expenses",
+            "name": "record_change"
+          },
+          "sha256": "a307b905742342852cddbf2206960f743b47ed98faa2d49feb4d48775e60e8dd"
+        }
+      ]
+    }
+  ]
+}

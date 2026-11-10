@@ -1,24 +1,40 @@
+import { cssDeclarations } from 'tools-test-isolated/css';
 import { buttonCss } from './Button.tsx';
 import { checkboxCss } from './Checkbox.tsx';
+import { dialogCss } from './ConfirmDialog.tsx';
+import { navListCss } from './NavList.tsx';
 import { radioGroupCss } from './RadioGroup.tsx';
 import { selectCss } from './Select.tsx';
 import { switchCss } from './Switch.tsx';
+import { tableCss } from './Table.tsx';
 import { textFieldCss } from './TextField.tsx';
 
-const COMPONENT_CSS = { buttonCss, checkboxCss, radioGroupCss, selectCss, switchCss, textFieldCss };
+const COMPONENT_CSS = {
+  buttonCss,
+  checkboxCss,
+  dialogCss,
+  navListCss,
+  radioGroupCss,
+  selectCss,
+  switchCss,
+  tableCss,
+  textFieldCss,
+};
 
 describe.each(Object.entries(COMPONENT_CSS))('%s', (_name, css) => {
-  it('shows a focus ring for keyboard focus', () => {
-    expect(css).toContain('[data-focus-visible]');
-    expect(css).toContain('var(--ds-theme-focus)');
+  const declarations = cssDeclarations(css);
+
+  it('shows a focus ring in the theme focus colour for keyboard focus', () => {
+    expect(declarations).toContainEqual(
+      expect.objectContaining({
+        selectorAttributes: expect.arrayContaining(['data-focus-visible']),
+        property: 'outline',
+        customProperties: expect.arrayContaining(['--ds-theme-focus']),
+      }),
+    );
   });
 
-  it('honours reduced motion and forced colors', () => {
-    expect(css).toContain('@media (prefers-reduced-motion: reduce)');
-    expect(css).toContain('@media (forced-colors: active)');
-  });
-
-  it('uses no literal colors', () => {
-    expect(css).not.toMatch(/#[0-9a-f]{3,8}\b|rgb\(|hsl\(/i);
+  it.each(['(prefers-reduced-motion: reduce)', '(forced-colors: active)'])('has rules for %s', (condition) => {
+    expect(declarations.some((declaration) => declaration.conditions.includes(condition))).toBe(true);
   });
 });

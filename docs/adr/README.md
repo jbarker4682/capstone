@@ -42,8 +42,8 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0018](0018-registry-and-immutable-releases.md) | Static registry, immutable versioned publish, release by registry change | Accepted | 2026-10-18 |
 | [0019](0019-host-react-tanstack-router.md) | Host on React and TanStack Router, isolated by container | Accepted | 2026-10-18 |
 | [0020](0020-app-layout.md) | App layout: apps/web/ui/\<name\>/{app,e2e} | Accepted; extended by 0025 | 2026-10-20 |
-| [0021](0021-milestone-workflow.md) | Milestone workflow: issues, branches, and pull requests | Accepted | 2026-10-23 |
-| [0022](0022-cross-family-ai-review.md) | Cross-family AI review of plans and pull requests | Accepted; partly superseded by 0044 | 2026-10-21 |
+| [0021](0021-milestone-workflow.md) | Milestone workflow: issues, branches, and pull requests | Accepted; refined by 0045 | 2026-10-23 |
+| [0022](0022-cross-family-ai-review.md) | Cross-family AI review of plans and pull requests | Accepted; partly superseded by 0044; amended by 0047 and 0053 | 2026-10-21 |
 | [0023](0023-nx-cloud-remote-cache.md) | Nx Cloud remote cache | Accepted | 2026-10-19 |
 | [0024](0024-repository-license.md) | Repository license: UNLICENSED | Accepted; partly superseded by 0027 | 2026-10-21 |
 | [0025](0025-project-layout.md) | Project layout: families, groups, layers, and app → page → features | Accepted | 2026-10-23 |
@@ -53,6 +53,29 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0029](0029-unit-tests-in-tests-folder.md) | Unit tests in a tests folder next to the file they test | Accepted | 2026-10-26 |
 | [0030](0030-runtime-tag-declares-environment.md) | The runtime tag declares where a project runs: browser, node, or agnostic | Accepted | 2026-10-26 |
 | [0031](0031-postgresql.md) | PostgreSQL as the platform database | Accepted | 2026-10-27 |
-| [0032](0032-data-access-and-migrations.md) | Data access through pg with our own interface; consumer-owned, forward-only SQL migrations | Accepted | 2026-10-28 |
+| [0032](0032-data-access-and-migrations.md) | Data access through pg with our own interface; consumer-owned, forward-only SQL migrations | Accepted; partly superseded by 0035 | 2026-10-28 |
 | [0033](0033-test-database-testcontainers.md) | Functional-test database through Testcontainers in tools-test-isolated | Accepted | 2026-10-28 |
+| [0034](0034-audit-standard.md) | Adopt an audit standard as a project-wide target | Accepted | 2026-10-30 |
+| [0035](0035-schema-as-code.md) | One schema module per data domain is the source of truth | Accepted; partly superseded by 0046; refined by 0048; amended by 0055 | 2026-10-30 |
+| [0036](0036-database-per-tenant.md) | One database per tenant | Accepted | 2026-10-30 |
+| [0037](0037-domain-schemas.md) | One schema per domain, references point toward identity | Accepted; refined by 0048 | 2026-10-30 |
+| [0038](0038-roles-and-row-level-security.md) | Least-privilege logins and row-level security | Accepted; partly superseded by 0056 | 2026-10-30 |
+| [0039](0039-identity-history-and-log-links.md) | Identity on every row, history, personal data, and log links | Accepted; amended 2026-11-01; refined by 0048; amended by 0056 | 2026-10-30 |
+| [0040](0040-migration-job.md) | Migrations are applied by a dedicated job | Accepted; partly superseded by 0057 | 2026-10-30 |
+| [0041](0041-mcp-tools-through-an-agent-host.md) | The model chooses operations as read-only MCP tools through an agent host | Proposed | 2026-10-30 |
+| [0042](0042-generic-results-and-presentational-table.md) | Generic tool results, catalog accepts rules, and a presentational table | Proposed | 2026-10-30 |
+| [0043](0043-secrets-injected-as-files.md) | Secrets are injected as files; the store owns them | Accepted; partly superseded by 0057 | 2026-10-30 |
 | [0044](0044-critique-covers-design-documents.md) | The plan critique covers a spec's design documents | Accepted | 2026-10-31 |
+| [0045](0045-side-issues-branch-from-the-spec-branch.md) | Side issues branch from the spec branch in progress | Accepted; refined by 0054 | 2026-10-31 |
+| [0046](0046-schema-sync-names-migrations.md) | Schema sync writes migrations named after the change; a pre-commit hook enforces it | Accepted; amended by 0055 | 2026-10-31 |
+| [0047](0047-two-plan-reviewers-through-their-apis.md) | Grok and Gemini review each plan, through their APIs | Accepted; amended by 0053 | 2026-11-03 |
+| [0048](0048-column-roles-and-value-resolution.md) | Column roles and value resolution from metadata | Accepted | 2026-11-04 |
+| [0049](0049-swappable-fuzzy-matcher.md) | Fuzzy matching through a swappable matcher (pg_trgm) | Accepted; amended by 0055 | 2026-11-04 |
+| [0050](0050-file-names-follow-primary-export.md) | Source file names take the hyphenated name of their primary export | Accepted | 2026-11-05 |
+| [0051](0051-multi-model-design-consult.md) | A design consult: three models answer blind, then cross-examine | Accepted; refined by 0052; amended by 0053 | 2026-11-05 |
+| [0052](0052-gemini-consult-thinking-level.md) | The Gemini consult seat thinks at medium and steps down when cut | Superseded by 0053 | 2026-11-06 |
+| [0053](0053-consult-and-critique-seats-follow-provider-docs.md) | Consult and critique seats follow provider documentation | Accepted | 2026-11-07 |
+| [0054](0054-hand-off-per-branch.md) | One hand-off per branch; issue branches stack on their parent | Accepted | 2026-11-06 |
+| [0055](0055-helper-objects-keyed-and-fingerprinted.md) | Helper SQL as keyed, fingerprinted objects; every migration file recorded | Accepted | 2026-11-08 |
+| [0056](0056-records-updated-in-place.md) | Records are updated in place, and each update is recorded | Accepted | 2026-11-04 |
+| [0057](0057-migration-job-history-and-secrets-layout.md) | The migration job owns the history table and reads the secrets layout | Accepted | 2026-11-09 |

@@ -24,10 +24,13 @@ Arguments: `$ARGUMENTS`
 - One PR per spec, opened by the last phase's `finish` (Greptile reviews only open PRs, so the whole spec is
   reviewed then). Before that, each phase ends with its commit pushed and its issue closed.
 - Other issues (bugs, backlog items; git-tracked changes only): branch `issue/<N>-<slug>`, slug from the issue
-  title (3–4 words), and one PR per issue.
+  title (3–4 words), and one PR per issue. The branch starts from its parent, the current branch (a spec branch,
+  an issue branch, or `main`), and its PR's base is the parent (ADR 0045, 0054). Its `handoff.md` and, at `finish`,
+  its `resolution.md` sit in its folder `issues/<N>-<slug>/` inside the parent's (`/handoff`, Hand-off path) and
+  stay after the merge.
 - Future specs wait in the `Backlog` milestone as one `Spec: …` issue; their work items are its sub-issues.
 - Commit: conventional (`feat(<scope>): …`), body ends with `Refs #<issue>` and the Co-Authored-By line. One
-  commit per phase (more only when a phase holds separate concerns).
+  commit per phase (more only when a phase holds separate concerns, or a `/handoff` commits its work in progress).
 - PR: body from `.github/pull_request_template.md` with `Closes #<issue>` (for a spec, its `Spec: …` issue) and
   the §9 report; for a spec, one line per phase linking its issue. The squash commit message is the PR body, so
   the link stays on `main`.
@@ -72,24 +75,23 @@ Spec authoring, before `handoff` and the first Spec Kit step. Same steps as `sta
 
 ## `start issue <N>`
 
+An issue found mid-work gets its own branch, hand-off, and session (ADR 0054).
+
 1. Read the issue (`gh issue view <N>`); look up `git status` and `git branch --list`.
-2. Post the plan: branch `issue/<N>-<slug>` and any uncommitted work that will carry over. Stop and wait for approval.
-3. After approval: the same git steps as `start <spec-dir> 0` (switch to `main`, pull, create the branch, push it).
-4. Report the branch. `finish` opens its PR at once; `merge` works the same as for a spec.
+2. Post the plan: branch `issue/<N>-<slug>`, its parent (the current branch: a spec branch, an issue branch, or
+   `main`), the issue's folder, the line for the parent's hand-off (`Paused on #<N>: <why>`), and any uncommitted
+   work that will carry over. Stop and wait for approval.
+3. After approval: on a spec or issue branch, add the line to its hand-off (if it has one) and commit only that file
+   and push it (message as in `/handoff` step 3, state `paused on #<N>`), then `git switch -c issue/<N>-<slug>` and
+   `git push -u origin <branch>`. Otherwise the same git steps as `start <spec-dir> 0` (switch to `main`, pull,
+   create the branch, push it).
+4. Run `/handoff`: the issue's first hand-off, with only what the issue needs. Then the owner types `/clear`, and the
+   issue continues in a new session. `finish` opens its PR at once; `merge` works the same as for a spec.
 
 ## `handoff <spec-dir>`
 
-A new spec starts in a new chat (`AGENTS.md` §7). Run this before the spec's first Spec Kit step
-(`/speckit-specify`), or whenever the user asks to continue a spec in a fresh chat.
-
-1. Read `git log -1 main`, `git status`, and the spec's GitHub issues (read-only).
-2. Draft `<spec-dir>/handoff.md` (create `<spec-dir>` if needed) with only what the repo and memory don't record:
-   - **Where we are**: last `main` commit, the spec's issues and branch, uncommitted work, done and next steps.
-   - **Decisions from conversation** not yet in the spec, each with its reason.
-   - **Open questions** for the next step.
-   - **Read first**: the files the next chat needs, in order.
-3. Show the draft and stop for approval; write it after approval. It is committed on the spec branch with Phase 0.
-4. Tell the user to start a new chat that begins with: read `<spec-dir>/handoff.md`.
+Run `/handoff` on the spec branch (`.claude/skills/handoff/SKILL.md`), which holds the steps: at the end of a
+session, before `/clear`, and before a new spec's first Spec Kit step (`/speckit-specify`; `AGENTS.md` §7).
 
 ## `finish`
 
@@ -102,12 +104,18 @@ A new spec starts in a new chat (`AGENTS.md` §7). Run this before the spec's fi
    same targets with `run-many -p <projects the phase changed>` instead, and say so in the report.
 3. Show `git status --short`, the exact paths to stage, the commit message, and the phase issue's closing comment
    (the phase's §9 report); for the spec's last phase or an `issue/…` branch, also the PR title and body. Stop and
-   wait for approval.
+   wait for approval. On an `issue/…` branch, also show the draft `resolution.md` for its folder: what was
+   decided and changed, the branch's commits, and follow-ups. It is written and staged with the rest after
+   approval, and the PR body (`Closes #<N>`, the resolution, the §9 report) carries it.
 4. After approval: `git add <paths>`, `git commit -m …`, `git push`. Spec phase:
    `gh issue close <phase issue> --comment "$(cat <scratch file>)"` (report plus the commit SHA).
-   Last phase or `issue/…` branch: `gh pr create --title … --body-file <scratch file> --milestone "<milestone>"`
-   (an `issue/…` PR closes its issue on merge instead).
-5. Report the commit, the closed issue, and the PR URL if one was opened. Do not merge.
+   Last phase or `issue/…` branch: `gh pr create --base <base> --title … --body-file <scratch file> --milestone "<milestone>"`
+   (an `issue/…` PR closes its issue on merge instead). An issue's base is its parent, named by where its folder
+   sits: `specs/<spec>/issues/…` → `<spec>`; `…/issues/<P>-<slug>/issues/<N>-…` → `issue/<P>-<slug>`;
+   `docs/issues/…` → `main`.
+   Then `graphify update .`, so code-level queries reflect the active branch (a failure is reported, not retried;
+   automation: #16).
+5. Report the commit, the closed issue, the graph refresh, and the PR URL if one was opened. Do not merge.
 
 ### Artifact changes during a phase
 
@@ -136,9 +144,14 @@ Only on the user's explicit "merge":
 check the PR body has `Closes #<issue>` (`gh pr view --json body`; stop and report if not), then
 `REVIEW pr-check <pr>`; exit 1 → stop with its messages. Then
 `gh pr merge --squash --delete-branch --admin --match-head-commit <sha>` with the SHA from its
-`verified <sha>` line (a push in between fails the merge), then `git switch main && git pull --ff-only`,
-then `graphify update .` so code-level queries reflect `main` (a failure is reported, not retried; automation: #16).
-Report the merge commit, the graph refresh, and "spec complete" (or "issue complete").
+`verified <sha>` line (a push in between fails the merge), then `git switch main && git pull --ff-only`.
+When the base is a spec or issue branch instead: GitHub acts on `Closes #<issue>` only for the default branch, so
+`gh issue close <issue> --comment "merged into <base> in <merge sha>"`, then `git switch <base> && git pull --ff-only`.
+Either way, then `graphify update .`, so code-level queries reflect the branch the merge landed on (a failure is
+reported, not retried; automation: #16).
+Report the merge commit, the graph refresh, and "spec complete" (or "issue complete"). On a spec or issue base,
+the owner then types `/clear`; the new session reads the parent's hand-off and the commits since it (the
+SessionStart hook names both). The parent's next hand-off points to the issue's `resolution.md` without copying it.
 `--admin` uses the Admin role's bypass of the `main` ruleset, which requires one approving review that the user
 cannot give their own PR. Drop it once there are collaborators who can review: then wait for an approval instead.
 

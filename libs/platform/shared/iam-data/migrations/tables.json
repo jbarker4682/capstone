@@ -1,0 +1,2166 @@
+{
+  "migrations": [
+    {
+      "file": "0000_create_iam_apps_and_user_profiles_and_users_tables.sql",
+      "sha256": "7cadc752a5608d34a22a6bdcabd61554468bf8920fad67eb5c48e7eefacd741c"
+    },
+    {
+      "file": "0001_seed_users_profiles_and_apps.sql",
+      "sha256": "3a1feabdef6190658389c0bb33934370ebea8cc1d16bf2e43466aaff764ab1da"
+    }
+  ],
+  "helpers": [
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "iam",
+        "role": "audit_reader"
+      },
+      "sha256": "77cad002b0a5426ae038e205b81db105e566b11057676925aeeb132d5c51e90f"
+    },
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "iam",
+        "role": "fin_reader"
+      },
+      "sha256": "9ea88ef75b1258d36a62df7debeee64c0be3b3d8cec5649ecac330f004536a63"
+    },
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "iam",
+        "role": "fin_writer"
+      },
+      "sha256": "05da6d92df167092c8f56d0dcafbc0bab6e49918672842d88a47e67b4cc82cd2"
+    },
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "sys",
+        "role": "audit_reader"
+      },
+      "sha256": "3187da012ebe41852ed8a7b6568ea1e579e85c52a89b8995e84109497bb858a3"
+    },
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "sys",
+        "role": "fin_reader"
+      },
+      "sha256": "825f61d8716cbe7450276e7d463738a591bf6e1d0e02376337c3e5133774f0cf"
+    },
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "sys",
+        "role": "fin_writer"
+      },
+      "sha256": "c44cde391f94e7a6feb35a58bc2899af75002df8021b59cecd18a9f124958602"
+    }
+  ],
+  "tables": [
+    {
+      "name": "iam.app_changes",
+      "columns": [
+        {
+          "name": "after",
+          "definition": {
+            "type": "jsonb",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "app_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "before",
+          "definition": {
+            "type": "jsonb",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "now()",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_id')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_version')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_user",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.user_id')::uuid",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "id",
+          "definition": {
+            "type": "bigint",
+            "notNull": true,
+            "primaryKey": true,
+            "default": null,
+            "unique": null,
+            "identity": "{\"type\":\"always\"}",
+            "generated": null
+          }
+        },
+        {
+          "name": "kind",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "span_id",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "trace_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        }
+      ],
+      "other": {
+        "rowLevelSecurity": false,
+        "primaryKeys": [],
+        "uniques": [],
+        "foreignKeys": [
+          {
+            "name": "app_changes_app_id_apps_id_fk",
+            "columns": [
+              "app_id"
+            ],
+            "references": "iam.apps",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "app_changes_created_by_user_id_users_id_fk",
+            "columns": [
+              "created_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          }
+        ],
+        "indexes": [
+          {
+            "name": "app_changes_app_id_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "app_id"
+            ],
+            "where": null
+          },
+          {
+            "name": "app_changes_created_at_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "created_at"
+            ],
+            "where": null
+          },
+          {
+            "name": "app_changes_trace_id_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "trace_id"
+            ],
+            "where": null
+          }
+        ],
+        "checks": [
+          {
+            "name": "app_changes_kind_check",
+            "value": "kind IN ('created', 'updated', 'soft_deleted')"
+          },
+          {
+            "name": "app_changes_span_id_check",
+            "value": "span_id ~ '^[0-9a-f]{16}$'"
+          },
+          {
+            "name": "app_changes_trace_id_check",
+            "value": "trace_id ~ '^[0-9a-f]{32}$'"
+          }
+        ],
+        "policies": []
+      },
+      "createdIn": "0000_create_iam_apps_and_user_profiles_and_users_tables.sql",
+      "helpers": [
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "app_changes",
+            "name": "refuse_change"
+          },
+          "sha256": "29e51a1f396aeacb9d15021654ddeb63e845a11e19e41a9a45e3dad1ba5e1902"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "app_changes",
+            "name": "refuse_truncate"
+          },
+          "sha256": "7eae8542270b760c7df5ffb41703e49157510f89402dc4275a38e63ee177f9f9"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "iam",
+            "table": "app_changes",
+            "role": "audit_reader",
+            "privilege": "select"
+          },
+          "sha256": "ab8224d45be6c25caab00c2c615dc615e32e2bed0239d628b4d94d7d05d63c4f"
+        }
+      ]
+    },
+    {
+      "name": "iam.apps",
+      "columns": [
+        {
+          "name": "created_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "now()",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_id')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_version')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_user",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.user_id')::uuid",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "description",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": true,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        }
+      ],
+      "other": {
+        "rowLevelSecurity": false,
+        "primaryKeys": [],
+        "uniques": [],
+        "foreignKeys": [
+          {
+            "name": "apps_created_by_user_id_users_id_fk",
+            "columns": [
+              "created_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "apps_deleted_by_user_id_users_id_fk",
+            "columns": [
+              "deleted_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "apps_updated_by_user_id_users_id_fk",
+            "columns": [
+              "updated_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          }
+        ],
+        "indexes": [
+          {
+            "name": "apps_created_at_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "created_at"
+            ],
+            "where": null
+          },
+          {
+            "name": "apps_description_trgm",
+            "unique": false,
+            "method": "gin",
+            "columns": [
+              "description"
+            ],
+            "where": null
+          }
+        ],
+        "checks": [
+          {
+            "name": "apps_deleted_all_or_none",
+            "value": "(deleted_at IS NULL) = (deleted_by_user_id IS NULL) AND (deleted_at IS NULL) = (deleted_by_app_id IS NULL) AND (deleted_at IS NULL) = (deleted_by_app_version IS NULL) AND (deleted_at IS NULL) = (deleted_by_db_role IS NULL)"
+          },
+          {
+            "name": "apps_updated_all_or_none",
+            "value": "(updated_at IS NULL) = (updated_by_user_id IS NULL) AND (updated_at IS NULL) = (updated_by_app_id IS NULL) AND (updated_at IS NULL) = (updated_by_app_version IS NULL) AND (updated_at IS NULL) = (updated_by_db_role IS NULL)"
+          }
+        ],
+        "policies": []
+      },
+      "createdIn": "0000_create_iam_apps_and_user_profiles_and_users_tables.sql",
+      "helpers": [
+        {
+          "key": {
+            "kind": "function",
+            "schema": "iam",
+            "name": "apps_set_identity"
+          },
+          "sha256": "277cfc00cd35e51cf48a2f069be0a7b97c32312cd3bcc90dbc9bb9980486ccf6"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "apps",
+            "name": "set_identity"
+          },
+          "sha256": "a8c6e7cae6ac4590d5c571ae9f793cd583da3c826fe47c9712e968cd1d6a16bd"
+        },
+        {
+          "key": {
+            "kind": "function",
+            "schema": "iam",
+            "name": "apps_set_updated"
+          },
+          "sha256": "91268306918b56e5977955b585f7d772969cdc6d38e3e5eb73e81d51cc5d720c"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "apps",
+            "name": "set_updated"
+          },
+          "sha256": "f732ced8172c98b7a65f521f9165e00981d45aedce2750b303298e740363fc34"
+        },
+        {
+          "key": {
+            "kind": "function",
+            "schema": "iam",
+            "name": "apps_soft_delete"
+          },
+          "sha256": "144e851144861ddbda7b734a76a77fa9ae3fb9137e0caf3faa5bfb4bfa9a937a"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "apps",
+            "name": "soft_delete"
+          },
+          "sha256": "d008c38500d515146782767852d74aad5d09b3d3b9d0ead49da63fade6458a3a"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "apps",
+            "name": "refuse_delete"
+          },
+          "sha256": "221935c56a3c3fa41eb2cf0d01fad9f7986f35394b2cd9e849a9c90f350da2dc"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "apps",
+            "name": "refuse_truncate"
+          },
+          "sha256": "9d2dbf509510ee0bba6e67554a809e2a2481c39f23b8d92fa03f9de5ac3e2653"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "iam",
+            "table": "apps",
+            "role": "fin_reader",
+            "privilege": "select",
+            "column": "id"
+          },
+          "sha256": "d2d4e29490588817350c32e947472f6b69bc3eed7e939a8ce5bda6b802978176"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "iam",
+            "table": "apps",
+            "role": "fin_reader",
+            "privilege": "select",
+            "column": "deleted_at"
+          },
+          "sha256": "e5d01fcc8f81e0c0512d5377105db1eeec376d5aac73b595809ebd518eb0cd75"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "iam",
+            "table": "apps",
+            "role": "fin_writer",
+            "privilege": "select",
+            "column": "id"
+          },
+          "sha256": "7f0ba8abd56853b1ed26086f4199594c85bba3dfa7bd18d16148958e3ff90b17"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "iam",
+            "table": "apps",
+            "role": "fin_writer",
+            "privilege": "select",
+            "column": "deleted_at"
+          },
+          "sha256": "d21a7d226c5f2350daf3c831927af808a04c83de23c371716af4b7feca5964fe"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "iam",
+            "table": "apps",
+            "role": "audit_reader",
+            "privilege": "select"
+          },
+          "sha256": "a0e9fb23ffd9d18e95077f5783a6817e74949dc70fdfec444342f5b31608d006"
+        },
+        {
+          "key": {
+            "kind": "function",
+            "schema": "iam",
+            "name": "app_record_change"
+          },
+          "sha256": "dd51a46db5c708cbb88c369f4354f135bd9ed49beefb2c298d48dd4946a0bcf9"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "apps",
+            "name": "record_change"
+          },
+          "sha256": "fed703141dda67cdec052918e193829beefb74143298ad9805987bc8f29ba05b"
+        }
+      ]
+    },
+    {
+      "name": "iam.user_changes",
+      "columns": [
+        {
+          "name": "after",
+          "definition": {
+            "type": "jsonb",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "before",
+          "definition": {
+            "type": "jsonb",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "now()",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_id')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_version')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_user",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.user_id')::uuid",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "id",
+          "definition": {
+            "type": "bigint",
+            "notNull": true,
+            "primaryKey": true,
+            "default": null,
+            "unique": null,
+            "identity": "{\"type\":\"always\"}",
+            "generated": null
+          }
+        },
+        {
+          "name": "kind",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "span_id",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "trace_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        }
+      ],
+      "other": {
+        "rowLevelSecurity": false,
+        "primaryKeys": [],
+        "uniques": [],
+        "foreignKeys": [
+          {
+            "name": "user_changes_created_by_user_id_users_id_fk",
+            "columns": [
+              "created_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "user_changes_user_id_users_id_fk",
+            "columns": [
+              "user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          }
+        ],
+        "indexes": [
+          {
+            "name": "user_changes_created_at_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "created_at"
+            ],
+            "where": null
+          },
+          {
+            "name": "user_changes_trace_id_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "trace_id"
+            ],
+            "where": null
+          },
+          {
+            "name": "user_changes_user_id_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "user_id"
+            ],
+            "where": null
+          }
+        ],
+        "checks": [
+          {
+            "name": "user_changes_kind_check",
+            "value": "kind IN ('created', 'updated', 'soft_deleted')"
+          },
+          {
+            "name": "user_changes_span_id_check",
+            "value": "span_id ~ '^[0-9a-f]{16}$'"
+          },
+          {
+            "name": "user_changes_trace_id_check",
+            "value": "trace_id ~ '^[0-9a-f]{32}$'"
+          }
+        ],
+        "policies": []
+      },
+      "createdIn": "0000_create_iam_apps_and_user_profiles_and_users_tables.sql",
+      "helpers": [
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "user_changes",
+            "name": "refuse_change"
+          },
+          "sha256": "a9b40f05e4fa26b30ad87e179e73b32b9315686d0b5541b3280fda309eb975dc"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "user_changes",
+            "name": "refuse_truncate"
+          },
+          "sha256": "e12002b813a805a30096cca24c699e4141cf56ee3103bdc60279291bc9085adc"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "iam",
+            "table": "user_changes",
+            "role": "audit_reader",
+            "privilege": "select"
+          },
+          "sha256": "c927eed7e05c6b0915e6b978e5d6d8caaa66c66bc6e4aea822707cc773861acf"
+        }
+      ]
+    },
+    {
+      "name": "iam.user_profile_changes",
+      "columns": [
+        {
+          "name": "after",
+          "definition": {
+            "type": "jsonb",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "before",
+          "definition": {
+            "type": "jsonb",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "now()",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_id')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_version')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_user",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.user_id')::uuid",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "id",
+          "definition": {
+            "type": "bigint",
+            "notNull": true,
+            "primaryKey": true,
+            "default": null,
+            "unique": null,
+            "identity": "{\"type\":\"always\"}",
+            "generated": null
+          }
+        },
+        {
+          "name": "kind",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "span_id",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "trace_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "user_profile_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        }
+      ],
+      "other": {
+        "rowLevelSecurity": false,
+        "primaryKeys": [],
+        "uniques": [],
+        "foreignKeys": [
+          {
+            "name": "user_profile_changes_created_by_user_id_users_id_fk",
+            "columns": [
+              "created_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "user_profile_changes_user_profile_id_user_profiles_user_id_fk",
+            "columns": [
+              "user_profile_id"
+            ],
+            "references": "iam.user_profiles",
+            "foreignColumns": [
+              "user_id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          }
+        ],
+        "indexes": [
+          {
+            "name": "user_profile_changes_created_at_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "created_at"
+            ],
+            "where": null
+          },
+          {
+            "name": "user_profile_changes_trace_id_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "trace_id"
+            ],
+            "where": null
+          },
+          {
+            "name": "user_profile_changes_user_profile_id_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "user_profile_id"
+            ],
+            "where": null
+          }
+        ],
+        "checks": [
+          {
+            "name": "user_profile_changes_kind_check",
+            "value": "kind IN ('created', 'updated', 'soft_deleted')"
+          },
+          {
+            "name": "user_profile_changes_span_id_check",
+            "value": "span_id ~ '^[0-9a-f]{16}$'"
+          },
+          {
+            "name": "user_profile_changes_trace_id_check",
+            "value": "trace_id ~ '^[0-9a-f]{32}$'"
+          }
+        ],
+        "policies": []
+      },
+      "createdIn": "0000_create_iam_apps_and_user_profiles_and_users_tables.sql",
+      "helpers": [
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "user_profile_changes",
+            "name": "refuse_change"
+          },
+          "sha256": "f0ecb6d823057d923c4fbc7622d4c5ef487e9a2287dc664619fe8ae19645e749"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "user_profile_changes",
+            "name": "refuse_truncate"
+          },
+          "sha256": "e4d08afafb3b594baceaeef96b5455f0315cb295f0fec63edbe0384ff15664bf"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "iam",
+            "table": "user_profile_changes",
+            "role": "audit_reader",
+            "privilege": "select"
+          },
+          "sha256": "75947bccedd6f015bc402505c8c573b101fdbd6bb0eceea7cb18a01c74ef7068"
+        }
+      ]
+    },
+    {
+      "name": "iam.user_profiles",
+      "columns": [
+        {
+          "name": "created_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "now()",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_id')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_version')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_user",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.user_id')::uuid",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "display_name",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": true,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        }
+      ],
+      "other": {
+        "rowLevelSecurity": false,
+        "primaryKeys": [],
+        "uniques": [],
+        "foreignKeys": [
+          {
+            "name": "user_profiles_created_by_user_id_users_id_fk",
+            "columns": [
+              "created_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "user_profiles_deleted_by_user_id_users_id_fk",
+            "columns": [
+              "deleted_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "user_profiles_updated_by_user_id_users_id_fk",
+            "columns": [
+              "updated_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "user_profiles_user_id_users_id_fk",
+            "columns": [
+              "user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          }
+        ],
+        "indexes": [
+          {
+            "name": "user_profiles_created_at_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "created_at"
+            ],
+            "where": null
+          },
+          {
+            "name": "user_profiles_display_name_trgm",
+            "unique": false,
+            "method": "gin",
+            "columns": [
+              "display_name"
+            ],
+            "where": null
+          }
+        ],
+        "checks": [
+          {
+            "name": "user_profiles_deleted_all_or_none",
+            "value": "(deleted_at IS NULL) = (deleted_by_user_id IS NULL) AND (deleted_at IS NULL) = (deleted_by_app_id IS NULL) AND (deleted_at IS NULL) = (deleted_by_app_version IS NULL) AND (deleted_at IS NULL) = (deleted_by_db_role IS NULL)"
+          },
+          {
+            "name": "user_profiles_updated_all_or_none",
+            "value": "(updated_at IS NULL) = (updated_by_user_id IS NULL) AND (updated_at IS NULL) = (updated_by_app_id IS NULL) AND (updated_at IS NULL) = (updated_by_app_version IS NULL) AND (updated_at IS NULL) = (updated_by_db_role IS NULL)"
+          }
+        ],
+        "policies": []
+      },
+      "createdIn": "0000_create_iam_apps_and_user_profiles_and_users_tables.sql",
+      "helpers": [
+        {
+          "key": {
+            "kind": "function",
+            "schema": "iam",
+            "name": "user_profiles_set_identity"
+          },
+          "sha256": "a78f9f3c87c6cba85aa2f222c5aa789d71ebafcef3a320a9ea6b09eac7eb2807"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "user_profiles",
+            "name": "set_identity"
+          },
+          "sha256": "0f190b3a003f47f7d6c227be127dc2099c96c3578783ac8620646d5317d5384c"
+        },
+        {
+          "key": {
+            "kind": "function",
+            "schema": "iam",
+            "name": "user_profiles_set_updated"
+          },
+          "sha256": "6533bfa17e32a349858ec8f43ae4d51db40e98314f66326f93b2da2d0b0fe628"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "user_profiles",
+            "name": "set_updated"
+          },
+          "sha256": "1b1a0f0c25310ebe5a7bfed139c7023fb667ee7ed6a8acd55e17b5cee6feee0e"
+        },
+        {
+          "key": {
+            "kind": "function",
+            "schema": "iam",
+            "name": "user_profiles_soft_delete"
+          },
+          "sha256": "70458ae9d33d7ef90dd46b10917f5418726f7b90f238a557a7a6faaf18962a99"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "user_profiles",
+            "name": "soft_delete"
+          },
+          "sha256": "d427920a62f62d355c29a057c9cd9a63abe59a06de7e1f9a7bebee27b8da5750"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "user_profiles",
+            "name": "refuse_delete"
+          },
+          "sha256": "b8fd89ea3469b079f00eb997d4ccf1237492c8b77a064ec3a2aad6e071de4673"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "user_profiles",
+            "name": "refuse_truncate"
+          },
+          "sha256": "0341436a569a3e3aefb77283770b04048613bef300370f27990413c79a54539d"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "iam",
+            "table": "user_profiles",
+            "role": "fin_reader",
+            "privilege": "select",
+            "column": "user_id"
+          },
+          "sha256": "a3d5fbe075e21e167f9cefc773558a237a24603abef639ffc141f51268ab7ac5"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "iam",
+            "table": "user_profiles",
+            "role": "fin_reader",
+            "privilege": "select",
+            "column": "display_name"
+          },
+          "sha256": "85fdd2c4c2fdb43300c1d0469c6e2df1ac5e0d07a976651b8a56c57103e60327"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "iam",
+            "table": "user_profiles",
+            "role": "fin_writer",
+            "privilege": "select",
+            "column": "user_id"
+          },
+          "sha256": "b6ad5983a756ec66288b091148d6f95262997ca63f25f7b375168e9d09207656"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "iam",
+            "table": "user_profiles",
+            "role": "fin_writer",
+            "privilege": "select",
+            "column": "display_name"
+          },
+          "sha256": "4ecb0a1e3c5ccf99fd3d268b8a3d7d91901f591fc431987afe9a4dd9ff789036"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "iam",
+            "table": "user_profiles",
+            "role": "audit_reader",
+            "privilege": "select"
+          },
+          "sha256": "32ea41ff26ff6fbea9161722fecdb86f4380e87be1d29f34dd66f61630c22b14"
+        },
+        {
+          "key": {
+            "kind": "function",
+            "schema": "iam",
+            "name": "user_profile_record_change"
+          },
+          "sha256": "2c3cfa806c4dc570b9125927f1d62579ce2aa3084d8fa8a5c957dc34e22bab32"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "user_profiles",
+            "name": "record_change"
+          },
+          "sha256": "81d944501bb8c3676c6ed035c1ce10dae94d3749ae0bbe0a5f7b6a69b91f8724"
+        }
+      ]
+    },
+    {
+      "name": "iam.users",
+      "columns": [
+        {
+          "name": "created_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "now()",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_id')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_version')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_user",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.user_id')::uuid",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": true,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "kind",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "system_name",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": "users_system_name_unique",
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        }
+      ],
+      "other": {
+        "rowLevelSecurity": false,
+        "primaryKeys": [],
+        "uniques": [],
+        "foreignKeys": [
+          {
+            "name": "users_created_by_user_id_users_id_fk",
+            "columns": [
+              "created_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "users_deleted_by_user_id_users_id_fk",
+            "columns": [
+              "deleted_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "users_updated_by_user_id_users_id_fk",
+            "columns": [
+              "updated_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          }
+        ],
+        "indexes": [
+          {
+            "name": "users_created_at_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "created_at"
+            ],
+            "where": null
+          },
+          {
+            "name": "users_kind_trgm",
+            "unique": false,
+            "method": "gin",
+            "columns": [
+              "kind"
+            ],
+            "where": null
+          },
+          {
+            "name": "users_system_name_trgm",
+            "unique": false,
+            "method": "gin",
+            "columns": [
+              "system_name"
+            ],
+            "where": null
+          }
+        ],
+        "checks": [
+          {
+            "name": "users_deleted_all_or_none",
+            "value": "(deleted_at IS NULL) = (deleted_by_user_id IS NULL) AND (deleted_at IS NULL) = (deleted_by_app_id IS NULL) AND (deleted_at IS NULL) = (deleted_by_app_version IS NULL) AND (deleted_at IS NULL) = (deleted_by_db_role IS NULL)"
+          },
+          {
+            "name": "users_kind_check",
+            "value": "\"kind\" IN ('person', 'system')"
+          },
+          {
+            "name": "users_updated_all_or_none",
+            "value": "(updated_at IS NULL) = (updated_by_user_id IS NULL) AND (updated_at IS NULL) = (updated_by_app_id IS NULL) AND (updated_at IS NULL) = (updated_by_app_version IS NULL) AND (updated_at IS NULL) = (updated_by_db_role IS NULL)"
+          }
+        ],
+        "policies": []
+      },
+      "createdIn": "0000_create_iam_apps_and_user_profiles_and_users_tables.sql",
+      "helpers": [
+        {
+          "key": {
+            "kind": "function",
+            "schema": "iam",
+            "name": "users_set_identity"
+          },
+          "sha256": "f8ffa54e3904b12d0d504afce536cf73eae2644cb526aa109b8c911d9e77b017"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "users",
+            "name": "set_identity"
+          },
+          "sha256": "bd8138930143227b18d2d7e30afae445373fa130bd5eace1d8b9fb5ef64a6707"
+        },
+        {
+          "key": {
+            "kind": "function",
+            "schema": "iam",
+            "name": "users_set_updated"
+          },
+          "sha256": "20ec5ba29b904425d71eb41a339af3945017f93d19fb3f66fbde9438c0008172"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "users",
+            "name": "set_updated"
+          },
+          "sha256": "4a64ef345f5b87528cce10696dc55c73a4f2d84dbaede26a3da83ad894062298"
+        },
+        {
+          "key": {
+            "kind": "function",
+            "schema": "iam",
+            "name": "users_soft_delete"
+          },
+          "sha256": "aad171a7ac77207c971565423b5476c76486c4e78a6ac7a22de784ddc7a741fe"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "users",
+            "name": "soft_delete"
+          },
+          "sha256": "6d95559c44b550a8cbe1b56085cda11aa4e546b894c365969bbc633f1197f230"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "users",
+            "name": "refuse_delete"
+          },
+          "sha256": "781b912dc23de66d80ca6b88960ff444ec7be3931e3eedca81574c075bc9bee9"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "users",
+            "name": "refuse_truncate"
+          },
+          "sha256": "cb739ec9381b31dfdcd955a07d366cfd91017f46b1d45a2f0425a601751497c7"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "iam",
+            "table": "users",
+            "role": "fin_reader",
+            "privilege": "select",
+            "column": "id"
+          },
+          "sha256": "178a81533750198fb71460f3d38b08b8743ca367e21a838a7ffdbe3c4dc75eb3"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "iam",
+            "table": "users",
+            "role": "fin_reader",
+            "privilege": "select",
+            "column": "kind"
+          },
+          "sha256": "92648ffdff76d1a029aac1edd01db93fdc8bbab88ca4756851f5c39c83bfd498"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "iam",
+            "table": "users",
+            "role": "fin_reader",
+            "privilege": "select",
+            "column": "deleted_at"
+          },
+          "sha256": "f68b8bd2e0bca701fc3358acda785d165dc38edf8669b78b612d9b79524aeb94"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "iam",
+            "table": "users",
+            "role": "fin_writer",
+            "privilege": "select",
+            "column": "id"
+          },
+          "sha256": "afe3f0672824a424a69b38507857b697455be4924f8ab62f1c8119c29a3b9da5"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "iam",
+            "table": "users",
+            "role": "fin_writer",
+            "privilege": "select",
+            "column": "kind"
+          },
+          "sha256": "619d123a122ee835c7e56749f8ffd60d44284c657c6bda74a9f44c3ee4870b87"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "iam",
+            "table": "users",
+            "role": "fin_writer",
+            "privilege": "select",
+            "column": "deleted_at"
+          },
+          "sha256": "80dff531ed24023ec7e6b93c654b8b2ff59e29a6abe201afab480eab4accd8f4"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "iam",
+            "table": "users",
+            "role": "audit_reader",
+            "privilege": "select"
+          },
+          "sha256": "7431d89e2ceddafd89eff910d267efa72b2c465bd4772666df66b9c54cda557c"
+        },
+        {
+          "key": {
+            "kind": "function",
+            "schema": "iam",
+            "name": "user_record_change"
+          },
+          "sha256": "77a40202e08e95d9adce178514990d50d9f502375dc7f5cd096377945f88c848"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "iam",
+            "table": "users",
+            "name": "record_change"
+          },
+          "sha256": "a5f848746ef0c91b0bd5a0b539426bbddf78d88c86df7f2aa399ace9b1560b51"
+        }
+      ]
+    }
+  ]
+}

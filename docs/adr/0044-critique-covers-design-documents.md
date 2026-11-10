@@ -2,7 +2,7 @@
 
 - Status: Accepted
 - Date: 2026-10-31
-- Source: issue #101; spec 011 critique rounds 4 and 5 (R4-C8, R5-C18); constitution Principle V (2.2.0)
+- Source: issue #101; spec 011 critique rounds 4 and 5 (R4-C8, R5-C18); constitution Principle V (2.4.0)
 
 ## Context
 
@@ -24,7 +24,7 @@ critique stale. Grok also raised findings about contracts it had never seen (R4-
   removed since the round. `tasks.md` is still hashed with its checkboxes cleared.
 - The prompt names the design documents, asks for contradictions between the contracts or data model
   and the spec, plan, and tasks, and asks each finding to name its file by the listed path.
-- The constitution (2.2.0) lists the design documents among what Grok Build may receive.
+- The constitution (2.4.0) lists the design documents among what Grok Build may receive.
 
 ## Consequences
 

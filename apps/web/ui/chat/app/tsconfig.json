@@ -1,0 +1,10 @@
+{
+  "extends": "../../../../../tsconfig.base.typecheck.json",
+  "compilerOptions": {
+    "rootDir": "src",
+    "outDir": ".out-tsc",
+    "tsBuildInfoFile": ".out-tsc/tsconfig.tsbuildinfo"
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "exclude": ["src/**/*.unit.ts", "src/**/*.unit.tsx"]
+}

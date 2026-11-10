@@ -12,7 +12,7 @@ declare global {
 const roots = new Map<Element, Root>();
 
 // Router-free on purpose: the tests check how the host reacts to a micro-frontend's own history changes
-function App({ basePath, path, navigate }: Pick<MountProps, 'basePath' | 'path' | 'navigate'>) {
+function App({ basePath, path, navigate, config }: Pick<MountProps, 'basePath' | 'path' | 'navigate' | 'config'>) {
   const [current, setCurrent] = useState(path);
 
   useEffect(() => {
@@ -31,6 +31,7 @@ function App({ basePath, path, navigate }: Pick<MountProps, 'basePath' | 'path' 
   return (
     <>
       <p>Path: {current}</p>
+      <p>Config: {JSON.stringify(config)}</p>
       <a href={inner} onClick={openInner}>
         Inner page
       </a>
@@ -50,7 +51,7 @@ export const mount: MicroFrontendModule['mount'] = (container, props) => {
   }
   root.render(
     <StrictMode>
-      <App basePath={props.basePath} path={props.path} navigate={props.navigate} />
+      <App basePath={props.basePath} path={props.path} navigate={props.navigate} config={props.config} />
     </StrictMode>,
   );
 };

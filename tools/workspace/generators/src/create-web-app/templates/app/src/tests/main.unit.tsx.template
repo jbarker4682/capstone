@@ -6,6 +6,7 @@ const props: MountProps = {
   path: '/capstone/<%= name %>',
   navigate: () => {},
   onError: () => {},
+  config: {},
 };
 
 describe('<%= appName %>', () => {

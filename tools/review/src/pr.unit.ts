@@ -28,6 +28,9 @@ function setup(body: string, head = REVIEWED) {
     cwd,
     env: {},
     now: () => new Date('2026-10-22T12:00:00Z'),
+    sleep: () => Promise.resolve(),
+    random: () => 0,
+    post: () => Promise.reject(new Error('no request should be sent')),
     out: (line) => out.push(line),
     err: (line) => err.push(line),
     run: async (command, args) => {

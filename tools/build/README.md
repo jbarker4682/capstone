@@ -8,6 +8,36 @@ deploy requirement). The build only strips TypeScript; type errors
 are caught by the `typecheck` target that `build` depends on. Libraries are never compiled; apps
 bundle them from source.
 
+## How it fits together
+
+[Edit in Mermaid Chart](https://mermaid.ai/app/projects/621f6f0c-5f3c-4c49-ad2a-10a22603c5f8/diagrams/bfa67eab-a2ca-4a91-a122-78ca8a810a5b/version/v0.1/edit)
+
+```mermaid
+flowchart LR
+  buildBin["bin/build.js"] --> run["run (cli.ts)"]
+  run --> parseAppType["parseAppType (config.ts)"]
+  run --> resolveConfig["resolveConfig / validateConfig (config.ts)"]
+  resolveConfig -.->|optional| buildConfig["project build.config.ts"]
+  run -->|web| buildWeb["buildWeb (cli.ts)"]
+  run -->|node| buildNode["buildNode (cli.ts)"]
+  run -->|package| buildPackage["buildPackage (cli.ts)"]
+  buildWeb --> federationOptions["federationOptions (federation.ts)"]
+  buildWeb --> webOptions["webOptions (web.ts)"]
+  buildWeb --> disallowedOutput["disallowedOutput (plugins/output.ts)"]
+  buildNode --> nodeOptions["nodeOptions (node.ts)"]
+  buildNode --> manifest["collectDependencies / createManifest (manifest.ts)"]
+  buildNode --> nodeFiles["nodeFiles (node.ts): copy files"]
+  buildPackage --> packageOptions["packageOptions (package.ts)"]
+  buildPackage --> runExtractor["runExtractor (api-extractor.ts)"]
+  webOptions --> deps["depsPlugin / classifyImport (plugins/deps.ts)"]
+  nodeOptions --> deps
+  packageOptions --> deps
+  webOptions --> vite(["Vite build"])
+  nodeOptions --> vite
+  packageOptions --> vite
+  checkBin["bin/check-package.js"] --> runCheckPackage["runCheckPackage (check-package.ts)"]
+```
+
 ## Usage
 
 ```jsonc
@@ -27,8 +57,17 @@ export const config = defineBuildConfig({
   chunks: { catalog: ['src/catalog'] }, // web only: lazy group → chunks/catalog-<hash>.js
   assetInlineLimit: 8192,            // web only: larger assets fail the build
   federation: false,                 // web only: default true; false for a host, which is not a remote
+  bundleDependencies: true,          // node only: bundle npm packages too, so main.js runs without an install
+  external: ['pg-native'],           // node only: packages kept out of the bundle even so
+  files: ['migrations'],             // node only: copied into the output beside main.js
 });
 ```
+
+A `files` entry can also be `{ from, to }`: `from` is any path, absolute or project-relative (for example a domain
+library's migration folder), and `to` is where it lands inside the output, e.g.
+`{ from: iamDomain.migrations, to: 'migrations/iam' }`. A `to` outside the output folder fails the build.
+A `from` that does not exist fails the build naming it. `bundleDependencies`, `external`, and `files` in a web or
+package build fail validation.
 
 Run through Nx: `pnpm nx run <app>:build` → `dist/{projectRoot}/` (cached, depends on `typecheck`).
 
@@ -88,6 +127,12 @@ node main.js
 
 Running `dist/<projectRoot>/main.js` in place is not supported (packages are not installed there).
 Configuration comes from the environment (e.g. `PORT`).
+
+`bundleDependencies: true` changes this: npm packages are bundled into `main.js` too, except those in `external`.
+The output `package.json` then lists only `external` packages that workspace source imports at their installed
+version. A package reached only through another package (e.g. `pg-native` through `pg`) stays a lazy `require` in
+the output and is not listed. When nothing is listed, `main.js` runs without an install. `files` entries are copied
+beside `main.js` after the bundle and `package.json` are written.
 
 ## Package: publishable output
 

@@ -9,6 +9,10 @@
       "types": "./.out-tsc/a11y.d.ts",
       "default": "./src/a11y.ts"
     },
+    "./docker": {
+      "types": "./.out-tsc/docker.d.ts",
+      "default": "./src/docker.ts"
+    },
     "./browser": {
       "types": "./.out-tsc/browser.d.ts",
       "default": "./src/browser.ts"

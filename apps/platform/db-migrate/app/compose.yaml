@@ -1,0 +1,26 @@
+# The local PostgreSQL server for tenant local (FR-030). Started by `pnpm nx run platform-db-migrate-app:db-up`, which
+# writes the passwords first (secrets-init) and sets CAPSTONE_UID/CAPSTONE_GID. No password is written here: the server
+# reads the admin password from the mounted secrets folder (ADR 0043).
+name: capstone-db
+services:
+  postgres:
+    # The same image as the functional tests and with-postgres (spec 010 research R8)
+    image: postgres:17.11-alpine
+    # The host user, so the server can read the 0600 password file secrets-init wrote (critique R8-C2)
+    user: '${CAPSTONE_UID:?start with db-up}:${CAPSTONE_GID:?start with db-up}'
+    environment:
+      POSTGRES_PASSWORD_FILE: /run/secrets/capstone/admin
+      # A folder the host user creates inside the image's data folder, which the image's postgres user owns
+      PGDATA: /var/lib/postgresql/data/pgdata
+    ports:
+      - '${CAPSTONE_DB_PORT:-5432}:5432'
+    volumes:
+      - capstone-db:/var/lib/postgresql/data
+      - ./.local/secrets:/run/secrets/capstone:ro
+    healthcheck:
+      test: ['CMD', 'pg_isready', '-U', 'postgres', '-h', '127.0.0.1']
+      interval: 2s
+      timeout: 2s
+      retries: 30
+volumes:
+  capstone-db:

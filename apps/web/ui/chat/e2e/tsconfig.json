@@ -1,0 +1,7 @@
+{
+  "extends": ["../../../../../tsconfig.base.spec.json", "tools-test-e2e/tsconfig.e2e.json"],
+  "compilerOptions": {
+    "tsBuildInfoFile": ".out-tsc/tsconfig.tsbuildinfo"
+  },
+  "include": ["playwright.config.ts", "tests/**/*.ts"]
+}

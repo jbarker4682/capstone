@@ -7,6 +7,7 @@ describe('MicroFrontendModule', () => {
     expectTypeOf(module.mount).parameter(1).toEqualTypeOf<MountProps>();
     expectTypeOf<MountProps>().toHaveProperty('navigate');
     expectTypeOf<MountProps>().toHaveProperty('onError');
+    expectTypeOf<MountProps>().toHaveProperty('config');
   });
 
   it('rejects incomplete modules and wrong props', () => {

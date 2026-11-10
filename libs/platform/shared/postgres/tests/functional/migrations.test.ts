@@ -4,30 +4,54 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from 'tools-test-isolated/postgres';
-import { createDatabase, migrate, MigrationError, sql, type Database } from '../../src/index.ts';
+import {
+  createDatabase,
+  DatabaseQueryError,
+  migrate,
+  MigrationError,
+  sql,
+  type Database,
+  type MigrationIdentity,
+} from '../../src/index.ts';
 import { parseValue } from './support/sample-table.ts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/migrations/', import.meta.url));
 const SAMPLE = '0001_create_sample_records.sql';
+const IDENTITY: MigrationIdentity = {
+  userId: '00000000-0000-4000-8000-000000000001',
+  appId: 'platform-db-migrate-app',
+  appVersion: '0.1.0',
+  traceId: '4bf92f3577b34da6a3ce929d0e0e4736',
+};
 
 interface Case {
   folder: string;
+  url: string;
   db: Database;
 }
 
 let testDatabase: TestDatabase | undefined;
 let current: Case | undefined;
+let second: Database | undefined;
 
-// Each case gets its own folder and database, so no case sees another's files or history (critique R1-C1)
+// Each case gets its own folder and database, so no case sees another's files or history (critique R1-C1). The
+// sys schema is made here as the tenant bootstrap would make it (spec 011 contracts/roles.md step 4).
 async function newCase(): Promise<Case> {
   const folder = await mkdtemp(join(tmpdir(), 'migrations-'));
   await cp(FIXTURES, folder, { recursive: true });
   testDatabase = await createTestDatabase();
-  current = { folder, db: createDatabase({ url: testDatabase.url }) };
+  current = { folder, url: testDatabase.url, db: createDatabase({ url: testDatabase.url }) };
+  await current.db.execute(sql`CREATE SCHEMA sys`);
   return current;
 }
 
+function finIn(folder: string) {
+  return { folder, domain: 'fin', identity: IDENTITY, extensions: [] };
+}
+
 afterEach(async () => {
+  await second?.close();
+  second = undefined;
   await current?.db.close();
   await testDatabase?.drop();
   if (current) await rm(current.folder, { recursive: true, force: true });
@@ -39,8 +63,11 @@ async function tableExists(db: Database, table: string): Promise<unknown[]> {
   return db.query(sql`SELECT to_regclass(${table}) IS NOT NULL AS value`, parseValue);
 }
 
-async function recordedVersions(db: Database): Promise<unknown[]> {
-  return db.query(sql`SELECT version AS value FROM schema_migrations ORDER BY version`, parseValue);
+async function recordedVersions(db: Database, domain = 'fin'): Promise<unknown[]> {
+  return db.query(
+    sql`SELECT version AS value FROM sys.schema_migrations WHERE domain = ${domain} ORDER BY version`,
+    parseValue,
+  );
 }
 
 async function migrationError(promise: Promise<unknown>): Promise<MigrationError> {
@@ -55,26 +82,57 @@ async function migrationError(promise: Promise<unknown>): Promise<MigrationError
 
 test('an empty database gets every migration, in order, each recorded', async () => {
   const { folder, db } = await newCase();
-  expect(await migrate(db, { folder })).toEqual({ applied: [SAMPLE] });
+  expect(await migrate(db, finIn(folder))).toEqual({ applied: [SAMPLE] });
   expect(await tableExists(db, 'sample_records')).toEqual([true]);
   const checksum = createHash('sha256')
     .update(await readFile(join(folder, SAMPLE), 'utf8'))
     .digest('hex');
-  expect(await db.query(sql`SELECT checksum AS value FROM schema_migrations`, parseValue)).toEqual([checksum]);
+  expect(await db.query(sql`SELECT checksum AS value FROM sys.schema_migrations`, parseValue)).toEqual([checksum]);
 });
 
 test('a second run changes nothing and reports nothing applied', async () => {
   const { folder, db } = await newCase();
-  await migrate(db, { folder });
-  expect(await migrate(db, { folder })).toEqual({ applied: [] });
+  await migrate(db, finIn(folder));
+  expect(await migrate(db, finIn(folder))).toEqual({ applied: [] });
   expect(await recordedVersions(db)).toEqual([1]);
+});
+
+test('two runs started together apply each migration once (spec 011 FR-029)', async () => {
+  const { folder, url, db } = await newCase();
+  await writeFile(join(folder, '0002_second.sql'), 'CREATE TABLE second_table (id integer);');
+  // A second pool stands in for a second process migrating the same database
+  second = createDatabase({ url });
+  const [first, other] = await Promise.all([migrate(db, finIn(folder)), migrate(second, finIn(folder))]);
+  expect([...first.applied, ...other.applied].sort()).toEqual([SAMPLE, '0002_second.sql']);
+  expect(await recordedVersions(db)).toEqual([1, 2]);
+});
+
+test('two runs started together with different SQL for one version: one applies it, the other fails (PR #149 review)', async () => {
+  const { folder, url, db } = await newCase();
+  await migrate(db, finIn(folder));
+  const otherFolder = await mkdtemp(join(tmpdir(), 'migrations-other-'));
+  try {
+    await cp(FIXTURES, otherFolder, { recursive: true });
+    await writeFile(join(folder, '0002_second.sql'), 'CREATE TABLE second_a (id integer);');
+    await writeFile(join(otherFolder, '0002_second.sql'), 'CREATE TABLE second_b (id integer);');
+    second = createDatabase({ url });
+    // Whichever run reads the history second is refused, before the lock or inside it
+    const results = await Promise.allSettled([migrate(db, finIn(folder)), migrate(second, finIn(otherFolder))]);
+    const failures = results.flatMap((result) => (result.status === 'rejected' ? [result.reason] : []));
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toBeInstanceOf(MigrationError);
+    expect(failures[0]).toMatchObject({ migration: '0002_second.sql', message: '0002_second.sql changed after it was applied' });
+    expect(await recordedVersions(db)).toEqual([1, 2]);
+  } finally {
+    await rm(otherFolder, { recursive: true, force: true });
+  }
 });
 
 test('a failing migration leaves none of its changes and is not recorded; earlier ones stay', async () => {
   const { folder, db } = await newCase();
   await writeFile(join(folder, '0002_good.sql'), 'CREATE TABLE good_table (id integer);');
   await writeFile(join(folder, '0003_bad.sql'), 'CREATE TABLE bad_table (id integer);\nSELECT 1 / 0;');
-  const error = await migrationError(migrate(db, { folder }));
+  const error = await migrationError(migrate(db, finIn(folder)));
   expect(error.migration).toBe('0003_bad.sql');
   expect(error.message).toContain('division by zero');
   expect(await tableExists(db, 'good_table')).toEqual([true]);
@@ -84,19 +142,19 @@ test('a failing migration leaves none of its changes and is not recorded; earlie
 
 test('a recorded migration missing from the folder stops the run before anything is applied', async () => {
   const { folder, db } = await newCase();
-  await migrate(db, { folder });
+  await migrate(db, finIn(folder));
   await unlink(join(folder, SAMPLE));
   await writeFile(join(folder, '0002_next.sql'), 'CREATE TABLE next_table (id integer);');
-  expect((await migrationError(migrate(db, { folder }))).migration).toBe(SAMPLE);
+  expect((await migrationError(migrate(db, finIn(folder)))).migration).toBe(SAMPLE);
   expect(await tableExists(db, 'next_table')).toEqual([false]);
 });
 
 test('an applied migration whose content changed stops the run before anything is applied', async () => {
   const { folder, db } = await newCase();
-  await migrate(db, { folder });
+  await migrate(db, finIn(folder));
   await writeFile(join(folder, SAMPLE), 'CREATE TABLE changed_table (id integer);');
   await writeFile(join(folder, '0002_next.sql'), 'CREATE TABLE next_table (id integer);');
-  expect((await migrationError(migrate(db, { folder }))).migration).toBe(SAMPLE);
+  expect((await migrationError(migrate(db, finIn(folder)))).migration).toBe(SAMPLE);
   expect(await tableExists(db, 'next_table')).toEqual([false]);
   expect(await recordedVersions(db)).toEqual([1]);
 });
@@ -104,8 +162,77 @@ test('an applied migration whose content changed stops the run before anything i
 test('a migration older than one already applied stops the run (critique R1-C3)', async () => {
   const { folder, db } = await newCase();
   await writeFile(join(folder, '0003_later.sql'), 'CREATE TABLE later_table (id integer);');
-  await migrate(db, { folder });
+  await migrate(db, finIn(folder));
   await writeFile(join(folder, '0002_late.sql'), 'CREATE TABLE late_table (id integer);');
-  expect((await migrationError(migrate(db, { folder }))).migration).toBe('0002_late.sql');
+  expect((await migrationError(migrate(db, finIn(folder)))).migration).toBe('0002_late.sql');
   expect(await tableExists(db, 'late_table')).toEqual([false]);
+});
+
+test('two domains keep separate histories, and each may use the same version', async () => {
+  const { folder, db } = await newCase();
+  const iamFolder = await mkdtemp(join(tmpdir(), 'migrations-iam-'));
+  try {
+    await writeFile(join(iamFolder, '0001_create_people.sql'), 'CREATE TABLE people (id integer);');
+    expect(await migrate(db, { folder: iamFolder, domain: 'iam', identity: IDENTITY, extensions: [] })).toEqual({
+      applied: ['0001_create_people.sql'],
+    });
+    expect(await migrate(db, finIn(folder))).toEqual({ applied: [SAMPLE] });
+    expect(await recordedVersions(db, 'iam')).toEqual([1]);
+    expect(await recordedVersions(db, 'fin')).toEqual([1]);
+  } finally {
+    await rm(iamFolder, { recursive: true, force: true });
+  }
+});
+
+test('the history row and the rows a migration writes record the identity (spec 011 FR-048)', async () => {
+  const { folder, db } = await newCase();
+  await writeFile(
+    join(folder, '0002_seed.sql'),
+    `CREATE TABLE seeded (id integer, created_by_user_id uuid NOT NULL DEFAULT current_setting('ctx.user_id')::uuid);
+     INSERT INTO seeded (id) VALUES (1);`,
+  );
+  await migrate(db, finIn(folder));
+  const history = await db.query(
+    sql`SELECT json_build_object('user', created_by_user_id, 'app', created_by_app_id,
+          'version', created_by_app_version, 'trace', trace_id, 'role', created_by_db_role = current_user) AS value
+        FROM sys.schema_migrations WHERE version = 2`,
+    parseValue,
+  );
+  expect(history).toEqual([
+    { user: IDENTITY.userId, app: IDENTITY.appId, version: IDENTITY.appVersion, trace: IDENTITY.traceId, role: true },
+  ]);
+  expect(await db.query(sql`SELECT created_by_user_id::text AS value FROM seeded`, parseValue)).toEqual([
+    IDENTITY.userId,
+  ]);
+});
+
+test('the extensions are installed into sys before the files run, and a second run keeps them (issue #140)', async () => {
+  const { folder, db } = await newCase();
+  await writeFile(join(folder, '0002_uses_trgm.sql'), 'CREATE TABLE trgm_table (word text);\nCREATE INDEX trgm_idx ON trgm_table USING GIN (word sys.gin_trgm_ops);');
+  const options = { ...finIn(folder), extensions: ['pg_trgm'] };
+  expect(await migrate(db, options)).toEqual({ applied: [SAMPLE, '0002_uses_trgm.sql'] });
+  expect(await migrate(db, options)).toEqual({ applied: [] });
+  const installed = sql`SELECT n.nspname AS value FROM pg_extension e JOIN pg_namespace n ON n.oid = e.extnamespace WHERE e.extname = 'pg_trgm'`;
+  expect(await db.query(installed, parseValue)).toEqual(['sys']);
+});
+
+test('an invalid trace id is refused before anything runs', async () => {
+  const { folder, db } = await newCase();
+  await expect(migrate(db, { ...finIn(folder), identity: { ...IDENTITY, traceId: 'not-hex' } })).rejects.toThrow(
+    TypeError,
+  );
+  expect(await tableExists(db, 'sys.schema_migrations')).toEqual([false]);
+});
+
+test.each([
+  ['UPDATE', sql`UPDATE sys.schema_migrations SET name = 'changed'`],
+  ['DELETE', sql`DELETE FROM sys.schema_migrations`],
+  ['TRUNCATE', sql`TRUNCATE sys.schema_migrations`],
+])('%s on the history is refused, even for its owner (critique R5-C7)', async (_label, statement) => {
+  const { folder, db } = await newCase();
+  await migrate(db, finIn(folder));
+  const refused = db.execute(statement);
+  await expect(refused).rejects.toBeInstanceOf(DatabaseQueryError);
+  await expect(refused).rejects.toMatchObject({ code: '42501' });
+  expect(await recordedVersions(db)).toEqual([1]);
 });

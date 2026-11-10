@@ -9,6 +9,8 @@ export interface SlotProps {
   basePath: string;
   /** The current path; read at mount time only. */
   path: string;
+  /** The entry's registry config, passed to `mount` as is. */
+  config: Readonly<Record<string, string>>;
 }
 
 // A failing unmount must not block the navigation that caused it; the container is removed regardless
@@ -21,7 +23,7 @@ function safeUnmount(module: MicroFrontendModule, element: HTMLElement, name: st
 }
 
 /** Mounts one micro-frontend into its own container; render with `key={entry.id}`. */
-export function Slot({ module, name, basePath, path }: SlotProps) {
+export function Slot({ module, name, basePath, path, config }: SlotProps) {
   const container = useRef<HTMLDivElement>(null);
   const navigate = useNavigate();
   // useNavigate changes identity per render; the mount effect must not depend on it (it would remount)
@@ -41,6 +43,7 @@ export function Slot({ module, name, basePath, path }: SlotProps) {
         path: latest.current.path,
         navigate: (to) => void latest.current.navigate({ to }),
         onError: (error) => setFailure({ error }),
+        config,
       });
     } catch (error) {
       // Let the micro-frontend release whatever it set up before failing; unmounting a never-mounted container is a no-op
@@ -49,7 +52,7 @@ export function Slot({ module, name, basePath, path }: SlotProps) {
       return undefined;
     }
     return () => safeUnmount(module, element, name);
-  }, [module, basePath, name]);
+  }, [module, basePath, name, config]);
 
   // Error boundaries do not see errors raised in effects or callbacks; rethrowing while rendering hands them to the route's error view
   if (failure) throw failure.error instanceof Error ? failure.error : new Error(String(failure.error));

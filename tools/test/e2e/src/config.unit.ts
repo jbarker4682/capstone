@@ -56,6 +56,16 @@ describe('createE2EConfig', () => {
     expectTypeOf({ cdn: {} }).toExtend<E2EConfigOptions>();
   });
 
+  it('starts no web server and has no base URL for a command-line job', () => {
+    const config = createE2EConfig({});
+    expect(config.webServer).toBeUndefined();
+    expect(config.use?.baseURL).toBeUndefined();
+    expect(config.testDir).toBe('tests/e2e');
+    expectTypeOf({}).toExtend<E2EConfigOptions>();
+    // Services start after the main server, so a job without one has none
+    expectTypeOf({ services: [webServer] }).not.toExtend<E2EConfigOptions>();
+  });
+
   it.skipIf(existsSync(firefox.executablePath()))('fails fast when an opted-in browser is missing', () => {
     expect(() => createE2EConfig({ webServer, browsers: ['firefox'] })).toThrow(BROWSER_MISSING('firefox'));
   });

@@ -32,3 +32,6 @@ graphify-out/
 
 # logs
 *.log
+
+# local tenant secrets written by db-migrate secrets-init (ADR 0043)
+apps/platform/db-migrate/app/.local/

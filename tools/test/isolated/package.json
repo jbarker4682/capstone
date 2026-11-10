@@ -28,6 +28,10 @@
       "types": "./.out-tsc/functional/config.d.ts",
       "default": "./src/functional/config.ts"
     },
+    "./css": {
+      "types": "./.out-tsc/css.d.ts",
+      "default": "./src/css.ts"
+    },
     "./postgres": {
       "types": "./.out-tsc/postgres/index.d.ts",
       "default": "./src/postgres/index.ts"
@@ -61,6 +65,7 @@
     "@vitejs/plugin-react": "6.1.2",
     "@vitest/browser-playwright": "catalog:",
     "axe-core": "catalog:",
+    "css-tree": "catalog:",
     "jsdom": "^30",
     "pg": "catalog:",
     "playwright": "catalog:",
@@ -72,6 +77,7 @@
     "vitest-browser-react": "2.3.0"
   },
   "devDependencies": {
+    "@types/css-tree": "catalog:",
     "@types/pg": "catalog:",
     "@types/react": "catalog:",
     "@types/react-dom": "catalog:",

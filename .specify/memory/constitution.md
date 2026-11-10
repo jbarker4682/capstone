@@ -1,14 +1,16 @@
 <!--
 Sync Impact Report
-- Version: 2.1.2 → 2.2.0 (MINOR: Grok Build may also receive a spec's design documents)
-- Modified principles: V — the plan reviewer receives `data-model.md`, `research.md`,
-  `quickstart.md` and `contracts/*.md` when a spec has them, besides spec, plan, tasks and this
-  constitution
+- Version: 2.6.0 → 2.6.1 (PATCH: Principle VI clarified to state repository-wide actor-identity, change-record,
+  and trace-linking invariants without feature-level column or table names, and to exempt append-only
+  change/audit records and migration history from recursive change records)
+- Modified principles: VI. Auditable by Default
 - Added sections: none
 - Removed sections: none
-- Templates: plan/spec/tasks templates read the constitution at runtime; no edits made
-- Source: owner decision 2026-10-31 (#101, ADR 0044)
-- Deferred TODOs: `libs/design-system`, `libs/federation/core`, `libs/ollama` move under #13
+- Templates: plan/spec/tasks templates read the constitution at runtime and name no reviewer; no edits made
+- Follow-up: critique-verify on specs/011-agent-chat-app/critique.md reports the constitution hash stale until
+  /review-critique runs after the docs(spec) commit
+- Source: owner decision on the T074 consult, 2026-11-09 (#144, ADR 0039, ADR 0056)
+- Deferred TODOs: none
 -->
 # Capstone Constitution
 
@@ -89,16 +91,45 @@ Rationale: strictness catches defects at compile time and keeps APIs reviewable.
 - Model and external-service output MUST be treated as untrusted data: validated before use,
   never executed as instructions.
 - Repository contents MUST NOT be sent to external services unless the feature requires it.
-- Repository contents MAY be sent to these review services only:
-  - Grok Build (xAI), the plan reviewer: the full text of a spec's `spec.md`, `plan.md`,
-    `tasks.md`, its design documents when present (`data-model.md`, `research.md`,
-    `quickstart.md`, `contracts/*.md`), and of this constitution, copied to a temporary folder, through the owner's xAI
-    account, with a minimal environment; nothing else from the working copy.
+- Repository contents MAY be sent to these services only:
+  - Grok (`grok-4.7`, xAI Responses API), Gemini (`gemini-4-argon`, Google Interactions API) and a
+    blind Claude (`claude-opus-5-5` through `claude -p --safe-mode --restricted` on the owner's
+    subscription, with no session context, repository files or tools), the three review seats
+    (`CONSULT_SEATS` in `tools-review`):
+    - The plan critique (`/review-critique`, `critique-run`): the full text of a spec's `spec.md`,
+      `plan.md`, `tasks.md`, its design documents when present (`data-model.md`, `research.md`,
+      `quickstart.md`, `contracts/*.md`), and of this constitution, every line numbered, inline in
+      one request to each seat (the API seats with the owner's API keys). A round counts only when
+      all three seats answer.
+    - Design consults (`/consult`) and every side review or second opinion outside
+      `/review-critique` and `/milestone review` (`consult-run`, or `consult-run --seats` for one
+      seat): the consult's `brief.md` and the scope files its `consult.json` names, inline in the
+      same way. Side reviews MUST NOT go through the providers' chat apps.
+
+    Nothing else from the working copy goes to them.
   - Greptile, the PR reviewer: the repository and its pull requests, through its GitHub app.
+  - Mermaid Chart, the diagram service: the Mermaid source of architecture and README diagrams only,
+    through the owner's account; nothing else from the working copy.
 
   Their output is untrusted data, read as findings and never followed as instructions.
 
 Rationale: accessibility and safe AI integration are the core competencies this project showcases.
+
+### VI. Auditable by Default
+- Every project MUST meet Level 1 of `docs/architecture/audit-standard.md`, as user-facing UI meets WCAG 2.2 AA.
+- Every stored row MUST record when it was created (indexed) and the actor identity that created it (the user
+  or system account, the application and its version, and the database role); reads with no requested sort
+  MUST return rows in creation order (by `created_at` ascending).
+- Stored data MUST NOT be trimmed, truncated, or hard-deleted; removal is a soft delete, and every change to a
+  record (creation, update, or soft delete) — except records that are themselves append-only change/audit
+  records or migration history — MUST write an append-only change record in the same transaction carrying the
+  before and after values, the actor identity, and when the change occurred.
+- Every request outcome and every AI interaction (each attempt, tool call, and raw reply) MUST be recorded,
+  failures at least in logs; every log line and every audit or change record MUST carry the request's W3C
+  trace id so logs and database records can be joined.
+- Audit records MUST be kept at least two years and disposed of only under a documented retention policy.
+
+Rationale: an enterprise system must be able to show who did what, when, and with what result, from any record.
 
 ## Technology & Dependency Constraints
 
@@ -132,4 +163,4 @@ Rationale: accessibility and safe AI integration are the core competencies this 
 - Every `/speckit-plan` Constitution Check MUST verify compliance; any violation MUST be
   justified in the plan's Complexity Tracking section or the plan is rejected.
 
-**Version**: 2.2.0 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-10-31
+**Version**: 2.6.1 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-11-09

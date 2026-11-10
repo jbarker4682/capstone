@@ -1,0 +1,29 @@
+{
+  "name": "platform-chat-app",
+  "version": "0.0.1",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --pretty false",
+    "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
+    "unit": "vitest run --passWithNoTests",
+    "build": "build node"
+  },
+  "nx": {
+    "tags": ["scope:chat", "type:app", "runtime:node"]
+  },
+  "dependencies": {
+    "ollama-lib": "workspace:*",
+    "platform-shared-logging": "workspace:*",
+    "platform-shared-postgres": "workspace:*",
+    "runtime-agnostic-chat-contracts": "workspace:*",
+    "zod": "catalog:"
+  },
+  "devDependencies": {
+    "tools-build": "workspace:*",
+    "tools-lint": "workspace:*",
+    "tools-test-isolated": "workspace:*"
+  }
+}

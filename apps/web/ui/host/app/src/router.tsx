@@ -24,6 +24,9 @@ export interface HostContext {
   loader: Loader;
 }
 
+// One shared object: Slot remounts when its config changes identity
+const EMPTY_CONFIG: Readonly<Record<string, string>> = Object.freeze({});
+
 const rootRoute = createRootRouteWithContext<HostContext>()({
   loader: async ({ context }) => {
     const { registry, applied } = await context.registry;
@@ -102,7 +105,7 @@ const entryRoute = createRoute({
     return (
       <>
         <h1>{entry.name}</h1>
-        <Slot key={entry.id} module={module} name={entry.name} basePath={basePath} path={path} />
+        <Slot key={entry.id} module={module} name={entry.name} basePath={basePath} path={path} config={entry.config ?? EMPTY_CONFIG} />
       </>
     );
   },

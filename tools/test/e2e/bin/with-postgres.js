@@ -1,0 +1,6 @@
+#!/usr/bin/env node
+
+// tools/test/e2e/bin/with-postgres.js: `with-postgres [--url-env <NAME>] [--secrets-dir-env <NAME>] [--setup <command>] [--seed <file.sql>] -- <command...>` runs a command against a throwaway PostgreSQL
+import { main } from '../src/with-postgres.ts';
+
+await main();

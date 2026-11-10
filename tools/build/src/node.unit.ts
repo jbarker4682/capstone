@@ -3,7 +3,7 @@ import type { ResolvedConfig } from './config.ts';
 import { nodeOptions } from './node.ts';
 
 const cwd = '/repo/apps/platform/svc';
-const config: ResolvedConfig = { type: 'node', cwd, entry: join(cwd, 'src/main.ts'), chunks: [], assetInlineLimit: 8192, federation: false };
+const config: ResolvedConfig = { type: 'node', cwd, entry: join(cwd, 'src/main.ts'), chunks: [], assetInlineLimit: 8192, federation: false, bundleDependencies: false, external: [], files: [] };
 
 describe('nodeOptions', () => {
   it('builds an unminified SSR entry with separate source maps', () => {

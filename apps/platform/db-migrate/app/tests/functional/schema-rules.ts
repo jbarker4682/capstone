@@ -1,0 +1,212 @@
+import { groupsOf, type DomainDescriptor } from 'platform-shared-iam-data';
+import { DB_MIGRATOR_GROUP, sql } from 'platform-shared-postgres';
+import {
+  INSTALLED_DOMAINS,
+  login,
+  migrateTenant,
+  newTenant,
+  open,
+  type Installed,
+} from './installed-tenant.ts';
+
+// SC-003 for every table, present and future: each rule is checked against the installed catalog, derived from the
+// injected domain descriptors so a new domain or table is covered without hard-coding schema, role, or table lists.
+
+const IDENTITY = ['created_at', 'created_by_user_id', 'created_by_app_id', 'created_by_app_version', 'created_by_db_role'];
+const UPDATED = ['updated_at', 'updated_by_user_id', 'updated_by_app_id', 'updated_by_app_version', 'updated_by_db_role'];
+const USER_DATA_POLICIES = ['read_accessible_non_deleted', 'read_accessible_all', 'insert_own', 'update_accessible', 'audit_read_every_user'];
+const FORBIDDEN = ['DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
+// pg_trigger.tgtype bits (PostgreSQL's TRIGGER_TYPE_*)
+const ROW = 1;
+const BEFORE = 2;
+const DELETE = 8;
+const TRUNCATE = 32;
+
+interface ForeignKey {
+  readonly column: string;
+  readonly references: string;
+}
+
+interface Table {
+  readonly name: string;
+  readonly rls: boolean;
+  readonly force_rls: boolean;
+  readonly columns: string[];
+  readonly leading_index_columns: string[];
+  readonly trigram_columns: string[];
+  readonly foreign_keys: ForeignKey[];
+  readonly policies: string[];
+  readonly refusal_triggers: number[];
+  readonly forbidden_privileges: string[];
+}
+
+// The app has no schema library, so rows are checked by hand, as install.test.ts does
+function field(row: unknown, key: string): unknown {
+  return typeof row === 'object' && row !== null ? Reflect.get(row, key) : undefined;
+}
+
+function texts(row: unknown, key: string): string[] {
+  const value = field(row, key);
+  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) throw new TypeError(`expected text[] in ${key}`);
+  return value;
+}
+
+function textOf(row: unknown, key: string): string {
+  const value = field(row, key);
+  if (typeof value !== 'string') throw new TypeError(`expected text in ${key}`);
+  return value;
+}
+
+function flag(row: unknown, key: string): boolean {
+  const value = field(row, key);
+  if (typeof value !== 'boolean') throw new TypeError(`expected a boolean in ${key}`);
+  return value;
+}
+
+function tableRow(row: unknown): Table {
+  const keys = field(row, 'foreign_keys');
+  const types = field(row, 'refusal_triggers');
+  if (!Array.isArray(keys) || !Array.isArray(types) || !types.every((type) => typeof type === 'number')) {
+    throw new TypeError('expected foreign_keys and refusal_triggers arrays');
+  }
+  return {
+    name: textOf(row, 'name'),
+    rls: flag(row, 'rls'),
+    force_rls: flag(row, 'force_rls'),
+    columns: texts(row, 'columns'),
+    leading_index_columns: texts(row, 'leading_index_columns'),
+    trigram_columns: texts(row, 'trigram_columns'),
+    foreign_keys: keys.map((key: unknown) => ({ column: textOf(key, 'column'), references: textOf(key, 'references') })),
+    policies: texts(row, 'policies'),
+    refusal_triggers: types,
+    forbidden_privileges: texts(row, 'forbidden_privileges'),
+  };
+}
+
+async function defaultSetup(domains: readonly DomainDescriptor[]): Promise<Installed> {
+  const installed = await newTenant(domains);
+  await migrateTenant(installed);
+  return installed;
+}
+
+/**
+ * Registers the eight T054 whole-schema catalog checks for `domains`. When `prepare` is passed (as in
+ * `schema-change.test.ts`), it reuses that already-migrated tenant; otherwise it installs a fresh tenant.
+ */
+export function schemaRules(
+  domains: readonly DomainDescriptor[] = INSTALLED_DOMAINS,
+  prepare: () => Promise<Installed> = () => defaultSetup(domains),
+): void {
+  const schemas = [...new Set(domains.map((domain) => domain.name)), 'sys'];
+  const roles = [DB_MIGRATOR_GROUP, ...groupsOf(domains)];
+  const expectedUserData = domains.flatMap((domain) => domain.userDataTables).sort();
+  const matched = domains.flatMap((domain) => domain.matchedColumns);
+
+  let tables: Table[];
+
+  beforeAll(async () => {
+    const installed = await prepare();
+    const auditor = open(login(installed.tenant, 'audit_reader'));
+    // One row per table with every catalog fact the rules need; single-column foreign keys only, which is all the
+    // helpers make
+    tables = await auditor.query(
+      sql`SELECT n.nspname || '.' || c.relname AS name, c.relrowsecurity AS rls, c.relforcerowsecurity AS force_rls,
+        ARRAY(SELECT a.attname::text FROM pg_attribute a WHERE a.attrelid = c.oid AND a.attnum > 0 AND NOT a.attisdropped) AS columns,
+        ARRAY(SELECT a.attname::text FROM pg_index i JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
+          WHERE i.indrelid = c.oid) AS leading_index_columns,
+        ARRAY(SELECT a.attname::text FROM pg_index i
+          JOIN pg_class ic ON ic.oid = i.indexrelid JOIN pg_am am ON am.oid = ic.relam
+          JOIN pg_opclass oc ON oc.oid = i.indclass[0]
+          JOIN pg_attribute a ON a.attrelid = i.indrelid AND a.attnum = i.indkey[0]
+          WHERE i.indrelid = c.oid AND am.amname = 'gin' AND oc.opcname = 'gin_trgm_ops' AND oc.opcnamespace = 'sys'::regnamespace) AS trigram_columns,
+        COALESCE((SELECT jsonb_agg(jsonb_build_object('column', a.attname, 'references', fn.nspname || '.' || f.relname))
+          FROM pg_constraint k
+          JOIN pg_attribute a ON a.attrelid = k.conrelid AND a.attnum = k.conkey[1]
+          JOIN pg_class f ON f.oid = k.confrelid JOIN pg_namespace fn ON fn.oid = f.relnamespace
+          WHERE k.conrelid = c.oid AND k.contype = 'f' AND cardinality(k.conkey) = 1), '[]'::jsonb) AS foreign_keys,
+        ARRAY(SELECT p.polname::text FROM pg_policy p WHERE p.polrelid = c.oid) AS policies,
+        ARRAY(SELECT g.tgtype::integer FROM pg_trigger g WHERE g.tgrelid = c.oid AND g.tgfoid = 'sys.refuse_change()'::regprocedure) AS refusal_triggers,
+        ARRAY(SELECT r.role || ' ' || p.privilege FROM unnest(${roles}::text[]) AS r(role)
+          CROSS JOIN unnest(${FORBIDDEN}::text[]) AS p(privilege) WHERE has_table_privilege(r.role, c.oid, p.privilege)) AS forbidden_privileges
+        FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace
+        WHERE n.nspname = ANY(${schemas}::text[]) AND c.relkind IN ('r', 'p') ORDER BY 1`,
+      tableRow,
+    );
+  });
+
+  const isChange = (table: Table) => table.name.endsWith('_changes');
+  const isSystem = (table: Table) => table.name.startsWith('sys.');
+  const records = () => tables.filter((table) => !isChange(table) && !isSystem(table));
+  const changeTables = () => tables.filter(isChange);
+  const isUserData = (table: Table) => table.columns.includes('owner_user_id');
+
+  /** The change tables of a record table: `<record>_changes` in its schema, whose `<record>_id` references it. */
+  function changesOf(record: Table): Table[] {
+    return changeTables().filter((change) => {
+      const recordId = `${change.name.slice(change.name.indexOf('.') + 1, -'_changes'.length)}_id`;
+      return (
+        change.name.startsWith(record.name.slice(0, record.name.indexOf('.') + 1)) &&
+        change.foreign_keys.some((key) => key.column === recordId && key.references === record.name)
+      );
+    });
+  }
+
+  const missing = (table: Table, wanted: readonly string[], have: readonly string[]) =>
+    wanted.filter((name) => !have.includes(name)).map((name) => `${table.name} ${name}`);
+
+  test('the catalog holds record tables, change tables, and sys.schema_migrations', () => {
+    expect(records().length).toBeGreaterThan(0);
+    expect(changeTables()).toHaveLength(records().length);
+    expect(tables.filter(isSystem).map((table) => table.name)).toEqual(['sys.schema_migrations']);
+  });
+
+  test('every table has the five identity columns and an index on created_at', () => {
+    expect(tables.flatMap((table) => missing(table, IDENTITY, table.columns))).toEqual([]);
+    expect(tables.filter((table) => !table.leading_index_columns.includes('created_at')).map((table) => table.name)).toEqual([]);
+  });
+
+  test('every record table has the five updated columns, and every *_by_user_id column references iam.users', () => {
+    expect(records().flatMap((table) => missing(table, UPDATED, table.columns))).toEqual([]);
+    const unreferenced = records().flatMap((table) =>
+      table.columns
+        .filter((column) => column.endsWith('_by_user_id'))
+        .filter((column) => !table.foreign_keys.some((key) => key.column === column && key.references === 'iam.users'))
+        .map((column) => `${table.name} ${column}`),
+    );
+    expect(unreferenced).toEqual([]);
+  });
+
+  test("every text dimension has the matcher's index, and the code's record tables are the catalog's", () => {
+    expect(matched.map((entry) => entry.table).sort()).toEqual(records().map((table) => table.name));
+    expect(matched.flatMap((entry) => entry.columns).length).toBeGreaterThan(0);
+    const unindexed = matched.flatMap((entry) => {
+      const table = tables.find((each) => each.name === entry.table);
+      return entry.columns.filter((column) => !table?.trigram_columns.includes(column)).map((column) => `${entry.table} ${column}`);
+    });
+    expect(unindexed).toEqual([]);
+  });
+
+  test('every record table has one change table, with trace_id and span_id and an index on trace_id', () => {
+    expect(records().filter((table) => changesOf(table).length !== 1).map((table) => table.name)).toEqual([]);
+    expect(changeTables().flatMap((table) => missing(table, ['trace_id', 'span_id'], table.columns))).toEqual([]);
+    expect(changeTables().filter((table) => !table.leading_index_columns.includes('trace_id')).map((table) => table.name)).toEqual([]);
+  });
+
+  test('every user-data table forces row-level security with its policies, and its change table has its read policy', () => {
+    const userData = records().filter(isUserData);
+    expect(userData.map((table) => table.name)).toEqual(expectedUserData);
+    expect(userData.filter((table) => !table.rls || !table.force_rls).map((table) => table.name)).toEqual([]);
+    expect(userData.flatMap((table) => missing(table, USER_DATA_POLICIES, table.policies))).toEqual([]);
+    expect(userData.flatMap((table) => changesOf(table).flatMap((change) => missing(change, ['read_accessible_changes'], change.policies)))).toEqual([]);
+  });
+
+  test('no group role holds DELETE, TRUNCATE, REFERENCES, or TRIGGER on any table', () => {
+    expect(tables.flatMap((table) => table.forbidden_privileges.map((held) => `${table.name}: ${held}`))).toEqual([]);
+  });
+
+  test('every table has a BEFORE DELETE row trigger and a BEFORE TRUNCATE trigger that refuse (critique R7-C2)', () => {
+    const has = (table: Table, bits: number) => table.refusal_triggers.some((type) => (type & bits) === bits);
+    expect(tables.filter((table) => !has(table, BEFORE | ROW | DELETE)).map((table) => table.name)).toEqual([]);
+    expect(tables.filter((table) => !has(table, BEFORE | TRUNCATE)).map((table) => table.name)).toEqual([]);
+  });
+}

@@ -4,7 +4,7 @@ import { buildDir, defaultCdn, findWorkspaceRoot } from './paths.ts';
 import { publish } from './publish.ts';
 import { publishPackage } from './publish-package.ts';
 import { release } from './release.ts';
-import { createCdnServer } from './serve.ts';
+import { createCdnServer, parseRoutes } from './serve.ts';
 
 export type Command = 'publish' | 'publish-package' | 'release' | 'serve-cdn';
 
@@ -43,11 +43,15 @@ function runRelease(args: string[], cwd: string): void {
 }
 
 function runServe(args: string[], cwd: string): void {
-  const { values } = parseArgs({ args, options: { dir: { type: 'string' }, port: { type: 'string' } } });
+  const { values } = parseArgs({
+    args,
+    options: { dir: { type: 'string' }, port: { type: 'string' }, route: { type: 'string', multiple: true } },
+  });
   const dir = values.dir === undefined ? defaultCdn(findWorkspaceRoot(cwd)) : resolve(cwd, values.dir);
   const port = values.port === undefined ? DEFAULT_PORT : Number(values.port);
   if (!Number.isInteger(port) || port <= 0) throw new Error(`serve-cdn: --port must be a port number, not ${values.port}`);
-  createCdnServer(dir).listen(port, '127.0.0.1', () => console.log(`serving ${dir} at http://127.0.0.1:${port}`));
+  const routes = parseRoutes(values.route ?? []);
+  createCdnServer(dir, routes).listen(port, '127.0.0.1', () => console.log(`serving ${dir} at http://127.0.0.1:${port}`));
 }
 
 const COMMANDS: Record<Command, (args: string[], cwd: string) => void> = {

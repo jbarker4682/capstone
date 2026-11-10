@@ -30,4 +30,12 @@ describe('applyOverrides', () => {
     expect(result.registry.entries.map((e) => e.location)).toEqual(['/chat/2.0.0/', '/docs/1.0.0/']);
     expect(registry.entries[0]?.location).toBe('/chat/1.0.0/');
   });
+
+  it('keeps the overridden entry\'s config', () => {
+    const registry = parseRegistry({
+      version: 1,
+      entries: [{ id: 'chat', name: 'Chat', path: '/capstone/chat', location: '/chat/1.0.0/', config: { apiUrl: '/api' } }],
+    });
+    expect(applyOverrides(registry, { chat: '/chat/2.0.0/' }).registry.entries[0]?.config).toEqual({ apiUrl: '/api' });
+  });
 });

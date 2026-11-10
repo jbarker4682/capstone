@@ -13,7 +13,8 @@
       "name": "Nav sample",
       "path": "/capstone/nav",
       "location": "/nav-sample/0.0.1/",
-      "description": "Inner links and navigate for the navigation tests"
+      "description": "Inner links and navigate for the navigation tests",
+      "config": { "greeting": "hello" }
     },
     {
       "id": "no-unmount",

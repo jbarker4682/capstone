@@ -1,0 +1,44 @@
+{
+  "name": "platform-db-migrate-app",
+  "version": "0.0.1",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --pretty false",
+    "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
+    "unit": "vitest run --passWithNoTests",
+    "typecheck-functional": "tsc -p tsconfig.functional.json --pretty false",
+    "functional": "vitest run --config vitest.functional.config.ts",
+    "build": "build node",
+    "db-up": "sh dev/db.sh up",
+    "db-install": "sh dev/db.sh install",
+    "db-seed": "sh dev/db.sh seed",
+    "db-down": "sh dev/db.sh down",
+    "db-quickstart": "sh dev/db.sh quickstart",
+    "db-recreate": "sh dev/db.sh recreate"
+  },
+  "nx": {
+    "tags": ["scope:db-migrate", "type:app", "runtime:node"],
+    "targets": {
+      "db-up": { "cache": false, "dependsOn": ["build"] },
+      "db-install": { "cache": false, "dependsOn": ["build"] },
+      "db-seed": { "cache": false },
+      "db-down": { "cache": false },
+      "db-quickstart": { "cache": false, "dependsOn": ["build"] },
+      "db-recreate": { "cache": false, "dependsOn": ["build"] }
+    }
+  },
+  "dependencies": {
+    "platform-shared-fin-data": "workspace:*",
+    "platform-shared-iam-data": "workspace:*",
+    "platform-shared-logging": "workspace:*",
+    "platform-shared-postgres": "workspace:*"
+  },
+  "devDependencies": {
+    "tools-build": "workspace:*",
+    "tools-lint": "workspace:*",
+    "tools-test-isolated": "workspace:*"
+  }
+}

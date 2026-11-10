@@ -12,10 +12,26 @@ micro-frontends are released without rebuilding it.
 2. TanStack Router resolves the path to the entry that owns it (`resolve`), or home, or not found.
 3. The loader registers the entry's `mf-manifest.json` with `@module-federation/runtime`, loads its
    `./mount` module (10 s timeout), and checks it has `mount` and `unmount`.
-4. `Slot` calls `mount(container, { basePath, path, navigate, onError })` and `unmount` when leaving.
+4. `Slot` calls `mount(container, { basePath, path, navigate, onError, config })` and `unmount` when leaving.
    Moving within an entry's paths keeps it mounted.
+   `config` is the entry's registry `config`, or an empty object when it has none.
 5. The host provides React, React DOM, and TanStack Router as shared singletons, so micro-frontends
    that declare them as peers never download their own copy.
+
+[Edit in Mermaid Chart](https://mermaid.ai/app/projects/12477b8d-7bf0-4e96-ab83-ebecb76e0444/diagrams/c8ae8e47-ed27-42ee-a5bc-033908575691/version/v0.1/edit)
+
+```mermaid
+flowchart TD
+  page["page/index.html<br/>(meta mfe-registry)"] --> startRegistry["startRegistry<br/>(main.tsx)"]
+  startRegistry -->|"fetch, parseRegistry, applyOverrides"| loadRegistry["loadRegistry<br/>(registry.ts)"]
+  loadRegistry -->|"registry promise"| router["createHostRouter<br/>(router.tsx)"]
+  router -->|"resolve(registry, path)"| kind{"home, entry,<br/>or not found"}
+  kind -->|"home / not found"| views["Home / NotFound<br/>(views/)"]
+  kind -->|"entry"| load["Loader.load<br/>(loader.ts)"]
+  load -->|"registerRemotes(location + mf-manifest.json),<br/>loadRemote ./mount, 10 s timeout"| runtime["@module-federation/runtime"]
+  load --> slot["Slot<br/>(slot.tsx)"]
+  slot -->|"mount(container, props)<br/>props.config = entry config or empty"| mfe(["micro-frontend"])
+```
 
 Failures stay inside the main area: an unreachable bundle, a wrong module shape, a throwing `mount`,
 or `onError` show an error view naming the app, with "Try again". A broken or missing registry shows
@@ -23,15 +39,19 @@ a site error. A throwing `unmount` is logged and never blocks leaving.
 
 ## Registry
 
-`registry/local.json` lists the entries (`id`, `name`, `path`, `location`, optional `description`).
+`registry/local.json` lists the entries (`id`, `name`, `path`, `location`, optional `description` and `config`).
 Making a version live is editing an entry's `location` and running `release`; see
 [`tools/deploy/README.md`](../../../../../tools/deploy/README.md).
+
+`config` holds text settings for one app, such as an API path, passed to its `mount` as `config`. The registry is
+public, so it never holds a secret. Rules: [`libs/federation/core/README.md`](../../../../../libs/federation/core/README.md#registry-config).
 
 ## Developer overrides
 
 `/capstone/<path>?mfe-override=<id>=<location>` (repeatable) loads one entry from another location,
 e.g. an unreleased version. Overrides are kept for the browser tab (`sessionStorage`) until cleared;
 a banner lists each one ("Override active: <id> → <location>") with a "Clear" button.
+An override replaces only the `location`; the entry keeps its `config`.
 
 ## Run locally
 

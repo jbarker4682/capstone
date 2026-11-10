@@ -1,0 +1,150 @@
+import { LOCAL_USER_ID, SYSTEM_AUDIT_USER_ID, SYSTEM_DB_MIGRATE_USER_ID } from 'platform-shared-iam-data';
+import { DatabaseQueryError, sql, type Database, type SqlStatement } from 'platform-shared-postgres';
+import { APP_ID, newTraceId } from '../../src/commands.ts';
+import { APP_VERSION, cleanUp, login, migrateTenant, newTenant, open, type Installed } from './installed-tenant.ts';
+
+// US1 scenarios 1-4 and FR-028a: the job's group list and its migrate step, against a real server.
+
+function text(row: unknown, key: string): string {
+  const value: unknown = typeof row === 'object' && row !== null ? Reflect.get(row, key) : undefined;
+  if (typeof value !== 'string') throw new TypeError(`expected text in column ${key}`);
+  return value;
+}
+
+async function column(db: Database, statement: SqlStatement, key: string): Promise<string[]> {
+  return db.query(statement, (row) => text(row, key));
+}
+
+async function identities(db: Database, statement: SqlStatement): Promise<Record<string, string>[]> {
+  const keys = ['user_id', 'app_id', 'app_version', 'db_role'];
+  return db.query(statement, (row) => Object.fromEntries(keys.map((key) => [key, text(row, key)])));
+}
+
+afterAll(cleanUp);
+
+describe('install', () => {
+  let first: Installed;
+  let auditor: Database;
+  const traceId = newTraceId();
+  let applied: string[];
+
+  beforeAll(async () => {
+    first = await newTenant();
+    applied = await migrateTenant(first, traceId);
+    auditor = open(login(first.tenant, 'audit_reader'));
+  });
+
+  it('applies every domain, iam first', () => {
+    expect(applied).toEqual([
+      'iam/0000_create_iam_apps_and_user_profiles_and_users_tables.sql',
+      'iam/0001_seed_users_profiles_and_apps.sql',
+      // fin's USAGE on sys, once a hand-written 0001, is generated with fin's schema usage (issue #140)
+      'fin/0000_create_fin_categories_and_expenses_tables.sql',
+    ]);
+  });
+
+  it('creates the domain schemas and leaves public empty and closed to CREATE (scenario 1)', async () => {
+    const schemas = await column(auditor, sql`SELECT nspname::text AS name FROM pg_namespace WHERE nspname IN ('iam', 'fin', 'sys') ORDER BY 1`, 'name');
+    expect(schemas).toEqual(['fin', 'iam', 'sys']);
+    const objects = await column(
+      auditor,
+      sql`SELECT ((SELECT count(*) FROM pg_class WHERE relnamespace = 'public'::regnamespace) + (SELECT count(*) FROM pg_proc WHERE pronamespace = 'public'::regnamespace))::text AS n`,
+      'n',
+    );
+    expect(objects).toEqual(['0']);
+    const migrator = open(login(first.tenant, 'migrator'));
+    const refused = migrator.execute(sql`CREATE TABLE public.not_allowed (id int)`);
+    await expect(refused).rejects.toBeInstanceOf(DatabaseQueryError);
+    await expect(refused).rejects.toMatchObject({ code: '42501' });
+  });
+
+  it('creates the group roles and the tenant logins', async () => {
+    const roles = await column(auditor, sql`SELECT rolname::text AS name FROM pg_roles ORDER BY 1`, 'name');
+    const name = first.tenant.name;
+    expect(roles).toEqual(
+      expect.arrayContaining(['db_migrator', 'audit_reader', 'fin_reader', 'fin_writer', `${name}_migrator`, `${name}_audit_reader`, `${name}_fin_reader`, `${name}_fin_writer`]),
+    );
+  });
+
+  it('seeds seven categories, the three users with their profiles, and the three apps', async () => {
+    // Generated from the lookup's declared rows; display order is the UI's, so they are compared by id
+    expect(await column(auditor, sql`SELECT id FROM fin.categories ORDER BY id`, 'id')).toEqual(
+      ['food', 'transport', 'housing', 'utilities', 'entertainment', 'health', 'other'].sort(),
+    );
+    expect(await column(auditor, sql`SELECT id::text AS id FROM iam.users ORDER BY id`, 'id')).toEqual(
+      [SYSTEM_DB_MIGRATE_USER_ID, SYSTEM_AUDIT_USER_ID, LOCAL_USER_ID].sort(),
+    );
+    expect(await column(auditor, sql`SELECT system_name FROM iam.users WHERE system_name IS NOT NULL ORDER BY 1`, 'system_name')).toEqual([
+      'audit',
+      'db-migrate',
+    ]);
+    expect(
+      await column(auditor, sql`SELECT user_id::text || ' ' || display_name AS profile FROM iam.user_profiles ORDER BY user_id`, 'profile'),
+    ).toEqual(
+      [`${SYSTEM_DB_MIGRATE_USER_ID} Migration job`, `${SYSTEM_AUDIT_USER_ID} Audit export`, `${LOCAL_USER_ID} Local developer`].sort(),
+    );
+    expect(await column(auditor, sql`SELECT id FROM iam.apps ORDER BY id`, 'id')).toEqual([
+      'platform-audit-app',
+      'platform-chat-app',
+      'platform-db-migrate-app',
+    ]);
+  });
+
+  it('records history, seed rows, and change rows as the migration job, with the run trace (FR-048)', async () => {
+    // Business rows record current_user and change rows session_user; the job connects as its login, so both are it
+    const expected = { user_id: SYSTEM_DB_MIGRATE_USER_ID, app_id: APP_ID, app_version: APP_VERSION, db_role: `${first.tenant.name}_migrator` };
+    // Table names cannot be parameters, so each statement is written out
+    const statements = [
+      sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM sys.schema_migrations`,
+      sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM iam.users`,
+      sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM iam.user_profiles`,
+      sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM iam.apps`,
+      sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM fin.categories`,
+      sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM iam.user_changes`,
+      sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM iam.user_profile_changes`,
+      sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM fin.category_changes`,
+    ];
+    for (const statement of statements) {
+      const rows = await identities(auditor, statement);
+      expect(rows.length).toBeGreaterThan(0);
+      expect(rows).toEqual(rows.map(() => expected));
+    }
+    expect(new Set(await column(auditor, sql`SELECT trace_id FROM sys.schema_migrations`, 'trace_id'))).toEqual(new Set([traceId]));
+    // A seed row's change row carries the run's trace, so the audit trail links the seed to this run
+    expect(
+      await column(auditor, sql`SELECT trace_id FROM iam.user_changes WHERE user_id = ${LOCAL_USER_ID}::uuid AND kind = 'created'`, 'trace_id'),
+    ).toEqual([traceId]);
+  });
+
+  it("lets the fin logins use the matcher's operator in sys (ADR 0049)", async () => {
+    // migrate() installs it from the job's extension list, not a migration file (issue #140)
+    expect(await column(auditor, sql`SELECT extnamespace::regnamespace::text AS schema FROM pg_extension WHERE extname = 'pg_trgm'`, 'schema')).toEqual(['sys']);
+    const reader = open(login(first.tenant, 'fin_reader'));
+    expect(await column(reader, sql`SELECT id FROM fin.categories WHERE label OPERATOR(sys.%) ${'Fod'}`, 'id')).toEqual(['food']);
+  });
+
+  it('applies nothing on a second run (scenario 2)', async () => {
+    expect(await migrateTenant(first)).toEqual([]);
+  });
+});
+
+describe('two installs', () => {
+  it('apply each file once when two runs start together (scenario 3)', async () => {
+    const tenant = await newTenant();
+    const [one, two] = await Promise.all([migrateTenant(tenant), migrateTenant(tenant)]);
+    const all = [...(one ?? []), ...(two ?? [])].sort();
+    expect(all).toEqual([...new Set(all)]);
+    expect(all).toHaveLength(3);
+  });
+
+  it("keep each tenant's logins out of the other tenant's database (scenario 4)", async () => {
+    const [a, b] = [await newTenant(), await newTenant()];
+    const intruder = login(a.tenant, 'fin_writer');
+    const url = new URL(intruder.url);
+    url.pathname = `/${b.tenant.name}`;
+    const crossed = open({ url: url.href, passwordFile: intruder.passwordFile });
+    // The same login and password reach its own database, so the refusal is the other tenant's CONNECT grant
+    await expect(open(intruder).execute(sql`SELECT 1`)).resolves.toBe(1);
+    await expect(crossed.execute(sql`SELECT 1`)).rejects.toThrow();
+  });
+});

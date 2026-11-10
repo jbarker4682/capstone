@@ -25,3 +25,15 @@ export function Check() {
 export function Dash() {
   return <Icon path="M4 8h8" />;
 }
+
+export function InfoIcon() {
+  return <Icon path="M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M8 7.25v3.5M8 4.75v.01" />;
+}
+
+export function WarningIcon() {
+  return <Icon path="M8 2l6.5 11.5h-13zM8 6.5v3M8 11.5v.01" />;
+}
+
+export function ErrorIcon() {
+  return <Icon path="M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M5.75 5.75l4.5 4.5M10.25 5.75l-4.5 4.5" />;
+}

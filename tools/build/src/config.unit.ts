@@ -37,6 +37,9 @@ describe('validateConfig', () => {
       chunks: [],
       assetInlineLimit: 8192,
       federation: true,
+      bundleDependencies: false,
+      external: [],
+      files: [],
     });
     expect(validateConfig('node', cwd).entry).toBe(join(cwd, 'src/main.ts'));
     expect(validateConfig('node', cwd).federation).toBe(false);
@@ -59,6 +62,31 @@ describe('validateConfig', () => {
     [{ entry: 'src/missing.tsx' }, "entry 'src/missing.tsx' does not exist"],
   ])('rejects %j for web', (raw, message) => {
     expect(() => validateConfig('web', cwd, raw)).toThrow(message);
+  });
+
+  it('copies a project path to the same output path, and a { from, to } entry from anywhere to its destination', () => {
+    const shared = mkdtempSync(join(tmpdir(), 'tools-build-files-'));
+    try {
+      mkdirSync(join(cwd, 'assets'), { recursive: true });
+      const config = validateConfig('node', cwd, { files: ['assets', { from: shared, to: 'migrations/iam' }] });
+      expect(config.files).toEqual([
+        { from: join(cwd, 'assets'), to: 'assets' },
+        { from: shared, to: join('migrations', 'iam') },
+      ]);
+    } finally {
+      rmSync(shared, { recursive: true, force: true });
+    }
+  });
+
+  it.each([
+    [{ files: [{ from: 'src' }] }, "build.config.ts: 'files' must be a list of project paths or { from, to } entries"],
+    [{ files: [{ from: 'src', to: 'x', mode: 1 }] }, "build.config.ts: 'files' must be a list of project paths or { from, to } entries"],
+    [{ files: [{ from: 'src', to: '../outside' }] }, "build.config.ts: 'files' destination '../outside' must be a path inside the output folder"],
+    [{ files: [{ from: 'src', to: '/abs' }] }, "build.config.ts: 'files' destination '/abs' must be a path inside the output folder"],
+    [{ files: [{ from: 'src', to: '.' }] }, "build.config.ts: 'files' destination '.' must be a path inside the output folder"],
+    [{ files: [{ from: 'missing', to: 'x' }] }, "file 'missing' does not exist"],
+  ])('rejects files %j for node', (raw, message) => {
+    expect(() => validateConfig('node', cwd, raw)).toThrow(message);
   });
 
   it.each<[AppType, string]>([

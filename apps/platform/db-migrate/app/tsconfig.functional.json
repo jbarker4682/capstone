@@ -1,0 +1,8 @@
+{
+  "extends": ["../../../../tsconfig.base.spec.json", "tools-test-isolated/tsconfig.functional.node.json"],
+  "compilerOptions": {
+    "tsBuildInfoFile": ".out-tsc/tsconfig.functional.tsbuildinfo"
+  },
+  "include": ["src/**/*.ts", "tests/functional/**/*.ts"],
+  "exclude": ["src/**/*.unit.ts"]
+}

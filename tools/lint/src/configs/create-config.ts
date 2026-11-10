@@ -115,10 +115,20 @@ export function createESLintConfig(opts: LintOptions = {}): LintConfig[] {
     js.configs.recommended,
     tseslint.configs.recommended,
     {
-      // Parameters prefixed with "_" are intentionally unused: a callback must match a required
-      // signature, or an earlier positional parameter is skipped to reach a later one
+      // A "_" prefix marks any intentionally unused name: a parameter a callback's signature requires
+      // or that is skipped to reach a later one, a field taken out of an object to copy the rest, or
+      // an ignored array element or caught error
       rules: {
-        '@typescript-eslint/no-unused-vars': ['error', { args: 'after-used', argsIgnorePattern: '^_' }],
+        '@typescript-eslint/no-unused-vars': [
+          'error',
+          {
+            args: 'after-used',
+            argsIgnorePattern: '^_',
+            varsIgnorePattern: '^_',
+            destructuredArrayIgnorePattern: '^_',
+            caughtErrorsIgnorePattern: '^_',
+          },
+        ],
       },
     },
     { languageOptions: { globals: env } },

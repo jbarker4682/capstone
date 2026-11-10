@@ -10,6 +10,19 @@
   "enabledPlugins": {
     "nx@nx-claude-plugins": true
   },
+  "hooks": {
+    "SessionStart": [
+      {
+        "matcher": "startup|clear",
+        "hooks": [
+          {
+            "type": "command",
+            "command": "cd \"$CLAUDE_PROJECT_DIR\" || exit 0; b=$(git branch --show-current); case \"$b\" in issue/*) f=$(git ls-files -- \"*/issues/${b#issue/}/handoff.md\") ;; *) f=$(git ls-files -- \"specs/$b/handoff.md\") ;; esac; [ -n \"$f\" ] || exit 0; s=$(git log -1 --format=%h -- \"$f\"); n=$(git log --oneline \"$s..HEAD\"); echo \"This branch's hand-off is $f (last changed in $s). A session that continues this work reads it first, then the commits since: ${n:-none}\""
+          }
+        ]
+      }
+    ]
+  },
   "permissions": {
     "deny": [
       "Bash(git push --force*)",

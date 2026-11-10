@@ -1,6 +1,6 @@
 # 0032. Data access through pg with our own interface; consumer-owned, forward-only SQL migrations
 
-- Status: Accepted
+- Status: Accepted; partly superseded by 0035
 - Date: 2026-10-28
 - Source: spec 010 research R1, R2, R6, R7; clarifications 1, 2, and 4; plan critique R1-C2, R1-C3
 

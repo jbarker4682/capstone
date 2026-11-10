@@ -42,4 +42,10 @@ test.describe('developer override', () => {
     expect(manifests).toContain('/design-system-sample-app/0.0.1/mf-manifest.json');
     expect(manifests).not.toContain(`${OVERRIDE}mf-manifest.json`);
   });
+
+  test('an overridden entry keeps its registry config', async ({ page }) => {
+    await page.goto(`${NAV}?mfe-override=nav-sample=/nav-sample/0.0.1/`);
+    await expect(banner(page)).toBeVisible();
+    await expect(containers(page).getByText('Config: {"greeting":"hello"}', { exact: true })).toBeVisible();
+  });
 });

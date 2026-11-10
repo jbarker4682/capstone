@@ -6,6 +6,8 @@ export interface RegistryEntry {
   path: string;
   location: string;
   description?: string;
+  /** Settings passed to the micro-frontend's `mount` (e.g. `apiUrl`); public, never secrets (spec 011 FR-021). */
+  config?: Readonly<Record<string, string>>;
 }
 
 export interface Registry {
@@ -15,9 +17,11 @@ export interface Registry {
   entries: RegistryEntry[];
 }
 
-const ENTRY_FIELDS = ['id', 'name', 'path', 'location', 'description'] as const;
+const ENTRY_FIELDS = ['id', 'name', 'path', 'location', 'description', 'config'] as const;
 const ID = /^[a-z0-9-]+$/;
 const PATH = /^\/capstone(\/[a-z0-9-]+)+$/;
+const CONFIG_KEY = /^[a-zA-Z][a-zA-Z0-9]*$/;
+const CONFIG_MAX_KEYS = 20;
 
 const documentSchema = z.strictObject({
   version: z.literal(1),
@@ -40,6 +44,19 @@ export function isLocation(value: string): boolean {
   }
 }
 
+function parseConfig(raw: unknown, prefix: string): Record<string, string> {
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return fail(`${prefix}config must be an object`);
+  const entries = Object.entries(raw);
+  if (entries.length > CONFIG_MAX_KEYS) fail(`${prefix}config has more than ${CONFIG_MAX_KEYS} keys`);
+  const config: Record<string, string> = {};
+  for (const [key, value] of entries) {
+    if (!CONFIG_KEY.test(key)) fail(`${prefix}config key '${key}' must match [a-zA-Z][a-zA-Z0-9]*`);
+    if (typeof value !== 'string') return fail(`${prefix}config.${key} must be text`);
+    config[key] = value;
+  }
+  return config;
+}
+
 function parseEntry(raw: unknown, index: number): RegistryEntry {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return fail(`entry #${index + 1} must be an object`);
   const record = raw as Record<string, unknown>;
@@ -58,7 +75,15 @@ function parseEntry(raw: unknown, index: number): RegistryEntry {
   if (!PATH.test(path)) fail(`${prefix}path '${path}' must look like /capstone/<segment>`);
   if (!isLocation(location)) fail(`${prefix}location must be a URL ending in '/'`);
   if (description !== undefined && typeof description !== 'string') fail(`${prefix}description must be text`);
-  return { id, name, path, location, ...(typeof description === 'string' && { description }) };
+  const config = record['config'] === undefined ? undefined : parseConfig(record['config'], prefix);
+  return {
+    id,
+    name,
+    path,
+    location,
+    ...(typeof description === 'string' && { description }),
+    ...(config !== undefined && { config }),
+  };
 }
 
 function overlaps(a: string, b: string): boolean {

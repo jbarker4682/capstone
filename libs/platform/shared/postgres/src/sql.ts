@@ -26,6 +26,14 @@ export function fileStatement(text: string): SqlStatement {
   return Object.freeze({ text, values: Object.freeze([]), [brand]: true as const });
 }
 
+/**
+ * SQL the library built itself, with its parameters: a Drizzle query `run` compiled, or bootstrap DDL made from
+ * checked, quoted names. Internal, like `fileStatement`.
+ */
+export function compiledStatement(text: string, values: readonly unknown[]): SqlStatement {
+  return Object.freeze({ text, values: Object.freeze([...values]), [brand]: true as const });
+}
+
 export function isSqlStatement(value: unknown): value is SqlStatement {
   return typeof value === 'object' && value !== null && brand in value && value[brand] === true;
 }

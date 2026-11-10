@@ -8,6 +8,8 @@ export interface MountProps {
   navigate(to: string): void;
   /** Report a fatal error; the host replaces the micro-frontend with its error view. */
   onError(error: unknown): void;
+  /** The registry entry's `config`; an empty object when the entry has none. */
+  config: Readonly<Record<string, string>>;
 }
 
 /** What a micro-frontend exposes as `./mount`. */

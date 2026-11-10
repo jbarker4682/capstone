@@ -1,8 +1,16 @@
+export { Alert, type AlertProps, type AlertTone } from './Alert.tsx';
 export { Button, type ButtonProps } from './Button.tsx';
+export { Card, type CardProps } from './Card.tsx';
 export { Checkbox, type CheckboxProps } from './Checkbox.tsx';
+export { ConfirmDialog, type ConfirmDialogProps } from './ConfirmDialog.tsx';
+export { Form, type FormProps } from './Form.tsx';
+export { NavList, type NavListItem, type NavListProps } from './NavList.tsx';
+export { NumberField, type NumberFieldProps } from './NumberField.tsx';
+export { ProgressIndicator, type ProgressIndicatorProps } from './ProgressIndicator.tsx';
 export { RadioGroup, type RadioGroupProps, type RadioOption } from './RadioGroup.tsx';
 export { DesignSystemRoot, type DesignSystemRootProps, type Theme } from './Root.tsx';
 export { Select, type SelectItem, type SelectProps } from './Select.tsx';
 export { Switch, type SwitchProps } from './Switch.tsx';
+export { Table, type TableColumn, type TableProps, type TableRow } from './Table.tsx';
 export { TextField, type TextFieldProps } from './TextField.tsx';
 export { vars, type TokenId } from './generated/tokens.ts';

@@ -1,0 +1,20 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1794341666591,
+      "tag": "0000_create_fxt_notes_table",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1794341668073,
+      "tag": "0001_add_topic_column_to_fxt_notes_table_and_alter_fxt_notes_table",
+      "breakpoints": true
+    }
+  ]
+}

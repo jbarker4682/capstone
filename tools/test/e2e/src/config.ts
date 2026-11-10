@@ -13,20 +13,61 @@ export interface WebServerOptions {
 interface CommonOptions {
   browsers?: BrowserName[];
   overrides?: PlaywrightTestConfig;
+  /** More servers the tests need (e.g. a database-backed API, a fake model), started after the first, in order. */
+  services?: WebServerOptions[];
 }
 
-/** Either a server the project starts itself, or the project's test CDN that `e2e-deploy` filled; never both. */
+export interface CdnOptions {
+  port?: number;
+  /** Path prefix → URL, forwarded on the CDN's own origin (`serve-cdn --route`), e.g. `{ '/api/chat': 'http://127.0.0.1:4360' }`. */
+  routes?: Record<string, string>;
+}
+
+/**
+ * Either a server the project starts itself, or the project's test CDN that `e2e-deploy` filled; never both. Neither,
+ * for a project that tests a command-line job: it opens no port, so Playwright starts no web server and has no
+ * `baseURL`, and there are no services either (spec 011 contracts/tool-changes.md).
+ */
 export type E2EConfigOptions = CommonOptions &
-  ({ webServer: WebServerOptions; cdn?: never } | { cdn: { port?: number }; webServer?: never });
+  (
+    | { webServer: WebServerOptions; cdn?: never }
+    | { cdn: CdnOptions; webServer?: never }
+    | { webServer?: never; cdn?: never; services?: never }
+  );
 
 const CDN_PORT = 4350;
 
 // serve-cdn comes from the e2e project's own tools-deploy install, like the e2e-deploy bins (spec 009 research R7)
-function webServerFor(options: E2EConfigOptions): WebServerOptions {
+function webServerFor(options: E2EConfigOptions): WebServerOptions | undefined {
   if (options.webServer) return options.webServer;
+  if (!options.cdn) return undefined;
   const port = options.cdn.port ?? CDN_PORT;
+  const routes = Object.entries(options.cdn.routes ?? {}).map(([prefix, url]) => ` --route ${prefix}=${url}`);
   // registry.json exists only once e2e-deploy has filled the CDN
-  return { command: `serve-cdn --dir ${cdnDir()} --port ${port}`, port, readyPath: '/registry.json' };
+  return { command: `serve-cdn --dir ${cdnDir()} --port ${port}${routes.join('')}`, port, readyPath: '/registry.json' };
+}
+
+// Playwright declares TestConfigWebServer without exporting it; this is that type, read from the config's own field
+type PlaywrightWebServer = Exclude<NonNullable<PlaywrightTestConfig['webServer']>, readonly unknown[]>;
+
+function playwrightServer(server: WebServerOptions): PlaywrightWebServer {
+  return {
+    command: server.command,
+    url: `http://127.0.0.1:${server.port}${server.readyPath ?? ''}`,
+    reuseExistingServer: false,
+    timeout: 30_000,
+  };
+}
+
+function serviceServer(server: WebServerOptions): PlaywrightWebServer {
+  return {
+    ...playwrightServer(server),
+    // A service may start a container, whose first image pull takes a while
+    timeout: 120_000,
+    // Playwright's default stop is SIGKILL, which leaves no chance to remove a container; SIGTERM lets with-postgres
+    // stop its own (spec 011 spike T002)
+    gracefulShutdown: { signal: 'SIGTERM', timeout: 10_000 },
+  };
 }
 
 const DEVICES: Record<BrowserName, string> = {
@@ -41,7 +82,6 @@ export function createE2EConfig(options: E2EConfigOptions): PlaywrightTestConfig
 
   const outputDir = reportDir('e2e');
   const webServer = webServerFor(options);
-  const baseURL = `http://127.0.0.1:${webServer.port}`;
   const reporter: ReporterDescription[] = isCI()
     ? [
         ['list'],
@@ -56,14 +96,14 @@ export function createE2EConfig(options: E2EConfigOptions): PlaywrightTestConfig
     retries: isCI() ? 1 : 0,
     outputDir,
     reporter,
-    use: { baseURL, trace: 'retain-on-failure' },
+    use: { ...(webServer && { baseURL: `http://127.0.0.1:${webServer.port}` }), trace: 'retain-on-failure' },
     projects: browsers.map((name) => ({ name, use: { ...devices[DEVICES[name]] } })),
-    webServer: {
-      command: webServer.command,
-      url: `${baseURL}${webServer.readyPath ?? ''}`,
-      reuseExistingServer: false,
-      timeout: 30_000,
-    },
+    // One server stays a single entry, as before services existed
+    ...(webServer && {
+      webServer: options.services?.length
+        ? [playwrightServer(webServer), ...options.services.map(serviceServer)]
+        : playwrightServer(webServer),
+    }),
     ...options.overrides,
   });
 }

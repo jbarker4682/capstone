@@ -1,0 +1,30 @@
+{
+  "name": "platform-db-migrate-e2e",
+  "version": "0.0.1",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck-e2e": "tsc -p tsconfig.json --pretty false",
+    "e2e": "with-postgres --url-env ADMIN_DATABASE_URL --secrets-dir-env SECRETS_DIR -- playwright test"
+  },
+  "nx": {
+    "tags": ["scope:db-migrate", "type:e2e", "runtime:node"],
+    "targets": {
+      "e2e": {
+        "dependsOn": [
+          "typecheck-e2e",
+          {
+            "projects": ["platform-db-migrate-app"],
+            "target": "build"
+          }
+        ]
+      }
+    }
+  },
+  "devDependencies": {
+    "tools-lint": "workspace:*",
+    "tools-test-e2e": "workspace:*"
+  }
+}

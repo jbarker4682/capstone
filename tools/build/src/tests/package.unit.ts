@@ -22,6 +22,9 @@ const config = (): ResolvedConfig => ({
   chunks: [],
   assetInlineLimit: 8192,
   federation: false,
+  bundleDependencies: false,
+  external: [],
+  files: [],
 });
 
 describe('packageRuntime', () => {

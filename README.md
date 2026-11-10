@@ -263,7 +263,7 @@ Run the site locally: see [host-app's README](apps/web/ui/host/app/README.md#run
 | 005 | `tools-build`: web micro-frontends and Node processes |
 | 006 | `design-system` and `tools-design-tokens` |
 | 007 | `host-app`, `federation-core`, `tools-deploy`: host and registry |
-| 008 | `tools-review`: cross-family AI review of plans (Grok Build) and pull requests (Greptile) |
+| 008 | `tools-review`: cross-family AI review of plans (Grok and Gemini, through their APIs) and pull requests (Greptile) |
 | 009 (in progress) | generators for web apps, platform apps, libraries, and packages; module boundaries; package build, checks, and dry-run release |
 
 Next (GitHub `Backlog` milestone): registry discovery without hand-written registry files

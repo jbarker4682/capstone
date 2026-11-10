@@ -6,7 +6,10 @@ function fakeIo(): Io & { errors: string[] } {
     cwd: '/repo',
     env: {},
     now: () => new Date(0),
+    sleep: () => Promise.resolve(),
+    random: () => 0,
     run: () => Promise.reject(new Error('no process should run')),
+    post: () => Promise.reject(new Error('no request should be sent')),
     out: () => undefined,
     err: (line) => errors.push(line),
     errors,
@@ -24,5 +27,15 @@ describe('review cli', () => {
     const io = fakeIo();
     expect(await run(['nope'], io)).toBe(2);
     expect(io.errors.join('\n')).toMatch(/^usage: review <command>/);
+  });
+
+  it.each([
+    ['--seats with --max-rounds', ['--seats', 'gemini', '--max-rounds', '3'], 'consult-run: --seats runs round 1 only; it takes no --max-rounds'],
+    ['an unknown seat', ['--seats', 'gemini,gpt'], 'consult-run: --seats takes seat names from grok, gemini, claude, separated by commas, each at most once'],
+    ['a seat named twice', ['--seats', 'gemini,Gemini'], 'consult-run: --seats takes seat names from grok, gemini, claude, separated by commas, each at most once'],
+  ])('refuses consult-run with %s and exits 2', async (_case, flags, message) => {
+    const io = fakeIo();
+    expect(await run(['consult-run', 'specs/900-sample/consults/sample', ...flags], io)).toBe(2);
+    expect(io.errors[0]).toBe(message);
   });
 });

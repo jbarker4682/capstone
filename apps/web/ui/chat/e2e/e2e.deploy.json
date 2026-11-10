@@ -1,0 +1,5 @@
+{
+  "apps": [{ "project": "chat-app" }],
+  "host": "host-app",
+  "registry": "fixtures/registry.json"
+}

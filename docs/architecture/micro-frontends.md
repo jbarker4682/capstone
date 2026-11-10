@@ -28,7 +28,7 @@ sequenceDiagram
   H->>C: GET /registry.json
   H->>H: validate (federation-core), apply overrides, resolve path → entry
   H->>C: GET <location>mf-manifest.json, then ./mount chunks
-  H->>M: mount(container, { basePath, path, navigate, onError })
+  H->>M: mount(container, { basePath, path, navigate, onError, config })
   Note over H,M: moving within basePath keeps it mounted
   H->>M: unmount(container) when the user leaves
 ```
@@ -39,7 +39,9 @@ A micro-frontend exposes `./mount` with `mount(container, props)` and `unmount(c
 
 - render only inside `container`; add styles at render time and remove them all on `unmount`;
 - use `props.basePath` as its router base and `props.navigate` for links that leave it;
-- report fatal errors through `props.onError`.
+- report fatal errors through `props.onError`;
+- read its public settings from `props.config`, the registry entry's string configuration map (`{}` when the entry
+  has none).
 
 Shared libraries are the app's `peerDependencies` (React, React DOM, TanStack Router), provided once by
 the host as singletons; everything else is bundled per app. Full contract:
@@ -60,6 +62,10 @@ the host as singletons; everything else is bundled per app. Full contract:
   ]
 }
 ```
+
+An entry may also carry an optional `config`, a `Record<string, string>` map of public settings (never secrets),
+for example `"config": { "apiUrl": "/api/chat" }`; the host passes it to `mount` as `props.config`, `{}` when
+omitted.
 
 Validation rejects duplicate ids, overlapping or out-of-site paths, locations not ending in `/`, and
 unknown or missing fields, naming the entry and the problem

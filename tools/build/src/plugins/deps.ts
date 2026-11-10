@@ -28,6 +28,14 @@ export type ImportDecision =
   | { kind: 'external'; use?: ExternalUse }
   | { kind: 'error'; message: string };
 
+/** Node builds only: whether npm packages are bundled, and which stay out anyway (`build.config.ts`). */
+export interface Bundling {
+  bundleDependencies: boolean;
+  external: readonly string[];
+}
+
+const NO_BUNDLING: Bundling = { bundleDependencies: false, external: [] };
+
 const SOURCE_LINKS = ['workspace:', 'link:'];
 
 function readPackageJson(file: string): PackageJson {
@@ -88,6 +96,7 @@ export function classifyImport(
   type: AppType,
   root: string,
   runtime: PackageRuntime = 'node',
+  bundling: Bundling = NO_BUNDLING,
 ): ImportDecision {
   if (!isChecked(source, importer)) return { kind: 'skip' };
   const file = importer.split('?')[0] ?? importer;
@@ -107,6 +116,7 @@ export function classifyImport(
   }
   if (type === 'package') return packageDecision(pkg, range, relative(root, file), owner);
   if (type === 'web' || SOURCE_LINKS.some((prefix) => range.startsWith(prefix))) return { kind: 'bundle' };
+  if (bundling.bundleDependencies && !bundling.external.includes(pkg)) return { kind: 'bundle' };
   return { kind: 'external', use: { pkg, version: installedVersion(pkg, dirname(owner)), owner } };
 }
 
@@ -115,12 +125,13 @@ export function depsPlugin(
   root: string,
   onExternal: (use: ExternalUse) => void = () => {},
   runtime: PackageRuntime = 'node',
+  bundling: Bundling = NO_BUNDLING,
 ): Plugin {
   return {
     name: 'tools-build:deps',
     enforce: 'pre',
     resolveId(source, importer) {
-      const decision = classifyImport(source, importer, type, root, runtime);
+      const decision = classifyImport(source, importer, type, root, runtime, bundling);
       if (decision.kind === 'error') return this.error(decision.message);
       if (decision.kind !== 'external') return null;
       if (decision.use) onExternal(decision.use);

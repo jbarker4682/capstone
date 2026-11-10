@@ -1,3 +1,6 @@
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { checkConfig } from '../config.ts';
 import { DatabaseConfigError } from '../errors.ts';
 
@@ -45,6 +48,44 @@ describe('checkConfig', () => {
 
   it('never repeats the url in its message', () => {
     expect(configError(() => checkConfig({ url: 'mysql://app:secret@localhost/app' })).message).not.toContain('secret');
+  });
+
+  describe('passwordFile', () => {
+    let folder: string;
+
+    beforeEach(() => {
+      folder = mkdtempSync(join(tmpdir(), 'password-file-'));
+    });
+
+    afterEach(() => {
+      rmSync(folder, { recursive: true, force: true });
+    });
+
+    function passwordFile(contents: string): string {
+      const file = join(folder, 'password');
+      writeFileSync(file, contents);
+      return file;
+    }
+
+    it('connects with the file contents, one trailing newline removed', () => {
+      const file = passwordFile('p%41ss\'\\"\n\n');
+      const checked = checkConfig({ url: 'postgres://app@localhost:5432/app', passwordFile: file });
+      expect(decodeURIComponent(new URL(checked.url).password)).toBe('p%41ss\'\\"\n');
+    });
+
+    it('refuses a url that already holds a password, without naming the file contents', () => {
+      const error = configError(() => checkConfig({ url: URL_OK, passwordFile: passwordFile('from-the-file') }));
+      expect(error.setting).toBe('passwordFile');
+      expect(error.message).not.toContain('from-the-file');
+      expect(error.message).not.toContain('secret');
+    });
+
+    it('refuses a file that cannot be read', () => {
+      const error = configError(() =>
+        checkConfig({ url: 'postgres://app@localhost/app', passwordFile: join(folder, 'missing') }),
+      );
+      expect(error.setting).toBe('passwordFile');
+    });
   });
 
   it.each(['maxConnections', 'connectTimeoutMs', 'statementTimeoutMs'] as const)(

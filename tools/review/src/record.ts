@@ -12,6 +12,8 @@ export type Hashes = Record<string, string>;
 
 export type Finding = {
   id: string;
+  // Which reviewer raised it; '' in rounds from before there were two reviewers (ADR 0047).
+  reviewer: string;
   severity: string;
   title: string;
   location: string;
@@ -39,11 +41,11 @@ export type NewRound = {
   hashes: Hashes;
   verdict: string;
   summary: string;
-  findings: Array<{ severity: string; title: string; location: string }>;
+  findings: Array<{ reviewer: string; severity: string; title: string; location: string }>;
 };
 
 const HASHES_KEY = 'Artifact hashes';
-const TABLE_HEAD = '| ID | Severity | Title | Location | Resolution | Reason |\n|---|---|---|---|---|---|';
+const TABLE_HEAD = '| ID | Reviewer | Severity | Title | Location | Resolution | Reason |\n|---|---|---|---|---|---|---|';
 const FIELD = /^- \*\*(.+?)\*\*:(?: (.*))?$/;
 // Any path specArtifacts can return, as long as it has no spaces.
 const HASH_LINE = /^ {2}- (\S+\.md): ([0-9a-f]+)$/;
@@ -95,9 +97,10 @@ function parseFindings(lines: string[]): Finding[] {
     .filter((line) => line.trimStart().startsWith('|') && !line.startsWith('| ID |') && !line.startsWith('|---'))
     .map((line) => {
       const cells = splitRow(line);
-      const [id = '', severity = '', title = '', location = '', resolution = '', reason = ''] = cells;
-      if (!line.startsWith('|') || cells.length !== 6 || !FINDING_ID.test(id)) throw new Error(`unrecognized finding row: ${line}`);
-      return { id, severity, title, location, resolution, reason };
+      // Rounds from before ADR 0047 have no Reviewer column.
+      const [id = '', reviewer = '', severity = '', title = '', location = '', resolution = '', reason = ''] = cells.length === 6 ? [cells[0], '', ...cells.slice(1)] : cells;
+      if (!line.startsWith('|') || (cells.length !== 6 && cells.length !== 7) || !FINDING_ID.test(id)) throw new Error(`unrecognized finding row: ${line}`);
+      return { id, reviewer, severity, title, location, resolution, reason };
     });
 }
 
@@ -168,9 +171,22 @@ export function setStatus(record: ParsedRecord, status: string): ParsedRecord {
   return { ...record, header: record.header.map(([key, value]) => [key, key === 'Status' ? status : value]) };
 }
 
+// Reviewer comes last: withLatestHeader recognizes a one-line header by its leading Model field.
 function oneLineHeader(record: ParsedRecord): string {
-  const parts = ['Model', 'Date', 'Reviewed commit', 'Verdict'].map((key) => `**${key}**: ${field(record, key) ?? '?'}`);
+  const parts = ['Model', 'Date', 'Reviewed commit', 'Verdict', 'Reviewer'].map((key) => `**${key}**: ${field(record, key) ?? '?'}`);
   return `- ${parts.join(' ')}`;
+}
+
+const ONE_LINE_REVIEWER = /\*\*Reviewer\*\*: (.*)$/;
+
+// Who reviewed each round, newest first: the file header for the latest round, the one-line header for
+// earlier ones (empty when that header predates the Reviewer field).
+export function roundReviewers(record: ParsedRecord): string[] {
+  return record.rounds.map((round, index) => {
+    if (index === 0 && field(record, 'Status') !== 'skipped') return field(record, 'Reviewer') ?? '';
+    const header = round.text.split('\n').find((line) => line.startsWith('- **Model**:')) ?? '';
+    return ONE_LINE_REVIEWER.exec(header)?.[1] ?? '';
+  });
 }
 
 // Before the file header is replaced (new round or skip), the latest round gains the one-line header the file
@@ -187,6 +203,7 @@ export function addRound(record: ParsedRecord | undefined, title: string, round:
   const number = (record?.rounds[0]?.number ?? 0) + 1;
   const findings: Finding[] = round.findings.map((finding, index) => ({
     id: `R${number}-C${index + 1}`,
+    reviewer: finding.reviewer,
     severity: finding.severity,
     title: finding.title,
     location: finding.location,
@@ -196,7 +213,7 @@ export function addRound(record: ParsedRecord | undefined, title: string, round:
   const table =
     findings.length === 0
       ? 'No findings.'
-      : [TABLE_HEAD, ...findings.map((f) => `| ${[f.id, f.severity, f.title, f.location, f.resolution, f.reason].map(escapeCell).join(' | ')} |`)].join('\n');
+      : [TABLE_HEAD, ...findings.map((f) => `| ${[f.id, f.reviewer, f.severity, f.title, f.location, f.resolution, f.reason].map(escapeCell).join(' | ')} |`)].join('\n');
 
   const earlier = withLatestHeader(record);
 

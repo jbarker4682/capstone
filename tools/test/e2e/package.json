@@ -7,13 +7,19 @@
   "bin": {
     "e2e-deploy": "./bin/e2e-deploy.js",
     "e2e-fixtures": "./bin/e2e-fixtures.js",
+    "fake-ollama": "./bin/fake-ollama.js",
     "playwright": "./bin/playwright.js",
-    "serve-static": "./bin/serve-static.js"
+    "serve-static": "./bin/serve-static.js",
+    "with-postgres": "./bin/with-postgres.js"
   },
   "exports": {
     ".": {
       "types": "./.out-tsc/index.d.ts",
       "default": "./src/index.ts"
+    },
+    "./fake-ollama": {
+      "types": "./.out-tsc/fake-ollama.d.ts",
+      "default": "./src/fake-ollama.ts"
     },
     "./config": {
       "types": "./.out-tsc/config.d.ts",
@@ -40,6 +46,7 @@
     "@axe-core/playwright": "catalog:",
     "@nx/devkit": "catalog:",
     "@playwright/test": "catalog:",
+    "@testcontainers/postgresql": "catalog:",
     "axe-core": "catalog:",
     "tools-test-common": "workspace:*"
   }

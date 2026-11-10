@@ -1,0 +1,962 @@
+{
+  "migrations": [
+    {
+      "file": "0000_create_fxt_notes_table.sql",
+      "sha256": "51c5a367aa615578f72ccb1f89ff05b2eae5417fb14b7fda7938e519a6faef57"
+    },
+    {
+      "file": "0001_add_topic_column_to_fxt_notes_table_and_alter_fxt_notes_table.sql",
+      "sha256": "c79ab1852807303fb2ec1078b870ed7842a93578c595a2a15df8adaa0fbd7e90"
+    }
+  ],
+  "helpers": [
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "fxt",
+        "role": "audit_reader"
+      },
+      "sha256": "d899e9443248c16ab3ea8441dea29cf32898539811a1142604fac962e234a4fd"
+    },
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "fxt",
+        "role": "fxt_reader"
+      },
+      "sha256": "085566e992f4e8d1754162a57dd0ecf1e0bca54d294758c710b9f8c027965d20"
+    },
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "fxt",
+        "role": "fxt_writer"
+      },
+      "sha256": "2f98b69550a4633c6ec9474f0cd566b3ac0f8b2b0c31137cf30c24207b187185"
+    },
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "sys",
+        "role": "audit_reader"
+      },
+      "sha256": "3187da012ebe41852ed8a7b6568ea1e579e85c52a89b8995e84109497bb858a3"
+    },
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "sys",
+        "role": "fxt_reader"
+      },
+      "sha256": "3c389f777411bd76c08eaebae76f3fecb5451d8b8788f2a98fdaf73c30edb3fc"
+    },
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "sys",
+        "role": "fxt_writer"
+      },
+      "sha256": "5e41e5c928c9686ba1fc00e19215b7cfe28329bb120affa418d60f03031c011c"
+    }
+  ],
+  "tables": [
+    {
+      "name": "fxt.note_changes",
+      "columns": [
+        {
+          "name": "after",
+          "definition": {
+            "type": "jsonb",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "before",
+          "definition": {
+            "type": "jsonb",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "now()",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_id')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_version')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_user",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.user_id')::uuid",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "id",
+          "definition": {
+            "type": "bigint",
+            "notNull": true,
+            "primaryKey": true,
+            "default": null,
+            "unique": null,
+            "identity": "{\"type\":\"always\"}",
+            "generated": null
+          }
+        },
+        {
+          "name": "kind",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "note_id",
+          "definition": {
+            "type": "bigint",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "owner_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "span_id",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "trace_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        }
+      ],
+      "other": {
+        "rowLevelSecurity": false,
+        "primaryKeys": [],
+        "uniques": [],
+        "foreignKeys": [
+          {
+            "name": "note_changes_created_by_user_id_users_id_fk",
+            "columns": [
+              "created_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "note_changes_note_id_notes_id_fk",
+            "columns": [
+              "note_id"
+            ],
+            "references": "fxt.notes",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "note_changes_owner_user_id_users_id_fk",
+            "columns": [
+              "owner_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          }
+        ],
+        "indexes": [
+          {
+            "name": "note_changes_created_at_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "created_at"
+            ],
+            "where": null
+          },
+          {
+            "name": "note_changes_note_id_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "note_id"
+            ],
+            "where": null
+          },
+          {
+            "name": "note_changes_trace_id_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "trace_id"
+            ],
+            "where": null
+          }
+        ],
+        "checks": [
+          {
+            "name": "note_changes_kind_check",
+            "value": "kind IN ('created', 'updated', 'soft_deleted')"
+          },
+          {
+            "name": "note_changes_span_id_check",
+            "value": "span_id ~ '^[0-9a-f]{16}$'"
+          },
+          {
+            "name": "note_changes_trace_id_check",
+            "value": "trace_id ~ '^[0-9a-f]{32}$'"
+          }
+        ],
+        "policies": [
+          {
+            "name": "audit_read_every_user",
+            "as": "permissive",
+            "for": "select",
+            "to": [
+              "audit_reader"
+            ],
+            "using": "true",
+            "withCheck": null
+          },
+          {
+            "name": "history_insert",
+            "as": "permissive",
+            "for": "insert",
+            "to": [
+              "db_migrator"
+            ],
+            "using": null,
+            "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
+          },
+          {
+            "name": "read_accessible_changes",
+            "as": "permissive",
+            "for": "select",
+            "to": [
+              "fxt_reader"
+            ],
+            "using": "owner_user_id = current_setting('ctx.user_id')::uuid",
+            "withCheck": null
+          }
+        ]
+      },
+      "createdIn": "0000_create_fxt_notes_table.sql",
+      "helpers": [
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fxt",
+            "table": "note_changes",
+            "name": "refuse_change"
+          },
+          "sha256": "75f2368449c0c78bb65728dab4c65f144e48350e2a5b0234ba4b7eefa542c284"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fxt",
+            "table": "note_changes",
+            "name": "refuse_truncate"
+          },
+          "sha256": "248b012e46e492169448675b8030a9a21574800fca80952bd675d6f9c2212f3e"
+        },
+        {
+          "key": {
+            "kind": "force-rls",
+            "schema": "fxt",
+            "table": "note_changes"
+          },
+          "sha256": "e75e21339de065dc1daf7aeff4eb1164b9b33ba66fec048e4042d7017b57e41a"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "fxt",
+            "table": "note_changes",
+            "role": "audit_reader",
+            "privilege": "select"
+          },
+          "sha256": "62763fb172738e729af86f51ded4df8b1686876cd6a76a5b1d7d3a060c38c65b"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "fxt",
+            "table": "note_changes",
+            "role": "fxt_reader",
+            "privilege": "select"
+          },
+          "sha256": "2bc13d1e7965dd6da3ba3ef7bd58da828190c5b04581158c87076038bf202e45"
+        }
+      ]
+    },
+    {
+      "name": "fxt.notes",
+      "columns": [
+        {
+          "name": "body",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "now()",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_id')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.app_version')",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_user",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "created_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.user_id')::uuid",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "deleted_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "id",
+          "definition": {
+            "type": "bigint",
+            "notNull": true,
+            "primaryKey": true,
+            "default": null,
+            "unique": null,
+            "identity": "{\"type\":\"always\"}",
+            "generated": null
+          }
+        },
+        {
+          "name": "owner_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": true,
+            "primaryKey": false,
+            "default": "current_setting('ctx.user_id')::uuid",
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "topic",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_at",
+          "definition": {
+            "type": "timestamp with time zone",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_app_id",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_app_version",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_db_role",
+          "definition": {
+            "type": "text",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        },
+        {
+          "name": "updated_by_user_id",
+          "definition": {
+            "type": "uuid",
+            "notNull": false,
+            "primaryKey": false,
+            "default": null,
+            "unique": null,
+            "identity": null,
+            "generated": null
+          }
+        }
+      ],
+      "other": {
+        "rowLevelSecurity": false,
+        "primaryKeys": [],
+        "uniques": [],
+        "foreignKeys": [
+          {
+            "name": "notes_created_by_user_id_users_id_fk",
+            "columns": [
+              "created_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "notes_deleted_by_user_id_users_id_fk",
+            "columns": [
+              "deleted_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "notes_owner_user_id_users_id_fk",
+            "columns": [
+              "owner_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          },
+          {
+            "name": "notes_updated_by_user_id_users_id_fk",
+            "columns": [
+              "updated_by_user_id"
+            ],
+            "references": "iam.users",
+            "foreignColumns": [
+              "id"
+            ],
+            "onDelete": "no action",
+            "onUpdate": "no action"
+          }
+        ],
+        "indexes": [
+          {
+            "name": "notes_body_trgm",
+            "unique": false,
+            "method": "gin",
+            "columns": [
+              "body"
+            ],
+            "where": null
+          },
+          {
+            "name": "notes_created_at_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "created_at"
+            ],
+            "where": null
+          },
+          {
+            "name": "notes_owner_user_id_idx",
+            "unique": false,
+            "method": "btree",
+            "columns": [
+              "owner_user_id"
+            ],
+            "where": null
+          },
+          {
+            "name": "notes_topic_trgm",
+            "unique": false,
+            "method": "gin",
+            "columns": [
+              "topic"
+            ],
+            "where": null
+          }
+        ],
+        "checks": [
+          {
+            "name": "notes_deleted_all_or_none",
+            "value": "(deleted_at IS NULL) = (deleted_by_user_id IS NULL) AND (deleted_at IS NULL) = (deleted_by_app_id IS NULL) AND (deleted_at IS NULL) = (deleted_by_app_version IS NULL) AND (deleted_at IS NULL) = (deleted_by_db_role IS NULL)"
+          },
+          {
+            "name": "notes_updated_all_or_none",
+            "value": "(updated_at IS NULL) = (updated_by_user_id IS NULL) AND (updated_at IS NULL) = (updated_by_app_id IS NULL) AND (updated_at IS NULL) = (updated_by_app_version IS NULL) AND (updated_at IS NULL) = (updated_by_db_role IS NULL)"
+          }
+        ],
+        "policies": [
+          {
+            "name": "audit_read_every_user",
+            "as": "permissive",
+            "for": "select",
+            "to": [
+              "audit_reader"
+            ],
+            "using": "true",
+            "withCheck": null
+          },
+          {
+            "name": "insert_own",
+            "as": "permissive",
+            "for": "insert",
+            "to": [
+              "fxt_writer"
+            ],
+            "using": null,
+            "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
+          },
+          {
+            "name": "read_accessible_all",
+            "as": "permissive",
+            "for": "select",
+            "to": [
+              "fxt_writer"
+            ],
+            "using": "owner_user_id = current_setting('ctx.user_id')::uuid",
+            "withCheck": null
+          },
+          {
+            "name": "read_accessible_non_deleted",
+            "as": "permissive",
+            "for": "select",
+            "to": [
+              "fxt_reader"
+            ],
+            "using": "owner_user_id = current_setting('ctx.user_id')::uuid AND deleted_at IS NULL",
+            "withCheck": null
+          },
+          {
+            "name": "update_accessible",
+            "as": "permissive",
+            "for": "update",
+            "to": [
+              "fxt_writer"
+            ],
+            "using": "owner_user_id = current_setting('ctx.user_id')::uuid",
+            "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
+          }
+        ]
+      },
+      "createdIn": "0000_create_fxt_notes_table.sql",
+      "helpers": [
+        {
+          "key": {
+            "kind": "function",
+            "schema": "fxt",
+            "name": "notes_set_identity"
+          },
+          "sha256": "557c8d1f02472857b50a6948a68f938f473c17331ff2d5a440b34b52a1785199"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fxt",
+            "table": "notes",
+            "name": "set_identity"
+          },
+          "sha256": "80ca7beb3bc80483668c14e59f8a3b0c571c48734c158c2c44015a7c5e7e8349"
+        },
+        {
+          "key": {
+            "kind": "function",
+            "schema": "fxt",
+            "name": "notes_set_updated"
+          },
+          "sha256": "7fa22bf7042bf890bf135d99c833c9a39ed70f3192a8f0e9fdc7c2077a439796"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fxt",
+            "table": "notes",
+            "name": "set_updated"
+          },
+          "sha256": "6f769a83e4e2d90dc0a41bdcfe1c8bf262de246db0b7236e8f9929aeafd2213b"
+        },
+        {
+          "key": {
+            "kind": "function",
+            "schema": "fxt",
+            "name": "notes_soft_delete"
+          },
+          "sha256": "4a3ba6e0d85660b84d018fe1be327090cd2aac1f635adbc224c731789316271b"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fxt",
+            "table": "notes",
+            "name": "soft_delete"
+          },
+          "sha256": "dd022fe9fbaad63c18289300076b83b12d1a1db101d0170d555174cce5cf5965"
+        },
+        {
+          "key": {
+            "kind": "force-rls",
+            "schema": "fxt",
+            "table": "notes"
+          },
+          "sha256": "b84d66ef50e6958c7684a9023bfae2a9d94363b4f88b11f8bbd00dcd955f885f"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fxt",
+            "table": "notes",
+            "name": "refuse_delete"
+          },
+          "sha256": "b7deea31685b2a17eb9e50d2123b1bd395330908d0fc43643827604bf69d26b4"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fxt",
+            "table": "notes",
+            "name": "refuse_truncate"
+          },
+          "sha256": "07478276ecdfcf9f49828a5e28c68aa87a63de9535ecff505f03cb1148427ab2"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "fxt",
+            "table": "notes",
+            "role": "fxt_reader",
+            "privilege": "select"
+          },
+          "sha256": "d9c5dd645cac8268105dbec95bb898cbea0875a004a47edce06cb629a9ea4446"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "fxt",
+            "table": "notes",
+            "role": "fxt_writer",
+            "privilege": "select"
+          },
+          "sha256": "c2aa08b2a7ae4c1a44012dd1e99726b4a3d4ae781782d2245b47e77bfd0f7bf8"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "fxt",
+            "table": "notes",
+            "role": "fxt_writer",
+            "privilege": "insert",
+            "column": "body"
+          },
+          "sha256": "1989a91f8730a367a7990bc769f65f3196d61e9907f264de20629504a36855f4"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "fxt",
+            "table": "notes",
+            "role": "fxt_writer",
+            "privilege": "insert",
+            "column": "topic"
+          },
+          "sha256": "8fe10a6c8079326215246c743499c2ddaf0cc6f2be101cd15b7caaab29b1aad6"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "fxt",
+            "table": "notes",
+            "role": "fxt_writer",
+            "privilege": "update",
+            "column": "body"
+          },
+          "sha256": "6bee12742a28292780a71d8316f12ef01303b5e869d67c8fc113ea7e5d4aa881"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "fxt",
+            "table": "notes",
+            "role": "fxt_writer",
+            "privilege": "update",
+            "column": "topic"
+          },
+          "sha256": "f7295af754d715849d09b83ddaa91ddd5a0a12449dee959e6d4563dce7584bf5"
+        },
+        {
+          "key": {
+            "kind": "column-grant",
+            "schema": "fxt",
+            "table": "notes",
+            "role": "fxt_writer",
+            "privilege": "update",
+            "column": "deleted_at"
+          },
+          "sha256": "2bb232dc45f6768781a4def302e690beaca9efcd5f57d32c6f2b1c2c79a77872"
+        },
+        {
+          "key": {
+            "kind": "table-grant",
+            "schema": "fxt",
+            "table": "notes",
+            "role": "audit_reader",
+            "privilege": "select"
+          },
+          "sha256": "b240db658584ff07dab7d7a91710f2f879316b8d50f46d19af9563b680dbefb9"
+        },
+        {
+          "key": {
+            "kind": "function",
+            "schema": "fxt",
+            "name": "note_record_change"
+          },
+          "sha256": "319ec4ca6d40e46baa03d70a24f1f0aca8ff5ebc34079eabc5ab803d06d2a00a"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fxt",
+            "table": "notes",
+            "name": "record_change"
+          },
+          "sha256": "6d29a29e25749a9b797e8f9e2b41215027f48c718b0701a7ad63e096bd767c4c"
+        }
+      ]
+    }
+  ]
+}

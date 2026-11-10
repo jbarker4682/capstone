@@ -20,6 +20,13 @@ describe('parseRegistry', () => {
     expect(parseRegistry(doc(entry({ location: '/chat/1.0.0/' }))).shared).toEqual({});
   });
 
+  it('keeps an entry\'s config, and leaves it out when the entry has none', () => {
+    const config = { apiUrl: '/api/chat', mode2: 'x' };
+    expect(parseRegistry(doc(entry({ config }))).entries[0]?.config).toEqual(config);
+    expect(parseRegistry(doc(entry({ config: {} }))).entries[0]?.config).toEqual({});
+    expect(parseRegistry(doc(entry())).entries[0]).not.toHaveProperty('config');
+  });
+
   it.each([null, [], { version: 2, entries: [] }, { version: 1 }, { version: 1, entries: [], extra: 1 }])(
     'rejects the top-level shape %j',
     (raw) => {
@@ -39,6 +46,15 @@ describe('parseRegistry', () => {
     [entry({ location: 'https://cdn.example/chat' }), "registry: entry 'chat': location must be a URL ending in '/'"],
     [entry({ location: 'ftp://cdn.example/chat/' }), "registry: entry 'chat': location must be a URL ending in '/'"],
     [entry({ description: 3 }), "registry: entry 'chat': description must be text"],
+    [entry({ config: 'apiUrl=/api' }), "registry: entry 'chat': config must be an object"],
+    [entry({ config: ['/api'] }), "registry: entry 'chat': config must be an object"],
+    [entry({ config: { 'api-url': '/api' } }), "registry: entry 'chat': config key 'api-url' must match [a-zA-Z][a-zA-Z0-9]*"],
+    [entry({ config: { '1st': '/api' } }), "registry: entry 'chat': config key '1st' must match [a-zA-Z][a-zA-Z0-9]*"],
+    [entry({ config: { retries: 3 } }), "registry: entry 'chat': config.retries must be text"],
+    [
+      entry({ config: Object.fromEntries(Array.from({ length: 21 }, (_, i) => [`key${i}`, 'x'])) }),
+      "registry: entry 'chat': config has more than 20 keys",
+    ],
   ])('rejects %j', (raw, message) => {
     expect(() => parseRegistry(doc(raw))).toThrow(message);
   });

@@ -1,6 +1,7 @@
+import { randomBytes } from 'node:crypto';
 import { PostgreSqlContainer } from '@testcontainers/postgresql';
 import type { TestProject } from 'vitest/node';
-import { dockerError, withDeadline } from './docker.ts';
+import { dockerError, withDeadline } from 'tools-test-common/docker';
 import { ADMIN_URL_KEY } from './provided.ts';
 
 // Pinned to a version every named managed service offers (spec 010 research R8)
@@ -10,8 +11,9 @@ const START_DEADLINE_MS = 120_000;
 
 /** Vitest global setup (Vitest calls the named `setup` export): one PostgreSQL container per functional run. */
 export async function setup(project: TestProject): Promise<() => Promise<void>> {
-  // A fixed local password, not a secret: the container lives only for this run
-  const starting = new PostgreSqlContainer(IMAGE).withUsername('test').withPassword('test').start();
+  // Random per run, never a fixed value in the repo (ADR 0043, spec 011 FR-059); tests get it only inside the URL
+  const password = randomBytes(16).toString('hex');
+  const starting = new PostgreSqlContainer(IMAGE).withUsername('test').withPassword(password).start();
   const container = await withDeadline(
     starting,
     START_DEADLINE_MS,

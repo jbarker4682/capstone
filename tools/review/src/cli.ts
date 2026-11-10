@@ -1,14 +1,21 @@
 import { parseArgs } from 'node:util';
+import { consultRun, MAX_ROUNDS } from './consult-run.ts';
+import { CONSULT_SEATS } from './consult-seats.ts';
 import { critiqueRun, critiqueSkip, critiqueVerify } from './critique.ts';
-import { runProcess, type Runner } from './exec.ts';
+import { postRequest, runProcess, type Poster, type Runner } from './exec.ts';
 import { prCheck, prFindings, prSkip } from './pr.ts';
 
 export type Io = {
   cwd: string;
-  // The parent environment, for git and gh only; grok gets its own (critique.ts).
+  // The parent environment, for git and gh, and for the reviewers' key-file settings.
   env: NodeJS.ProcessEnv;
   run: Runner;
+  // The critique's requests to the reviewers' APIs.
+  post: Poster;
   now: () => Date;
+  // The wait before a retry, and its random jitter: injected so tests can record the waits without waiting (#134).
+  sleep: (ms: number) => Promise<void>;
+  random: () => number;
   out: (line: string) => void;
   err: (line: string) => void;
 };
@@ -32,11 +39,42 @@ function required(value: string | undefined, flag: string): string {
   return value;
 }
 
+// critique-run's --effort goes to all three seats, so it must be a level each one documents; one a seat
+// does not take would fail after the bundle was sent (#134, failure seam 32).
+function effortLevel(value: string): string {
+  const refused = CONSULT_SEATS.filter((seat) => !seat.efforts.includes(value));
+  if (refused.length > 0) throw new UsageError(`--effort ${value}: ${refused.map((seat) => `${seat.name} takes ${seat.efforts.join(', ')}`).join('; ')}`);
+  return value;
+}
+
+// consult-run's --seats: seat names, separated by commas, each at most once.
+function seatNames(value: string): string[] {
+  const known = CONSULT_SEATS.map((seat) => seat.name.toLowerCase());
+  const names = value.split(',').map((name) => name.trim().toLowerCase());
+  const valid = names.every((name) => known.includes(name)) && new Set(names).size === names.length;
+  if (!valid) throw new UsageError(`--seats takes seat names from ${known.join(', ')}, separated by commas, each at most once`);
+  return names;
+}
+
 // A Map, not an object literal, so names like `toString` never match a command.
 const COMMANDS = new Map<string, Handler>([
   [
-    'critique-run <spec-dir>',
-    (args, io) => critiqueRun(oneFolder(parseArgs({ args, allowPositionals: true, options: {} }).positionals), io),
+    'critique-run <spec-dir> [--grok-model <id>] [--gemini-model <id>] [--claude-model <id>] [--effort <level>]',
+    (args, io) => {
+      const { positionals, values } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: { 'grok-model': { type: 'string' }, 'gemini-model': { type: 'string' }, 'claude-model': { type: 'string' }, effort: { type: 'string' } },
+      });
+      if (values['grok-model'] !== undefined) required(values['grok-model'], '--grok-model <id>');
+      if (values['gemini-model'] !== undefined) required(values['gemini-model'], '--gemini-model <id>');
+      if (values['claude-model'] !== undefined) required(values['claude-model'], '--claude-model <id>');
+      const effort = values.effort === undefined ? undefined : effortLevel(values.effort);
+      return critiqueRun(oneFolder(positionals), io, {
+        models: { Grok: values['grok-model'], Gemini: values['gemini-model'], Claude: values['claude-model'] },
+        effort,
+      });
+    },
   ],
   [
     'critique-verify <spec-dir> [--update-status]',
@@ -50,6 +88,17 @@ const COMMANDS = new Map<string, Handler>([
     (args, io) => {
       const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { reason: { type: 'string' } } });
       return critiqueSkip(oneFolder(positionals), required(values.reason, '--reason <text>'), io);
+    },
+  ],
+  [
+    'consult-run <consult-dir> [--max-rounds <2|3>] [--seats <grok,gemini,claude>]',
+    (args, io) => {
+      const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { 'max-rounds': { type: 'string' }, seats: { type: 'string' } } });
+      if (values.seats !== undefined && values['max-rounds'] !== undefined) throw new UsageError('--seats runs round 1 only; it takes no --max-rounds');
+      const maxRounds = values['max-rounds'] === undefined ? 2 : Number(values['max-rounds']);
+      if (!MAX_ROUNDS.includes(maxRounds)) throw new UsageError(`--max-rounds must be one of ${MAX_ROUNDS.join(', ')}`);
+      const seats = values.seats === undefined ? undefined : seatNames(values.seats);
+      return consultRun(one(positionals, '<consult-dir>'), io, { maxRounds, seats });
     },
   ],
   ['pr-check <pr>', (args, io) => prCheck(one(parseArgs({ args, allowPositionals: true, options: {} }).positionals, '<pr>'), io)],
@@ -100,7 +149,10 @@ export async function main(): Promise<void> {
     cwd: process.cwd(),
     env: process.env,
     run: runProcess,
+    post: postRequest,
     now: () => new Date(),
+    sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    random: () => Math.random(),
     out: (line) => console.log(line),
     err: (line) => console.error(line),
   });
