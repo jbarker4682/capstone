@@ -1,0 +1,28 @@
+# A `/verify` comment from the repository owner on a pull request dispatches ci.yml on the pull request's head
+# branch (spec 013 Phase 3, amendment A1). Dispatches made with GITHUB_TOKEN still start workflow runs (GitHub docs,
+# "Events that trigger workflows"). No comment text reaches a run: line.
+name: ci-comment
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  actions: write
+  pull-requests: read
+
+jobs:
+  dispatch:
+    if: github.event.issue.pull_request && github.event.comment.body == '/verify' && github.event.comment.author_association == 'OWNER'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      PR: ${{ github.event.issue.number }}
+    steps:
+      - name: Dispatch ci.yml on the pull request's head branch
+        run: |
+          head_ref=$(gh pr view "$PR" --json headRefName --jq .headRefName)
+          gh workflow run ci.yml --ref "$head_ref"
+          echo "Dispatched ci.yml on $head_ref for pull request #$PR"
