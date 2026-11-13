@@ -1,4 +1,3 @@
-import { randomBytes } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { finDomain } from 'platform-shared-fin-data';
@@ -20,11 +19,6 @@ export const TENANT_LOGINS: readonly string[] = [MIGRATOR, ...TENANT_GROUPS];
 /** Applied in this order: derived from `dependsOn` on each domain descriptor (`iam` first, data-model.md). */
 export const DOMAINS: readonly string[] = REGISTERED_DOMAINS.map((domain) => domain.name);
 
-/** A fresh W3C trace id for one run: 16 random bytes as 32 lowercase hex characters. */
-export function newTraceId(): string {
-  return randomBytes(16).toString('hex');
-}
-
 /**
  * The app version: `version` in the package.json beside main.js, which tools-build writes from the app's own, so the
  * version every row records is the one the build carries (contracts/cli.md).
@@ -37,13 +31,21 @@ export async function readAppVersion(folder: string): Promise<string> {
   throw new Error('the package.json beside main.js has no version');
 }
 
-/** The admin URL with the tenant's database and its migrator login, no password (contracts/cli.md `install`). */
-export function migratorUrl(adminUrl: string, tenant: string): string {
+/**
+ * The admin URL with the tenant's database and one of its logins, no password; query parameters such as `sslmode`
+ * and `sslrootcert` are kept (spec 013 phase 2 plan P4).
+ */
+export function loginUrl(adminUrl: string, tenant: string, login: string): string {
   const url = new URL(adminUrl);
-  url.username = `${tenant}_${MIGRATOR}`;
+  url.username = `${tenant}_${login}`;
   url.password = '';
   url.pathname = `/${tenant}`;
   return url.href;
+}
+
+/** The admin URL with the tenant's database and its migrator login, no password (contracts/cli.md `install`). */
+export function migratorUrl(adminUrl: string, tenant: string): string {
+  return loginUrl(adminUrl, tenant, MIGRATOR);
 }
 
 export interface BootstrapInput {

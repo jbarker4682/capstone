@@ -76,3 +76,19 @@ The consult folder is `<spec-dir>/consults/<name>/`, committed with the work it 
    do not, and what the owner needs to decide. The synthesis is the record; the assessment is one more opinion.
 3. The consult folder (`brief.md`, `consult.json`, `round-<n>.json`, `synthesis.md`, `run.json`, `run.log`,
    `raw/`) is committed with the work it informs.
+
+## Reporting to the owner
+
+The report in `read` step 2 (and any decision request after a run) follows
+[docs/ai-workflow/owner-communication.md](../../../docs/ai-workflow/owner-communication.md), in this order:
+
+1. **Terms:** every term, service name and acronym used, in plain words.
+2. **Where we are:** the question, why it was put to a consult, what the phase or spec it informs covers, and why
+   the decision is needed now.
+3. **Each question recapped:** what is being decided, each seat's final position and Claude's assessment, what a
+   yes means in practice, and a recommendation with its reason; question ids only next to that explanation.
+4. **Findings that would block** (open disagreements and single-model catches that pass all four triage tests), in
+   full with the tests shown.
+5. **Notes, one line each**, naming the test that fails.
+6. **Contention records** for every seat claim Claude disputes, with verbatim proof.
+7. **One push** (notify and the Claude app) saying the consult is ready for a decision.

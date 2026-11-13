@@ -20,7 +20,7 @@ interface Manifest {
   private?: boolean;
   license: string;
   scripts: Record<string, string>;
-  nx: { tags: string[]; targets?: Record<string, { dependsOn?: unknown[] }> };
+  nx: { tags: string[]; implicitDependencies?: string[]; targets?: Record<string, { dependsOn?: unknown[] }> };
   dependencies?: Record<string, string>;
   peerDependencies?: Record<string, string>;
   devDependencies: Record<string, string>;
@@ -154,6 +154,8 @@ describe('createWebAppGenerator', () => {
       expect(e2e.private).toBe(true);
       expect(e2e.license).toBe('UNLICENSED');
       expect(e2e.nx.tags).toEqual(['scope:chat', 'type:e2e', 'runtime:node']);
+      // A project-graph edge, so nx affected reaches the e2e project from the apps it deploys (spec 013 research Q4)
+      expect(e2e.nx.implicitDependencies).toEqual(['chat-app', 'host-app']);
       expect(e2e.nx.targets?.['e2e']?.dependsOn).toEqual(['typecheck-e2e', 'e2e-deploy']);
       expect(e2e.nx.targets?.['e2e-deploy']?.dependsOn).toEqual([
         { projects: ['chat-app', 'host-app'], target: 'build' },

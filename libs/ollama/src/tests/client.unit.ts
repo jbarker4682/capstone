@@ -1,4 +1,5 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from 'node:http';
+import { captureSpans, type SpanCapture } from 'tools-observability';
 import {
   createModelClient,
   type ChatMessage,
@@ -109,5 +110,35 @@ describe('createModelClient', () => {
 
   it('rejects a host that is not a URL before any request', () => {
     expect(() => createModelClient({ host: 'not a url', model: 'm' })).toThrow(ModelConfigError);
+  });
+});
+
+describe('chat spans (spec 013 FR-017)', () => {
+  let capture: SpanCapture;
+
+  beforeEach(() => {
+    capture = captureSpans();
+  });
+
+  afterEach(async () => {
+    await capture.stop();
+  });
+
+  it('makes one client span per call with the generative AI attributes and no message text', async () => {
+    handler = (_body, res) => answer(res, 200, { model: 'm', message: { role: 'assistant', content: 'hi' }, done: true });
+
+    await createModelClient({ host, model: 'm' }).chat({ messages });
+
+    const [span] = capture.spans();
+    expect(span?.name).toBe('chat m');
+    expect(span?.attributes).toEqual({ 'gen_ai.operation.name': 'chat', 'gen_ai.provider.name': 'ollama', 'gen_ai.request.model': 'm' });
+  });
+
+  it("marks a failed call's span with the error's class", async () => {
+    handler = (_body, res) => answer(res, 500, { error: 'model failed' });
+
+    await expect(createModelClient({ host, model: 'm' }).chat({ messages })).rejects.toBeInstanceOf(ModelResponseError);
+
+    expect(capture.spans()[0]?.attributes['error.type']).toBe('ModelResponseError');
   });
 });

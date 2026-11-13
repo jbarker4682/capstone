@@ -119,12 +119,27 @@ async function createLogin(admin: Database, login: Login): Promise<boolean> {
 async function prepareTenantDatabase(tenantDb: Database, tenant: string, migrator: string): Promise<boolean> {
   return tenantDb.transaction(async (tx) => {
     await tx.execute(sql`REVOKE CREATE ON SCHEMA public FROM PUBLIC`);
+    // CREATE SCHEMA ... AUTHORIZATION needs the caller to be able to SET ROLE to the owner (PostgreSQL 16+). An
+    // RDS admin (rds_superuser: CREATEROLE, createrole_self_grant '') holds only ADMIN on the roles it creates, so it
+    // grants itself SET; INHERIT FALSE keeps the migrator's privileges out of its own sessions (spec 013 FR-014).
+    // On every run, so an interrupted run resumes; a repeat grant is a notice, not an error.
+    await tx.execute(ddl(`GRANT ${quoteIdent(migrator)} TO CURRENT_USER WITH INHERIT FALSE, SET TRUE`));
     const created = !(await exists(tx, sql`SELECT 1 FROM pg_namespace WHERE nspname = 'sys'`));
     if (created) await tx.execute(ddl(`CREATE SCHEMA sys AUTHORIZATION ${quoteIdent(migrator)}`));
     // So the migrator's migrations can create each domain's schema
     await tx.execute(ddl(`GRANT CREATE ON DATABASE ${quoteIdent(tenant)} TO ${quoteIdent(migrator)}`));
     return created;
   });
+}
+
+/**
+ * The admin URL pointed at the tenant's database. Everything else is kept, including query parameters such as
+ * `sslmode` and `sslrootcert`, which pg reads from the URL (spec 013 phase 2 plan P4).
+ */
+export function tenantDatabaseUrl(adminUrl: string, tenant: string): string {
+  const url = new URL(adminUrl);
+  url.pathname = `/${tenant}`;
+  return url.href;
 }
 
 /**
@@ -144,9 +159,7 @@ export async function bootstrapTenant(admin: DatabaseConfig, options: BootstrapO
       // Only the tenant's own logins may connect; group roles never get CONNECT (critique R5-C15)
       await adminDb.execute(ddl(`GRANT CONNECT ON DATABASE ${quoteIdent(tenant)} TO ${quoteIdent(login.name)}`));
     }
-    const tenantUrl = new URL(admin.url);
-    tenantUrl.pathname = `/${tenant}`;
-    const tenantDb = createDatabase({ ...admin, url: tenantUrl.href, maxConnections: 1 });
+    const tenantDb = createDatabase({ ...admin, url: tenantDatabaseUrl(admin.url, tenant), maxConnections: 1 });
     try {
       created = (await prepareTenantDatabase(tenantDb, tenant, `${tenant}_${MIGRATOR}`)) || created;
     } finally {

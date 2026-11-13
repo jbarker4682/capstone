@@ -6,8 +6,17 @@ user-invocable: true
 
 # Hand-off
 
-Run at the end of a session, before `/clear`, and before a new spec's first Spec Kit step (`AGENTS.md` §7). The
-hand-off holds only what the repo and memory don't record; it doesn't restate `AGENTS.md`, memory, or the spec.
+Run it at each trigger in `docs/ai-workflow/process.md` (Hand-offs): the end of a session or `/clear`, before a new
+spec's first Spec Kit step, `milestone start issue`, after a `milestone finish` when the next phase starts in a new
+session, context nearly full, and a stage passing to the other agent. Not between turns of a live exchange or between
+tasks in one session. The agent that ran the stage writes it (Gemini after Phase 0 authoring, Claude Code after an
+implementation session). The hand-off holds only what the repo and memory don't record; it doesn't restate
+`AGENTS.md`, memory, or the spec.
+
+## Terms
+
+- **Stage, session boundary:** see `docs/ai-workflow/process.md` (Terms).
+- **Hand-off, exchange, turn file, standby, moved turn:** see `docs/glossary.md`.
 
 ## Hand-off path
 
@@ -39,12 +48,18 @@ in its own session.
      PRs into this branch (`gh pr list --base <branch>`).
    - The current hand-off, if any: carry over what is still open or not yet in the docs; drop what is done and
      recorded elsewhere.
+   - Open exchanges on this branch (a `reviews/<topic>/` folder whose last turn file is not `Status: agreed`,
+     `Status: moved`, or an owner turn approving the plan): link the latest turn file, where the other agent records
+     its open work; never copy it.
+   - Gemini's standby folder: the closed exchange Gemini last joined or answered (its moved turns lead there), so the
+     next session can hand Gemini over (`docs/ai-workflow/agent-exchange.md`, Standby).
    - Issues merged into this branch since the last hand-off: point to each one's `resolution.md`; never copy it.
    - This session: decisions, owner choices, drafts, and prompts not yet in a file.
 2. Draft the hand-off in this format (sections with nothing to say are left out):
    - `# Hand-off: spec <NNN>, <one-line state>` (an issue branch: `# Hand-off: issue #<N>, <one-line state>`)
    - `## Where we are`: last `main` commit, branch, closed and open issues and PRs, what was done since the last
-     hand-off, and the work in progress this commit includes, each path with the task it belongs to.
+     hand-off, and the work in progress this commit includes, each path with the task it belongs to; last, the line
+     `Gemini standby: <folder>`.
    - `## Next`: the first task for the next session, then the ones after it, each with what is already approved.
    - `## Decisions not yet in the docs`: each with its reason, and the task that reconciles it.
    - `## Open questions`.
@@ -61,5 +76,5 @@ in its own session.
      branch's issue) and the Co-Authored-By line; no backticks or double quotes.
 4. After the owner's approval (one word is enough): write the hand-off, then `git add <paths>`,
    `git commit`, `git push`. A failing git hook or push: stop and report (`AGENTS.md` §0.2).
-5. Report the commit, then tell the owner: type `/clear`, then any message (`go`). The SessionStart hook in
-   `.claude/settings.json` names this branch's hand-off and the commits since it; the session starts by reading it.
+5. Report the commit, then tell the owner: type `/clear`, then any message (`go`). The SessionStart hook
+   (`.agents/hooks/session-handoff.sh`, run by both agents) names this branch's hand-off and the commits since it; the session starts by reading it.

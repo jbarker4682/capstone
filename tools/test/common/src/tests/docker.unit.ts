@@ -1,17 +1,21 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { DOCKER_MISSING, dockerError, withDeadline } from '../docker.ts';
+import { DOCKER_MISSING, ensureDockerRunning, withDeadline } from '../docker.ts';
 
-test('dockerError names Docker when Testcontainers finds no container runtime', () => {
-  // The error Testcontainers 12 throws when no Docker socket answers
-  const error = dockerError(new Error('Could not find a working container runtime strategy'));
-  assert.ok(error instanceof Error);
-  assert.equal(error.message, DOCKER_MISSING);
+test('ensureDockerRunning names Docker when the runtime probe fails, whatever its message', async () => {
+  const cause = new Error('connect ENOENT /var/run/docker.sock');
+  await assert.rejects(
+    ensureDockerRunning(() => Promise.reject(cause)),
+    (error: unknown) => error instanceof Error && error.message === DOCKER_MISSING && error.cause === cause,
+  );
 });
 
-test('dockerError passes any other error through unchanged', () => {
-  const original = new Error('image not found');
-  assert.equal(dockerError(original), original);
+test('ensureDockerRunning resolves when the runtime probe answers', async () => {
+  await ensureDockerRunning(() => Promise.resolve({}));
+});
+
+test('ensureDockerRunning names Docker when the runtime probe never answers', async () => {
+  await assert.rejects(ensureDockerRunning(() => new Promise(() => undefined), 10), { message: DOCKER_MISSING });
 });
 
 test('withDeadline resolves with the value when the work finishes in time', async () => {

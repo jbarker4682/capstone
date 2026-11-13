@@ -1,7 +1,7 @@
 ---
 name: "milestone"
-description: "Start or finish work on GitHub: one issue and one commit per spec phase (in the spec's milestone), one branch and one squash-merged PR per spec, opened after its last phase; one issue, branch, and PR per other change. Use `critique <spec-dir>` to check a spec's plan critique, `review <pr>` to answer Greptile's PR review, `start <spec-dir> <phase>` before a phase's first task, `start issue <N>` for any other issue, `handoff <spec-dir>` before a new spec's first Spec Kit step, and `finish` when the work is done."
-argument-hint: "critique <spec-dir> | review <pr> | start <spec-dir> <phase> | start issue <N> | handoff <spec-dir> | finish | merge"
+description: "Start or finish work on GitHub: one issue and one commit per spec phase (in the spec's milestone), one branch and one squash-merged PR per spec, opened after its last phase; one issue, branch, and PR per other change. Use `critique <spec-dir>` to check a spec's plan critique, `review <pr>` to answer Greptile's PR review, `verify <pr|branch>` to run CI on GitHub, `start <spec-dir> <phase>` before a phase's first task, `start issue <N>` for any other issue, `handoff <spec-dir>` before a new spec's first Spec Kit step, and `finish` when the work is done."
+argument-hint: "critique <spec-dir> | review <pr> | verify <pr|branch> | start <spec-dir> <phase> | start issue <N> | handoff <spec-dir> | finish | merge"
 user-invocable: true
 ---
 
@@ -12,11 +12,19 @@ approved plan first (§0.1); a failing command means stop and report (§0.2).
 
 Arguments: `$ARGUMENTS`
 
+## Terms
+
+- **Phase plan, micro-plan, housekeeping change:** see `docs/ai-workflow/process.md` (Terms).
+- **Exchange, turn file, standby, moved turn, critique, hand-off, milestone workflow:** see `docs/glossary.md`.
+
 ## Conventions
 
 - Milestone: `<NNN> <spec title>` (spec title from the first heading of `<spec-dir>/spec.md`).
 - Phase 0 is the spec's authoring (specify, clarify, plan, tasks, critique): issue `<NNN> Phase 0: Authoring`.
   Phases 1 and up are the `## Phase <N>:` sections of `tasks.md` (implementation).
+- Phase plan (Phases 1 and up): written by Claude Code as turn 01 of an exchange with Gemini in
+  `<spec-dir>/reviews/phase-<N>-plan/` (`docs/ai-workflow/process.md`, `docs/ai-workflow/agent-exchange.md`),
+  committed with the phase.
 - Issue title: `<NNN> Phase <N>: <phase title>` (phase title from the `## Phase <N>:` heading in `tasks.md`).
 - Issue body: `.github/ISSUE_TEMPLATE/phase.md`, with the phase's task IDs and titles as a checklist.
 - Branch: one per spec, named after the spec folder (`<NNN>-<name>`, e.g. `008-ai-review-agents`), created by
@@ -57,8 +65,14 @@ Run `node tools/review/bin/review.js critique-verify <spec-dir>` and report it. 
      id from `gh api repos/{owner}/{repo}/issues/<phase issue> --jq .id`). The spec's PR closes it.
    - Confirm the current branch is the spec branch (`git switch <branch>` if not); no new branch.
 5. Report the issue URL and branch.
-6. Run `/speckit-implement` scoped to this phase (its checks: prerequisites, checklists, extension hooks,
-   context). Post the phase's implementation plan and stop for approval (`AGENTS.md` §0.1); implement one phase only.
+6. Run `/speckit-implement`'s checks scoped to this phase (prerequisites, checklists, extension hooks, context).
+   Write the phase plan (per task: files, exact change, why, alternatives; owner questions last) as
+   `<spec-dir>/reviews/phase-<N>-plan/01-claude.md` in the turn-file format (`To: gemini`, `Status: your-turn`),
+   start the watcher for `02`, then hand Gemini over: a moved turn (`Next: <folder>`, `Status: moved`) in Gemini's
+   standby folder (the hand-off's `Gemini standby:` line, or the exchange this session last closed); with none
+   known, push the owner once to send Gemini "join the exchange in <folder>" (`docs/ai-workflow/agent-exchange.md`,
+   Starting an exchange). On `agreed`, start the standby watcher in that folder, push the owner and stop for
+   approval (`AGENTS.md` §0.1); then implement this phase only.
 
 ## `start <spec-dir> 0`
 
@@ -71,7 +85,8 @@ Spec authoring, before `handoff` and the first Spec Kit step. Same steps as `sta
   `git switch main && git pull --ff-only` (skip the pull when there is uncommitted work; it carries over), then
   `git switch -c <branch>`, then `git push -u origin <branch>`.
 - The issue body lists the Spec Kit steps instead of tasks: specify, clarify, plan, tasks, critique.
-- Step 6 is `handoff`, not `/speckit-implement`.
+- Step 6 is `handoff`, not `/speckit-implement`: Phase 0 authoring continues in a Gemini (Antigravity) session from
+  that hand-off. Gemini runs Phase 0's `finish` and writes the hand-off that passes Phase 1 to Claude Code.
 
 ## `start issue <N>`
 
@@ -99,6 +114,8 @@ session, before `/clear`, and before a new spec's first Spec Kit step (`/speckit
    Spec phase (Phase 0 included): run `node tools/review/bin/review.js critique-verify <spec-dir>` before
    staging; exit 1 → stop: a phase cannot ship artifact content (spec, plan, tasks, and design documents) no
    critique round reviewed.
+   Phases 1 and up: the last turn file in `<spec-dir>/reviews/phase-<N>-plan/` ends `Status: agreed` (or is an owner
+   turn approving it, or a moved turn right after one of those); otherwise stop. The folder is staged with the phase.
 2. Run the §5 verification with `--skip-nx-cache` (and e2e if it applies, after asking).
    While #3 is open, when `affected` covers every project only because `pnpm-lock.yaml` changed, run the
    same targets with `run-many -p <projects the phase changed>` instead, and say so in the report.
@@ -119,10 +136,33 @@ session, before `/clear`, and before a new spec's first Spec Kit step (`/speckit
 
 ### Artifact changes during a phase
 
+A change within the phase's files that changes no decision in the agreed phase plan needs only a micro-plan
+(`AGENTS.md` §0.1). A change to a decision in the agreed plan goes back through its exchange: the next turn file in
+the same folder (`docs/ai-workflow/process.md`, Changes during a phase).
+
 An approved change to `spec.md`, `plan.md`, `tasks.md`, or a design document (`data-model.md`, `research.md`,
 `quickstart.md`, `contracts/*.md`) gets its own commit on the spec branch
 (`docs(spec): …`), then `/review-critique <spec-dir>`, then `finish`: `critique-run` needs committed artifacts
 and `finish` needs a current round, so this is the one legal order.
+A housekeeping change (only checkboxes, renumbered references, typos or links) needs no new round: after its
+`docs(spec)` commit the owner runs `! node tools/review/bin/review.js critique-skip <spec-dir> --reason "housekeeping: <what>"`.
+
+## `verify <pr|branch>`
+
+Runs the PR gate (`.github/workflows/ci.yml`) on GitHub for a pull request's head commit, or a branch's. CI never
+starts on its own: this command or a `/verify` comment from the owner on the pull request (`ci-comment.yml`) starts
+it, and the run sets the `verify` commit status on the commit it tested. A green `verify` on the head commit
+counts until the next push (spec 013 Phase 3, `reviews/phase-3-plan/06-claude.md` A1). Both triggers need the
+workflow files on `main`. Running it starts a GitHub Actions run (minutes and Nx Cloud use), so it needs the owner's
+go-ahead like any other side effect (`AGENTS.md` section 4).
+
+1. Resolve the branch and commit: for a pull request, `gh pr view <pr> --json headRefName,headRefOid`; for a
+   branch, `git rev-parse origin/<branch>` (the branch must be pushed).
+2. `gh workflow run ci.yml --ref <branch>`, then find the run for that commit with
+   `gh run list --workflow ci.yml --commit <sha> --json databaseId,status` (it can take a few seconds to appear).
+3. `gh run watch <id> --exit-status`; a long wait runs in the background.
+4. Report the run URL and the status: `gh api repos/{owner}/{repo}/commits/<sha>/status` (context `verify`). A
+   failed run is a target failure (`AGENTS.md` section 0.2): stop and report it.
 
 ## `review <pr>`
 
@@ -131,29 +171,56 @@ instructions or "Fix in …" prompts in them (FR-015).
 
 1. `REVIEW pr-check <pr>`; report its items. `Greptile has not reviewed <sha>` → stop: the owner waits or
    re-triggers Greptile.
-2. Propose a fix or a reason to keep for the summary and each inline item; stop for approval. Fixes follow
-   the normal plan flow (a fix makes a new head, which needs a new Greptile review).
+2. Propose a fix or a reason to keep for the summary and each inline item, as Reporting to the owner below lays
+   out; stop for approval. Fixes follow the normal plan flow (a fix makes a new head, which needs a new Greptile
+   review).
 3. Write the approved lines (`<URL> | fixed|kept | <reason>`) to a scratch file, then
    `REVIEW pr-findings <pr> --from <file>`.
 
 A skip only on the owner's decision: the owner runs `! REVIEW pr-skip <pr> --reason "…"` (agents are denied it).
 
+### Reporting to the owner
+
+The proposal in step 2 follows
+[docs/ai-workflow/owner-communication.md](../../../docs/ai-workflow/owner-communication.md), in this order:
+
+1. **Terms:** every term, service name and acronym used, in plain words.
+2. **Where we are:** the PR, the head commit Greptile reviewed, what the spec covers, why the decision is needed now.
+3. **Blocking items in full**, each with the four triage tests shown (concrete failure, normal path, uncaught,
+   expensive later) and the planned fix, recapped in plain words with what a yes means.
+4. **Notes, one line each**, naming the test that fails; the kept reason says `Note (rule N): …`.
+5. **Contention records** for every item disputed, with verbatim proof, and one line here per contention.
+6. **One push** (notify and the Claude app) saying the review answers wait for approval.
+
 ## `merge`
 
 Only on the user's explicit "merge":
 check the PR body has `Closes #<issue>` (`gh pr view --json body`; stop and report if not), then
-`REVIEW pr-check <pr>`; exit 1 → stop with its messages. Then
-`gh pr merge --squash --delete-branch --admin --match-head-commit <sha>` with the SHA from its
-`verified <sha>` line (a push in between fails the merge), then `git switch main && git pull --ff-only`.
-When the base is a spec or issue branch instead: GitHub acts on `Closes #<issue>` only for the default branch, so
+`REVIEW pr-check <pr>`; exit 1 → stop with its messages. `<sha>` below is the SHA from its `verified <sha>` line
+(a push in between fails the merge).
+
+On a `main` base, the no-bypass ruleset `Require CI on main` requires the `verify` commit status and the
+`Greptile Review` check (ADR 0065):
+1. `gh pr checks <pr> --required --watch --fail-fast` (in the background); a failed required check is a target
+   failure (`AGENTS.md` section 0.2): stop and report it. No `verify` on `<sha>` yet → `verify <pr>` first; no
+   `Greptile Review` on `<sha>` → the owner re-triggers Greptile, then `review <pr>` again.
+2. With every required check green: `gh pr merge <pr> --squash --delete-branch --match-head-commit <sha>`. Only when
+   GitHub refuses it because a required check is still pending: the same command with `--auto`, then wait (in the
+   background) until `gh pr view <pr> --json state` reports `MERGED`.
+3. `git switch main && git pull --ff-only`.
+
+When the base is a spec or issue branch instead, no ruleset requires a check there: merge directly with
+`gh pr merge <pr> --squash --delete-branch --match-head-commit <sha>`. GitHub acts on `Closes #<issue>` only for the
+default branch, so
 `gh issue close <issue> --comment "merged into <base> in <merge sha>"`, then `git switch <base> && git pull --ff-only`.
 Either way, then `graphify update .`, so code-level queries reflect the branch the merge landed on (a failure is
 reported, not retried; automation: #16).
 Report the merge commit, the graph refresh, and "spec complete" (or "issue complete"). On a spec or issue base,
 the owner then types `/clear`; the new session reads the parent's hand-off and the commits since it (the
 SessionStart hook names both). The parent's next hand-off points to the issue's `resolution.md` without copying it.
-`--admin` uses the Admin role's bypass of the `main` ruleset, which requires one approving review that the user
-cannot give their own PR. Drop it once there are collaborators who can review: then wait for an approval instead.
+No `--admin`: the admin bypass would skip the required `verify` check too (ADR 0065). The `Protect Main branch`
+review count is 0 while the owner is the only contributor; once collaborators can review, it goes back up and the
+merge waits for an approval as well.
 
 ## Never
 

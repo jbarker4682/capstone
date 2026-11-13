@@ -26,4 +26,13 @@ describe('nodeOptions', () => {
       'tools-build:deps',
     ]);
   });
+
+  it('builds several entries as named inputs, each to <name>.js', () => {
+    const entries = { main: join(cwd, 'src/main.ts'), 'lambda-handler': join(cwd, 'src/lambda-handler.ts') };
+    const options = nodeOptions({ ...config, entries }, '/repo', '/repo/dist/apps/platform/svc', () => {});
+    expect(options.build).toMatchObject({
+      ssr: true,
+      rolldownOptions: { input: entries, output: { entryFileNames: '[name].js', chunkFileNames: 'chunks/[name]-[hash].js' } },
+    });
+  });
 });

@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DOMAINS, migratorUrl, newTraceId, readAppVersion, TENANT_LOGINS } from '../commands.ts';
+import { DOMAINS, loginUrl, migratorUrl, readAppVersion, TENANT_LOGINS } from '../commands.ts';
 
 describe('migratorUrl', () => {
   it('keeps the host and port and names the tenant database and its migrator login, with no password', () => {
@@ -11,11 +11,11 @@ describe('migratorUrl', () => {
   });
 });
 
-describe('newTraceId', () => {
-  it('is a W3C trace id, new on every call', () => {
-    const id = newTraceId();
-    expect(id).toMatch(/^[0-9a-f]{32}$/);
-    expect(newTraceId()).not.toBe(id);
+describe('loginUrl', () => {
+  it('names the tenant database and one of its logins, with no password, keeping the TLS query parameters', () => {
+    expect(loginUrl('postgres://admin:x@db.example:5432/postgres?sslmode=verify-full&sslrootcert=/var/runtime/ca-cert.pem', 'demo', 'fin_writer')).toBe(
+      'postgres://demo_fin_writer@db.example:5432/demo?sslmode=verify-full&sslrootcert=/var/runtime/ca-cert.pem',
+    );
   });
 });
 

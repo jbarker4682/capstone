@@ -1,4 +1,5 @@
 import type { Writable } from 'node:stream';
+import { activeTraceIds } from 'platform-shared-tracing';
 import { currentRequestId } from './context.ts';
 
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error';
@@ -43,6 +44,8 @@ function logger(options: Required<LoggerOptions>, bound: LogFields): Logger {
         name: options.name,
         message,
         ...(requestId !== undefined && { requestId }),
+        // The active span's ids, so the line joins its trace (spec 013 FR-016, Principle VI); none without one
+        ...activeTraceIds(),
         ...bound,
         ...fields,
       };

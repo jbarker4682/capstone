@@ -1,0 +1,105 @@
+# Owner communication: gates and reports
+
+How both agents (Claude Code and Gemini in Antigravity) wait while a gate is open, and how they write any message
+that asks the owner to decide. The rules collect the owner's feedback from 2026-10-25 to 2026-11-12 in one tracked
+file, so they are in the repo instead of in one agent's local memory. Decision:
+[ADR 0066](../adr/0066-agent-gates-and-rules-card.md). [AGENTS.md](../../AGENTS.md) sections 7 and 9 link here; the
+SessionStart card repeats the short form.
+
+## Terms
+
+- **Owner:** the person who approves plans and decides open questions; the only one who can clear a gate early.
+- **Gate:** a step that must finish before work goes on: a running critique round, a critique round not yet resolved
+  (`critique.md` says `Status: open`), an exchange whose newest turn waits on an agent or the owner, or an owner
+  question not yet answered.
+- **Critique round:** one blind review of a spec's documents by Grok, Gemini and Claude (`/review-critique`).
+- **Exchange, turn file:** the two agents' review conversation through numbered files
+  ([agent-exchange.md](agent-exchange.md)).
+- **Reporting card:** the fixed order of a message that asks the owner to decide (below).
+- **Finding triage rule:** the four tests that decide whether a review finding blocks or is only noted.
+- **Note:** a finding that fails at least one test: recorded as `kept`, in one line, with no spec edit and no new
+  round.
+- **Contention record:** a point where an agent disputes another model's claim, with both positions quoted and
+  verbatim proof, kept so the other model can verify or rebut it.
+- **Push:** a phone notification through the `notify` MCP server or `notify` command and, on Claude Code's side, the
+  Claude app push.
+- **SessionStart card:** what `.agents/hooks/session-handoff.sh` prints when a session starts, resumes or continues
+  after a context reset: the hard rules, the reporting card, the open gates.
+- More terms: [glossary](../glossary.md).
+
+## Gates: no work while one is open
+
+- While a gate is open, wait. Do only read-only work the owner asked for, and write exchange turn files. An approved
+  plan does not override a gate: it authorizes the work once its gates pass.
+- `.agents/hooks/gate-open.sh` refuses edits while a gate is open: a running round allows only exchange turn files;
+  an open critique allows only files under `specs/`; an exchange waiting on a turn allows only turn files. The
+  refusal names the gate and what clears it. Shell writes are matched by pattern, so a command the hook misses is
+  still bound by this rule.
+- An owner question has no file the hook can read: the agent that asked waits for the answer.
+- A context summary never names a next step that passes an open gate. After a reset, the SessionStart card lists
+  the open gates.
+
+## The reporting card
+
+Every message that asks the owner to decide (a plan, a triage, a consult or review report, a question) has, in order:
+
+1. **Terms:** every term, service name and acronym the message uses that the owner may not hold in mind, in plain
+   words, even when defined earlier in the conversation.
+2. **Where we are:** what just happened, what the phase or task covers, and why the decision is needed now.
+3. **Each item recapped:** what is being decided, each position or what the feedback says, what a yes means in
+   practice, and a recommendation with its reason. Codes (`Q2`, `R3-C5`, section numbers) only next to that
+   explanation, never in place of it. Items still open from an earlier message are recapped again, not pointed to.
+4. **Blocking findings in full**, each with the four triage tests shown.
+5. **Notes, one line each**, naming the test that fails.
+6. **Contention records** for every dispute, with proof.
+7. **One push** when the agent stops to wait after a process of more than a few minutes: what finished, whether it
+   passed, and what the owner needs to do.
+
+## Plans
+
+- A plan opens with its Terms, then the goal in a few lines.
+- Each item has its own heading, a **Purpose:** line first, then its steps. No purpose list at the top.
+- Real paths and file names; no invented prefixes. Task IDs and finding codes only next to a few words saying what
+  they are.
+- A plan with moderately complex logic, tooling or workflow has a Mermaid diagram; every path in it names its
+  project.
+
+## Finding triage rule
+
+A review finding (critique, Greptile, an exchange, the agent's own) blocks only if all four tests hold:
+
+1. **Concrete failure:** it names a specific input or state and the wrong result, not "could" or "may be unclear".
+2. **Normal path:** it happens when following the spec's own user stories or quickstart, not through deliberate
+   misuse or a hypothetical later change.
+3. **Uncaught:** no lint, typecheck, listed test, validation task or AGENTS.md section 0.2 stop would catch it.
+4. **Expensive later:** fixing it after implementation changes a contract, data shape or public interface, not one
+   function or test.
+
+Otherwise it is a note. In `critique.md` a `kept` reason starts with `Note (rule N): ` (the failing test) or
+`Contention (<record file>, <finding id>): `; `critique-verify` refuses a latest round whose `kept` reasons do not.
+A proposal lists blocking findings in full and notes in one line each.
+
+## Contention records
+
+Every conflict between an agent and another model (Gemini, Grok, Claude, Greptile) is recorded at the point of
+contention, including the points where the agent turns out to be wrong. One record file per model
+(`specs/<spec>/reviews/round-<N>-contentions-<model>.md`); each entry holds:
+
+- the other model's claim, verbatim, with where it said it;
+- the agent's position, verbatim, with where it said it;
+- the proof: documentation quoted verbatim with its URL, the line numbers of the fetched page and the date; code with
+  `path:lines`; run data with its record file;
+- the status: resolved (who was right, by which proof) or open (what would settle it);
+- what changes in the plan because of it.
+
+A contention is never dropped silently: an agent that changes its mind says so in the entry, and why.
+
+## Pushes
+
+- Send the same short message through both channels: the `notify` MCP tool or the `notify` command, and (Claude Code)
+  the `PushNotification` tool. A push that fails is reported in the agent's chat, and the exchange's `STATUS` file
+  records it ([agent-exchange.md](agent-exchange.md)).
+- One push per finished task or stop, never per step; none for quick back-and-forth.
+- In an exchange, push only in the cases agent-exchange.md lists: an agreed plan ready for approval, an owner-only
+  question, an unresolvable contention, a finding that changes the phase plan or spec, and the failure cases.
+- No secrets or repo content beyond a summary.

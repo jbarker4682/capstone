@@ -1,4 +1,5 @@
 import { DatabaseError, Pool, type PoolClient } from 'pg';
+import { inSpan, type SpanOptions } from 'platform-shared-tracing';
 import { checkConfig, type CheckedConfig, type DatabaseConfig } from './config.ts';
 import { DatabaseConnectionError, DatabaseQueryError } from './errors.ts';
 import { isSqlStatement, sql, toJsonParameter, type SqlStatement } from './sql.ts';
@@ -55,15 +56,26 @@ export function toDatabaseError(error: unknown, url: string): DatabaseQueryError
 
 type Executor = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
 
+// The database's code says why without values; the message may quote them
+function errorType(error: unknown): string {
+  if (error instanceof DatabaseQueryError && error.code !== undefined) return error.code;
+  return error instanceof Error ? error.name : 'unknown';
+}
+
+// A client span, a child of whatever span is active (FR-017). The attribute is the current stable database semantic
+// convention; no statement text, since bootstrap statements hold password literals (spec 013 phase 2 plan P4)
+const SPAN: SpanOptions = { kind: 'client', attributes: { 'db.system.name': 'postgresql' }, errorType };
+
 function bind(executor: () => Executor, url: string): Queryable {
-  const run = async (statement: SqlStatement) => {
-    if (!isSqlStatement(statement)) throw new TypeError('query and execute accept only statements made by sql');
-    try {
-      return await executor().query<Record<string, unknown>>(statement.text, statement.values.map(toJsonParameter));
-    } catch (error) {
-      throw toDatabaseError(error, url);
-    }
-  };
+  const run = (statement: SqlStatement) =>
+    inSpan('db.query', SPAN, async () => {
+      if (!isSqlStatement(statement)) throw new TypeError('query and execute accept only statements made by sql');
+      try {
+        return await executor().query<Record<string, unknown>>(statement.text, statement.values.map(toJsonParameter));
+      } catch (error) {
+        throw toDatabaseError(error, url);
+      }
+    });
   return {
     query: async (statement, parse) => (await run(statement)).rows.map(parse),
     execute: async (statement) => (await run(statement)).rowCount ?? 0,
@@ -92,7 +104,7 @@ export function createDatabase(config: DatabaseConfig): Database {
   let pool: Pool | undefined;
   const getPool = () => (pool ??= createPool(checked));
 
-  const transaction = async <T>(work: (tx: Queryable) => Promise<T>): Promise<T> => {
+  const inTransaction = async <T>(work: (tx: Queryable) => Promise<T>): Promise<T> => {
     let client: PoolClient;
     try {
       client = await getPool().connect();
@@ -144,6 +156,8 @@ export function createDatabase(config: DatabaseConfig): Database {
       throw error;
     }
   };
+
+  const transaction = <T>(work: (tx: Queryable) => Promise<T>): Promise<T> => inSpan('db.transaction', SPAN, () => inTransaction(work));
 
   return {
     ...bind(getPool, checked.url),

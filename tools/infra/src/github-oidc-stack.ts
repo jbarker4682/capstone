@@ -1,0 +1,84 @@
+import { Stack, type StackProps } from 'aws-cdk-lib';
+import { OpenIdConnectProvider, OpenIdConnectPrincipal, PolicyStatement, Role } from 'aws-cdk-lib/aws-iam';
+import type { Construct } from 'constructs';
+import { ACCOUNT, CDN_BUCKET_NAME, DEMO_STACK_NAME, MIGRATE_FUNCTION_NAME, REGION } from './names.ts';
+
+/** The role GitHub Actions assumes in the `demo` environment (spec 013 contract AWS 1.1). */
+export const DEPLOY_ROLE_NAME = 'capstone-demo-github-deploy';
+
+/** The only OIDC subject the role trusts: this repository's `demo` GitHub environment. */
+export const DEPLOY_SUBJECT = 'repo:jbarker4682/capstone:environment:demo';
+
+const GITHUB_ISSUER = 'token.actions.githubusercontent.com';
+
+/**
+ * The stack policy `tools-infra:deploy-oidc` applies after the first deploy: no CloudFormation update may touch the
+ * provider or the role. The CDK deploy role cannot lift it (it has no `cloudformation:SetStackPolicy`); lifting it
+ * for a planned change is an owner step with `set-stack-policy` (contract AWS 1.1, critique R3-C39).
+ */
+export const GITHUB_OIDC_STACK_POLICY: StackPolicy = {
+  Statement: [{ Effect: 'Deny', Principal: '*', Action: 'Update:*', Resource: '*' }],
+};
+
+/** A CloudFormation stack policy document (CloudFormation user guide, "Prevent updates to stack resources"). */
+export interface StackPolicy {
+  readonly Statement: readonly {
+    readonly Effect: 'Allow' | 'Deny';
+    readonly Principal: '*';
+    readonly Action: string;
+    readonly Resource: string;
+  }[];
+}
+
+// The bootstrap roles `cdk deploy` assumes (default qualifier hnb659fds)
+const CDK_ROLES = ['deploy', 'file-publishing', 'image-publishing', 'lookup'].map(
+  (role) => `arn:aws:iam::${ACCOUNT}:role/cdk-hnb659fds-${role}-role-${ACCOUNT}-${REGION}`,
+);
+
+function deployPermissions(): PolicyStatement[] {
+  const bucket = `arn:aws:s3:::${CDN_BUCKET_NAME}`;
+  return [
+    new PolicyStatement({ actions: ['sts:AssumeRole'], resources: CDK_ROLES }),
+    new PolicyStatement({
+      actions: ['cloudformation:DescribeStacks'],
+      resources: [DEMO_STACK_NAME, 'CDKToolkit'].map((stack) => `arn:aws:cloudformation:${REGION}:${ACCOUNT}:stack/${stack}/*`),
+    }),
+    // verify-guardrails reads the budget, the anomaly monitor and its alert subscription (critique R3-C12, R4-C8)
+    new PolicyStatement({ actions: ['budgets:ViewBudget', 'ce:GetAnomalyMonitors', 'ce:GetAnomalySubscriptions'], resources: ['*'] }),
+    new PolicyStatement({
+      actions: ['lambda:InvokeFunction'],
+      resources: [`arn:aws:lambda:${REGION}:${ACCOUNT}:function:${MIGRATE_FUNCTION_NAME}`],
+    }),
+    // DeleteObject: release-s3 --restore removes a file the pre-release snapshot recorded as absent (critique R3-C22)
+    new PolicyStatement({
+      actions: ['s3:GetObject', 's3:PutObject', 's3:DeleteObject', 's3:ListBucket'],
+      resources: [bucket, `${bucket}/*`],
+    }),
+    new PolicyStatement({
+      actions: ['cloudfront:CreateInvalidation', 'cloudfront:GetInvalidation'],
+      resources: [`arn:aws:cloudfront::${ACCOUNT}:distribution/*`],
+    }),
+  ];
+}
+
+/**
+ * The GitHub OIDC provider and the deploy role. Deployed once by the owner (`tools-infra:deploy-oidc`), never by CI:
+ * `tools-infra:deploy` deploys only the demo stack. The role has no SSM permission (contract AWS 1.1, C7).
+ */
+export class CapstoneGithubOidcStack extends Stack {
+  constructor(scope: Construct, id: string, props: StackProps = {}) {
+    super(scope, id, { ...props, terminationProtection: true });
+    const provider = new OpenIdConnectProvider(this, 'GithubOidcProvider', {
+      url: `https://${GITHUB_ISSUER}`,
+      clientIds: ['sts.amazonaws.com'],
+    });
+    const role = new Role(this, 'GithubDeployRole', {
+      roleName: DEPLOY_ROLE_NAME,
+      description: 'GitHub Actions OIDC deploy role for capstone demo environment',
+      assumedBy: new OpenIdConnectPrincipal(provider, {
+        StringEquals: { [`${GITHUB_ISSUER}:aud`]: 'sts.amazonaws.com', [`${GITHUB_ISSUER}:sub`]: DEPLOY_SUBJECT },
+      }),
+    });
+    for (const statement of deployPermissions()) role.addToPolicy(statement);
+  }
+}

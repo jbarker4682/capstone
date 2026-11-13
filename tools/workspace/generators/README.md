@@ -66,8 +66,33 @@ runtime defaults to `agnostic`; node and agnostic packages set `engines.node`
 A tool project at `tools/<name>`, where `/` nests (`test/unit` → `tools/test/unit`, `tools-test-unit`), with `lint`,
 `typecheck`, `typecheck-unit`, and `unit` targets (spec 001).
 
+Both app generators give the e2e project `nx.implicitDependencies` on what it tests (`create-web-app`: the app and
+`host-app`; `create-platform-app`: the app), so `nx affected` reaches the e2e project when those apps change; the
+`dependsOn` build tasks alone add no project-graph edge (spec 013 research Q4).
+
 ## Layout of this project
 
 One folder per generator under `src/<generator>/`: `generator.ts`, `schema.json`, `schema.d.ts`, templates under
 `templates/<kind>/`, and unit tests in `tests/`. Shared checks (names, paths, tags, install) live in `src/shared/`.
 Generators are registered in `generators.json`. Unit tests: `pnpm nx run tools-workspace-generators:unit`.
+
+## Competencies
+
+Rows in [docs/competencies.md](../../../docs/competencies.md); diagrams: the overview in that file (this project has
+no diagram of its own yet, #14).
+
+- Implemented:
+  - Enforced module boundaries and layers (every generated project gets its tags): Built.
+  - Generated e2e projects carry the implicit dependencies that let `nx affected` reach them when an app they drive
+    changes (#127): Built (spec 013 Phase 1).
+- Planned:
+  - PR gate: affected lint, typecheck, unit, functional, e2e, as the required `verify` check: 12-1, spec 013 (the
+    ruleset is set right before spec 013's merge, [ADR 0065](../../../docs/adr/0065-github-actions-ci-and-cd.md)).
+
+## Terms
+
+- **Generator:** an Nx command that writes a new project from templates.
+- **Implicit dependency:** a project-graph edge declared in `package.json` `nx.implicitDependencies`, for a link no
+  import shows.
+- **Affected:** Nx running tasks only for projects changed between two commits, and the projects that depend on them.
+- More terms: [docs/glossary.md](../../../docs/glossary.md).

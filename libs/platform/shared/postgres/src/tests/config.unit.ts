@@ -73,6 +73,17 @@ describe('checkConfig', () => {
       expect(decodeURIComponent(new URL(checked.url).password)).toBe('p%41ss\'\\"\n');
     });
 
+    // TLS on AWS is set in the URL (sslmode, sslrootcert), which pg reads; adding the password must keep it
+    it('keeps the url query parameters', () => {
+      const checked = checkConfig({
+        url: 'postgres://app@db.example:5432/app?sslmode=verify-full&sslrootcert=/var/runtime/ca-cert.pem',
+        passwordFile: passwordFile('pw'),
+      });
+      const url = new URL(checked.url);
+      expect(url.searchParams.get('sslmode')).toBe('verify-full');
+      expect(url.searchParams.get('sslrootcert')).toBe('/var/runtime/ca-cert.pem');
+    });
+
     it('refuses a url that already holds a password, without naming the file contents', () => {
       const error = configError(() => checkConfig({ url: URL_OK, passwordFile: passwordFile('from-the-file') }));
       expect(error.setting).toBe('passwordFile');

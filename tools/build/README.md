@@ -60,6 +60,7 @@ export const config = defineBuildConfig({
   bundleDependencies: true,          // node only: bundle npm packages too, so main.js runs without an install
   external: ['pg-native'],           // node only: packages kept out of the bundle even so
   files: ['migrations'],             // node only: copied into the output beside main.js
+  // entries: { main: 'src/main.ts', 'lambda-handler': 'src/lambda-handler.ts' }, // node only, instead of entry
 });
 ```
 
@@ -132,7 +133,13 @@ Configuration comes from the environment (e.g. `PORT`).
 The output `package.json` then lists only `external` packages that workspace source imports at their installed
 version. A package reached only through another package (e.g. `pg-native` through `pg`) stays a lazy `require` in
 the output and is not listed. When nothing is listed, `main.js` runs without an install. `files` entries are copied
-beside `main.js` after the bundle and `package.json` are written.
+beside `main.js` after the bundle and `package.json` are written, keeping their file modes (an executable script
+stays executable).
+
+`entries` builds several entry files from one project instead of `entry`, for example a job's CLI and its Lambda
+handler: each `name: file` pair is written as `<name>.js`, and code they share goes to `chunks/`. Names match
+`[a-z0-9-]+`; setting both `entry` and `entries` fails validation. The output `package.json` still names `main.js`
+as `main`, so include a `main` entry when the output is also run with `node main.js`.
 
 ## Package: publishable output
 
@@ -166,3 +173,22 @@ A package's `package-check` script (after `build`, cached). Reports every proble
 `platform` (stubbed model client), `sample-lib`, and a test `shell`. `pnpm nx run tools-build:e2e` builds
 them with the real bin and tests the output in a browser shell, as deployed processes, and through
 deliberately broken temporary copies (`fixtures/.tmp/`, removed automatically).
+
+## Competencies
+
+Rows in [docs/competencies.md](../../docs/competencies.md); diagrams: the one above and the overview in that file.
+
+- Implemented:
+  - One build tool for web micro-frontends, node processes and packages (Vite 8 JS API, Module Federation): Built.
+  - Node output that runs without an install (`bundleDependencies`), with copied files keeping their modes: Built.
+  - Several node entries from one project (`entries`), e.g. a job's CLI and its Lambda handler: Built (spec 013
+    Phase 4).
+  - Package checks before release (`check-package`): Built.
+- Planned: none open for this project.
+
+## Terms
+
+- **Entry:** a source file the build starts from; each one becomes an output file (`main.js`, `lambda-handler.js`).
+- **Chunk:** a shared output file several entries load (`chunks/`).
+- **Bundle dependencies:** putting npm packages' code into the output, so it runs with no `node_modules`.
+- **Module Federation, micro-frontend, Vite, Rolldown:** see [docs/glossary.md](../../docs/glossary.md).

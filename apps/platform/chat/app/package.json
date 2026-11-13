@@ -18,12 +18,15 @@
     "ollama-lib": "workspace:*",
     "platform-shared-logging": "workspace:*",
     "platform-shared-postgres": "workspace:*",
+    "platform-shared-telemetry": "workspace:*",
+    "platform-shared-tracing": "workspace:*",
     "runtime-agnostic-chat-contracts": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {
     "tools-build": "workspace:*",
     "tools-lint": "workspace:*",
+    "tools-observability": "workspace:*",
     "tools-test-isolated": "workspace:*"
   }
 }

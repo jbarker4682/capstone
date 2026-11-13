@@ -1,7 +1,24 @@
+import { randomBytes } from 'node:crypto';
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { LOCAL_USER_ID, SYSTEM_AUDIT_USER_ID, SYSTEM_DB_MIGRATE_USER_ID } from 'platform-shared-iam-data';
 import { DatabaseQueryError, sql, type Database, type SqlStatement } from 'platform-shared-postgres';
-import { APP_ID, newTraceId } from '../../src/commands.ts';
-import { APP_VERSION, cleanUp, login, migrateTenant, newTenant, open, type Installed } from './installed-tenant.ts';
+import { captureLogLines } from 'tools-observability';
+import { createRdsLikeAdmin, type RdsLikeAdmin } from 'tools-test-isolated/postgres';
+import { APP_ID, TENANT_GROUPS } from '../../src/commands.ts';
+import { runJob } from '../../src/job.ts';
+import {
+  APP_VERSION,
+  cleanUp,
+  INSTALLED_DOMAINS,
+  login,
+  migrateTenant,
+  newTenant,
+  newTraceId,
+  open,
+  type Installed,
+} from './installed-tenant.ts';
 
 // US1 scenarios 1-4 and FR-028a: the job's group list and its migrate step, against a real server.
 
@@ -146,5 +163,57 @@ describe('two installs', () => {
     // The same login and password reach its own database, so the refusal is the other tenant's CONNECT grant
     await expect(open(intruder).execute(sql`SELECT 1`)).resolves.toBe(1);
     await expect(crossed.execute(sql`SELECT 1`)).rejects.toThrow();
+  });
+});
+
+// Spec 013 FR-014 and critique R2-C3: on RDS the admin is rds_superuser (CREATEDB, CREATEROLE, not a superuser), and
+// the job connects to ADMIN_DATABASE_URL's database first, then to the tenant's
+describe('install as an admin that is not a superuser', () => {
+  let rdsAdmin: RdsLikeAdmin;
+  let secretsDir: string;
+  let build: string;
+  const tenant = `t_${randomBytes(5).toString('hex')}`;
+  let env: Record<string, string>;
+
+  async function install(): Promise<{ code: number; stdout: string[] }> {
+    const stdout = captureLogLines();
+    const { exitCode: code } = await runJob(['install'], env, { folder: build, stdout: stdout.stream, stderr: captureLogLines().stream });
+    return { code, stdout: stdout.text().split('\n').filter((line) => line !== '') };
+  }
+
+  beforeAll(async () => {
+    // A superuser-bootstrapped tenant first, so the server-wide group roles exist, as RDS's admin would have made them
+    await newTenant();
+    secretsDir = await mkdtemp(join(tmpdir(), 'db-migrate-rds-secrets-'));
+    build = await mkdtemp(join(tmpdir(), 'db-migrate-rds-build-'));
+    await writeFile(join(build, 'package.json'), JSON.stringify({ version: APP_VERSION }));
+    await mkdir(join(build, 'migrations'));
+    for (const domain of INSTALLED_DOMAINS) await symlink(domain.migrations, join(build, 'migrations', domain.name));
+    const quiet = captureLogLines().stream;
+    expect(await runJob(['secrets-init', '--tenant', tenant], { SECRETS_DIR: secretsDir }, { folder: build, stdout: quiet, stderr: quiet })).toMatchObject({ exitCode: 0 });
+    // The admin login's password is the one secrets-init wrote, as the job reads it from SECRETS_DIR
+    const adminPassword = (await readFile(join(secretsDir, 'admin'), 'utf8')).trimEnd();
+    rdsAdmin = await createRdsLikeAdmin({ groups: TENANT_GROUPS, password: adminPassword });
+    env = { ADMIN_DATABASE_URL: rdsAdmin.url, TENANT: tenant, SECRETS_DIR: secretsDir };
+  });
+
+  afterAll(async () => {
+    // The tenant's database and logins, then the admin that owns and granted them
+    await rdsAdmin.drop();
+    await rm(secretsDir, { recursive: true, force: true });
+    await rm(build, { recursive: true, force: true });
+  });
+
+  it('creates the tenant and applies every migration, and a second run changes nothing', async () => {
+    expect(await install()).toEqual({
+      code: 0,
+      stdout: [
+        'created',
+        'iam/0000_create_iam_apps_and_user_profiles_and_users_tables.sql',
+        'iam/0001_seed_users_profiles_and_apps.sql',
+        'fin/0000_create_fin_categories_and_expenses_tables.sql',
+      ],
+    });
+    expect(await install()).toEqual({ code: 0, stdout: ['exists', 'nothing to apply'] });
   });
 });

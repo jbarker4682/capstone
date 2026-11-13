@@ -2,7 +2,8 @@
 # The local tenant's database (contracts/cli.md "Nx targets"), run from the app folder by its db-* targets:
 #   up          write any missing passwords for tenant local (secrets-init), then start PostgreSQL
 #   install     bootstrap tenant local and apply every domain's migrations, from the build output
-#   seed        add the sample expenses as the local user, through the writer login, unless that user has expenses
+#   seed        add 60 sample expenses as the local user, through the writer login, unless that user has expenses
+#   reset       soft-delete the local user's expenses, then add the 60 sample expenses again
 #   down        stop PostgreSQL; the data volume stays
 #   quickstart  up, install, seed: a ready local tenant; safe to run again
 #   recreate    remove the data volume, then quickstart: a fresh local tenant, for example after the migrations
@@ -22,22 +23,23 @@ up() {
   docker compose up --detach --wait
 }
 
+# No password in the URL: the job reads each login's from SECRETS_DIR (seed and reset use the writer login's)
+ADMIN_DATABASE_URL="postgres://postgres@127.0.0.1:$PORT/postgres"
+export ADMIN_DATABASE_URL
+
 install() {
-  # No password in the URL: the job reads it from SECRETS_DIR/admin
-  ADMIN_DATABASE_URL="postgres://postgres@127.0.0.1:$PORT/postgres" node "$MAIN" install
+  node "$MAIN" install
 }
 
 seed() {
-  # psql runs in the container (the host needs none); the password comes from the mounted file, never this script
-  docker compose exec -T postgres sh -c \
-    'PGPASSWORD="$(cat /run/secrets/capstone/local/fin_writer)" psql -v ON_ERROR_STOP=1 -h 127.0.0.1 -U local_fin_writer -d local' \
-    < dev/sample-expenses.sql
+  node "$MAIN" seed
 }
 
 case "${1:-}" in
   up) up ;;
   install) install ;;
   seed) seed ;;
+  reset) node "$MAIN" reset ;;
   down) docker compose down ;;
   quickstart)
     up
@@ -52,7 +54,7 @@ case "${1:-}" in
     seed
     ;;
   *)
-    echo "usage: sh dev/db.sh <up|install|seed|down|quickstart|recreate>" >&2
+    echo "usage: sh dev/db.sh <up|install|seed|reset|down|quickstart|recreate>" >&2
     exit 2
     ;;
 esac

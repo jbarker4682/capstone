@@ -1,7 +1,8 @@
 # tools-deploy
 
-Publishes built web apps to a CDN folder and makes versions live, and dry-runs package publishing for
-`nx release`. Four bins, used by app, e2e, and package projects; no build happens here (that is `tools-build`).
+Publishes built web apps to a CDN folder or the demo's S3 bucket and makes versions live, and dry-runs package
+publishing for `nx release`. Six bins, used by app, e2e, and package projects and the deploy workflow; no build
+happens here (that is `tools-build`).
 
 | Bin | Does | Never does |
 |---|---|---|
@@ -9,6 +10,8 @@ Publishes built web apps to a CDN folder and makes versions live, and dry-runs p
 | `release` | validates a registry document and copies it to `<cdn>/registry.json` | build or upload code |
 | `serve-cdn` | serves a CDN folder locally (dev and e2e) | run anywhere but `127.0.0.1` |
 | `publish-package` | `--dry-run`: packs a package and prints its files and manifest | run `pnpm publish`, contact a registry, or read credentials |
+| `publish-s3` | uploads builds to the S3 bucket under `<app-id>/<version>-<suffix>/` | write `capstone/index.html` or `registry.json`, or overwrite a version |
+| `release-s3` | makes a registry (and host page) live through CloudFront, with a snapshot to roll back to | upload code |
 
 Publishing (artifacts) and releasing (what users see) are separate commands, so a publish can never
 change the live site. Rolling back is releasing a registry that points at the previous version.
@@ -85,7 +88,68 @@ is not enabled until #18.
 `src/release/version-actions.cjs` re-exports `@nx/js`'s version actions for `nx.json`
 `release.version.versionActions` (CommonJS on purpose: spec 009 research R12).
 
+## `publish-s3 --project <dir>... --version-suffix <s> [--bucket <name>] [--allow-existing]`
+
+The demo's upload (spec 013 contract AWS 6.1). Stages each project with `publish` into
+`dist/tools/deploy/s3-staging/`, then uploads every file to `<app-id>/<version>-<suffix>/` with
+`Cache-Control: public, max-age=31536000, immutable` and its content type. The host's rendered page goes to
+`host-app/<version>-<suffix>/index.html`, never to the live `capstone/index.html`. Every version is checked first: one
+already in the bucket refuses the whole upload unless `--allow-existing`. The `tools-deploy:publish-s3` target passes
+the host, chat and design-system sample apps and builds them first. `--bucket` defaults to `CdnBucketName` in
+`dist/tools/infra/cdk-outputs.json`.
+
+## `release-s3 (--registry <file> --version-suffix <s> | --registry-override <app>=<version>... | --restore <dir>)`
+
+The demo's release (contract AWS 6.2); the only command that writes the live entry points. `--bucket`,
+`--distribution-id` and `--cloudfront-url` default to the stack outputs file.
+
+- `--registry <file> --version-suffix <s>`: each same-origin location `/<app-id>/<v>/` becomes `/<app-id>/<v>-<s>/`;
+  the host page released is `host-app`'s package version plus the suffix.
+- `--registry-override chat-app=0.0.1-git-abc1234` (repeat it for more apps): a pointer rollback applied to the live
+  `registry.json`; ids are the S3 folder names; `host-app` picks the host page, and without it the live page stays.
+  Pairs, not JSON, because Nx drops the double quotes from a JSON argument it forwards after `--`.
+- `--restore <dir>`: puts back a snapshot (the automatic rollback when the smoke test fails).
+
+Every form but `--restore` first saves the live `registry.json` and `capstone/index.html` into `--snapshot <dir>`
+(default `dist/tools/deploy/previous/`), listing the absent ones in `absent.json`. Then it checks that every
+same-origin `mf-manifest.json` and the host page exist (refusing before any write), copies the host page to
+`capstone/index.html` with new headers (`MetadataDirective: REPLACE`, `max-age=0, must-revalidate`), uploads
+`registry.json` with the same `Cache-Control`, invalidates `/registry.json` and `/capstone/index.html`, and polls the
+edge every 2 s for up to 60 s until it serves the released registry. `--restore` uploads what the snapshot saved,
+deletes what it lists as absent, invalidates and polls (for a 404 when there was no registry).
+
+S3 keys have no leading slash (`registry.json`); CloudFront paths do (`/registry.json`). S3, CloudFront and the
+edge fetch sit behind `CdnStore` and `Edge` (`src/cdn-store.ts`), so the tests use an in-memory bucket.
+
 ## Errors
 
 One line on stderr, exit code 1. Messages and full behavior:
 [`specs/007-shell-registry/contracts/deploy-cli.md`](../../specs/007-shell-registry/contracts/deploy-cli.md).
+
+## Competencies
+
+Rows in [docs/competencies.md](../../docs/competencies.md); diagrams: the one above and the overview in that file;
+decisions: [ADR 0018](../../docs/adr/0018-registry-and-immutable-releases.md) (registry and immutable releases),
+[ADR 0062](../../docs/adr/0062-aws-demo-hosting.md) (the AWS hosting) and
+[ADR 0065](../../docs/adr/0065-github-actions-ci-and-cd.md) (the deploy workflow that runs these commands).
+
+- Implemented:
+  - Micro-frontend publishing to immutable version folders and release through a registry pointer (local CDN):
+    Built (spec 007).
+  - The same for the AWS demo: S3 upload, CloudFront release with a pre-release snapshot and restore: Built
+    (spec 013 Phase 4, tested with an in-memory bucket); run against AWS in T030 (2026-11-13): versions
+    `0.0.1-git-0b7a98c` and `0.0.1-git-2b094d0` released, then a pointer rollback of `chat-app` to the first, served
+    by the edge in 1.19 s.
+- Planned:
+  - Real package publishing through `nx release`: Backlog (#18).
+
+## Terms
+
+- **Publish / release:** putting a version's files in place, and making a version the one users get.
+- **Registry (`registry.json`):** the list of micro-frontends the host loads and where each version lives.
+- **Pre-release snapshot:** copies of the live `registry.json` and host page taken before a release, so a rollback
+  restores both.
+- **Invalidation:** asking CloudFront to drop its cached copies of a path, so the next request reaches S3.
+- **Immutable version folder:** a `<app-id>/<version>/` prefix that is written once and never changed.
+- **CDN, CloudFront, S3, micro-frontend, pointer rollback, smoke test, deploy workflow:** see
+  [docs/glossary.md](../../docs/glossary.md).

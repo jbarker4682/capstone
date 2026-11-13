@@ -1,6 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { Client } from 'pg';
-import { createTestDatabase, type TestDatabase } from 'tools-test-isolated/postgres';
+import { createRdsLikeAdmin, createTestDatabase, type TestDatabase } from 'tools-test-isolated/postgres';
 import {
   bootstrapTenant,
   createDatabase,
@@ -114,6 +114,25 @@ test('a first run creates the tenant; a second changes nothing, password hashes 
   const again = { ...options, logins: Object.fromEntries(Object.keys(options.logins).map((key) => [key, password()])) };
   expect(await bootstrapTenant(adminConfig(), again)).toEqual({ created: false });
   expect(await passwordHashes(options)).toEqual(hashes);
+});
+
+test('an admin that is not a superuser bootstraps a tenant, and again changes nothing (RDS, spec 013 FR-014)', async () => {
+  // The server-wide group roles exist before the RDS-like admin is given ADMIN on them
+  await bootstrapTenant(adminConfig(), tenantOptions());
+  const rdsAdmin = await createRdsLikeAdmin({ groups: GROUPS });
+  const options = tenantOptions();
+  const config = { url: rdsAdmin.url, passwordFile: rdsAdmin.passwordFile };
+  try {
+    expect(await bootstrapTenant(config, options)).toEqual({ created: true });
+    expect(await bootstrapTenant(config, options)).toEqual({ created: false });
+    const owner = await asLogin(options, 'migrator', options.tenant, (db) =>
+      db.query(sql`SELECT pg_get_userbyid(nspowner) AS value FROM pg_namespace WHERE nspname = 'sys'`, parseValue),
+    );
+    expect(owner).toEqual([`${options.tenant}_migrator`]);
+  } finally {
+    // The tenant's database and logins, then the admin that owns and granted them
+    await rdsAdmin.drop();
+  }
 });
 
 test('logins have no special powers and belong to their group', async () => {

@@ -5,5 +5,12 @@
     "lib": ["es2022", "dom", "dom.iterable"],
     "jsx": "react-jsx"
   },
-  "include": ["playwright.config.ts", "tests/**/*.ts", "fixtures/**/*.ts", "fixtures/**/*.tsx"]
+  "include": [
+    "playwright.config.ts",
+    "playwright.smoke.config.ts",
+    "tests/**/*.ts",
+    "smoke/**/*.ts",
+    "fixtures/**/*.ts",
+    "fixtures/**/*.tsx"
+  ]
 }

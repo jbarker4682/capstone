@@ -7,6 +7,7 @@
   "bin": {
     "e2e-deploy": "./bin/e2e-deploy.js",
     "e2e-fixtures": "./bin/e2e-fixtures.js",
+    "e2e-lhci": "./bin/e2e-lhci.js",
     "fake-ollama": "./bin/fake-ollama.js",
     "playwright": "./bin/playwright.js",
     "serve-static": "./bin/serve-static.js",
@@ -44,6 +45,7 @@
   },
   "dependencies": {
     "@axe-core/playwright": "catalog:",
+    "@lhci/cli": "catalog:",
     "@nx/devkit": "catalog:",
     "@playwright/test": "catalog:",
     "@testcontainers/postgresql": "catalog:",

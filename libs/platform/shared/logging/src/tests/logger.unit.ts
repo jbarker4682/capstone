@@ -1,26 +1,10 @@
-import { Writable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
+import { inSpan } from 'platform-shared-tracing';
+import { captureLogLines, captureSpans, type SpanCapture } from 'tools-observability';
 import { createLogger, isLogLevel, withRequestContext, type LogLevel } from '../index.ts';
 
-function capture(): { stream: Writable; lines: () => Record<string, unknown>[] } {
-  const chunks: string[] = [];
-  const stream = new Writable({
-    write(chunk, _encoding, done) {
-      chunks.push(String(chunk));
-      done();
-    },
-  });
-  const lines = () =>
-    chunks
-      .join('')
-      .split('\n')
-      .filter((line) => line !== '')
-      .map((line): Record<string, unknown> => JSON.parse(line));
-  return { stream, lines };
-}
-
 const make = (level: LogLevel = 'debug') => {
-  const { stream, lines } = capture();
+  const { stream, lines } = captureLogLines();
   return { log: createLogger({ name: 'orders', level, stream }), lines };
 };
 
@@ -71,6 +55,47 @@ describe('withRequestContext', () => {
 
   it('returns what the function returns', () => {
     expect(withRequestContext('req-2', () => 42)).toBe(42);
+  });
+});
+
+describe('trace fields', () => {
+  let spans: SpanCapture;
+
+  beforeAll(() => {
+    spans = captureSpans();
+  });
+
+  afterAll(async () => {
+    await spans.stop();
+  });
+
+  it('adds the active span’s traceId and spanId, including after an await', async () => {
+    const { log, lines } = make();
+    const ids = await inSpan('work', {}, async (span) => {
+      log.info('start');
+      await delay(1);
+      log.info('end');
+      return span;
+    });
+    log.info('outside');
+
+    const [start, end, outside] = lines();
+    expect(start).toMatchObject({ traceId: ids.traceId, spanId: ids.spanId });
+    expect(end).toMatchObject({ traceId: ids.traceId, spanId: ids.spanId });
+    expect(String(start?.['traceId'])).toMatch(/^[0-9a-f]{32}$/);
+    expect(String(start?.['spanId'])).toMatch(/^[0-9a-f]{16}$/);
+    expect(outside).not.toHaveProperty('traceId');
+    expect(outside).not.toHaveProperty('spanId');
+  });
+
+  it('adds neither field when no tracer provider is registered (the span is a no-op)', async () => {
+    await spans.stop();
+    const { log, lines } = make();
+    await inSpan('noop', {}, async () => log.info('noop'));
+    spans = captureSpans();
+
+    expect(lines()[0]).not.toHaveProperty('traceId');
+    expect(lines()[0]).not.toHaveProperty('spanId');
   });
 });
 

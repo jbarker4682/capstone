@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
-import { dockerError, withDeadline } from 'tools-test-common/docker';
+import { ensureDockerRunning, withDeadline } from 'tools-test-common/docker';
 import { errorMessage } from './fixtures.ts';
 
 export const WITH_POSTGRES_USAGE =
@@ -152,14 +152,13 @@ export async function runWithPostgres(args: WithPostgresArgs, cwd: string): Prom
   const seedFile = args.seed === undefined ? undefined : resolve(cwd, args.seed);
   if (seedFile !== undefined && !existsSync(seedFile)) throw new Error(`with-postgres: seed file ${args.seed} not found`);
 
+  await ensureDockerRunning();
   const starting = new PostgreSqlContainer(IMAGE).start();
   const container = await withDeadline(
     starting,
     START_DEADLINE_MS,
     `with-postgres: PostgreSQL did not start within ${START_DEADLINE_MS / 1000} s`,
-  ).catch((error: unknown) => {
-    throw dockerError(error);
-  });
+  );
   const steps = async (env: NodeJS.ProcessEnv): Promise<number> => {
     const runner = new Runner(env);
     if (args.setup && !runner.interrupted) {

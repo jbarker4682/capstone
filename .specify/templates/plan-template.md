@@ -6,6 +6,11 @@
 
 **Note**: This template is filled in by the `/speckit-plan` command; its definition describes the execution workflow.
 
+## Terms
+
+Each technical term or acronym used in this plan and its design documents, in plain words (one line each), or a
+link to its [glossary](../../docs/glossary.md) entry. New terms are added to `docs/glossary.md`.
+
 ## Summary
 
 [Extract from feature spec: primary requirement + technical approach from research]

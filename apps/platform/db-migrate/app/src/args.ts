@@ -1,12 +1,19 @@
 import { parseArgs } from 'node:util';
 import type { Command } from './config.ts';
 
-export const USAGE = 'usage: node main.js <secrets-init --tenant <name> | bootstrap | migrate | install>';
+export const USAGE = 'usage: node main.js <secrets-init --tenant <name> | bootstrap | migrate | install | seed | reset>';
 
 export type JobArgs = { command: 'secrets-init'; tenant: string } | { command: Exclude<Command, 'secrets-init'> };
 
 function isCommand(value: string | undefined): value is Command {
-  return value === 'secrets-init' || value === 'bootstrap' || value === 'migrate' || value === 'install';
+  return (
+    value === 'secrets-init' ||
+    value === 'bootstrap' ||
+    value === 'migrate' ||
+    value === 'install' ||
+    value === 'seed' ||
+    value === 'reset'
+  );
 }
 
 /** One command; only `secrets-init` takes an option. Anything else is refused with the usage line. */

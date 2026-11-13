@@ -30,7 +30,7 @@ flowchart LR
 | `tools-test-isolated/unit` | `createUnitTestConfig({ environment?: 'node' \| 'dom', overrides? })`; default `node` |
 | `tools-test-isolated/functional` | `createFunctionalTestConfig({ environment?: 'browser' \| 'node', database?: 'postgres', overrides? })`; default `browser` |
 | `tools-test-isolated/css` | `cssDeclarations(css)`: each declaration with selector, attributes, value parts and `@media` conditions (CSS checks without text matching) |
-| `tools-test-isolated/postgres` | `createTestDatabase()` and `TestDatabase` (`url`, `drop()`); `createTestTenant({ groups, bootstrap })` and `TestTenant` (`name`, `logins`, `drop()`), `TenantLogin`, `TenantBootstrap` |
+| `tools-test-isolated/postgres` | `createTestDatabase()` and `TestDatabase` (`url`, `drop()`); `createTestTenant({ groups, bootstrap })` and `TestTenant` (`name`, `logins`, `drop()`), `TenantLogin`, `TenantBootstrap`; `createRdsLikeAdmin({ groups, password? })` and `RdsLikeAdmin` (`name`, `url`, `passwordFile`, `drop()`) |
 | `tools-test-isolated/react` | `render` for browser functional tests |
 | `tools-test-isolated/browser` | `page` and `userEvent`: real browser input |
 | `tools-test-isolated` | `axe` and `configureAxe`: accessibility checks (needs a DOM) |
@@ -50,6 +50,19 @@ last.
 
 In CI, a JUnit report goes to `dist/reports/{projectRoot}/{unit|functional}/junit.xml`; locally only failure
 attachments (such as screenshots) are written there.
+
+On CI only (`src/shared/ci-test-settings.ts`, spec 013 Phase 4 plan P3):
+
+- **Reporters:** Vitest's own defaults plus `junit`. Listing reporters replaces Vitest's defaults (Vitest reporters
+  guide), so the defaults are kept, and with them the `github-actions` reporter, whose job summary lists flaky tests.
+  Its summary is titled `<project>:<target>` from Nx's `NX_TASK_TARGET_PROJECT` and `NX_TASK_TARGET_TARGET`, since
+  every Vitest run in a CI step appends to the same summary.
+- **`retry: 1`:** a failed test runs once more; a pass on the retry is reported as flaky, never hidden (plan.md
+  Complexity Tracking).
+- **Browser traces:** a failed browser test keeps its Playwright trace (with its console) in
+  `dist/reports/{projectRoot}/functional/traces/`, not beside the test file.
+ This project's own `functional` target runs two configs, browser
+then Node; the Node run writes `junit-node.xml` so it does not overwrite the browser run's report (#18).
 
 ## Test database
 
@@ -74,7 +87,9 @@ afterAll(() => database.drop());
 - `database: 'postgres'` starts one `postgres:17.11-alpine` container per run through Testcontainers, on a random
   port, and removes it at the end (Testcontainers' cleanup container removes it too if the run is killed).
 - Docker Desktop must be running. If Docker can't be reached, the run fails at once with:
-  `Docker is not running or not reachable: start Docker Desktop and run the tests again.`
+  `Docker is not running or not reachable: start Docker Desktop and run the tests again.` The check is a step of
+  its own (`ensureDockerRunning` from `tools-test-common/docker`, which asks Testcontainers for a container runtime
+  before starting anything), so it does not depend on the wording of Testcontainers' errors (#80).
 - Calling `createTestDatabase()` without `database: 'postgres'` throws a message naming the missing option.
 - The container's password is random per run and lives only in the URL handed to tests; nothing writes it to disk.
 
@@ -107,9 +122,55 @@ afterAll(() => tenant.drop());
   If `bootstrap` fails, the helper cleans up the same way and rethrows.
 - Without `database: 'postgres'` it throws the same missing-option message as `createTestDatabase()`.
 
+## RDS-like admin
+
+`createRdsLikeAdmin` gives a test a login like RDS's master user (`rds_superuser`), for code that must work without
+a superuser (spec 013 FR-014), with no `pg` import in the test.
+
+```ts
+import { createRdsLikeAdmin } from 'tools-test-isolated/postgres';
+
+const admin = await createRdsLikeAdmin({ groups: ['fin_reader', 'fin_writer', 'audit_reader'] });
+await bootstrapTenant({ url: admin.url, passwordFile: admin.passwordFile }, options);
+await admin.drop();
+```
+
+- The login is `t_rds_<random>`: `LOGIN NOSUPERUSER CREATEDB CREATEROLE`, `createrole_self_grant` off, and `ADMIN` on
+  `db_migrator` and the given groups, which must already exist (bootstrap one tenant as the superuser first).
+- `password` is random unless given (e.g. the admin password a job's `secrets-init` wrote). It is written to
+  `passwordFile` (mode `0600`); `url` holds no password and connects to the run's admin database.
+- `drop()` removes every database the login owns, each one's `<database>_*` logins, then the login and its file.
+- Role names are checked (`^[a-z][a-z0-9_]*$`) before any DDL, and the driver quotes the password.
+
 ## Own tests
 
 ```bash
 pnpm nx run tools-test-isolated:unit
 pnpm nx run tools-test-isolated:functional   # browser fixtures, then the PostgreSQL fixture (needs Docker)
 ```
+
+## Competencies
+
+Rows in [docs/competencies.md](../../../docs/competencies.md); diagrams: the overview in that file (this project has
+no diagram of its own yet, #14).
+
+- Implemented:
+  - Test tools by execution model (unit, functional, e2e): Built.
+  - Real PostgreSQL in tests (Testcontainers), with a Docker check by step: Built for local runs; its proof is open in
+    #80 (on 2026-11-13 the quickstart's `DOCKER_HOST` test did not show it failing).
+  - An RDS-like admin for tests of code that must run without a superuser: Built.
+  - Flaky tests on CI retried once and reported (job summary, JUnit), with traces of failed browser tests: Built
+    (spec 013 Phase 4; [ADR 0065](../../../docs/adr/0065-github-actions-ci-and-cd.md)).
+- Planned:
+  - A real proof of the Docker-missing check, locally and as a CI step that stops Docker: Backlog (#80).
+
+## Terms
+
+- **Functional test:** a test that runs a project's code against real dependencies (a browser, a database) but not
+  the deployed app.
+- **JUnit report:** an XML test-result file that CI systems read.
+- **Testcontainers:** a library that starts throwaway Docker containers for tests.
+- **Flaky test:** a test that fails and then passes on the same code.
+- **Playwright trace:** a recording of a browser test's steps, network and console, opened in Playwright's viewer.
+- **rds_superuser:** see [docs/glossary.md](../../../docs/glossary.md).
+- More terms: [docs/glossary.md](../../../docs/glossary.md).

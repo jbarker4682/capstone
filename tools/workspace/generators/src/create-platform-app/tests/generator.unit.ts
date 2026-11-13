@@ -13,7 +13,7 @@ interface Manifest {
   private?: boolean;
   license: string;
   scripts: Record<string, string>;
-  nx: { tags: string[]; targets?: Record<string, { dependsOn?: unknown[] }> };
+  nx: { tags: string[]; implicitDependencies?: string[]; targets?: Record<string, { dependsOn?: unknown[] }> };
   dependencies?: Record<string, string>;
   devDependencies: Record<string, string>;
 }
@@ -68,6 +68,8 @@ describe('createPlatformAppGenerator', () => {
       expect(e2e.private).toBe(true);
       expect(e2e.license).toBe('UNLICENSED');
       expect(e2e.nx.tags).toEqual(['scope:orders', 'type:e2e', 'runtime:node']);
+      // A project-graph edge, so nx affected reaches the e2e project from the app it tests (spec 013 research Q4)
+      expect(e2e.nx.implicitDependencies).toEqual(['platform-orders-app']);
       expect(e2e.nx.targets?.['e2e']?.dependsOn).toEqual([
         'typecheck-e2e',
         { projects: ['platform-orders-app'], target: 'build' },

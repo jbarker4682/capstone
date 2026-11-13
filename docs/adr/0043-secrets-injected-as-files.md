@@ -1,8 +1,17 @@
 # 0043. Secrets are injected as files; the store owns them
 
-- Status: Accepted; partly superseded by [0057](0057-migration-job-history-and-secrets-layout.md) (the migration job reads the secrets layout; test passwords in files)
+- Status: Accepted; partly superseded by [0057](0057-migration-job-history-and-secrets-layout.md) (the migration job reads the secrets layout; test passwords in files); amended by [0062](0062-aws-demo-hosting.md) (on AWS the store is SSM Parameter Store)
 - Date: 2026-10-30
 - Source: spec 011 amendment (#90), analysis finding U4; FR-059; `docs/architecture/secrets.md`
+
+## Terms
+
+- **SSM Parameter Store, SecureString, Lambda, Cold start:** see the [glossary](../glossary.md).
+- **Secrets store:** the service that holds the passwords and decides who may read them (locally a gitignored
+  folder; on AWS, SSM Parameter Store).
+- **`*_PASSWORD_FILE` setting:** a setting that names the file holding one password, instead of holding the
+  password itself.
+- **Rotation:** replacing a password with a new one without changing code.
 
 ## Context
 
@@ -32,6 +41,10 @@ cannot be rotated, and becomes a pattern that is copied into real environments.
 - Moving to a real store changes only the writer; services keep reading the same files.
 - Local setup has one more step (`secrets-init`), run by `db-up`.
 - `platform-shared-postgres` gains `passwordFile`; `with-postgres` gains `--secrets-dir-env`.
+- 2026-11-10, spec 013 ([0062](0062-aws-demo-hosting.md)): on AWS the store is SSM Parameter Store (SecureStrings
+  the owner creates once with `tools-infra:init-secrets`), and the "platform injects the same files" step is
+  `materializeSsmSecrets()` in `platform-shared-postgres`, which writes them into `/tmp/secrets` at the Lambda's cold
+  start. Readers are unchanged.
 
 ## Alternatives considered
 

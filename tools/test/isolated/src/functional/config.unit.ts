@@ -2,6 +2,8 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { assertBrowserInstalled, BROWSER_MISSING } from 'tools-test-common/browser';
 import { reportDir } from 'tools-test-common/reports';
+import { configDefaults } from 'vitest/config';
+import { ciReporters } from '../shared/ci-test-settings.ts';
 import { createFunctionalTestConfig } from './config.ts';
 
 describe('assertBrowserInstalled', () => {
@@ -38,10 +40,12 @@ describe('createFunctionalTestConfig', () => {
     expect(createFunctionalTestConfig().test?.reporters).toBeUndefined();
   });
 
-  it('writes JUnit to the functional report dir on CI', () => {
+  it("keeps Vitest's default reporters and writes JUnit to the functional report dir on CI", () => {
     vi.stubEnv('CI', '1');
+    vi.stubEnv('NX_TASK_TARGET_PROJECT', 'design-system');
+    vi.stubEnv('NX_TASK_TARGET_TARGET', 'functional');
     const { test } = createFunctionalTestConfig();
-    expect(test?.reporters).toEqual(['default', 'junit']);
+    expect(test?.reporters).toEqual(ciReporters(configDefaults.reporters, 'design-system:functional'));
     expect(test?.outputFile).toEqual({ junit: join(reportDir('functional'), 'junit.xml') });
   });
 });

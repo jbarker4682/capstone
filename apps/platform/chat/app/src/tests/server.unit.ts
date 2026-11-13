@@ -3,6 +3,7 @@ import { connect } from 'node:net';
 import { Writable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
 import { createLogger } from 'platform-shared-logging';
+import { captureSpans, type SpanCapture } from 'tools-observability';
 import { ownerFromSetting } from '../api/owner.ts';
 import type { Route } from '../api/router.ts';
 import { createAppServer, DEFAULT_ROUTES, shutdown } from '../server.ts';
@@ -143,6 +144,68 @@ describe('app server', () => {
     const id = response.headers.get('x-request-id');
     expect(id).toMatch(UUID);
     expect(lines()).toContainEqual(expect.objectContaining({ requestId: id }));
+  });
+
+  describe('trace context (spec 013 FR-017)', () => {
+    let spans: SpanCapture;
+
+    beforeEach(() => {
+      spans = captureSpans();
+    });
+
+    afterEach(async () => {
+      await spans.stop();
+    });
+
+    it('continues an incoming traceparent and echoes it with the server span id', async () => {
+      await start();
+      const response = await fetch(`${base}/health`, {
+        headers: { traceparent: '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01' },
+      });
+      await response.text();
+
+      const [span] = spans.spans();
+      expect(span?.name).toBe('GET /health');
+      expect(span?.spanContext().traceId).toBe('0af7651916cd43dd8448eb211c80319c');
+      expect(span?.parentSpanContext?.spanId).toBe('b7ad6b7169203331');
+      expect(response.headers.get('traceparent')).toBe(`00-0af7651916cd43dd8448eb211c80319c-${span?.spanContext().spanId}-01`);
+      expect(span?.attributes).toEqual({ 'http.request.method': 'GET', 'url.path': '/health', 'http.response.status_code': 200 });
+    });
+
+    it('starts a new trace without one, named by the method alone when no route matched', async () => {
+      await start();
+      const response = await fetch(`${base}/missing`);
+      await response.text();
+
+      const [span] = spans.spans();
+      expect(span?.name).toBe('GET');
+      expect(span?.parentSpanContext).toBeUndefined();
+      expect(response.headers.get('traceparent')).toBe(`00-${span?.spanContext().traceId}-${span?.spanContext().spanId}-01`);
+    });
+
+    it('logs the request line with the span ids', async () => {
+      await start();
+      await (await fetch(`${base}/health`)).text();
+
+      const [span] = spans.spans();
+      expect(lines()).toContainEqual(
+        expect.objectContaining({ message: 'request', traceId: span?.spanContext().traceId, spanId: span?.spanContext().spanId }),
+      );
+    });
+
+    it('marks a 5xx response failed with its status', async () => {
+      await start([{ method: 'GET', path: '/broken', handler: () => Promise.reject(new Error('boom')) }]);
+      await (await fetch(`${base}/broken`)).text();
+
+      expect(spans.spans()[0]?.attributes['error.type']).toBe('500');
+    });
+  });
+
+  it('sends no traceparent when no tracer provider is registered', async () => {
+    await start();
+    const response = await fetch(`${base}/health`);
+
+    expect(response.headers.get('traceparent')).toBeNull();
   });
 
   it('finishes an in-flight request when shutting down, then exits 0', async () => {

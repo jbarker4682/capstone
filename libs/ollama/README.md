@@ -34,6 +34,11 @@ flowchart LR
 | `ModelResponseError` | a non-2xx answer (`status` is its HTTP status), or a body without `message.content` (`status` 200) |
 | `ModelTimeoutError` | no reply within `timeoutMs`, or the caller's `signal` aborted |
 
+Each `chat` call is a `chat <model>` client span (through `platform-shared-tracing`), a child of the caller's span,
+with the OpenTelemetry generative AI attributes `gen_ai.operation.name: chat`, `gen_ai.provider.name: ollama` and
+`gen_ai.request.model`, and no prompt or reply text. A failure sets `ERROR` and `error.type` to the error's class
+(spec 013 FR-017).
+
 Every request sends `stream: false`, `think: false`, and `options: { temperature: 0 }`. The `ollama` client's
 non-streamed `chat` takes no signal, so the timeout and the caller's signal ride on the `fetch` it is given.
 
@@ -64,5 +69,22 @@ pnpm nx run ollama-lib:unit
 - `src/tests/fake-ollama.unit.ts` runs the client against `tools-test-e2e`'s `fake-ollama`, so the client and the
   fake server used in e2e runs agree on the wire format.
 
+- The span tests register an in-memory provider from `tools-observability` (`captureSpans`).
+
 Contract: [`specs/012-agent-chat-mcp/contracts/ollama-lib.md`](../../specs/012-agent-chat-mcp/contracts/ollama-lib.md)
 (written in spec 011, kept as a spec 012 draft).
+
+## Competencies
+
+Rows in [docs/competencies.md](../../docs/competencies.md); diagrams: the one above and the overview in that file;
+tracing decision: [ADR 0063](../../docs/adr/0063-tracing-manual-spans-and-browser-relay.md).
+
+- Implemented:
+  - Local model adapter: Built.
+  - A client span per model call: Built.
+- Planned:
+  - Amazon Bedrock as a second provider behind `ModelClient`: 12-1, spec 012.
+
+## Terms
+
+- **Span, span kind, semantic conventions:** see [docs/glossary.md](../../docs/glossary.md).

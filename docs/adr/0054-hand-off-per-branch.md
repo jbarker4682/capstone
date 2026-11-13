@@ -1,9 +1,17 @@
 # 0054. One hand-off per branch; issue branches stack on their parent
 
-- Status: Accepted
+- Status: Accepted; amended by [0060](0060-one-spec-workflow.md) (which agent writes the hand-off)
 - Date: 2026-11-06
 - Source: issue #136 (its body holds the rules); refines
   [0045](0045-side-issues-branch-from-the-spec-branch.md)
+
+## Terms
+
+- **Hand-off, SHA:** see the [glossary](../glossary.md).
+- **Issue branch:** a branch `issue/<N>-<slug>` for one GitHub issue outside a spec's phases.
+- **HEAD:** the commit the current branch points to.
+- **SessionStart hook:** the agent hook that runs when a session starts (`.agents/hooks/session-handoff.sh`).
+- **`resolution.md`:** the file an issue branch writes at finish, recording what was decided and changed.
 
 ## Context
 

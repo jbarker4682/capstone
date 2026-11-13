@@ -61,7 +61,7 @@ beforeAll(async () => {
   const out = captured();
   const err = captured();
   const env = { MIGRATOR_DATABASE_URL: url, TENANT: tenant.name, SECRETS_DIR: secretsDir, LOG_LEVEL: 'debug' };
-  exitCode = await runJob(['migrate'], env, { folder: build, stdout: out.stream, stderr: err.stream });
+  ({ exitCode } = await runJob(['migrate'], env, { folder: build, stdout: out.stream, stderr: err.stream }));
   stdout = out.text();
   stderr = err.text();
 });

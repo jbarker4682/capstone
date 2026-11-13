@@ -1,0 +1,233 @@
+#!/usr/bin/env bash
+# Sample cases for the shared agent hooks (ADR 0058), run in both agents' input formats.
+# Usage: bash .agents/hooks/tests/run.sh   (commands are only strings, never run; the gate cases use throwaway git
+# repositories under a temporary folder)
+set -u
+H=$(cd "$(dirname "$0")/.." && pwd)
+REPO=$(cd "$H/../.." && pwd)
+export TMPDIR
+TMPDIR=$(mktemp -d)
+fails=0
+total=0
+
+# payload <agent> <kind> <value>; PCWD sets the agent's working directory (cwd).
+payload() {
+  local c=${PCWD:-/}
+  case "$1:$2" in
+    claude:shell) jq -cn --arg v "$3" --arg c "$c" '{session_id: "t", cwd: $c, tool_name: "Bash", tool_input: {command: $v}}' ;;
+    claude:read) jq -cn --arg v "$3" --arg c "$c" '{session_id: "t", cwd: $c, tool_name: "Read", tool_input: {file_path: $v}}' ;;
+    claude:search) jq -cn --arg v "$3" --arg c "$c" '{session_id: "t", cwd: $c, tool_name: "Grep", tool_input: ({pattern: "x"} + (if $v == "" then {} else {path: $v} end))}' ;;
+    claude:write) jq -cn --arg v "$3" --arg c "$c" '{session_id: "t", cwd: $c, tool_name: "Write", tool_input: {file_path: $v, content: "x"}}' ;;
+    claude:edit) jq -cn --arg v "$3" --arg c "$c" '{session_id: "t", cwd: $c, tool_name: "Edit", tool_input: {file_path: $v, old_string: "a", new_string: "b"}}' ;;
+    agy:shell) jq -cn --arg v "$3" --arg c "$c" '{conversationId: "t", cwd: $c, toolCall: {name: "run_command", args: {CommandLine: $v}}}' ;;
+    agy:read) jq -cn --arg v "$3" --arg c "$c" '{conversationId: "t", cwd: $c, toolCall: {name: "read_file", args: {Path: $v}}}' ;;
+    agy:search) jq -cn --arg v "$3" --arg c "$c" '{conversationId: "t", cwd: $c, toolCall: {name: "grep_search", args: ({Query: "x"} + (if $v == "" then {} else {SearchPath: $v} end))}}' ;;
+    agy:write) jq -cn --arg v "$3" --arg c "$c" '{conversationId: "t", cwd: $c, toolCall: {name: "write_file", args: {Path: $v, Content: "x"}}}' ;;
+    agy:edit) jq -cn --arg v "$3" --arg c "$c" '{conversationId: "t", cwd: $c, toolCall: {name: "edit_file", args: {Path: $v, Target: "a", Replacement: "b"}}}' ;;
+  esac
+}
+
+# decision <agent> <script and args...>: runs the hook on stdin and prints allow or deny.
+decision() {
+  local agent=$1
+  shift
+  local out code
+  out=$("$H"/"$@" 2>/dev/null)
+  code=$?
+  if [ "$agent" = claude ]; then
+    case $code in 0) echo allow ;; 2) echo deny ;; *) echo "error($code)" ;; esac
+  else
+    printf '%s' "$out" | jq -r '.decision // "none"' 2>/dev/null || echo "bad-json"
+  fi
+}
+
+check() { # check <agent> <expect> <label> <script and args...> (payload on stdin)
+  local agent=$1 expect=$2 label=$3
+  shift 3
+  local got
+  got=$(decision "$agent" "$@")
+  total=$((total + 1))
+  if [ "$got" = "$expect" ]; then
+    printf 'ok    %-6s %-40s %s\n' "$agent" "$label" "$got"
+  else
+    printf 'FAIL  %-6s %-40s expected %s, got %s\n' "$agent" "$label" "$expect" "$got"
+    fails=$((fails + 1))
+  fi
+}
+
+for agent in claude agy; do
+  # deny-commands.sh
+  while IFS='|' read -r expect cmd; do
+    [ -n "$expect" ] || continue
+    check "$agent" "$expect" "deny-commands: $cmd" deny-commands.sh < <(payload "$agent" shell "$cmd")
+  done <<'CASES'
+deny|git rebase --help
+deny|git push --force origin 013-ci-deploy
+deny|git push -f
+deny|git push --force-with-lease
+deny|git push origin main
+deny|git push origin HEAD:main
+deny|git push -u origin main
+deny|git push origin HEAD:refs/heads/main
+deny|git push origin feature:main
+deny|git push origin main && echo done
+deny|git reset --hard HEAD
+deny|git clean -fd
+deny|git commit --amend -m x
+deny|git commit -m x --no-verify
+deny|node tools/review/dist/review.js critique-skip specs/013
+deny|cd x && git rebase main
+deny|pnpm nx configure-ai-agents --agents claude
+deny|npx nx configure-ai-agents
+allow|pnpm nx show projects
+allow|git push origin 013-ci-deploy
+allow|git status
+allow|git commit -m fix
+allow|pnpm nx affected -t lint
+allow|git push origin main-backup
+allow|git push -u origin 013-ci-deploy
+allow|echo rebase
+CASES
+
+  # no-piped-filters.sh
+  while IFS='|' read -r expect cmd; do
+    [ -n "$expect" ] || continue
+    check "$agent" "$expect" "no-piped-filters: $cmd" no-piped-filters.sh < <(payload "$agent" shell "$cmd")
+  done <<'CASES'
+deny|git log | head -5
+deny|pnpm nx test x 2>&1 | tail -20
+deny|ls | grep foo
+deny|ps aux |& rg node
+allow|git log --oneline -5
+allow|cmd > out.log 2>&1
+allow|jq .a file.json
+CASES
+
+  # graphify-first.sh: refused before graphify runs, allowed after.
+  while IFS='|' read -r expect kind value; do
+    [ -n "$expect" ] || continue
+    check "$agent" "$expect" "graphify gate: $kind $value" graphify-first.sh gate < <(payload "$agent" "$kind" "$value")
+  done <<'CASES'
+deny|read|/repo/libs/web/x/src/a.ts
+deny|shell|cat apps/web/ui/host/app/src/main.tsx
+deny|shell|grep -rn foo libs/
+deny|search|
+deny|search|tools/review/src
+allow|read|/repo/docs/glossary.md
+allow|read|/repo/specs/013-ci-deploy/plan.md
+allow|search|docs/adr
+allow|shell|git status
+allow|shell|graphify query "who calls x"
+CASES
+  payload "$agent" shell 'graphify query "who calls x"' | "$H"/graphify-first.sh mark > /dev/null
+  check "$agent" allow 'graphify gate after mark: read source' graphify-first.sh gate < <(payload "$agent" read /repo/libs/web/x/src/a.ts)
+done
+
+# Fail closed: unreadable input, or no jq on the PATH, refuses the call in both formats.
+nojq=$(mktemp -d)
+for c in bash cat grep dirname; do ln -s "$(command -v "$c")" "$nojq/$c"; done
+check claude deny 'fail closed: unreadable input' deny-commands.sh <<< 'not json'
+check agy deny 'fail closed: unreadable input' deny-commands.sh <<< '{"conversationId": "t", "toolCall": '
+check_nojq() { # check_nojq <agent>: the hook runs with a PATH that has no jq
+  local out code got
+  out=$(PATH=$nojq "$H"/deny-commands.sh 2>/dev/null < <(payload "$1" shell 'git status'))
+  code=$?
+  if [ "$1" = claude ]; then [ "$code" = 2 ] && got=deny || got="exit $code"; else got=$(printf '%s' "$out" | jq -r .decision 2>/dev/null); fi
+  total=$((total + 1))
+  if [ "$got" = deny ]; then printf 'ok    %-6s %-40s deny\n' "$1" 'fail closed: no jq on the PATH'; else printf 'FAIL  %-6s fail closed: no jq, got %s\n' "$1" "$got"; fails=$((fails + 1)); fi
+}
+check_nojq claude
+check_nojq agy
+rm -rf "$nojq"
+
+# gate-open.sh: each case builds a throwaway repo on <branch> with spec 013-demo in the named states, then checks
+# the call in both formats. States: lock (a critique round running), open (critique Status: open), your-turn,
+# needs-owner, agreed, owner-approved (the newest turn of exchange reviews/t), staged-src, staged-spec (a staged file).
+fx=$TMPDIR/fx
+fixture() {
+  local s
+  rm -rf "$fx"
+  mkdir -p "$fx/specs/013-demo/reviews/t" "$fx/src"
+  git -C "$fx" init -q -b "$1"
+  shift
+  for s in "$@"; do
+    case $s in
+      lock) : > "$fx/specs/013-demo/critique.md.lock" ;;
+      open) printf '# Critique: demo\n\n- **Status**: open\n' > "$fx/specs/013-demo/critique.md" ;;
+      your-turn | needs-owner | agreed) printf 'Turn: 01\nFrom: claude\nTo: gemini\n\nStatus: %s\n' "$s" > "$fx/specs/013-demo/reviews/t/01-claude.md" ;;
+      owner-approved) printf 'Turn: 01\nFrom: claude\nTo: gemini\n\nStatus: agreed\n' > "$fx/specs/013-demo/reviews/t/01-claude.md"
+        printf 'Turn: 02\nFrom: owner\nTo: claude\n\napproved\n\nStatus: your-turn\n' > "$fx/specs/013-demo/reviews/t/02-owner.md" ;;
+      staged-src) echo x > "$fx/src/a.ts"; git -C "$fx" add src/a.ts ;;
+      staged-spec) echo x > "$fx/specs/013-demo/spec.md"; git -C "$fx" add specs/013-demo/spec.md ;;
+    esac
+  done
+}
+check_gate() { # check_gate <expect> <branch> <states, comma-separated> <kind> <value; @ is the repo folder>
+  local agent value=${5//@/$fx}   # GATE_CWD: the agent's working directory, the repo folder by default
+  for agent in claude agy; do
+    fixture "$2" ${3//,/ }
+    check "$agent" "$1" "gate-open [$3] $4: ${5%%$'\n'*}" gate-open.sh < <(PCWD=${GATE_CWD:-$fx} payload "$agent" "$4" "$value")
+  done
+}
+while IFS='|' read -r expect branch states kind value; do
+  [ -n "$expect" ] || continue
+  check_gate "$expect" "$branch" "$states" "$kind" "$value"
+done <<'CASES'
+allow|013-demo||write|@/src/a.ts
+allow|013-demo||shell|echo x > src/a.ts
+deny|013-demo|lock|write|@/src/a.ts
+deny|013-demo|lock|edit|@/specs/013-demo/plan.md
+allow|013-demo|lock|write|@/specs/013-demo/reviews/t/02-claude.md
+allow|013-demo|lock|shell|mv specs/013-demo/reviews/t/.02-claude.md.tmp specs/013-demo/reviews/t/02-claude.md
+allow|013-demo|lock|shell|pnpm nx affected -t lint > /tmp/x.log 2>&1; echo "exit $?"
+allow|013-demo|lock|write|/tmp/scratch/notes.md
+allow|013-demo|lock|shell|git status
+deny|013-demo|lock|shell|echo x > src/a.ts
+deny|013-demo|lock|shell|echo x >>src/a.ts
+deny|013-demo|lock|shell|sed -i s/a/b/ src/a.ts
+deny|013-demo|lock|shell|sed -i 's/a/b/;s/c/d/' src/a.ts
+deny|013-demo|lock|shell|printf x | tee src/a.ts
+deny|013-demo|lock|shell|cd /tmp && cp x @/src/a.ts
+deny|013-demo|lock|shell|git commit -m turn
+deny|issue/9-x|lock|write|@/src/a.ts
+deny|013-demo|open|write|@/src/a.ts
+allow|013-demo|open|write|@/specs/013-demo/spec.md
+allow|013-demo|open,staged-spec|shell|git commit -m spec
+deny|013-demo|open,staged-src|shell|git commit -m code
+allow|issue/9-x|open|write|@/src/a.ts
+deny|013-demo|your-turn|write|@/src/a.ts
+deny|013-demo|needs-owner|shell|echo x > src/a.ts
+allow|013-demo|your-turn|write|@/specs/013-demo/reviews/t/02-gemini.md
+deny|013-demo|your-turn|shell|git commit -m turn
+allow|013-demo|agreed|write|@/src/a.ts
+allow|013-demo|owner-approved|write|@/src/a.ts
+CASES
+# A commit is checked in the checkout git -C names, and with the files named on its command line (PR #177).
+GATE_CWD=$TMPDIR check_gate deny 013-demo open,staged-src shell 'git -C @ commit -m code'
+GATE_CWD=$TMPDIR check_gate allow 013-demo open,staged-spec shell 'git -C @ commit -m spec'
+check_gate deny 013-demo open shell 'git commit -m "fix the bug" src/a.ts'
+check_gate deny 013-demo open shell 'git commit --only -m fix -- src/a.ts'
+check_gate allow 013-demo open shell 'git commit -m "spec: fix the plan" specs/013-demo/spec.md'
+check_gate allow 013-demo open,staged-spec shell $'git commit -m "$(cat <<\'EOF\'\nspec: fix the plan\nEOF\n)"'
+check_gate deny 013-demo open,staged-src shell $'git commit -m "$(cat <<\'EOF\'\ncode\nEOF\n)"'
+check_gate deny 013-demo lock shell $'python3 - <<\'EOF\'\nprint(1)\nEOF'
+check_gate allow 013-demo lock shell $'cat > specs/013-demo/reviews/t/.02-claude.md.tmp <<\'EOF\'\nA --> B; echo x > src/a.ts\nEOF'
+fixture 013-demo open your-turn
+listed=$("$H"/gate-open.sh list "$fx")
+total=$((total + 1))
+if [ "$(printf '%s\n' "$listed" | wc -l)" = 2 ]; then echo "ok    gate-open list: two open gates"; else echo "FAIL  gate-open list: $listed"; fails=$((fails + 1)); fi
+# The card lists the same gates when the hook is started the way Antigravity starts it: relative to .agents/.
+total=$((total + 1))
+out=$(cd "$H/.." && jq -cn --arg r "$fx" '{conversationId: "t", workspacePaths: [$r]}' | ./hooks/session-handoff.sh | jq -r '.injectSteps[0].systemMessage.systemMessage')
+case "$out" in *"Open gates:"*"critique is open"*"exchange"*) echo "ok    agy    session-handoff card lists the gates" ;; *) echo "FAIL  agy session-handoff card: $out"; fails=$((fails + 1)) ;; esac
+
+# session-handoff.sh: well-formed reply in both formats, with the rules card.
+total=$((total + 2))
+out=$(CLAUDE_PROJECT_DIR=$REPO "$H"/session-handoff.sh <<< '{"session_id": "t", "source": "startup"}')
+case "$out" in *"Rules card"*"Open gates:"*) echo "ok    claude session-handoff" ;; *) echo "FAIL  claude session-handoff: $out"; fails=$((fails + 1)) ;; esac
+out=$(jq -cn --arg r "$REPO" '{conversationId: "t", workspacePaths: [$r]}' | "$H"/session-handoff.sh)
+if printf '%s' "$out" | jq -e 'has("injectSteps") or . == {}' > /dev/null 2>&1; then echo "ok    agy    session-handoff"; else echo "FAIL  agy session-handoff: $out"; fails=$((fails + 1)); fi
+
+rm -rf "$TMPDIR"
+echo "$((total - fails))/$total passed"
+[ "$fails" -eq 0 ]

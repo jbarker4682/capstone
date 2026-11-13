@@ -9,6 +9,7 @@
   "license": "UNLICENSED",
   "private": "true",
   "scripts": {
+    "prepare": "git config core.hooksPath .githooks || true",
     "ide:open": "cursor --folder-uri \"vscode-remote://wsl+ubuntu-24.04/home/jbarker4682/code/capstone\""
   },
   "engines": { "node": ">=22.23.4" },

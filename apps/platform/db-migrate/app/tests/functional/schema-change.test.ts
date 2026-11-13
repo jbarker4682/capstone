@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { LOCAL_USER_ID, SYSTEM_DB_MIGRATE_USER_ID } from 'platform-shared-iam-data';
 import { describeDomain, domainHelperObjects, helperObjects, type HelperObject } from 'platform-shared-iam-data/schema';
 import { sql, withSettings, type Database, type Queryable } from 'platform-shared-postgres';
-import { APP_ID, newTraceId } from '../../src/commands.ts';
+import { APP_ID } from '../../src/commands.ts';
 import * as fxt from './fixtures/src/schema/index.ts';
 import {
   APP_VERSION,
@@ -15,6 +15,7 @@ import {
   migrateFixtureDomain,
   migrateTenant,
   newTenant,
+  newTraceId,
   open,
   stageMigrations,
   type Installed,

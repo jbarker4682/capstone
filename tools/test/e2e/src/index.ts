@@ -1,6 +1,6 @@
 import AxeBuilder from '@axe-core/playwright';
 import { expect as baseExpect, type Page } from '@playwright/test';
-import type { AxeResults } from 'axe-core';
+import type { AxeResults, RuleObject } from 'axe-core';
 import { toHaveNoViolations } from 'tools-test-common/a11y';
 
 export {
@@ -23,9 +23,12 @@ export interface CheckA11yOptions {
 }
 
 export function checkA11y(page: Page, options: CheckA11yOptions = {}): Promise<AxeResults> {
-  let builder = new AxeBuilder({ page });
+  // axe-core ships its WCAG 2.2 rules off; target-size (SC 2.5.8, AA) is on so e2e agrees with Lighthouse. The rule
+  // map is built here because AxeBuilder.disableRules replaces it, which would turn target-size off again
+  const rules: RuleObject = { 'target-size': { enabled: true } };
+  for (const id of options.disableRules ?? []) rules[id] = { enabled: false };
+  let builder = new AxeBuilder({ page }).options({ rules });
   if (options.include) builder = builder.include(options.include);
   if (options.exclude) builder = builder.exclude(options.exclude);
-  if (options.disableRules) builder = builder.disableRules(options.disableRules);
   return builder.analyze();
 }

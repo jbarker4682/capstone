@@ -20,8 +20,12 @@
   "nx": {
     "tags": ["scope:shared", "type:util", "runtime:node"]
   },
+  "dependencies": {
+    "platform-shared-tracing": "workspace:*"
+  },
   "devDependencies": {
     "tools-lint": "workspace:*",
+    "tools-observability": "workspace:*",
     "tools-test-isolated": "workspace:*"
   }
 }

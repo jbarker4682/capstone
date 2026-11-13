@@ -12,6 +12,7 @@
   },
   "nx": {
     "tags": [<%- tags.map((tag) => JSON.stringify(tag)).join(", ") %>],
+    "implicitDependencies": ["<%= appName %>", "host-app"],
     "targets": {
       "e2e-deploy": {
         "cache": false,

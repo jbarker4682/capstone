@@ -1,0 +1,5 @@
+{
+  "apps": [{ "project": "chat-app" }, { "project": "design-system-sample-app" }],
+  "host": "host-app",
+  "registry": "lhci/registry.json"
+}

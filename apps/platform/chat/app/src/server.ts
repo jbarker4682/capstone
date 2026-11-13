@@ -1,6 +1,8 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
+import { finished } from 'node:stream/promises';
 import { withRequestContext, type Logger } from 'platform-shared-logging';
+import { inSpan } from 'platform-shared-tracing';
 import { sendJson } from './api/body.ts';
 import type { OwnerOf } from './api/owner.ts';
 import { matchRoute, type Route, type RouteHandler } from './api/router.ts';
@@ -10,9 +12,14 @@ export interface AppServerOptions {
   /** The one place a request gets its owner (FR-016). */
   ownerOf: OwnerOf;
   routes?: readonly Route[];
+  /** Runs after each request's span ends, to send it before a Lambda instance freezes (critique R2-C26). */
+  flush?: () => Promise<void>;
 }
 
 export const REQUEST_ID_HEADER = 'x-request-id';
+
+/** W3C trace context: continued from the request, and echoed with this request's server span (spec 013 FR-017). */
+export const TRACEPARENT_HEADER = 'traceparent';
 
 export const health: RouteHandler = (_request, response) => sendJson(response, 200, { status: 'ok' });
 
@@ -34,29 +41,45 @@ function requestId(request: IncomingMessage): string {
 
 // Error bodies use the API contract's codes (spec 012 contracts/http-api.md); no CORS headers, the browser reaches the app on
 // its own origin through a gateway route (research R6)
-export function createAppServer({ logger, ownerOf, routes = DEFAULT_ROUTES }: AppServerOptions): Server {
+export function createAppServer({ logger, ownerOf, routes = DEFAULT_ROUTES, flush }: AppServerOptions): Server {
   return createServer((request, response) => {
     const id = requestId(request);
     response.setHeader(REQUEST_ID_HEADER, id);
-    // Everything logged while handling this request carries its ID (research R8)
-    void withRequestContext(id, async () => {
-      const path = pathOf(request.url);
-      try {
-        const match = path === undefined ? undefined : matchRoute(routes, request.method ?? 'GET', path);
-        if (match === undefined) sendJson(response, 400, { error: 'invalid_input' });
-        else if (match.kind === 'not-found') sendJson(response, 404, { error: 'not_found' });
-        else if (match.kind === 'method-not-allowed') {
-          response.setHeader('allow', match.allow.join(', '));
-          sendJson(response, 405, { error: 'invalid_input' });
-        } else await match.handler(request, response, { params: match.params, ownerId: ownerOf(request) });
-      } catch (error) {
-        logger.error('request failed', { error: error instanceof Error ? error.message : String(error) });
-        if (!response.headersSent) sendJson(response, 500, { error: 'internal' });
-        // A response that already started cannot carry the error; end it so the client is not left waiting
-        else if (!response.writableEnded) response.destroy();
-      }
-      logger.info('request', { method: request.method, path: path ?? request.url, status: response.statusCode });
+    const method = request.method ?? 'GET';
+    const path = pathOf(request.url);
+    const match = path === undefined ? undefined : matchRoute(routes, method, path);
+    // The HTTP semantic conventions' span name: the method and the route pattern, never the raw path (whose ids would
+    // make every span name different); just the method when no route matched
+    const name = match?.kind === 'found' ? `${method} ${match.path}` : method;
+    const attributes = { 'http.request.method': method, ...(path !== undefined && { 'url.path': path }) };
+    const handled = inSpan(name, { kind: 'server', attributes, parent: request.headers }, (span) => {
+      if (span.traceparent !== undefined) response.setHeader(TRACEPARENT_HEADER, span.traceparent);
+      // Everything logged while handling this request carries its ID (research R8)
+      return withRequestContext(id, async () => {
+        try {
+          if (match === undefined) sendJson(response, 400, { error: 'invalid_input' });
+          else if (match.kind === 'not-found') sendJson(response, 404, { error: 'not_found' });
+          else if (match.kind === 'method-not-allowed') {
+            response.setHeader('allow', match.allow.join(', '));
+            sendJson(response, 405, { error: 'invalid_input' });
+          } else await match.handler(request, response, { params: match.params, ownerId: ownerOf(request) });
+        } catch (error) {
+          logger.error('request failed', { error: error instanceof Error ? error.message : String(error) });
+          if (!response.headersSent) sendJson(response, 500, { error: 'internal' });
+          // A response that already started cannot carry the error; end it so the client is not left waiting
+          else if (!response.writableEnded) response.destroy();
+        }
+        // The span covers the whole response; a destroyed one counts as finished too
+        await finished(response).catch(() => undefined);
+        span.setAttributes({ 'http.response.status_code': response.statusCode });
+        // The HTTP semantic conventions mark a server span failed for a 5xx only, with the status as its type
+        if (response.statusCode >= 500) span.fail(String(response.statusCode));
+        logger.info('request', { method: request.method, path: path ?? request.url, status: response.statusCode });
+      });
     });
+    void handled
+      .then(() => flush?.())
+      .catch((error: unknown) => logger.error('sending the request span failed', { error: error instanceof Error ? error.message : String(error) }));
   });
 }
 

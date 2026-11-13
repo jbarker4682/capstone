@@ -11,6 +11,7 @@
   },
   "nx": {
     "tags": ["scope:db-migrate", "type:e2e", "runtime:node"],
+    "implicitDependencies": ["platform-db-migrate-app"],
     "targets": {
       "e2e": {
         "dependsOn": [

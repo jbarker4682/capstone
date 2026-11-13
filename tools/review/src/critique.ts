@@ -11,6 +11,9 @@ import { bundleSizes, sha256, withRunFolder } from './with-run-folder.ts';
 // Checks and messages: specs/008-ai-review-agents/contracts/review-cli.md
 
 const SEVERITIES = ['critical', 'high', 'medium', 'low'];
+// "Note (rule 4): …", "Note (rule 4 and rule 3): …", "Contention (reviews/round-3-contentions-grok.md, R3-C5): …",
+// "Contention (reviews/round-3-contentions-grok.md, R3-C10), partly: …". The four rules are numbered 1 to 4.
+const KEPT_REASON = /^(Note \(rule [1-4](?: and rule [1-4])*\): |Contention \([^,()]+\.md, R\d+-C\d+\)[,:] )/;
 
 type GrokFinding = {
   severity: string;
@@ -406,6 +409,17 @@ function verifyRecord(dir: string, dirArg: string): { lines: string[]; pass: boo
   const unresolved = record.rounds.flatMap((round) => round.findings).filter((f) => !resolved(f.resolution, f.reason));
   if (unresolved.length > 0) {
     return { lines: [`unresolved findings: ${unresolved.map((f) => f.id).join(', ')}`], pass: false, skipped: false };
+  }
+
+  // A kept finding is a note naming the triage test it fails, or a contention naming its record
+  // (docs/ai-workflow/owner-communication.md, ADR 0066). Rounds triaged before the rule are not checked.
+  const unformatted = (latest?.findings ?? []).filter((f) => f.resolution === 'kept' && !KEPT_REASON.test(f.reason));
+  if (unformatted.length > 0) {
+    return {
+      lines: [`kept reasons in round ${latest?.number ?? '?'} must start with "Note (rule N): " or "Contention (<record file>, <finding id>): ": ${unformatted.map((f) => f.id).join(', ')}`],
+      pass: false,
+      skipped: false,
+    };
   }
 
   if (latest?.findings.some((f) => f.resolution === 'changed') === true) {

@@ -23,12 +23,15 @@
     "tags": ["scope:shared", "type:adapters", "runtime:node"]
   },
   "dependencies": {
+    "@aws-sdk/client-ssm": "catalog:",
     "drizzle-orm": "catalog:",
-    "pg": "catalog:"
+    "pg": "catalog:",
+    "platform-shared-tracing": "workspace:*"
   },
   "devDependencies": {
     "@types/pg": "catalog:",
     "tools-lint": "workspace:*",
+    "tools-observability": "workspace:*",
     "tools-test-isolated": "workspace:*"
   }
 }

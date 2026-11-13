@@ -20,10 +20,12 @@
     "tags": ["scope:shared", "type:adapters", "runtime:node"]
   },
   "dependencies": {
-    "ollama": "catalog:"
+    "ollama": "catalog:",
+    "platform-shared-tracing": "workspace:*"
   },
   "devDependencies": {
     "tools-lint": "workspace:*",
+    "tools-observability": "workspace:*",
     "tools-test-e2e": "workspace:*",
     "tools-test-isolated": "workspace:*"
   }

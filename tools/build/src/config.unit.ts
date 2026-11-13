@@ -102,6 +102,33 @@ describe('validateConfig', () => {
   });
 });
 
+describe('validateConfig entries (node only)', () => {
+  beforeAll(() => {
+    writeFileSync(join(cwd, 'src/lambda-handler.ts'), '');
+  });
+
+  it('resolves each named entry, with the first as the entry', () => {
+    const config = validateConfig('node', cwd, { entries: { main: 'src/main.ts', 'lambda-handler': 'src/lambda-handler.ts' } });
+    expect(config.entries).toEqual({ main: join(cwd, 'src/main.ts'), 'lambda-handler': join(cwd, 'src/lambda-handler.ts') });
+    expect(config.entry).toBe(join(cwd, 'src/main.ts'));
+  });
+
+  it('is left unset without entries', () => {
+    expect(validateConfig('node', cwd).entries).toBeUndefined();
+  });
+
+  it.each([
+    [{ entry: 'src/main.ts', entries: { main: 'src/main.ts' } }, "build.config.ts: 'entry' and 'entries' cannot both be set"],
+    [{ entries: {} }, "build.config.ts: 'entries' must be a non-empty object of output name to project path"],
+    [{ entries: ['src/main.ts'] }, "build.config.ts: 'entries' must be a non-empty object of output name to project path"],
+    [{ entries: { Main: 'src/main.ts' } }, "build.config.ts: entry name 'Main' must match [a-z0-9-]+"],
+    [{ entries: { main: 1 } }, "build.config.ts: 'entries.main' must be a project path"],
+    [{ entries: { main: 'src/missing.ts' } }, "entry 'src/missing.ts' does not exist"],
+  ])('rejects %j', (raw, message) => {
+    expect(() => validateConfig('node', cwd, raw)).toThrow(message);
+  });
+});
+
 describe('resolveConfig', () => {
   // A fresh folder per case: imported config modules are cached by URL
   function project(name: string, source?: string): string {

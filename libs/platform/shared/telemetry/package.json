@@ -1,0 +1,39 @@
+{
+  "name": "platform-shared-telemetry",
+  "version": "0.0.1",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./.out-tsc/index.d.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --pretty false",
+    "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
+    "unit": "vitest run --passWithNoTests"
+  },
+  "nx": {
+    "tags": ["scope:shared", "type:adapters", "runtime:node"]
+  },
+  "dependencies": {
+    "@aws-sdk/credential-provider-node": "catalog:",
+    "@opentelemetry/context-async-hooks": "catalog:",
+    "@opentelemetry/core": "catalog:",
+    "@opentelemetry/otlp-transformer": "catalog:",
+    "@opentelemetry/resources": "catalog:",
+    "@opentelemetry/sdk-trace": "catalog:",
+    "@smithy/core": "catalog:",
+    "@smithy/signature-v4": "catalog:",
+    "platform-shared-tracing": "workspace:*"
+  },
+  "devDependencies": {
+    "tools-lint": "workspace:*",
+    "tools-observability": "workspace:*",
+    "tools-test-isolated": "workspace:*"
+  }
+}

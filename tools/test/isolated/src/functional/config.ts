@@ -5,6 +5,7 @@ import { playwright } from '@vitest/browser-playwright';
 import { assertBrowserInstalled } from 'tools-test-common/browser';
 import { isCI, reportDir } from 'tools-test-common/reports';
 import { defineConfig, mergeConfig, type ViteUserConfig } from 'vitest/config';
+import { ciTestSettings } from '../shared/ci-test-settings.ts';
 
 export interface FunctionalTestConfigOptions {
   environment?: 'browser' | 'node';
@@ -28,16 +29,16 @@ export function createFunctionalTestConfig(options: FunctionalTestConfigOptions 
       ...(options.database === 'postgres' && {
         globalSetup: [fileURLToPath(new URL('../postgres/global-setup.ts', import.meta.url))],
       }),
-      ...(isCI() && {
-        reporters: ['default', 'junit'],
-        outputFile: { junit: join(reportDir('functional'), 'junit.xml') },
-      }),
+      ...(isCI() && ciTestSettings('functional')),
       ...(!node && {
         browser: {
           enabled: true,
           headless: true,
           provider: playwright({}),
           instances: [{ browser: 'chromium' }],
+          // On CI a failed test keeps its Playwright trace (with its console) in the reports folder, not beside the
+          // test file (Vitest browser trace option; Phase 4 plan P3)
+          ...(isCI() && { trace: { mode: 'retain-on-failure', tracesDir: join(reportDir('functional'), 'traces') } }),
         },
       }),
     },

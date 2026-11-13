@@ -7,11 +7,14 @@ export function outputOf(sample: string): string {
   return resolve(import.meta.dirname, '../../../../../dist/tools/build/fixtures', sample);
 }
 
-// Simulates a deploy: copy the build output elsewhere and install only its manifest's dependencies
+// Simulates a deploy: copy the build output elsewhere and install only its manifest's dependencies.
+// --prefer-offline, not --offline: the folder has no lockfile, so pnpm needs each package's metadata, and a fresh CI
+// runner restores only the store, not the metadata cache (pnpm cacheDir); missing metadata is fetched, the rest is local
+// (pnpm docs, install --prefer-offline; spec 013 proving run 43368626623, ERR_PNPM_NO_OFFLINE_META)
 export function deploy(sample: string, target: string): string {
   const dir = join(target, 'deploy');
   cpSync(outputOf(sample), dir, { recursive: true });
-  execFileSync('pnpm', ['install', '--prod', '--offline', '--ignore-workspace'], { cwd: dir, stdio: 'pipe' });
+  execFileSync('pnpm', ['install', '--prod', '--prefer-offline', '--ignore-workspace'], { cwd: dir, stdio: 'pipe' });
   return dir;
 }
 

@@ -9,6 +9,34 @@ imports it.
 node tools/review/bin/review.js <command> [args]
 ```
 
+## Terms
+
+- **Critique:** a blind review of a spec's documents (spec, plan, tasks, design documents) by three models; each run
+  records one **round** of **findings** in `<spec-dir>/critique.md`.
+- **Seat:** one reviewing model in a critique or consult: Grok, Gemini, or a blind Claude (`claude -p` with no
+  repository context).
+- **Resolution:** what the owner and agent decided for a finding: `changed` (the spec changes), `kept` (a note or a
+  contention), or `backlog` (an issue holds it).
+- **Note, contention:** a `kept` finding that fails one of the four triage tests, or one the agent disputes with
+  proof ([owner-communication.md](../../docs/ai-workflow/owner-communication.md)).
+- **Consult:** a decision aid where the three seats answer an open design question and cross-examine each other.
+- **Greptile:** the GitHub app that reviews pull requests.
+- **Lock:** `critique.md.lock` or `consult.lock`, the file that keeps two runs apart; while a critique lock exists,
+  the agents' gate hook refuses edits ([ADR 0066](../../docs/adr/0066-agent-gates-and-rules-card.md)).
+- More terms: [glossary](../../docs/glossary.md).
+
+## Competencies
+
+Implemented (rows in [docs/competencies.md](../../docs/competencies.md)):
+
+- AI-assisted engineering: spec-driven work, multi-model critique and consult, AI PR review (section 11); diagrams:
+  [How the critique calls the reviewers](#how-the-critique-calls-the-reviewers),
+  [How a consult works](#how-a-consult-works).
+- Milestones, one issue per change, reviewed merges (section 12): `pr-check`, `pr-findings`.
+- Agents stop at open gates, with a checked triage format (section 12): `critique-verify`'s `kept` reason check.
+
+Planned: none in this project; the register lists the AI dev workflow items still to come.
+
 ## Commands
 
 Every check and message is in
@@ -20,7 +48,7 @@ Exit codes: `0` pass, `1` a check failed (one line per reason on stderr), `2` us
 | Command | Does |
 |---|---|
 | `critique-run <spec-dir> [--grok-model <id>] [--gemini-model <id>] [--claude-model <id>] [--effort <level>]` | sends spec, plan, tasks, design documents, and the constitution to the three consult seats (Grok, Gemini and a blind Claude), one request each, and records one round in `<spec-dir>/critique.md` when all three answer; models default to `grok-4.7`, `gemini-4-argon` and `claude-opus-5-5`, effort to `high` for all three, and `--effort` must be a level all three take (`low`, `medium` or `high`); at most 3 rounds per change |
-| `critique-verify <spec-dir> [--update-status]` | checks the record is complete (every finding `changed`, `kept`, or `backlog` with an issue number, each with a reason) and its hashes match the files; `--update-status` writes `complete` or `open` |
+| `critique-verify <spec-dir> [--update-status]` | checks the record is complete (every finding `changed`, `kept`, or `backlog` with an issue number, each with a reason), each `kept` reason in the latest round starts with `Note (rule N): ` or `Contention (<record file>, <finding id>): ` (the triage rule in [`docs/ai-workflow/owner-communication.md`](../../docs/ai-workflow/owner-communication.md), ADR 0066; earlier rounds are not checked), and its hashes match the files; `--update-status` writes `complete` or `open` |
 | `critique-skip <spec-dir> --reason <text>` | owner only: records a skip bound to the current files |
 | `consult-run <consult-dir> [--max-rounds <2\|3>] [--seats <grok,gemini,claude>]` | puts the question in `<consult-dir>` (`brief.md`, `consult.json`) to Grok, Gemini and a blind Claude for 2 rounds (a third only with `--max-rounds 3` and an open disagreement); writes `round-<n>.json` and `synthesis.md` there; see [How a consult works](#how-a-consult-works). `--seats` is a calibration: only the named seats answer round 1 alone (the exact request a full run sends), recorded in `dist/reports/tools/review/consult/<consult>/<time>/`, never in the consult folder |
 | `pr-check <pr>` | checks Greptile's latest summary covers the head commit and every item is answered; prints `verified <sha>` |

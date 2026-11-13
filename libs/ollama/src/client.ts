@@ -1,4 +1,5 @@
 import { Ollama } from 'ollama';
+import { inSpan, type SpanOptions } from 'platform-shared-tracing';
 import { ModelConfigError, ModelResponseError, ModelTimeoutError, ModelUnavailableError } from './errors.ts';
 
 export interface ModelClientConfig {
@@ -50,8 +51,15 @@ export function createModelClient({ host, model, timeoutMs = 120_000 }: ModelCli
     throw new ModelConfigError(`host must be a URL, got '${host}'`, 'host');
   }
 
+  // A client span per call, a child of the caller's (spec 013 FR-017), named and attributed per the OpenTelemetry
+  // generative AI semantic conventions; no prompt or reply text, which may hold user data
+  const span: SpanOptions = {
+    kind: 'client',
+    attributes: { 'gen_ai.operation.name': 'chat', 'gen_ai.provider.name': 'ollama', 'gen_ai.request.model': model },
+  };
+
   return {
-    async chat({ messages, format, signal }) {
+    chat: ({ messages, format, signal }) => inSpan(`chat ${model}`, span, async () => {
       const limit = AbortSignal.timeout(timeoutMs);
       const stop = signal ? AbortSignal.any([signal, limit]) : limit;
       // The client's non-streamed chat takes no signal, so the timeout and the caller's signal ride on its fetch
@@ -80,6 +88,6 @@ export function createModelClient({ host, model, timeoutMs = 120_000 }: ModelCli
       const content = replyContent(reply);
       if (content === undefined) throw new ModelResponseError(`${model} answered without message.content`, 200);
       return content;
-    },
+    }),
   };
 }

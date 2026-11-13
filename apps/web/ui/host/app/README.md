@@ -68,3 +68,35 @@ Open `http://127.0.0.1:4300/capstone`. Versions are immutable: bump an app's `pa
 
 - Unit: `pnpm nx run host-app:unit` (registry loading, loader).
 - End to end: `pnpm nx run host-e2e:e2e` (project `apps/web/ui/host/e2e`, with its own test micro-frontends).
+  Its accessibility checks include WCAG 2.2 target size, so the header's links (site name and navigation) and the home page's list of micro-frontends are padded to 24px or more.
+
+## Competencies
+
+Rows in [docs/competencies.md](../../../../../docs/competencies.md); diagram: "How it works" above, and the
+architecture overview in that file.
+
+- Implemented:
+  - Micro-frontends with module federation, one contract: Built.
+  - Immutable releases behind a registry pointer: Built.
+  - React host with TanStack Router, failure and loading states: Built.
+  - Health endpoint; host survives failing remotes: Built.
+  - Lighthouse CI lab gate (accessibility 1.0, layout shift) on the host and chat pages: Built.
+  - Publish web host and remotes to CloudFront + S3, same-origin API routing: Built; two versions released and
+    smoke-tested live in T030 (2026-11-13) ([ADR 0062](../../../../../docs/adr/0062-aws-demo-hosting.md)).
+- Planned:
+  - Core Web Vitals: field data through OTel, lab data from Lighthouse CI: 12-1, spec 013 and spec 012.
+  - Login as a predefined demo user (Amazon Cognito): 12-1, #122.
+  - Content Security Policy: Later, #115.
+
+## Terms
+
+- **Module Federation, micro-frontend, registry, host app:** see [docs/glossary.md](../../../../../docs/glossary.md).
+- **TanStack Router:** the React routing library the host uses to map URLs to home, an entry, or not found.
+- **Shared singleton:** a library the host loads once and hands to every micro-frontend, so none downloads its own copy.
+- **Manifest (`mf-manifest.json`):** the file a Module Federation build writes, naming the modules it exposes.
+- **Target size (WCAG 2.5.8):** see [docs/glossary.md](../../../../../docs/glossary.md).
+- **OpenTelemetry (OTel), CloudFront, S3:** see [docs/glossary.md](../../../../../docs/glossary.md).
+- **CDN (content delivery network):** servers that hold copies of static files near users; locally, `serve-cdn`
+  plays that part.
+- **Amazon Cognito:** AWS's managed login service.
+- **CSP (Content Security Policy):** a response header telling the browser which sources a page may load code from.

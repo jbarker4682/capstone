@@ -18,9 +18,11 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
+# actions: read lets ci-base list this workflow's passing runs (GitHub REST "List workflow runs for a workflow")
 permissions:
   contents: read
   statuses: write
+  actions: read
 
 jobs:
   verify:
@@ -59,12 +61,15 @@ jobs:
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
 
-      # nrwl/nx-set-shas resolves bases only for pull_request and push runs; a dispatched run compares with main
-      # (critique R2-C23)
+      # The base is the newest commit on this branch whose ci.yml run passed and which HEAD contains, else the merge
+      # base with main: a run tests what changed since the branch last passed (Phase 4 plan P2, tools-infra ci-base)
       - name: Set the Nx base and head
-        id: dispatch-shas
+        id: nx-base
+        env:
+          BRANCH: ${{ github.ref_name }}
         run: |
-          echo "NX_BASE=$(git merge-base origin/main HEAD)" >> "$GITHUB_ENV"
+          base=$(node tools/infra/bin/ci-base.js --branch "$BRANCH")
+          echo "NX_BASE=$base" >> "$GITHUB_ENV"
           echo "NX_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
 
       - name: Install gitleaks (checksum checked)
@@ -82,23 +87,41 @@ jobs:
 
       - name: Schema sync leaves no unstaged migration or ERD
         run: |
-          pnpm nx affected -t schema-sync
+          pnpm nx affected -t schema-sync --base="$NX_BASE" --head="$NX_HEAD"
           test -z "$(git status --porcelain -- ':(glob)**/migrations/**' ':(glob)**/erd.md')"
 
       - name: Install the Playwright browser
         run: pnpm nx run tools-test-common:install-browsers
 
+      # A failure here is retried once (affected-retry); the first attempt's log is kept with the reports (Phase 4
+      # plan P3, plan.md Complexity Tracking). shell: bash runs with pipefail, so tee keeps nx's exit code
       - name: Lint, type check, unit and functional tests
         id: affected
-        run: pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional
+        continue-on-error: true
+        shell: bash
+        run: |
+          mkdir -p dist/reports/ci
+          pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional --base="$NX_BASE" --head="$NX_HEAD" 2>&1 | tee dist/reports/ci/affected-attempt-1.log
+
+      # The same command once more: every target in it is cached, so tasks that passed come back from the local cache
+      # and only the failed ones run again. A pass is recorded as a flaky task; a second failure fails the job
+      - name: Retry failed lint-to-functional tasks once
+        id: affected-retry
+        if: steps.affected.outcome == 'failure'
+        shell: bash
+        run: |
+          pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional --base="$NX_BASE" --head="$NX_HEAD"
+          message="The lint-to-functional step failed and passed when run again; the first attempt's log is dist/reports/ci/affected-attempt-1.log in the ci-reports artifact"
+          echo "::warning title=Flaky task::$message"
+          printf '## Flaky tasks\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
 
       - name: End-to-end tests
         id: e2e
-        run: pnpm nx affected -t typecheck-e2e e2e
+        run: pnpm nx affected -t typecheck-e2e e2e --base="$NX_BASE" --head="$NX_HEAD"
 
       - name: Lighthouse Core Web Vitals gate
         id: lhci
-        run: pnpm nx affected -t lhci
+        run: pnpm nx affected -t lhci --base="$NX_BASE" --head="$NX_HEAD"
 
       - name: CycloneDX SBOM
         run: |
@@ -144,11 +167,14 @@ jobs:
         if: always()
         env:
           JOB_STATUS: ${{ job.status }}
+          RETRIED: ${{ steps.affected-retry.outcome == 'success' }}
         run: |
           case "$JOB_STATUS" in
             success) state=success ;;
             failure) state=failure ;;
             *) state=error ;;
           esac
+          description="CI $JOB_STATUS"
+          if [ "$state" = success ] && [ "$RETRIED" = true ]; then description='CI success after a retry'; fi
           gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
-            -f state="$state" -f context=verify -f target_url="$RUN_URL" -f description="CI $JOB_STATUS"
+            -f state="$state" -f context=verify -f target_url="$RUN_URL" -f description="$description"

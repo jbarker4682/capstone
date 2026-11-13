@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 
-export type TestTarget = 'unit' | 'functional' | 'e2e';
+// smoke: a Playwright run against a deployed site, kept apart from the e2e run's reports (spec 013 Phase 5, P6)
+export type TestTarget = 'unit' | 'functional' | 'e2e' | 'smoke';
 
 export function findWorkspaceRoot(from: string = process.cwd()): string {
   let dir = from;

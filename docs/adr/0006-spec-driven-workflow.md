@@ -1,8 +1,13 @@
 # 0006. Spec-driven workflow with an operating contract and approval gates
 
-- Status: Accepted
+- Status: Accepted; amended by [0060](0060-one-spec-workflow.md) (who plans and reviews each stage)
 - Date: 2026-10-14
 - Source: `.specify/memory/constitution.md` (ratified 2026-10-14); `AGENTS.md`
+
+## Terms
+
+- **Spec Kit, Nx, affected, hand-off:** see the [glossary](../glossary.md).
+- **Constitution:** the project's non-negotiable principles, `.specify/memory/constitution.md`.
 
 ## Context
 

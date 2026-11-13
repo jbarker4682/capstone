@@ -1,4 +1,4 @@
-import { cpSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { build, createLogger, type InlineConfig, type Logger } from 'vite';
 import { formatError } from './errors.ts';
@@ -6,7 +6,7 @@ import { federationOptions, type FederatedPackage } from './federation.ts';
 import { parseAppType, resolveConfig, type ResolvedConfig } from './config.ts';
 import { collectDependencies, createManifest, type AppPackage } from './manifest.ts';
 import { runExtractor } from './api-extractor.ts';
-import { nodeFiles, nodeOptions } from './node.ts';
+import { copyNodeFiles, nodeOptions } from './node.ts';
 import { assertPackageFiles, packageOptions, packageRuntime, readManifest } from './package.ts';
 import { findWorkspaceRoot, outputDir } from './paths.ts';
 import type { ExternalUse } from './plugins/deps.ts';
@@ -29,7 +29,7 @@ async function buildNode(config: ResolvedConfig, root: string, outDir: string): 
   const app = JSON.parse(readFileSync(join(config.cwd, 'package.json'), 'utf8')) as AppPackage;
   const manifest = createManifest(app, collectDependencies(uses, root));
   writeFileSync(join(outDir, 'package.json'), `${JSON.stringify(manifest, null, 2)}\n`);
-  for (const { from, to } of nodeFiles(config, outDir)) cpSync(from, to, { recursive: true });
+  copyNodeFiles(config, outDir);
 }
 
 async function buildWeb(config: ResolvedConfig, root: string, outDir: string): Promise<void> {

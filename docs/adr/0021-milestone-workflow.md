@@ -1,9 +1,21 @@
 # 0021. Milestone workflow: issues, branches, and pull requests
 
-- Status: Accepted; refined by [0045](0045-side-issues-branch-from-the-spec-branch.md) (where issue branches start)
+- Status: Accepted; refined by [0045](0045-side-issues-branch-from-the-spec-branch.md) (where issue branches start);
+  amended by [0060](0060-one-spec-workflow.md) (phase plans reviewed through an exchange) and
+  [0065](0065-github-actions-ci-and-cd.md) (merges wait for the required `verify` check, no admin bypass)
 - Date: 2026-10-23 (first version 2026-10-20)
 - Source: `.claude/skills/milestone/SKILL.md`; `AGENTS.md` §4; 3e8c348;
   [spec 008](../../specs/008-ai-review-agents/plan.md) (d9dde23)
+
+## Terms
+
+- **Milestone workflow, SHA:** see the [glossary](../glossary.md).
+- **GitHub milestone:** a named group of issues on GitHub; here one per spec, plus `Backlog`.
+- **Squash merge:** merging a pull request as one commit on the base branch.
+- **Ruleset:** GitHub's branch protection rules for `main`.
+- **Admin bypass:** merging with the Admin role's right to skip the ruleset (`gh pr merge --admin`).
+- **Required status check (`verify`):** see the [glossary](../glossary.md).
+- **Greptile:** the AI pull request reviewer, run through its GitHub app ([0022](0022-cross-family-ai-review.md)).
 
 ## Context
 
@@ -29,6 +41,9 @@ and land on `main` as a readable history.
 - 2026-10-20: the first version had one branch and pull request per phase. Spec 008 (2026-10-23)
   changed it to one per spec, because Greptile reviews only open pull requests and should review the
   whole spec ([0022](0022-cross-family-ai-review.md)).
+- 2026-11-13: [0065](0065-github-actions-ci-and-cd.md) replaces the Admin bypass from spec 013's merge on: a
+  no-bypass ruleset requires the `verify` commit status, the review count is 0, and `merge` waits for the required
+  checks instead of using `--admin`.
 
 ## Alternatives considered
 

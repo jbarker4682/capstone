@@ -18,6 +18,14 @@ alternatives, the record says so.
 
 Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 
+## Terms
+
+- **ADR:** see the [glossary](../glossary.md).
+- **Supersede:** a new record replaces an old one's decision entirely; the old one's status becomes
+  `Superseded by NNNN`.
+- **Amend / refine:** a new record changes or narrows part of an old one's decision; the old one stays `Accepted`
+  and links the new one.
+
 ## Index
 
 | ADR | Decision | Status | Date |
@@ -42,9 +50,9 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0018](0018-registry-and-immutable-releases.md) | Static registry, immutable versioned publish, release by registry change | Accepted | 2026-10-18 |
 | [0019](0019-host-react-tanstack-router.md) | Host on React and TanStack Router, isolated by container | Accepted | 2026-10-18 |
 | [0020](0020-app-layout.md) | App layout: apps/web/ui/\<name\>/{app,e2e} | Accepted; extended by 0025 | 2026-10-20 |
-| [0021](0021-milestone-workflow.md) | Milestone workflow: issues, branches, and pull requests | Accepted; refined by 0045 | 2026-10-23 |
+| [0021](0021-milestone-workflow.md) | Milestone workflow: issues, branches, and pull requests | Accepted; refined by 0045; amended by 0060 and 0065 | 2026-10-23 |
 | [0022](0022-cross-family-ai-review.md) | Cross-family AI review of plans and pull requests | Accepted; partly superseded by 0044; amended by 0047 and 0053 | 2026-10-21 |
-| [0023](0023-nx-cloud-remote-cache.md) | Nx Cloud remote cache | Accepted | 2026-10-19 |
+| [0023](0023-nx-cloud-remote-cache.md) | Nx Cloud remote cache | Accepted; amended by 0065 | 2026-10-19 |
 | [0024](0024-repository-license.md) | Repository license: UNLICENSED | Accepted; partly superseded by 0027 | 2026-10-21 |
 | [0025](0025-project-layout.md) | Project layout: families, groups, layers, and app → page → features | Accepted | 2026-10-23 |
 | [0026](0026-module-boundaries.md) | Module boundaries: tags, a rule table, and cycle checks in lint | Accepted | 2026-10-23 |
@@ -64,7 +72,7 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0040](0040-migration-job.md) | Migrations are applied by a dedicated job | Accepted; partly superseded by 0057 | 2026-10-30 |
 | [0041](0041-mcp-tools-through-an-agent-host.md) | The model chooses operations as read-only MCP tools through an agent host | Proposed | 2026-10-30 |
 | [0042](0042-generic-results-and-presentational-table.md) | Generic tool results, catalog accepts rules, and a presentational table | Proposed | 2026-10-30 |
-| [0043](0043-secrets-injected-as-files.md) | Secrets are injected as files; the store owns them | Accepted; partly superseded by 0057 | 2026-10-30 |
+| [0043](0043-secrets-injected-as-files.md) | Secrets are injected as files; the store owns them | Accepted; partly superseded by 0057; amended by 0062 | 2026-10-30 |
 | [0044](0044-critique-covers-design-documents.md) | The plan critique covers a spec's design documents | Accepted | 2026-10-31 |
 | [0045](0045-side-issues-branch-from-the-spec-branch.md) | Side issues branch from the spec branch in progress | Accepted; refined by 0054 | 2026-10-31 |
 | [0046](0046-schema-sync-names-migrations.md) | Schema sync writes migrations named after the change; a pre-commit hook enforces it | Accepted; amended by 0055 | 2026-10-31 |
@@ -78,4 +86,13 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0054](0054-hand-off-per-branch.md) | One hand-off per branch; issue branches stack on their parent | Accepted | 2026-11-06 |
 | [0055](0055-helper-objects-keyed-and-fingerprinted.md) | Helper SQL as keyed, fingerprinted objects; every migration file recorded | Accepted | 2026-11-08 |
 | [0056](0056-records-updated-in-place.md) | Records are updated in place, and each update is recorded | Accepted | 2026-11-04 |
-| [0057](0057-migration-job-history-and-secrets-layout.md) | The migration job owns the history table and reads the secrets layout | Accepted | 2026-11-09 |
+| [0057](0057-migration-job-history-and-secrets-layout.md) | The migration job owns the history table and reads the secrets layout | Accepted; amended by 0062 | 2026-11-09 |
+| [0058](0058-repo-agent-settings-tracked.md) | Repo-specific agent settings are tracked; one hook script per guard serves every agent | Accepted | 2026-11-11 |
+| [0059](0059-agent-exchange-through-watched-files.md) | Claude Code and Gemini trade review turns through watched files; the owner is pushed only for judgment | Accepted; amended by 0060, 0061 and 0066 | 2026-11-11 |
+| [0060](0060-one-spec-workflow.md) | One spec workflow: Gemini authors the spec, Claude Code plans and implements each phase | Accepted; amended by 0066 | 2026-11-11 |
+| [0061](0061-exchange-standby-and-hand-over.md) | Agents stay on standby after an exchange; a moved turn hands the next one over | Accepted | 2026-11-11 |
+| [0062](0062-aws-demo-hosting.md) | AWS demo hosting: CloudFront in front, the chat API behind OAC, an IPv6-only VPC, and passwords from SSM | Accepted | 2026-11-10 |
+| [0063](0063-tracing-manual-spans-and-browser-relay.md) | Tracing: manual OpenTelemetry spans, a SigV4-signed OTLP exporter to X-Ray, and a same-origin browser relay | Accepted | 2026-11-11 |
+| [0064](0064-deploy-role-and-oidc-stack-protection.md) | The GitHub deploy role, the OIDC stack's protection, and owner-only secret and data writes | Accepted | 2026-11-11 |
+| [0065](0065-github-actions-ci-and-cd.md) | CI and CD on GitHub Actions: a hand-started PR gate, a required `verify` status, and a two-job deploy | Accepted | 2026-11-11 |
+| [0066](0066-agent-gates-and-rules-card.md) | Agents stop at open gates: a gate hook, a rules card after every reset, and tracked reporting rules | Accepted | 2026-11-12 |

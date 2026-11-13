@@ -1,0 +1,31 @@
+{
+  "deny-commands": {
+    "PreToolUse": [
+      { "matcher": "run_command", "hooks": [{ "type": "command", "command": "./hooks/deny-commands.sh", "timeout": 5 }] }
+    ]
+  },
+  "no-piped-filters": {
+    "PreToolUse": [
+      { "matcher": "run_command", "hooks": [{ "type": "command", "command": "./hooks/no-piped-filters.sh", "timeout": 5 }] }
+    ]
+  },
+  "graphify-first": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|read_file|view_file|grep_search|find_by_name",
+        "hooks": [{ "type": "command", "command": "./hooks/graphify-first.sh gate", "timeout": 5 }]
+      }
+    ],
+    "PostToolUse": [
+      { "matcher": "run_command", "hooks": [{ "type": "command", "command": "./hooks/graphify-first.sh mark", "timeout": 5 }] }
+    ]
+  },
+  "gate-open": {
+    "PreToolUse": [
+      { "matcher": "run_command|write_file|edit_file", "hooks": [{ "type": "command", "command": "./hooks/gate-open.sh", "timeout": 10 }] }
+    ]
+  },
+  "session-handoff": {
+    "SessionStart": [{ "type": "command", "command": "./hooks/session-handoff.sh", "timeout": 10 }]
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "nx-mcp": {
+      "command": "sh",
+      "args": ["-c", "cd \"$PLUGIN_ROOT/../../..\" && exec pnpm exec nx mcp"]
+    }
+  }
+}

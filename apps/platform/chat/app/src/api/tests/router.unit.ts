@@ -10,11 +10,16 @@ const routes: Route[] = [
 
 describe('matchRoute', () => {
   it('matches a literal path', () => {
-    expect(matchRoute(routes, 'GET', '/conversations')).toEqual({ kind: 'found', handler, params: {} });
+    expect(matchRoute(routes, 'GET', '/conversations')).toEqual({ kind: 'found', handler, params: {}, path: '/conversations' });
   });
 
   it('matches a pattern and decodes its parameters', () => {
-    expect(matchRoute(routes, 'POST', '/turns/a%20b/refresh')).toEqual({ kind: 'found', handler, params: { id: 'a b' } });
+    expect(matchRoute(routes, 'POST', '/turns/a%20b/refresh')).toEqual({
+      kind: 'found',
+      handler,
+      params: { id: 'a b' },
+      path: '/turns/:id/refresh',
+    });
   });
 
   it('chooses the route by method', () => {

@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
@@ -12,11 +13,16 @@ import {
 } from 'platform-shared-iam-data';
 import { bootstrapTenant, createDatabase, migrate, type Database } from 'platform-shared-postgres';
 import { createTestTenant, type TenantLogin, type TestTenant } from 'tools-test-isolated/postgres';
-import { APP_ID, newTraceId, runMigrate } from '../../src/commands.ts';
+import { APP_ID, runMigrate } from '../../src/commands.ts';
 
 // Tenants get random names so test files can run in parallel; bootstrap is bootstrapTenant with the injected domains' groups.
 
 export const APP_VERSION = '2026.11.3+abc1234';
+
+/** A W3C trace id for a migrate step run outside the job (the job takes its run's from its root span). */
+export function newTraceId(): string {
+  return randomBytes(16).toString('hex');
+}
 
 export const INSTALLED_DOMAINS: readonly DomainDescriptor[] = orderDomains([iamDomain, finDomain]);
 

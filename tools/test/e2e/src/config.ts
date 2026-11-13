@@ -15,6 +15,8 @@ interface CommonOptions {
   overrides?: PlaywrightTestConfig;
   /** More servers the tests need (e.g. a database-backed API, a fake model), started after the first, in order. */
   services?: WebServerOptions[];
+  /** Report folder: 'smoke' keeps a smoke run's reports apart from the e2e run's (default 'e2e'). */
+  target?: 'e2e' | 'smoke';
 }
 
 export interface CdnOptions {
@@ -25,14 +27,15 @@ export interface CdnOptions {
 
 /**
  * Either a server the project starts itself, or the project's test CDN that `e2e-deploy` filled; never both. Neither,
- * for a project that tests a command-line job: it opens no port, so Playwright starts no web server and has no
- * `baseURL`, and there are no services either (spec 011 contracts/tool-changes.md).
+ * for a project that tests a command-line job: it opens no port, so Playwright starts no web server, and there are no
+ * services either (spec 011 contracts/tool-changes.md); that form may name an already running site as `baseURL`,
+ * such as a live deploy for a smoke test (spec 013 Phase 5).
  */
 export type E2EConfigOptions = CommonOptions &
   (
-    | { webServer: WebServerOptions; cdn?: never }
-    | { cdn: CdnOptions; webServer?: never }
-    | { webServer?: never; cdn?: never; services?: never }
+    | { webServer: WebServerOptions; cdn?: never; baseURL?: never }
+    | { cdn: CdnOptions; webServer?: never; baseURL?: never }
+    | { webServer?: never; cdn?: never; services?: never; baseURL?: string }
   );
 
 const CDN_PORT = 4350;
@@ -80,8 +83,9 @@ export function createE2EConfig(options: E2EConfigOptions): PlaywrightTestConfig
   const browsers = options.browsers ?? ['chromium'];
   for (const browser of browsers) assertBrowserInstalled(browser);
 
-  const outputDir = reportDir('e2e');
+  const outputDir = reportDir(options.target ?? 'e2e');
   const webServer = webServerFor(options);
+  const baseURL = webServer ? `http://127.0.0.1:${webServer.port}` : options.baseURL;
   const reporter: ReporterDescription[] = isCI()
     ? [
         ['list'],
@@ -96,7 +100,7 @@ export function createE2EConfig(options: E2EConfigOptions): PlaywrightTestConfig
     retries: isCI() ? 1 : 0,
     outputDir,
     reporter,
-    use: { ...(webServer && { baseURL: `http://127.0.0.1:${webServer.port}` }), trace: 'retain-on-failure' },
+    use: { ...(baseURL !== undefined && { baseURL }), trace: 'retain-on-failure' },
     projects: browsers.map((name) => ({ name, use: { ...devices[DEVICES[name]] } })),
     // One server stays a single entry, as before services existed
     ...(webServer && {

@@ -1,11 +1,20 @@
 # 0057. The migration job owns the history table and reads the secrets layout
 
-- Status: Accepted
+- Status: Accepted; amended by [0062](0062-aws-demo-hosting.md) (the layout on AWS comes from SSM Parameter Store)
 - Date: 2026-11-09
 - Source: spec 011 critique R4-C8 (one owner for the history table); tasks T042 (secrets reader and test passwords)
   and T035 (`createTestTenant`); `specs/011-agent-chat-app/contracts/cli.md` (the job's settings); partly supersedes
   [0040](0040-migration-job.md) (history created by the bootstrap) and [0043](0043-secrets-injected-as-files.md)
   (the job's steps read `*_PASSWORD_FILE` settings; tests keep passwords in memory)
+
+## Terms
+
+- **Migration job, Tenant, Login, Group role, Trace ID, SSM Parameter Store:** see the [glossary](../glossary.md).
+- **History table (`sys.schema_migrations`):** the table recording which migration files have run in a tenant
+  database.
+- **Secrets layout:** the folder named by `SECRETS_DIR`, one file per password: `<dir>/admin` and
+  `<dir>/<tenant>/<login>`.
+- **Migration lock:** a PostgreSQL lock that keeps two migration runs on one database from overlapping.
 
 ## Context
 
@@ -35,6 +44,10 @@ one login per group role, a list derived from the domains), and tests needed to 
 - A real secrets store must give the job its secrets as the `SECRETS_DIR` layout; services keep reading single files.
 - A new group role needs no new job setting: the job's logins follow the domains' grants.
 - Functional tests exercise `passwordFile`, the same path the services use.
+- 2026-11-10, spec 013 ([0062](0062-aws-demo-hosting.md)): the SSM parameters mirror the layout
+  (`/capstone/demo/secrets/admin`, `/capstone/demo/secrets/demo/<login>`), created by the owner through the job's own
+  `secrets-init`; on Lambda `materializeSsmSecrets()` writes them back into this layout at cold start, so the job reads
+  `SECRETS_DIR` as it does locally.
 
 ## Alternatives considered
 

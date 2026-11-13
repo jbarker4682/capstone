@@ -17,6 +17,12 @@ describe('readConfig', () => {
       config: { logLevel: 'info', secretsDir: '/run/secrets/capstone', tenant: 'acme', migratorUrl: MIGRATOR },
     });
     expect(readConfig('install', { ...env, MIGRATOR_DATABASE_URL: undefined }).ok).toBe(true);
+    for (const command of ['seed', 'reset'] as const) {
+      expect(readConfig(command, { ...env, MIGRATOR_DATABASE_URL: undefined })).toEqual({
+        ok: true,
+        config: { logLevel: 'info', secretsDir: '/run/secrets/capstone', tenant: 'acme', adminUrl: ADMIN },
+      });
+    }
   });
 
   it('takes a relative SECRETS_DIR from the working directory', () => {

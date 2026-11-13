@@ -1,6 +1,8 @@
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { reportDir } from 'tools-test-common/reports';
+import { configDefaults } from 'vitest/config';
+import { ciReporters } from '../shared/ci-test-settings.ts';
 import { createUnitTestConfig } from './config.ts';
 
 describe('createUnitTestConfig', () => {
@@ -38,10 +40,18 @@ describe('createUnitTestConfig', () => {
     expect(createUnitTestConfig().test?.reporters).toBeUndefined();
   });
 
-  it('writes JUnit to the unit report dir on CI', () => {
+  it("keeps Vitest's default reporters, adds JUnit in the unit report dir, and retries a failed test once on CI", () => {
     vi.stubEnv('CI', '1');
+    vi.stubEnv('NX_TASK_TARGET_PROJECT', 'tools-test-isolated');
+    vi.stubEnv('NX_TASK_TARGET_TARGET', 'unit');
     const { test } = createUnitTestConfig();
-    expect(test?.reporters).toEqual(['default', 'junit']);
+    expect(test?.reporters).toEqual(ciReporters(configDefaults.reporters, 'tools-test-isolated:unit'));
     expect(test?.outputFile).toEqual({ junit: join(reportDir('unit'), 'junit.xml') });
+    expect(test?.retry).toBe(1);
+  });
+
+  it('does not retry locally', () => {
+    vi.stubEnv('CI', '');
+    expect(createUnitTestConfig().test?.retry).toBeUndefined();
   });
 });

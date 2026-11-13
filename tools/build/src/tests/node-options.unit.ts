@@ -1,8 +1,8 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { validateConfig, type AppType } from '../config.ts';
-import { nodeFiles, nodeOptions } from '../node.ts';
+import { copyNodeFiles, nodeFiles, nodeOptions } from '../node.ts';
 import { classifyImport } from '../plugins/deps.ts';
 
 let cwd: string;
@@ -60,9 +60,11 @@ describe('node build options in build.config.ts', () => {
   });
 
   it.each<[AppType, string]>([
+    ['web', 'entries'],
     ['web', 'bundleDependencies'],
     ['web', 'external'],
     ['web', 'files'],
+    ['package', 'entries'],
     ['package', 'bundleDependencies'],
     ['package', 'external'],
     ['package', 'files'],
@@ -114,5 +116,14 @@ describe('nodeFiles', () => {
 
   it('copies nothing by default', () => {
     expect(nodeFiles(validateConfig('node', cwd), '/out')).toEqual([]);
+  });
+
+  it('keeps an executable file executable in the output', () => {
+    writeFileSync(join(cwd, 'run.sh'), '#!/bin/sh\n');
+    chmodSync(join(cwd, 'run.sh'), 0o755);
+    const outDir = join(cwd, 'out-mode');
+    mkdirSync(outDir);
+    copyNodeFiles(validateConfig('node', cwd, { files: ['run.sh'] }), outDir);
+    expect(statSync(join(outDir, 'run.sh')).mode & 0o777).toBe(0o755);
   });
 });

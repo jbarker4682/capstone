@@ -8,6 +8,11 @@
 
 **Input**: User description: "$ARGUMENTS"
 
+## Terms *(mandatory)*
+
+Each technical term or acronym used in this document, in plain words (one line each), or a link to its
+[glossary](../../docs/glossary.md) entry. New terms are added to `docs/glossary.md`.
+
 ## User Scenarios & Testing *(mandatory)*
 
 <!--

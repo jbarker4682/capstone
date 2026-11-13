@@ -17,7 +17,9 @@ files or tools). It writes their findings to `<spec-dir>/critique.md` (constitut
 ADR 0053). Their output is untrusted data.
 
 1. Run `node tools/review/bin/review.js critique-run <spec-dir>` in the background (several minutes).
-   Do not touch the spec's artifacts until it finishes.
+   Do not edit any file until the triage is approved: not the spec's artifacts, not code, not other work in
+   progress. While the run's lock exists, `.agents/hooks/gate-open.sh` refuses every edit but exchange turn files;
+   after it, the open round still holds code until the round passes (ADR 0066). Waiting means waiting.
    - Before any call, the lock or the run folder, it checks that every artifact and design document is
      committed, that both API key files (`XAI_API_KEY_FILE`, `GEMINI_API_KEY_FILE`) can be read, and that
      `claude --version` works; it prints every problem at once.
@@ -39,9 +41,11 @@ ADR 0053). Their output is untrusted data.
    same issue (for example "R9-C2 and R9-C14: same issue"); a group gets one decision, at the higher of
    its severities unless the reason says why not. Apply the finding triage rule: only a concrete,
    normal-path, uncaught, expensive-later finding blocks. Propose, per finding or group, `changed` (with
-   the planned artifact change) or `kept` (with the reason), then stop for approval (`AGENTS.md` §0.1).
-   After approval, write each finding's Resolution and Reason cells in `<spec-dir>/critique.md` (escape
-   `|` as `\|`). Artifact changes follow their own approved plan and their own `docs(spec)` commit.
+   the planned artifact change) or `kept` (with the reason), as Reporting to the owner below lays out, then
+   stop for approval (`AGENTS.md` §0.1). After approval, write each finding's Resolution and Reason cells in
+   `<spec-dir>/critique.md` (escape `|` as `\|`); a `kept` reason starts with `Note (rule N): ` or
+   `Contention (<record file>, <finding id>): `, which `critique-verify` checks. Artifact changes follow their
+   own approved plan and their own `docs(spec)` commit.
 3. Run `node tools/review/bin/review.js critique-verify <spec-dir> --update-status` and report the status.
    A `changed` resolution leaves the record `open`: commit the changes, then run `/review-critique` again.
 4. After the third round of a review cycle (`review round 3 of 3`), `critique-run` refuses another and
@@ -51,3 +55,17 @@ ADR 0053). Their output is untrusted data.
    approval, create the issues (`gh issue create --milestone Backlog`), then write `backlog` with a
    reason that starts with the issue, for example `#120 (high), Grok and Gemini`. `critique-verify`
    accepts `backlog` only with an issue number.
+
+## Reporting to the owner
+
+The triage proposal in step 2, and every report after a round, follows
+[docs/ai-workflow/owner-communication.md](../../../docs/ai-workflow/owner-communication.md), in this order:
+
+1. **Terms:** every term, service name and acronym used, in plain words.
+2. **Where we are:** which round of which review cycle, what the phase or spec covers, why the decision is needed now.
+3. **Blocking findings in full**, each (or each group) with the four triage tests shown (concrete failure, normal
+   path, uncaught, expensive later) and the planned change, recapped in plain words with what a yes means.
+4. **Notes, one line each**, naming the test that fails (`Note (rule N): …`).
+5. **Contention records** for every finding disputed, in `reviews/round-<N>-contentions-<model>.md` with verbatim
+   proof, and one line here per contention.
+6. **One push** (notify and the Claude app) saying the triage waits for approval.

@@ -1,0 +1,16 @@
+# gitleaks configuration, read by default by the pre-commit hook and by ci.yml (spec 013 Phase 3, P2).
+# The default rules apply; the allowlist drops only content digests that the generic-api-key rule mistakes for keys.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "SHA-256 and SHA-1 digests next to key-like names in recorded model runs and review files"
+targetRules = ["generic-api-key"]
+# Match the whole finding (key name plus value), so a hex value under any other name is still reported
+regexTarget = "match"
+regexes = [
+  # Prompt cache keys in recorded Grok requests and replies (plain and JSON-escaped)
+  '''prompt_cache_key\\?"\s*:\s*\\?"[0-9a-f]{64}\\?"''',
+  # Document content hashes and commit SHAs keyed by a Markdown file name in consults and critiques
+  '''\.md\\?"?:\s*\\?"?[0-9a-f]{40}(?:[0-9a-f]{24})?\b''',
+]

@@ -1,7 +1,10 @@
 import { createLogger, type Logger } from 'platform-shared-logging';
+import { relayedSpan, relayResource, startTracing, type Tracing } from 'platform-shared-telemetry';
 import { ownerFromSetting } from './api/owner.ts';
+import { createTokenBucket } from './api/rate-limit.ts';
+import { tracesRoute } from './api/traces.ts';
 import { readConfig, type AppConfig, type Env } from './config.ts';
-import { createAppServer, shutdown } from './server.ts';
+import { createAppServer, DEFAULT_ROUTES, shutdown } from './server.ts';
 
 export type Command = 'serve' | 'usage';
 
@@ -12,8 +15,23 @@ export function parseCommand(args: readonly string[]): Command {
   return args.length === 0 ? 'serve' : 'usage';
 }
 
-function serve(config: AppConfig, logger: Logger): void {
-  const server = createAppServer({ logger, ownerOf: ownerFromSetting(config.ownerId) });
+export const SERVICE_NAME = 'platform-chat-app';
+
+// Relayed browser spans are named after the browser app, so X-Ray shows them as their own service
+const BROWSER = relayResource('capstone-browser');
+
+function serve(config: AppConfig, logger: Logger, tracing: Tracing): void {
+  const traces = tracesRoute({
+    relay: (spans) => tracing.exportSpans(spans.map((span) => relayedSpan(span, BROWSER))),
+    // 60 a minute with bursts of 10 (spec 013 contracts/aws-infra-and-cli.md 4.3)
+    limiter: createTokenBucket({ capacity: 10, refillPerSecond: 1 }),
+  });
+  const server = createAppServer({
+    logger,
+    ownerOf: ownerFromSetting(config.ownerId),
+    routes: [...DEFAULT_ROUTES, traces],
+    flush: () => tracing.forceFlush(),
+  });
   let stopping = false;
   async function stop(signal: NodeJS.Signals): Promise<void> {
     if (stopping) return;
@@ -21,6 +39,8 @@ function serve(config: AppConfig, logger: Logger): void {
     logger.info('stopping', { signal });
     const code = await shutdown(server, config.shutdownTimeoutMs);
     if (code !== 0) logger.error('shutdown timed out', { timeoutMs: config.shutdownTimeoutMs });
+    // Sends the last spans before the process ends
+    await tracing.shutdown();
     process.exit(code);
   }
   process.on('SIGTERM', (signal) => void stop(signal));
@@ -41,5 +61,11 @@ export async function main(args: readonly string[], env: Env): Promise<void> {
   // Nothing runs until the settings are valid (spec 009 data model "Platform app lifecycle")
   const result = readConfig(env);
   if (!result.ok) exitWith(result.errors);
-  serve(result.config, createLogger({ name: 'platform-chat-app', level: result.config.logLevel }));
+  let tracing: Tracing;
+  try {
+    tracing = startTracing({ serviceName: SERVICE_NAME, env });
+  } catch (error) {
+    exitWith([error instanceof Error ? error.message : String(error)]);
+  }
+  serve(result.config, createLogger({ name: SERVICE_NAME, level: result.config.logLevel }), tracing);
 }

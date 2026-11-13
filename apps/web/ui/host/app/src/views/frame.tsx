@@ -3,6 +3,7 @@ import { DesignSystemRoot } from 'design-system';
 import { SITE_ROOT, type RegistryEntry } from 'federation-core';
 import { useEffect, useRef, type ReactNode } from 'react';
 import { OverridesBanner, type ActiveOverride } from './overrides-banner.tsx';
+import { targetLink } from './target-link.ts';
 import { SITE_NAME } from './title.ts';
 
 export interface FrameProps {
@@ -28,12 +29,16 @@ export function Frame({ entries, overrides, viewKey, children }: FrameProps) {
     <DesignSystemRoot>
       <OverridesBanner overrides={overrides} />
       <header>
-        <Link to={SITE_ROOT}>{SITE_NAME}</Link>
+        <Link to={SITE_ROOT} style={targetLink}>
+          {SITE_NAME}
+        </Link>
         <nav aria-label="Micro-frontends">
           <ul>
             {entries.map((entry) => (
               <li key={entry.id}>
-                <Link to={entry.path}>{entry.name}</Link>
+                <Link to={entry.path} style={targetLink}>
+                  {entry.name}
+                </Link>
               </li>
             ))}
           </ul>

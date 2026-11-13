@@ -2,18 +2,13 @@ import { join } from 'node:path';
 import type { Writable } from 'node:stream';
 import { createLogger, withRequestContext, type Logger } from 'platform-shared-logging';
 import { DatabaseQueryError } from 'platform-shared-postgres';
+import { startTracing, type Tracing } from 'platform-shared-telemetry';
+import { inSpan } from 'platform-shared-tracing';
 import { parseJobArgs, type JobArgs } from './args.ts';
-import {
-  APP_ID,
-  migratorUrl,
-  newTraceId,
-  readAppVersion,
-  runBootstrap,
-  runMigrate,
-  TENANT_LOGINS,
-} from './commands.ts';
+import { APP_ID, migratorUrl, readAppVersion, runBootstrap, runMigrate, TENANT_LOGINS } from './commands.ts';
 import { readConfig, type Env, type JobConfig } from './config.ts';
 import { secretsInit } from './secrets.ts';
+import { runReset, runSeed } from './seed.ts';
 
 /** Where a run reads its version and migrations, and where it writes; `main.ts` passes the process's own. */
 export interface JobIo {
@@ -44,6 +39,11 @@ async function runCommand(args: JobArgs, config: JobConfig, traceId: string, log
     return;
   }
   const tenant = needed(config.tenant, 'TENANT');
+  if (args.command === 'seed' || args.command === 'reset') {
+    const input = { adminUrl: needed(config.adminUrl, 'ADMIN_DATABASE_URL'), tenant, secretsDir, traceId };
+    print(await (args.command === 'seed' ? runSeed(input) : runReset(input)));
+    return;
+  }
   if (args.command === 'bootstrap' || args.command === 'install') {
     print(await runBootstrap({ adminUrl: needed(config.adminUrl, 'ADMIN_DATABASE_URL'), tenant, secretsDir }));
   }
@@ -60,35 +60,61 @@ async function runCommand(args: JobArgs, config: JobConfig, traceId: string, log
   }
 }
 
-/** One run of the job; returns its exit code. Its own module, so tests run it in-process with their own streams. */
-export async function runJob(argv: readonly string[], env: Env, io: JobIo): Promise<number> {
+/** How a run ended: its exit code, and its trace id once the run's root span has started. */
+export interface JobResult {
+  readonly exitCode: number;
+  readonly traceId?: string;
+}
+
+/** One run of the job. Its own module, so tests and the Lambda handler run it in-process with their own streams. */
+export async function runJob(argv: readonly string[], env: Env, io: JobIo): Promise<JobResult> {
   const printError = (line: string) => io.stderr.write(`${line}\n`);
   let args: JobArgs;
   try {
     args = parseJobArgs(argv);
   } catch (error) {
     printError(errorMessage(error));
-    return 1;
+    return { exitCode: 1 };
   }
   const result = readConfig(args.command, env);
   if (!result.ok) {
     // Nothing runs until every setting the command uses is valid
     for (const error of result.errors) printError(error);
-    return 1;
+    return { exitCode: 1 };
   }
   const logger = createLogger({ name: APP_ID, level: result.config.logLevel, stream: io.stderr });
-  const traceId = newTraceId();
-  // Every line this run logs carries its trace id, set before the first one (critique R6-C15)
-  return withRequestContext(traceId, async () => {
-    logger.info('run', { command: args.command, traceId });
-    try {
-      await runCommand(args, result.config, traceId, logger, io);
-      return 0;
-    } catch (error) {
-      // Library errors redact URLs and never hold a password (FR-009); the database's code says why without values
-      const code = error instanceof DatabaseQueryError ? error.code : undefined;
-      logger.error('failed', { command: args.command, error: errorMessage(error), ...(code !== undefined && { code }) });
-      return 1;
-    }
-  });
+  let tracing: Tracing;
+  try {
+    // The version names the service in traces; a folder without one (a test's) leaves it out, and migrate still
+    // refuses to run without it
+    const serviceVersion = await readAppVersion(io.folder).catch(() => undefined);
+    tracing = startTracing({ serviceName: APP_ID, ...(serviceVersion !== undefined && { serviceVersion }), env });
+  } catch (error) {
+    printError(errorMessage(error));
+    return { exitCode: 1 };
+  }
+  const { command } = args;
+  try {
+    // One trace per run: its root span's id is the run's trace id in every log line, row, and change row (spec 013
+    // R1-C9, C4), set before the first line (critique R6-C15)
+    return await inSpan(`db-migrate.${command}`, {}, (span) =>
+      withRequestContext(span.traceId, async () => {
+        logger.info('run', { command });
+        const { traceId } = span;
+        try {
+          await runCommand(args, result.config, traceId, logger, io);
+          return { exitCode: 0, traceId };
+        } catch (error) {
+          // Library errors redact URLs and never hold a password (FR-009); the database's code says why without values
+          const code = error instanceof DatabaseQueryError ? error.code : undefined;
+          logger.error('failed', { command, error: errorMessage(error), ...(code !== undefined && { code }) });
+          span.fail(code ?? (error instanceof Error ? error.name : 'unknown'));
+          return { exitCode: 1, traceId };
+        }
+      }),
+    );
+  } finally {
+    // Sends the run's spans before the process (or the Lambda invocation) ends
+    await tracing.shutdown();
+  }
 }

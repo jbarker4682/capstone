@@ -4,8 +4,9 @@ import { parseArgs } from 'node:util';
 import { workspaceRoot } from '@nx/devkit';
 import { deploy, readDeployConfig, workspaceProjects } from './deploy.ts';
 import { buildFixtures, errorMessage, type Run } from './fixtures.ts';
+import { parseLhciArgs, runLhci } from './lhci.ts';
 
-export type Command = 'e2e-fixtures' | 'e2e-deploy';
+export type Command = 'e2e-fixtures' | 'e2e-deploy' | 'e2e-lhci';
 
 // The bins come from the e2e project's own install: tools-test-e2e does not depend on tools-build or
 // tools-deploy, whose own e2e tests use this tool (a project cycle Nx refuses; spec 009 research R7).
@@ -32,6 +33,12 @@ const COMMANDS: Record<Command, (args: string[], cwd: string) => void | Promise<
     buildFixtures(cwd, binRunner(cwd));
   },
   'e2e-deploy': runDeploy,
+  // Fills the test CDN exactly as e2e-deploy does, then audits it with Lighthouse CI
+  'e2e-lhci': async (args, cwd) => {
+    const options = parseLhciArgs(args);
+    await runDeploy(['--config', options.config], cwd);
+    process.exitCode = await runLhci(options, cwd);
+  },
 };
 
 // Nx runs package scripts from the project folder, so cwd is the e2e project

@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "entries": [
+    {
+      "id": "chat",
+      "name": "Chat",
+      "path": "/capstone/chat",
+      "location": "/chat-app/0.0.1/"
+    },
+    {
+      "id": "design-system-sample",
+      "name": "Design system sample",
+      "path": "/capstone/design-system",
+      "location": "/design-system-sample-app/0.0.1/",
+      "description": "Form components from the design system"
+    }
+  ]
+}

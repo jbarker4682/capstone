@@ -242,7 +242,11 @@ Details: [docs/ai-workflow/README.md](docs/ai-workflow/README.md).
 
 ## Getting started
 
-Requirements: Node 22.23.4 or later, pnpm (version pinned in `package.json`).
+Requirements: Node 22.23.4 or later, pnpm (version pinned in `package.json`), Docker (functional and e2e tests),
+gitleaks v8.30.1 on the PATH (the pre-commit hook refuses every commit without it;
+[install](https://github.com/gitleaks/gitleaks#installing)), and `jq` (the agent hooks,
+[ADR 0058](docs/adr/0058-repo-agent-settings-tracked.md)). `pnpm install` turns on the pre-commit hook in `.githooks/`
+(secret scan, then generated schema files up to date and staged); if it was skipped, run `pnpm run prepare`.
 
 ```bash
 pnpm install
@@ -270,6 +274,14 @@ Next (GitHub `Backlog` milestone): registry discovery without hand-written regis
 ([#9](../../issues/9)), the agent chat app and feature libraries ([#10](../../issues/10)), Storybook
 ([#11](../../issues/11)), GitHub Actions CI ([#18](../../issues/18)), and a cleanup spec
 ([#13](../../issues/13)) with a documentation pass ([#14](../../issues/14)).
+
+## Terms
+
+- **gitleaks:** a scanner that finds secrets (keys, tokens, passwords) in files and git history.
+- **Pre-commit hook:** a script git runs before each commit; a non-zero exit stops the commit.
+- **jq:** a command-line JSON processor.
+- The rest of this README's terms (Nx, affected, module federation, and others) and their plain-words definitions:
+  [docs/glossary.md](docs/glossary.md). Backfilling a full Terms section here is #152.
 
 ## License
 

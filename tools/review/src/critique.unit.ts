@@ -236,13 +236,18 @@ function recordText(dir: string, options: { reviewer?: string; status?: string; 
   ].join('\n');
 }
 
+// A reason in the form critique-verify accepts: a kept finding is a note that names the triage test it fails.
+function reasonFor(resolution: string): string {
+  return resolution === 'kept' ? 'Note (rule 1): why' : 'why';
+}
+
 // Resolve every open finding in the record, as the owner does after a round.
 function resolveOpen(t: ReturnType<typeof setup>, resolution: string): void {
-  t.writeRecord(t.record().replaceAll('| ? | ? |', `| ${resolution} | why |`));
+  t.writeRecord(t.record().replaceAll('| ? | ? |', `| ${resolution} | ${reasonFor(resolution)} |`));
 }
 
 function round(number: number, resolutions: string[]): string {
-  const rows = resolutions.map((resolution, index) => `| R${number}-C${index + 1} | high | T | plan.md:1-1 | ${resolution} | why |`);
+  const rows = resolutions.map((resolution, index) => `| R${number}-C${index + 1} | high | T | plan.md:1-1 | ${resolution} | ${reasonFor(resolution)} |`);
   return [`## Round ${number}`, '', 'Summary.', '', '| ID | Severity | Title | Location | Resolution | Reason |', '|---|---|---|---|---|---|', ...rows].join('\n');
 }
 
@@ -760,7 +765,7 @@ describe('critique-verify', () => {
 
   it('treats a resolution without a reason as unresolved', async () => {
     const t = setup();
-    t.writeRecord(recordText(t.dir, { rounds: [round(1, ['kept', 'kept'])] }).replace('| kept | why |', '| kept |  |'));
+    t.writeRecord(recordText(t.dir, { rounds: [round(1, ['kept', 'kept'])] }).replace('| kept | Note (rule 1): why |', '| kept |  |'));
     expect(await run(['critique-verify', t.dirArg], t.io)).toBe(1);
     expect(t.err).toEqual(['unresolved findings: R1-C1']);
   });
@@ -770,6 +775,37 @@ describe('critique-verify', () => {
     t.writeRecord(recordText(t.dir, { rounds: [round(1, ['backlog', 'backlog'])] }).replace('| R1-C1 | high | T | plan.md:1-1 | backlog | why |', '| R1-C1 | high | T | plan.md:1-1 | backlog | #120 (high), raised by Grok and Gemini |'));
     expect(await run(['critique-verify', t.dirArg], t.io)).toBe(1);
     expect(t.err).toEqual(['unresolved findings: R1-C2']);
+  });
+
+  it('needs every kept reason in the latest round to name the triage test it fails or its contention record', async () => {
+    const t = setup();
+    const text = recordText(t.dir, { rounds: [round(2, ['kept', 'kept', 'kept']), round(1, ['changed'])] })
+      .replace('| R2-C2 | high | T | plan.md:1-1 | kept | Note (rule 1): why |', '| R2-C2 | high | T | plan.md:1-1 | kept | Contention (reviews/round-2-contentions-grok.md, R2-C2): why |')
+      .replace('| R2-C3 | high | T | plan.md:1-1 | kept | Note (rule 1): why |', '| R2-C3 | high | T | plan.md:1-1 | kept | minor |');
+    t.writeRecord(text);
+    expect(await run(['critique-verify', t.dirArg, '--update-status'], t.io)).toBe(1);
+    expect(t.err).toEqual(['kept reasons in round 2 must start with "Note (rule N): " or "Contention (<record file>, <finding id>): ": R2-C3']);
+    expect(field(parseRecord(t.record()), 'Status')).toBe('open');
+  });
+
+  it('refuses a kept reason that only starts like the format', async () => {
+    const t = setup();
+    const malformed = ['Note (rule 10): why', 'Note (rule 1 why', 'Note (rule 1 and): why', 'Contention (', 'Contention (grok, R2-C1): why'];
+    const accepted = ['Note (rule 4 and rule 3): why', 'Contention (reviews/round-2-contentions-grok.md, R2-C7), partly: why'];
+    const reasons = [...malformed, ...accepted];
+    let text = recordText(t.dir, { rounds: [round(2, reasons.map(() => 'kept')), round(1, ['changed'])] });
+    reasons.forEach((reason, index) => {
+      text = text.replace(`| R2-C${index + 1} | high | T | plan.md:1-1 | kept | Note (rule 1): why |`, `| R2-C${index + 1} | high | T | plan.md:1-1 | kept | ${reason} |`);
+    });
+    t.writeRecord(text);
+    expect(await run(['critique-verify', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual(['kept reasons in round 2 must start with "Note (rule N): " or "Contention (<record file>, <finding id>): ": R2-C1, R2-C2, R2-C3, R2-C4, R2-C5']);
+  });
+
+  it('does not check the kept reasons of earlier rounds', async () => {
+    const t = setup();
+    t.writeRecord(recordText(t.dir, { rounds: [round(2, ['kept']), round(1, ['kept'])] }).replace('| R1-C1 | high | T | plan.md:1-1 | kept | Note (rule 1): why |', '| R1-C1 | high | T | plan.md:1-1 | kept | minor |'));
+    expect(await run(['critique-verify', t.dirArg], t.io)).toBe(0);
   });
 
   it('needs another round when the latest round changed the artifacts', async () => {

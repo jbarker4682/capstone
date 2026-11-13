@@ -15,7 +15,16 @@ allowBuilds:
 
 catalog:
   '@arethetypeswrong/cli': 0.18.5
+  # AWS clients for the deploy tools (spec 013 Phase 4 P11), at client-ssm's version so one @smithy set is installed
+  '@aws-sdk/client-budgets': 3.1166.0
+  '@aws-sdk/client-cloudfront': 3.1166.0
+  '@aws-sdk/client-cost-explorer': 3.1166.0
+  '@aws-sdk/client-lambda': 3.1166.0
+  '@aws-sdk/client-s3': 3.1166.0
+  '@aws-sdk/client-ssm': 3.1166.0
+  '@aws-sdk/credential-provider-node': 3.972.96
   '@axe-core/playwright': 4.14.0
+  '@lhci/cli': 0.16.0
   '@microsoft/api-extractor': 7.59.4
   '@modelcontextprotocol/sdk': 1.32.1
   '@module-federation/runtime': 2.9.2
@@ -23,7 +32,18 @@ catalog:
   '@nx/devkit': 23.2.1
   '@nx/eslint-plugin': 23.2.1
   '@nx/js': 23.2.1
+  # Tracing (spec 013 Phase 2): sdk-trace replaces the deprecated sdk-trace-base, whose last version refuses api 1.10
+  '@opentelemetry/api': 1.10.0
+  '@opentelemetry/context-async-hooks': 3.1.1
+  '@opentelemetry/core': 3.1.1
+  '@opentelemetry/otlp-transformer': 0.301.1
+  '@opentelemetry/resources': 3.1.1
+  '@opentelemetry/sdk-trace': 3.1.1
   '@playwright/test': 1.64.1
+  # SigV4 signing for the X-Ray OTLP endpoint; core's /protocols and /serde replace the deprecated
+  # @smithy/protocol-http and @smithy/hash-node (spec 013 Phase 2)
+  '@smithy/core': 3.40.0
+  '@smithy/signature-v4': 5.7.5
   '@tanstack/react-router': 1.170.45
   '@terrazzo/cli': 2.9.0
   '@terrazzo/parser': 2.9.0
@@ -35,7 +55,11 @@ catalog:
   '@types/react-dom': 19.3.0
   '@types/react': 19.3.0
   '@vitest/browser-playwright': 5.0.4
+  # Infrastructure as code for the AWS demo (spec 013 Phase 4 P11): the library, its peer and the cdk CLI
+  aws-cdk: 2.1148.1
+  aws-cdk-lib: 2.276.0
   axe-core: 4.14.0
+  constructs: 10.8.1
   css-tree: 3.2.1
   drizzle-kit: 0.31.11
   drizzle-orm: 0.45.4
@@ -52,6 +76,8 @@ catalog:
   react-aria: 3.53.1
   react-dom: 19.3.1
   react: 19.3.1
+  # the version @testcontainers/postgresql depends on, so one copy is installed (#80, spec 013 Phase 1)
+  testcontainers: 12.2.1
   typescript: 7.x
   vite: 8.3.4
   vitest: 5.0.4

@@ -1,4 +1,4 @@
-import { bootstrapTenant, isTenantName, type BootstrapOptions } from '../bootstrap.ts';
+import { bootstrapTenant, isTenantName, tenantDatabaseUrl, type BootstrapOptions } from '../bootstrap.ts';
 
 // Nothing listens on port 1: a refusal here comes before any connection
 const ADMIN = { url: 'postgres://admin@127.0.0.1:1/postgres', connectTimeoutMs: 1000 };
@@ -28,6 +28,16 @@ describe('bootstrapTenant', () => {
   it('never names a password when it refuses', async () => {
     const options = { ...VALID, logins: { migrator: 'secret-one\0', fin_reader: 'secret-two' } };
     await expect(bootstrapTenant(ADMIN, options)).rejects.not.toThrow(/secret-/);
+  });
+});
+
+describe('tenantDatabaseUrl', () => {
+  it('points the admin url at the tenant database and keeps its TLS query parameters', () => {
+    const url = new URL(tenantDatabaseUrl('postgres://admin@db.example:5432/postgres?sslmode=verify-full&sslrootcert=/ca.pem', 'acme'));
+    expect(url.pathname).toBe('/acme');
+    expect(url.username).toBe('admin');
+    expect(url.searchParams.get('sslmode')).toBe('verify-full');
+    expect(url.searchParams.get('sslrootcert')).toBe('/ca.pem');
   });
 });
 

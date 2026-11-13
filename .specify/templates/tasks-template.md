@@ -13,6 +13,11 @@ description: "Task list template for feature implementation"
 
 **Organization**: Tasks are grouped by user story to enable independent implementation and testing of each story.
 
+## Terms
+
+Each technical term or acronym used in these tasks, in plain words (one line each), or a link to its
+[glossary](../../docs/glossary.md) entry. New terms are added to `docs/glossary.md`.
+
 ## Format: `[ID] [P?] [Story] Description`
 
 - **[P]**: Can run in parallel (different files, no dependencies)
@@ -151,7 +156,7 @@ Examples of foundational tasks (adjust based on your project):
 
 **Purpose**: Improvements that affect multiple user stories
 
-- [ ] TXXX [P] Documentation updates in docs/
+- [ ] TXXX [P] For each touched project: README `## Competencies` (Implemented / Planned), its diagrams, and its rows in docs/competencies.md and the architecture overview
 - [ ] TXXX Code cleanup and refactoring
 - [ ] TXXX Performance optimization across all stories
 - [ ] TXXX [P] Additional unit tests (if requested) in tests/unit/

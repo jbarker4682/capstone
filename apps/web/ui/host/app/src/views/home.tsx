@@ -1,5 +1,6 @@
 import { Link } from '@tanstack/react-router';
 import type { RegistryEntry } from 'federation-core';
+import { targetLink } from './target-link.ts';
 import { useDocumentTitle } from './title.ts';
 
 export function Home({ entries }: { entries: RegistryEntry[] }) {
@@ -10,7 +11,9 @@ export function Home({ entries }: { entries: RegistryEntry[] }) {
       <ul>
         {entries.map((entry) => (
           <li key={entry.id}>
-            <Link to={entry.path}>{entry.name}</Link>
+            <Link to={entry.path} style={targetLink}>
+              {entry.name}
+            </Link>
             {entry.description && <p>{entry.description}</p>}
           </li>
         ))}

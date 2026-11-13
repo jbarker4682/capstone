@@ -11,6 +11,7 @@
   },
   "nx": {
     "tags": [<%- tags.map((tag) => JSON.stringify(tag)).join(", ") %>],
+    "implicitDependencies": ["<%= appName %>"],
     "targets": {
       "e2e": {
         "dependsOn": [

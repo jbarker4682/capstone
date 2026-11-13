@@ -1,0 +1,7 @@
+{
+  "app": "node src/cdk-app.ts",
+  "output": "../../dist/tools/infra/cdk.out",
+  "context": {
+    "cli-telemetry": false
+  }
+}

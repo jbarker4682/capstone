@@ -12,6 +12,7 @@
   },
   "nx": {
     "tags": ["scope:chat", "type:e2e", "runtime:node"],
+    "implicitDependencies": ["chat-app", "host-app", "platform-chat-app"],
     "targets": {
       "e2e-deploy": {
         "cache": false,

@@ -1,0 +1,29 @@
+#!/bin/sh
+# Pre-commit checks (#108, spec 013 research R5): no secret in the staged changes, and every generated schema file
+# (migrations, ERDs) brought up to date and staged. `pnpm install` turns this folder on through the root package.json
+# prepare script (git config core.hooksPath .githooks).
+set -eu
+
+# Fail closed, like the agent guards (ADR 0058): a missing scanner must not let a commit through unchecked
+if ! command -v gitleaks > /dev/null 2>&1; then
+  echo 'pre-commit: gitleaks is not installed; install v8.30.1 (https://github.com/gitleaks/gitleaks#installing) and commit again.' >&2
+  exit 1
+fi
+# --verbose names the file, line and rule of each finding; --redact keeps the secret itself out of the output
+gitleaks git --pre-commit --staged --redact --verbose
+
+# Only domain libraries have a schema-sync target; --uncommitted limits it to what this commit changes
+pnpm nx affected -t schema-sync --uncommitted
+
+# Any unstaged or untracked generated file fails the commit, whether sync just wrote it or it was already there
+# (critique R1-C21, R1-C38); staged ones are part of the commit and pass
+unstaged=$(
+  git diff --name-only -- ':(glob)**/migrations/**' ':(glob)**/erd.md'
+  git ls-files --others --exclude-standard -- ':(glob)**/migrations/**' ':(glob)**/erd.md'
+)
+if [ -n "$unstaged" ]; then
+  echo 'pre-commit: generated schema files are not staged:' >&2
+  echo "$unstaged" >&2
+  echo 'Stage them, run the tests again, and commit again.' >&2
+  exit 1
+fi

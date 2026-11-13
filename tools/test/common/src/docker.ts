@@ -1,12 +1,9 @@
+import { getContainerRuntimeClient } from 'testcontainers';
+
 export const DOCKER_MISSING = 'Docker is not running or not reachable: start Docker Desktop and run the tests again.';
 
-// Testcontainers throws this when no Docker socket answers (testcontainers/build/container-runtime/clients/client.js)
-const NO_RUNTIME = 'Could not find a working container runtime strategy';
-
-/** Turns Testcontainers' "no container runtime" failure into one message that names Docker. */
-export function dockerError(error: unknown): unknown {
-  return error instanceof Error && error.message.includes(NO_RUNTIME) ? new Error(DOCKER_MISSING) : error;
-}
+// Long enough for a slow socket, short enough that a wedged daemon cannot hang the run
+const PROBE_DEADLINE_MS = 30_000;
 
 /** Rejects with `message` if `work` has not settled within `ms`, so a wedged daemon cannot hang the run. */
 export async function withDeadline<T>(work: Promise<T>, ms: number, message: string): Promise<T> {
@@ -18,5 +15,21 @@ export async function withDeadline<T>(work: Promise<T>, ms: number, message: str
     return await Promise.race([work, deadline]);
   } finally {
     clearTimeout(timer);
+  }
+}
+
+/**
+ * Fails with `DOCKER_MISSING` when Testcontainers cannot reach a container runtime. The step that failed is the
+ * signal, not the error's text, which Testcontainers does not promise to keep (#80); its own runtime detection
+ * (DOCKER_HOST, rootless, sockets) stays in charge. The original error is kept as `cause`.
+ */
+export async function ensureDockerRunning(
+  probe: () => Promise<unknown> = getContainerRuntimeClient,
+  ms: number = PROBE_DEADLINE_MS,
+): Promise<void> {
+  try {
+    await withDeadline(probe(), ms, 'the container runtime did not answer');
+  } catch (cause) {
+    throw new Error(DOCKER_MISSING, { cause });
   }
 }

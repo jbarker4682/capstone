@@ -37,6 +37,7 @@
   },
   "dependencies": {
     "axe-core": "catalog:",
-    "playwright": "catalog:"
+    "playwright": "catalog:",
+    "testcontainers": "catalog:"
   }
 }
