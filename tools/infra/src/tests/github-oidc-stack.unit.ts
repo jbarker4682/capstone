@@ -1,11 +1,14 @@
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { CapstoneGithubOidcStack, DEPLOY_ROLE_NAME, GITHUB_OIDC_STACK_POLICY } from '../github-oidc-stack.ts';
-import { ACCOUNT, REGION } from '../names.ts';
+import { ACCOUNT, DEPLOY_SUBJECT, REGION } from '../names.ts';
 
 // The deploy role's trust and permissions (spec 013 contract AWS 1.1, T019), read from the synthesized template
 const app = new App();
-const stack = new CapstoneGithubOidcStack(app, 'CapstoneGithubOidcStack', { env: { account: ACCOUNT, region: REGION } });
+const stack = new CapstoneGithubOidcStack(app, 'CapstoneGithubOidcStack', {
+  env: { account: ACCOUNT, region: REGION },
+  deploySubject: DEPLOY_SUBJECT,
+});
 const template = Template.fromStack(stack);
 
 interface Statement {
@@ -55,7 +58,7 @@ describe('CapstoneGithubOidcStack', () => {
             Condition: {
               StringEquals: {
                 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-                'token.actions.githubusercontent.com:sub': 'repo:jbarker4682/capstone:environment:demo',
+                'token.actions.githubusercontent.com:sub': 'repo:jbarker4682@187717606/capstone@885139004:environment:demo',
               },
             },
           }),

@@ -6,9 +6,6 @@ import { ACCOUNT, CDN_BUCKET_NAME, DEMO_STACK_NAME, MIGRATE_FUNCTION_NAME, REGIO
 /** The role GitHub Actions assumes in the `demo` environment (spec 013 contract AWS 1.1). */
 export const DEPLOY_ROLE_NAME = 'capstone-demo-github-deploy';
 
-/** The only OIDC subject the role trusts: this repository's `demo` GitHub environment. */
-export const DEPLOY_SUBJECT = 'repo:jbarker4682/capstone:environment:demo';
-
 const GITHUB_ISSUER = 'token.actions.githubusercontent.com';
 
 /**
@@ -28,6 +25,15 @@ export interface StackPolicy {
     readonly Action: string;
     readonly Resource: string;
   }[];
+}
+
+/**
+ * The OIDC stack's settings: the subject comes from the app, not from inside the stack (CDK guide, "Configure with
+ * properties and methods, not environment variables").
+ */
+export interface CapstoneGithubOidcStackProps extends StackProps {
+  /** The only OIDC subject (`sub`) the deploy role trusts. */
+  readonly deploySubject: string;
 }
 
 // The bootstrap roles `cdk deploy` assumes (default qualifier hnb659fds)
@@ -66,7 +72,7 @@ function deployPermissions(): PolicyStatement[] {
  * `tools-infra:deploy` deploys only the demo stack. The role has no SSM permission (contract AWS 1.1, C7).
  */
 export class CapstoneGithubOidcStack extends Stack {
-  constructor(scope: Construct, id: string, props: StackProps = {}) {
+  constructor(scope: Construct, id: string, props: CapstoneGithubOidcStackProps) {
     super(scope, id, { ...props, terminationProtection: true });
     const provider = new OpenIdConnectProvider(this, 'GithubOidcProvider', {
       url: `https://${GITHUB_ISSUER}`,
@@ -76,7 +82,7 @@ export class CapstoneGithubOidcStack extends Stack {
       roleName: DEPLOY_ROLE_NAME,
       description: 'GitHub Actions OIDC deploy role for capstone demo environment',
       assumedBy: new OpenIdConnectPrincipal(provider, {
-        StringEquals: { [`${GITHUB_ISSUER}:aud`]: 'sts.amazonaws.com', [`${GITHUB_ISSUER}:sub`]: DEPLOY_SUBJECT },
+        StringEquals: { [`${GITHUB_ISSUER}:aud`]: 'sts.amazonaws.com', [`${GITHUB_ISSUER}:sub`]: props.deploySubject },
       }),
     });
     for (const statement of deployPermissions()) role.addToPolicy(statement);

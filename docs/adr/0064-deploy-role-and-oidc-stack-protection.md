@@ -8,7 +8,7 @@
 
 ## Terms
 
-- **OIDC (OpenID Connect), GitHub Environment, CDK, CDK bootstrap roles, CloudFormation, Stack policy, Termination
+- **OIDC (OpenID Connect), Immutable OIDC subject, GitHub Environment, CDK, CDK bootstrap roles, CloudFormation, Stack policy, Termination
   protection, SSM Parameter Store, SecureString:** see the [glossary](../glossary.md).
 - **Deploy role:** `capstone-demo-github-deploy`, the IAM role a GitHub Actions job assumes through OIDC.
 - **CDK deploy role / execution role:** two of the CDK bootstrap roles. `cdk deploy` assumes the deploy role
@@ -27,8 +27,9 @@ CI must not be able to read or write the database passwords.
 
 ## Decision
 
-1. **Who can deploy:** the deploy role trusts only the OIDC subject `repo:jbarker4682/capstone:environment:demo`, and
-   the `demo` GitHub Environment allows only `main`. Its permissions: assume the four CDK bootstrap roles, read the
+1. **Who can deploy:** the deploy role trusts only the OIDC subject
+   `repo:jbarker4682@187717606/capstone@885139004:environment:demo` (GitHub's immutable subject format: the owner's
+   and the repository's IDs follow their names), and the `demo` GitHub Environment allows only `main`. Its permissions: assume the four CDK bootstrap roles, read the
    demo and toolkit stacks, read the budget and anomaly settings (`verify-guardrails`), invoke the migration Lambda,
    write the web bucket and create CloudFront invalidations. Nothing else.
 2. **The OIDC stack is the owner's.** CI never deploys it: `tools-infra:deploy` deploys only `CapstoneDemoStack`, and
@@ -55,6 +56,12 @@ CI must not be able to read or write the database passwords.
   that passed the required `verify` check, ADR 0065) is the real boundary.
 - Any planned change to the OIDC stack is an owner step: lift the policy with `set-stack-policy`, deploy, put the
   policy back.
+- 2026-11-13, #185: the first `deploy.yml` run was refused (`AccessDenied` on `AssumeRoleWithWebIdentity`). GitHub
+  signs this repository's tokens with the immutable subject (the default for repositories created after July 15,
+  2026; the IDs cannot be removed) and the role trusted the names-only form. The trust now names the immutable
+  subject, set in `tools/infra/src/names.ts` and passed to the stack as a property. A rename or transfer changes the
+  subject, so it needs the same owner update of the OIDC stack; #186 tracks a check that refuses a deploy whose
+  subject differs from GitHub's.
 - A new secret means the owner runs `init-secrets` again before the deploy that needs it.
 - Re-bootstrapping with a newer CDK changes the bootstrap roles; the version and the deploy role's actions are
   checked again then.

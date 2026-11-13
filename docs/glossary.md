@@ -145,6 +145,9 @@ it.
 - **Cognito (Amazon Cognito):** AWS's managed sign-in service; a **user pool** holds the users who can sign in.
 - **IAM (Identity and Access Management):** AWS permissions. A **role** is a set of permissions someone or something
   takes on temporarily; a **Deny** statement blocks an action for the principal (user or role) it is attached to.
+- **Immutable OIDC subject:** GitHub's subject (`sub`) format with the owner's and the repository's numeric IDs after
+  their names (`repo:owner@id/repo@id:...`), so a deleted and re-created repository with the same name cannot assume
+  a role trusted for the old one. The default for repositories created after July 15, 2026.
 - **KMS (Key Management Service):** the AWS service holding the encryption keys behind SecureStrings.
 - **OIDC (OpenID Connect):** how GitHub Actions proves its repo and branch to AWS to assume a role with no stored
   keys.

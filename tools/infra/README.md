@@ -56,7 +56,7 @@ AWS lookup or credentials (CDK guide, "Troubleshooting": override `availabilityZ
 warns W3010 "Avoid hardcoding availability zones" for this).
 
 - **`CapstoneGithubOidcStack`** (`src/github-oidc-stack.ts`): the GitHub OIDC provider and the role
-  `capstone-demo-github-deploy`, trusted only for `repo:jbarker4682/capstone:environment:demo`. Its policy is the
+  `capstone-demo-github-deploy`, trusted only for `repo:jbarker4682@187717606/capstone@885139004:environment:demo`. Its policy is the
   contract's list (CDK bootstrap roles, `DescribeStacks`, the guardrail reads, invoking the migration function, the
   CDN bucket, invalidations) and has no SSM action. Termination protection on; `tools-infra:deploy-oidc` applies the
   `Deny Update:*` stack policy (`GITHUB_OIDC_STACK_POLICY`, printed by the `stack-policy` bin) after deploying.

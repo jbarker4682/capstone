@@ -14,3 +14,9 @@ export const MIGRATE_FUNCTION_NAME = 'capstone-demo-db-migrate';
 export const CHAT_FUNCTION_NAME = 'capstone-demo-chat-api';
 /** The SSM folder the passwords live under (ADR 0057 layout below it). */
 export const SECRETS_PREFIX = '/capstone/demo/secrets';
+/**
+ * The OIDC subject GitHub signs for this repository's `demo` environment, in GitHub's immutable format (owner and
+ * repository IDs after their names): this repository's default (created after July 15, 2026), and the IDs cannot be
+ * removed (https://docs.github.com/en/actions/reference/security/oidc). The deploy role trusts only this (#185).
+ */
+export const DEPLOY_SUBJECT = 'repo:jbarker4682@187717606/capstone@885139004:environment:demo';
