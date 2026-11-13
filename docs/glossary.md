@@ -13,6 +13,8 @@ it.
   alternatives rejected. See [ADR 0001](adr/0001-record-architecture-decisions.md).
 - **Affected:** Nx's way of running tasks only for projects changed between two commits (the **base** and **head**
   SHAs).
+- **Catalog (pnpm):** the `catalog:` list in `pnpm-workspace.yaml` holding the one version of a package that projects
+  refer to as `catalog:`.
 - **Competency:** a skill area the capstone demonstrates, tracked in [competencies.md](competencies.md) and in each
   project README's `## Competencies` section.
 - **Consult:** a design question put to three AI seats (Grok, Gemini, a blind Claude) who answer and cross-examine;
@@ -23,6 +25,8 @@ it.
   see [ADR 0044](adr/0044-critique-covers-design-documents.md).
 - **Entry-point library:** an internal shared library that wraps a third-party framework's common uses, so it is the
   only project that imports that framework; `platform-shared-tracing` is the one for the OpenTelemetry API.
+- **Exact pin:** a dependency declared as one version (`1.16.0`) rather than a range (`^1.16.0`); updates cannot move
+  it, only a newer parent release or an override.
 - **Git hook (pre-commit):** a script git runs before each commit; a non-zero exit stops the commit. The repo's
   hooks live in `.githooks/`, turned on by `pnpm install` (`core.hooksPath`).
 - **Hand-off:** the per-branch file a session writes so the next session can continue; see
@@ -34,24 +38,35 @@ it.
   import shows (an e2e project and the apps it deploys), so affected runs reach it.
 - **Lighthouse CI (LHCI):** Google's runner that audits pages with Lighthouse several times and fails on score
   budgets; run here by `tools-test-e2e`'s `e2e-lhci`.
+- **Lockfile (`pnpm-lock.yaml`):** the file recording the exact version pnpm installed for every package; written by
+  `pnpm install`, never edited by hand.
 - **Micro-plan:** the AGENTS.md section 0.1 plan for one small change (files, exact change, why, alternatives),
   approved by the owner with no second-model review; see
   [process.md](ai-workflow/process.md#changes-during-a-phase).
 - **Milestone workflow:** one GitHub issue and commit per spec phase, one branch and squash-merged PR per spec; see
   [ADR 0021](adr/0021-milestone-workflow.md).
+- **Minimum release age:** pnpm's wait (1,440 minutes by default) before it installs a newly published version; the
+  built-in default still installs a newer one when nothing older is in range.
 - **Nx:** the monorepo build system; it knows the project graph and runs tasks (lint, test, build) per project. See
   [ADR 0002](adr/0002-nx-monorepo-on-pnpm.md).
 - **Nx Cloud remote cache:** a shared store of task results so CI and machines reuse each other's work; see
   [ADR 0023](adr/0023-nx-cloud-remote-cache.md).
 - **`nrwl/nx-set-shas`:** Nx's GitHub Action that sets the affected base SHA to the last commit whose CI succeeded.
+- **Override (pnpm):** an `overrides:` entry in `pnpm-workspace.yaml` that forces a package's version across the
+  workspace; `parent>child` limits it to one parent's dependency.
+- **Peer dependency:** a package a library expects the project using it to install alongside it, instead of
+  installing its own copy.
 - **Phase plan:** the plan for one implementation phase, written by Claude Code and reviewed by Gemini through an
   exchange before the owner approves it; see [ADR 0060](adr/0060-one-spec-workflow.md).
 - **pnpm:** the package manager used for all installs in this repo.
+- **pnpm audit:** pnpm's check of the installed packages against known advisories; `--fix=update` re-resolves the
+  lockfile, `--fix` writes overrides.
 - **SHA:** a commit's ID in git.
 - **Spec Kit:** the spec-driven workflow (spec, plan, tasks) behind `specs/`; see
   [ADR 0006](adr/0006-spec-driven-workflow.md).
 - **Tools project:** a `tools/*` project, holding what is used to develop, test, publish and deploy apps; its code
   never ships in an app's runtime output, and other projects take it as a devDependency.
+- **Transitive dependency:** a package pulled in by another package, not listed in a project's own `package.json`.
 
 ## CI and GitHub
 
@@ -70,6 +85,8 @@ it.
   and layout stability (CLS); field data comes from real browsers, lab data from Lighthouse.
 - **Dependabot:** GitHub's service that reports known vulnerabilities in a repository's dependencies and can open
   pull requests that upgrade them.
+- **GHSA:** the ID of a GitHub security advisory (`GHSA-xxxx-xxxx-xxxx`); Dependabot alerts and `pnpm audit` name
+  advisories by it.
 - **Deploy workflow (`deploy.yml`):** `.github/workflows/deploy.yml`, which runs on a push to `main` (or by hand for
   a pointer rollback): a `verify` job runs every test with no AWS access, then a `deploy` job signs in through OIDC,
   deploys the demo stack, releases the web apps and smoke-tests the live site. See `tools/infra/README.md`.

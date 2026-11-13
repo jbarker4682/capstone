@@ -2,7 +2,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { expect, test } from 'tools-test-e2e';
-import { deploy, outputOf } from './deploy.ts';
+import { deploy, installedVersion, outputOf } from './deploy.ts';
 
 function run(dir: string, stubFail: boolean) {
   const env = { ...process.env };
@@ -13,7 +13,7 @@ function run(dir: string, stubFail: boolean) {
 
 test('lists the bundled library dependency in its manifest', () => {
   const manifest: unknown = JSON.parse(readFileSync(join(outputOf('platform'), 'package.json'), 'utf8'));
-  expect(manifest).toMatchObject({ name: 'sample-platform', dependencies: { zod: '4.6.5' } });
+  expect(manifest).toMatchObject({ name: 'sample-platform', dependencies: { zod: installedVersion('zod', 'sample-lib') } });
 });
 
 test('exits 0 with the stubbed answer, and 1 when the model fails', () => {

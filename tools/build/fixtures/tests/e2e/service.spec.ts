@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { expect, test } from 'tools-test-e2e';
-import { deploy, freePort, outputOf, startService, stop } from './deploy.ts';
+import { deploy, freePort, installedVersion, outputOf, startService, stop } from './deploy.ts';
 
 test('lists exactly the external packages at their installed versions', () => {
   const manifest: unknown = JSON.parse(readFileSync(join(outputOf('service'), 'package.json'), 'utf8'));
@@ -13,7 +13,10 @@ test('lists exactly the external packages at their installed versions', () => {
     private: true,
     type: 'module',
     main: 'main.js',
-    dependencies: { '@modelcontextprotocol/sdk': '1.32.1', zod: '4.6.5' },
+    dependencies: {
+      '@modelcontextprotocol/sdk': installedVersion('@modelcontextprotocol/sdk', 'service'),
+      zod: installedVersion('zod', 'service'),
+    },
   });
   const main = readFileSync(join(outputOf('service'), 'main.js'), 'utf8');
   expect(main).not.toMatch(/from\s*["']sample-lib["']/);

@@ -27,8 +27,8 @@ catalog:
   '@lhci/cli': 0.16.0
   '@microsoft/api-extractor': 7.59.4
   '@modelcontextprotocol/sdk': 1.32.1
-  '@module-federation/runtime': 2.9.2
-  '@module-federation/vite': 1.23.5
+  '@module-federation/runtime': 2.9.3
+  '@module-federation/vite': 1.23.11
   '@nx/devkit': 23.2.1
   '@nx/eslint-plugin': 23.2.1
   '@nx/js': 23.2.1
@@ -54,7 +54,7 @@ catalog:
   '@types/pg': 8.23.1
   '@types/react-dom': 19.3.0
   '@types/react': 19.3.0
-  '@vitest/browser-playwright': 5.0.4
+  '@vitest/browser-playwright': 5.0.5
   # Infrastructure as code for the AWS demo (spec 013 Phase 4 P11): the library, its peer and the cdk CLI
   aws-cdk: 2.1148.1
   aws-cdk-lib: 2.276.0
@@ -80,14 +80,20 @@ catalog:
   testcontainers: 12.2.1
   typescript: 7.x
   vite: 8.3.4
-  vitest: 5.0.4
-  zod: 4.6.5
+  vitest: 5.0.5
+  zod: 4.6.6
 
 overrides:
   # pinned versions to avoid dependabot alerts
   axios: 1.20.0
   brace-expansion@5: 5.0.12
   smol-toml: 1.9.0
+  # get-uri (under @lhci/cli) still asks for ^5; 6.0's only breaking change turns separate FTP transfer hosts off by default (#31)
+  'get-uri>basic-ftp': 6.2.6
+  # drizzle-kit's deprecated @esbuild-kit loader asks for ~0.18.20; drizzle-kit itself already runs 0.25.12 (#31)
+  '@esbuild-kit/core-utils>esbuild': 0.25.12
+  # nx 23.2.1 pins follow-redirects 1.16.0, and every nx 23.3.x pins undici 7.29.0 instead, both vulnerable (#31)
+  'nx>follow-redirects': 1.16.3
 
   # single React instance workspace-wide (spec 003 FR-009)
   '@types/react-dom': 'catalog:'

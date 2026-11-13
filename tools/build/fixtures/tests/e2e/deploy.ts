@@ -1,10 +1,24 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { cpSync } from 'node:fs';
+import { cpSync, readFileSync } from 'node:fs';
+import { findPackageJSON } from 'node:module';
 import { createServer } from 'node:net';
 import { join, resolve } from 'node:path';
 
+const fixtures = resolve(import.meta.dirname, '../..');
+
 export function outputOf(sample: string): string {
   return resolve(import.meta.dirname, '../../../../../dist/tools/build/fixtures', sample);
+}
+
+// The version that resolves from the sample declaring the package: what the build must record in the manifest
+export function installedVersion(name: string, owner: string): string {
+  const manifest = findPackageJSON(name, join(fixtures, owner, 'package.json'));
+  if (!manifest) throw new Error(`${name} does not resolve from the ${owner} sample`);
+  const parsed: unknown = JSON.parse(readFileSync(manifest, 'utf8'));
+  if (typeof parsed !== 'object' || parsed === null || !('version' in parsed) || typeof parsed.version !== 'string') {
+    throw new Error(`${manifest} has no version`);
+  }
+  return parsed.version;
 }
 
 // Simulates a deploy: copy the build output elsewhere and install only its manifest's dependencies.
