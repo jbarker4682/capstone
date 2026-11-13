@@ -148,9 +148,10 @@ does, since it reads after `cdk deploy` on the normal path and before any write 
 when `absent.json` exists, which `release-s3` writes with every snapshot, so it never restores a snapshot that was
 not taken. The attestation needs a public repository on this GitHub plan.
 
-The `demo` environment allows only `main`, and the deploy role trusts only that environment, so `deploy.yml` first
-runs when spec 013 merges to `main`. Until then the stacks were deployed by hand in T030 (2026-11-13, quickstart
-3): the owner bootstrapped CDK, deployed both stacks, installed and seeded the `demo` tenant and released two
+The `demo` environment allows only `main`, and the deploy role trusts only that environment, so `deploy.yml` runs
+only from `main`, on a push or by hand for a pointer rollback; its first deploys passed in runs 43466627004 (attempt
+3) and 43477875504. Before that the stacks were deployed by hand in T030 (2026-11-13, quickstart 3): the owner bootstrapped CDK, deployed both stacks,
+installed and seeded the `demo` tenant and released two
 versions; the live smoke test passed 5 of 5 on each, and a pointer rollback was served by the edge in 1.19 s.
 Decisions: [ADR 0062](../../docs/adr/0062-aws-demo-hosting.md) (hosting),
 [ADR 0064](../../docs/adr/0064-deploy-role-and-oidc-stack-protection.md) (deploy role and stack protection),
@@ -223,13 +224,16 @@ decisions: ADRs [0062](../../docs/adr/0062-aws-demo-hosting.md),
     gate's proving run 43370705839 passed.
   - The deploy workflow (`deploy.yml`) written, with its safety properties tested on the parsed YAML: Built (spec 013
     Phase 5); every step it runs was run by hand against AWS in T030.
+  - PR gate on GitHub, started by hand, reported as a required `verify` commit status: Built (spec 013); required by
+    the `Require CI on main` ruleset since spec 013's merge.
+  - Least-privilege CI token, pinned actions (asserted by these tests): Built (spec 013); in use since deploy run
+    43466627004.
+  - Deploy from GitHub Actions through OIDC (`deploy.yml`), with its smoke test and automatic restore: Built (spec
+    013); runs 43466627004 (attempt 3) and 43477875504 passed, smoke test included; the restore has not had to run
+    yet.
 - Planned:
-  - PR gate on GitHub, started by hand, reported as a required `verify` commit status: 12-1, spec 013 (the ruleset
-    is set right before spec 013's merge).
-  - Least-privilege CI token, pinned actions (asserted by these tests): 12-1, spec 013; in use from the first
-    `deploy.yml` run.
-  - Deploy from GitHub Actions through OIDC (`deploy.yml`), with its smoke test and automatic restore: 12-1, spec
-    013; the first run is the push of spec 013's merge to `main`.
+  - A `deploy-oidc` check that the role's trusted subject still matches what GitHub sends: Backlog (#186).
+  - Skip the deploy on documentation-only pushes: Backlog (#190).
 
 ## Terms
 

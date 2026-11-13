@@ -47,9 +47,9 @@ diagram of its own).
     [ADR 0063](../../../../docs/adr/0063-tracing-manual-spans-and-browser-relay.md)).
   - Browser spans relayed through the same-origin chat service, with payload limits: Built (spec 013).
   - Picked by `nx affected` whenever the service changes (implicit dependency, #127): Built (spec 013 Phase 1).
+  - Every test kind runs in CI, as part of the required `verify` check: Built (spec 013; required since spec 013's
+    merge, [ADR 0065](../../../../docs/adr/0065-github-actions-ci-and-cd.md)).
 - Planned:
-  - Every test kind runs in CI, as part of the required `verify` check: 12-1, spec 013
-    ([ADR 0065](../../../../docs/adr/0065-github-actions-ci-and-cd.md)).
   - Chat API with SSE streaming: 12-1, spec 012.
 
 ## Terms

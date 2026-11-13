@@ -195,10 +195,10 @@ Rows in [docs/competencies.md](../../../docs/competencies.md); diagram: "How it 
     013 Phase 5).
   - Post-deploy smoke test against the live environment, through these options: Built; 5 of 5 on the live site in
     T030 (2026-11-13).
-- Planned:
-  - The Lighthouse gate as part of the required `verify` check: 12-1, spec 013 (`ci.yml` runs it; the ruleset that
-    requires `verify` is set right before spec 013's merge,
+  - The Lighthouse gate as part of the required `verify` check: Built (spec 013; `ci.yml` runs it, and the
+    `Require CI on main` ruleset requires `verify` since spec 013's merge,
     [ADR 0065](../../../docs/adr/0065-github-actions-ci-and-cd.md)).
+- Planned: nothing open for this project.
 
 ## Terms
 

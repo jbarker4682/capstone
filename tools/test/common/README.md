@@ -45,9 +45,9 @@ no diagram of its own yet, #14).
   - The `smoke` test kind's report folder: Built (spec 013 Phase 5).
   - Post-deploy smoke test against the live environment, which writes to that folder: Built (spec 013 Phase 5); 5 of
     5 on the live site in T030 (2026-11-13).
-- Planned:
-  - The smoke test run by `deploy.yml` after every deploy: 12-1, spec 013; first run at the spec 013 merge
+  - The smoke test run by `deploy.yml` after every deploy: Built (spec 013); first passes in deploy runs 43466627004 (attempt 3) and 43477875504
     ([ADR 0065](../../../docs/adr/0065-github-actions-ci-and-cd.md)).
+- Planned: nothing open for this project.
 
 ## Terms
 

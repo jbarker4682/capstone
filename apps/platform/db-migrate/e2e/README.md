@@ -44,9 +44,9 @@ of its own).
   - Migration job with run history, installed from its build output alone: Built.
   - Real PostgreSQL in tests (Testcontainers): Built.
   - Picked by `nx affected` whenever the job changes (implicit dependency, #127): Built (spec 013 Phase 1).
-- Planned:
-  - Every test kind runs in CI, as part of the required `verify` check: 12-1, spec 013
-    ([ADR 0065](../../../../docs/adr/0065-github-actions-ci-and-cd.md)).
+  - Every test kind runs in CI, as part of the required `verify` check: Built (spec 013; required since spec 013's
+    merge, [ADR 0065](../../../../docs/adr/0065-github-actions-ci-and-cd.md)).
+- Planned: nothing open for this project.
 
 ## Terms
 

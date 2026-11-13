@@ -38,7 +38,7 @@ How these map to the signals Staff and Principal roles screen for: [industry-ali
 
 ## Architecture overview (C4 container level, draft)
 
-Solid = built and, inside AWS, proven live (T030, 2026-11-13); dashed = planned for 12-1. Each box drills down to
+Solid = built and, inside AWS, proven live (T030 and the first deploy runs, 2026-11-13); dashed = planned for 12-1. Each box drills down to
 its project README; the AWS decisions are ADRs [0062](adr/0062-aws-demo-hosting.md) to
 [0065](adr/0065-github-actions-ci-and-cd.md).
 
@@ -88,8 +88,8 @@ flowchart LR
   migrate -->|logs, active tracing| xray
   audit --> pg
   ci --> tools
-  ci -.->|first run at the spec 013 merge| oidcrole
-  oidcrole -.->|CDK deploy, release| cdn
+  ci -->|deploy.yml through OIDC| oidcrole
+  oidcrole -->|CDK deploy, release| cdn
   devflow --> ci
 ```
 
@@ -152,11 +152,11 @@ flowchart LR
 |---|---|---|---|---|
 | Nx monorepo on pnpm, no plugins, tools as projects | Built | tools/* | Delivery | ADR 0002-0005 |
 | Only apps are built; outputs in one place | Built | tools-build | Delivery | ADR 0011, 0013, 0014 |
-| PR gate: affected lint, typecheck, unit, functional, e2e and Lighthouse, started by hand, reported as a required `verify` commit status | 12-1 | tools-infra, GitHub Actions | Delivery | spec 013 Phases 3-4 (#167, #173), proving run 43370705839 passed; required by the `Require CI on main` ruleset from spec 013's merge (ADR 0065) |
-| Remote build cache in CI (Nx Cloud) | 12-1 | nx.json | Delivery | ADR 0023, 0065: `ci.yml` reads it (read-only token); `deploy.yml` writes it from its first run on `main` |
+| PR gate: affected lint, typecheck, unit, functional, e2e and Lighthouse, started by hand, reported as a required `verify` commit status | Built | tools-infra, GitHub Actions | Delivery | spec 013 Phases 3-4 (#167, #173), proving run 43370705839 passed; required by the `Require CI on main` ruleset since spec 013's merge (ADR 0065) |
+| Remote build cache in CI (Nx Cloud) | Built | nx.json | Delivery | ADR 0023, 0065: `ci.yml` reads it (read-only token), `deploy.yml` writes it; deploy run 43477875504 got 3 of 7 tasks from the remote cache |
 | Publish web host and remotes to CloudFront + S3, same-origin API routing | Built | tools-deploy, host-app, chat-app | CDN + registry | ADR 0062; spec 013 Phases 4-5, T030 (versions A and B live) |
 | Infrastructure as code: AWS CDK stacks in TypeScript, checked by synthesized-template assertions, synth with no AWS access | Built | tools-infra | Delivery | ADR 0062, 0064; spec 013 Phase 4, deployed in T030 |
-| Deploy the CDK stacks from GitHub Actions through OIDC | 12-1 | tools-infra, GitHub Actions | Delivery | ADR 0064, 0065; OIDC role deployed in T030, `deploy.yml` built; first run at the spec 013 merge |
+| Deploy the CDK stacks from GitHub Actions through OIDC | Built | tools-infra, GitHub Actions | Delivery | ADR 0064, 0065; `deploy.yml` runs on every push to `main`: runs 43466627004 (attempt 3) and 43477875504 passed, smoke test included; the automatic restore has not had to run |
 | CI base from the branch's last passing run, else the merge base with main | Built | tools-infra, GitHub Actions | Delivery | ADR 0065; spec 013 Phase 4 |
 | Deploy the chat API on Lambda and the migration job to one AWS demo environment | Built | platform-chat-app, platform-db-migrate-app | Platform | ADR 0062; spec 013 T030 |
 | Rollback by moving the registry pointer | Built | tools-deploy | CDN + registry | ADR 0018, spec 013 T030 (live in 1.19 s) |
@@ -194,10 +194,10 @@ flowchart LR
 | Tenant and user isolation in the database | Built | platform-shared-iam-data | Tenant database | ADR 0038 |
 | Secret scanning before commit (gitleaks, staged changes) with an allowlist for content digests | Built | .githooks, tools-infra | Delivery | spec 013 Phase 1 and 3 |
 | Secret scanning in CI (the branch's commits); push protection | 12-1 | GitHub Actions | Delivery | #18 comment, spec 013 Phase 3 |
-| Least-privilege CI token, pinned actions (asserted by tests) | 12-1 | tools-infra, GitHub Actions | Delivery | ADR 0064, 0065; spec 013 Phase 3; in use from the first `deploy.yml` run |
+| Least-privilege CI token, pinned actions (asserted by tests) | Built | tools-infra, GitHub Actions | Delivery | ADR 0064, 0065; spec 013 Phase 3; in use since deploy run 43466627004 |
 | Login as a predefined demo user (Amazon Cognito) | 12-1 | platform-shared-iam-data, platform-chat-app, host-app | Platform, Web | #93 reduced, #122 |
 | Signed internal context; prompt-injection threat model | 12-1 | platform-chat-app | Platform | spec 012 |
-| SBOM (software bill of materials) published with each build | 12-1 | GitHub Actions | Delivery | #18 comment |
+| SBOM (software bill of materials) published with each build | Built | GitHub Actions | Delivery | ADR 0065: `deploy.yml` writes a CycloneDX SBOM and uploads it with each run's reports (run 43477875504); attested once the repository is public |
 | Dependency vulnerability handling (Dependabot alerts) | 12-1 | | Delivery | #31 |
 | Permissions and sharing; SCRAM verifier; CSP | Later | | Platform | #94, #146 |
 
@@ -222,7 +222,7 @@ flowchart LR
 | Logging and tracing test tools (span capture, log lines) and an RDS-like admin, all in tools projects | Built | tools-observability, tools-test-isolated | Delivery | spec 013 |
 | E2e through the deployed host | Built | host-e2e, chat-e2e | Delivery | ADR 0012 |
 | Tests for the pre-commit hook (in a temporary git repo) and the CI workflows (parsed YAML) | Built | tools-infra | Delivery | spec 013 Phase 3 |
-| Every test kind runs in CI | 12-1 | GitHub Actions | Delivery | spec 013 |
+| Every test kind runs in CI | Built | GitHub Actions | Delivery | spec 013: `ci.yml` and `deploy.yml` run the gate from schema sync to e2e (run 43477875504) |
 | Small AI eval set and prompt-injection red-team suite | 12-1 | platform-chat-app | Platform | spec 012 |
 
 ## 11. AI systems

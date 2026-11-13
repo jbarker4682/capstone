@@ -68,6 +68,8 @@ it.
   `ci.yml` reports its result as the `verify` status on the commit it tested.
 - **CWV (Core Web Vitals):** Google's page experience measures: loading (LCP), responsiveness (INP; TBT in the lab)
   and layout stability (CLS); field data comes from real browsers, lab data from Lighthouse.
+- **Dependabot:** GitHub's service that reports known vulnerabilities in a repository's dependencies and can open
+  pull requests that upgrade them.
 - **Deploy workflow (`deploy.yml`):** `.github/workflows/deploy.yml`, which runs on a push to `main` (or by hand for
   a pointer rollback): a `verify` job runs every test with no AWS access, then a `deploy` job signs in through OIDC,
   deploys the demo stack, releases the web apps and smoke-tests the live site. See `tools/infra/README.md`.
@@ -79,6 +81,8 @@ it.
 - **gitleaks allowlist:** entries in `.gitleaks.toml` that drop a finding when its rule and matched text fit a
   pattern (here: content digests next to key-like names); `.gitleaksignore` drops single findings by fingerprint.
 - **Job summary:** the Markdown a GitHub Actions job writes to `$GITHUB_STEP_SUMMARY`, shown on the run's page.
+- **Last-push approval (`require_last_push_approval`):** a ruleset setting that requires the most recent push to a
+  pull request to be approved by someone other than the person who pushed it.
 - **PR gate:** `.github/workflows/ci.yml`, the checks a pull request must pass before it merges into `main`; run by
   hand with `/milestone verify` or a `/verify` comment.
 - **Required status check:** a check or commit status that must be green on a pull request's latest commit before

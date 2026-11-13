@@ -42,9 +42,9 @@ diagram of its own).
   - Accessibility, WCAG 2.2 AA checked in tests (axe): Built.
   - Picked by `nx affected` whenever an app it drives changes (implicit dependencies, #127): Built (spec 013
     Phase 1).
+  - Every test kind runs in CI, as part of the required `verify` check: Built (spec 013; required since spec 013's
+    merge, [ADR 0065](../../../../../docs/adr/0065-github-actions-ci-and-cd.md)).
 - Planned:
-  - Every test kind runs in CI, as part of the required `verify` check: 12-1, spec 013 (the ruleset is set right
-    before spec 013's merge, [ADR 0065](../../../../../docs/adr/0065-github-actions-ci-and-cd.md)).
   - The chat journeys (send a message, streamed answer, tool results): 12-1, spec 012.
 
 ## Terms

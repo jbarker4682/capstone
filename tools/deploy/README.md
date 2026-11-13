@@ -83,7 +83,7 @@ with `/`, must not be `/capstone` or under it, and must not repeat; an invalid `
 A package's `nx-release-publish` script, which `pnpm nx release --dry-run --yes` runs after the package's
 `package-check`. `pnpm pack` into a temporary folder (pnpm replaces `workspace:` ranges, as on publish), prints the
 tarball's file list and `package.json`, and deletes the tarball. Without `--dry-run` it refuses: real publishing
-is not enabled until #18.
+is not enabled until #184.
 
 `src/release/version-actions.cjs` re-exports `@nx/js`'s version actions for `nx.json`
 `release.version.versionActions` (CommonJS on purpose: spec 009 research R12).
@@ -141,7 +141,7 @@ decisions: [ADR 0018](../../docs/adr/0018-registry-and-immutable-releases.md) (r
     `0.0.1-git-0b7a98c` and `0.0.1-git-2b094d0` released, then a pointer rollback of `chat-app` to the first, served
     by the edge in 1.19 s.
 - Planned:
-  - Real package publishing through `nx release`: Backlog (#18).
+  - Real package publishing through `nx release`: Backlog (#184).
 
 ## Terms
 

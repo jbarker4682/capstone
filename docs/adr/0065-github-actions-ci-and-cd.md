@@ -11,7 +11,8 @@
 
 - **PR gate, Commit status, Required status check, Ruleset, `workflow_dispatch`, CI base, Flaky task, Task-level
   retry, Deploy workflow, GitHub Environment, Smoke test, Pointer rollback, SHA pinning, SBOM, Artifact attestation,
-  Auto-merge, Affected, Nx Cloud remote cache, OIDC, `nrwl/nx-set-shas`:** see the [glossary](../glossary.md).
+  Auto-merge, Affected, Nx Cloud remote cache, OIDC, `nrwl/nx-set-shas`, Last-push approval:** see the
+  [glossary](../glossary.md).
 - **No-bypass ruleset:** a ruleset with no bypass actor, so not even a repository admin can merge around it.
 - **Admin bypass (`gh pr merge --admin`):** merging with the Admin role's right to skip the branch rules.
 - **Harness:** a hosted CI/CD platform, evaluated as an alternative to GitHub Actions.
@@ -47,9 +48,12 @@ second reviewer, and a run must never hold AWS credentials while it runs code it
    expression inside a `run:` script (values pass through `env:`); the SBOM is attested only once the repository is
    public, the only case where the plan allows attestations.
 7. **Merging waits for `verify` and Greptile's review**: right before spec 013 merges, the owner turns on
-   auto-merge, sets the `Protect Main branch` review count to 0 and adds a no-bypass ruleset `Require CI on main`
-   that requires, on an up-to-date branch, the `verify` status from GitHub Actions and the `Greptile Review` check
-   from Greptile's app (owner, 2026-11-13: GitHub itself refuses a merge before Greptile has reviewed the head; the
+   auto-merge, sets the `Protect Main` ruleset's review count to 0, turns off its last-push approval (GitHub's docs
+   do not say whether that setting still asks someone other than the last pusher to approve when no approval is
+   required, which would block the only contributor; both come back on together once collaborators review), and adds
+   a no-bypass ruleset `Require CI on main` that requires, on an up-to-date branch, the `verify` status from GitHub
+   Actions and the `Greptile Review` check from Greptile's app (owner, 2026-11-13: GitHub itself refuses a merge
+   before Greptile has reviewed the head; the
    milestone `pr-check` still makes every finding get an answer). The milestone `merge` step then merges without
    `--admin`: it waits for the required checks, uses `--auto` only while they are pending, and merges directly once
    they are green ([0021](0021-milestone-workflow.md)).

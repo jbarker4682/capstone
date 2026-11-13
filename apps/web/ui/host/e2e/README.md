@@ -54,7 +54,8 @@ Reports go to `dist/reports/apps/web/ui/host/e2e/smoke/`, apart from the e2e run
 
 On the live site a failed smoke test on a normal deploy makes `deploy.yml` restore the pre-release snapshot. In T030
 (2026-11-13) it ran against the live site by hand after each of two releases and after the pointer rollback, 5 of 5
-each time; the first run by `deploy.yml` is the push of spec 013's merge to `main`.
+each time; since spec 013's merge `deploy.yml` runs it after every deploy (first passes: runs 43466627004, attempt
+3, and 43477875504).
 
 ## How to run and test
 
@@ -78,9 +79,10 @@ its own yet, #14).
   - Smoke test of the host, the chat micro-frontend, the registry and the chat API, runnable against the local test
     CDN (`smoke-local`): Built (spec 013 Phase 5).
   - Post-deploy smoke test against the live environment: Built; 5 of 5 on the live site in T030 (2026-11-13).
-- Planned:
-  - The smoke test run by `deploy.yml` after every deploy, with the snapshot restored when it fails: 12-1, spec 013;
-    first run at the spec 013 merge ([ADR 0065](../../../../../docs/adr/0065-github-actions-ci-and-cd.md)).
+  - The smoke test run by `deploy.yml` after every deploy, with the snapshot restored when it fails: Built (spec 013);
+    first passes in deploy runs 43466627004 (attempt 3) and 43477875504; the restore has not had to run yet
+    ([ADR 0065](../../../../../docs/adr/0065-github-actions-ci-and-cd.md)).
+- Planned: nothing open for this project.
 
 ## Terms
 

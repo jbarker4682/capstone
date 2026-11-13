@@ -218,9 +218,9 @@ reported, not retried; automation: #16).
 Report the merge commit, the graph refresh, and "spec complete" (or "issue complete"). On a spec or issue base,
 the owner then types `/clear`; the new session reads the parent's hand-off and the commits since it (the
 SessionStart hook names both). The parent's next hand-off points to the issue's `resolution.md` without copying it.
-No `--admin`: the admin bypass would skip the required `verify` check too (ADR 0065). The `Protect Main branch`
-review count is 0 while the owner is the only contributor; once collaborators can review, it goes back up and the
-merge waits for an approval as well.
+No `--admin`: the admin bypass would skip the required `verify` check too (ADR 0065). The `Protect Main` ruleset's
+review count is 0 and its last-push approval is off while the owner is the only contributor; once collaborators can
+review, both go back on together and the merge waits for an approval as well.
 
 ## Never
 

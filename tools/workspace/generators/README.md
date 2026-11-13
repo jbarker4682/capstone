@@ -85,9 +85,9 @@ no diagram of its own yet, #14).
   - Enforced module boundaries and layers (every generated project gets its tags): Built.
   - Generated e2e projects carry the implicit dependencies that let `nx affected` reach them when an app they drive
     changes (#127): Built (spec 013 Phase 1).
-- Planned:
-  - PR gate: affected lint, typecheck, unit, functional, e2e, as the required `verify` check: 12-1, spec 013 (the
-    ruleset is set right before spec 013's merge, [ADR 0065](../../../docs/adr/0065-github-actions-ci-and-cd.md)).
+  - PR gate: affected lint, typecheck, unit, functional, e2e, as the required `verify` check: Built (spec 013;
+    required since spec 013's merge, [ADR 0065](../../../docs/adr/0065-github-actions-ci-and-cd.md)).
+- Planned: nothing open for this project.
 
 ## Terms
 
