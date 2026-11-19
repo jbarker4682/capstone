@@ -8,7 +8,9 @@ user-invocable: true
 # Milestone workflow
 
 Implements the milestone workflow in `AGENTS.md` §4. Every step below that writes to git or GitHub needs an
-approved plan first (§0.1); a failing command means stop and report (§0.2).
+approved plan first (§0.1); a step that edits files or commits needs the owner's `approve <code>` for its plan file,
+so write each such plan as a plan file ending in a `files` block (ADR 0072). A failing command means stop and report
+(§0.2).
 
 Arguments: `$ARGUMENTS`
 
@@ -39,7 +41,8 @@ Arguments: `$ARGUMENTS`
 - Future specs wait in the `Backlog` milestone as one `Spec: …` issue; their work items are its sub-issues.
 - Commit: conventional (`feat(<scope>): …`), body ends with `Refs #<issue>` and the Co-Authored-By line. One
   commit per phase (more only when a phase holds separate concerns, or a `/handoff` commits its work in progress).
-- PR: body from `.github/pull_request_template.md` with `Closes #<issue>` (for a spec, its `Spec: …` issue) and
+- PR: body from `.github/pull_request_template.md` with one `Closes #<issue>` line per issue the branch carries (for a
+  spec, its `Spec: …` issue; plus any issue the owner kept on the branch, ADR 0071) and
   the §9 report; for a spec, one line per phase linking its issue. The squash commit message is the PR body, so
   the link stays on `main`.
 
@@ -90,7 +93,10 @@ Spec authoring, before `handoff` and the first Spec Kit step. Same steps as `sta
 
 ## `start issue <N>`
 
-An issue found mid-work gets its own branch, hand-off, and session (ADR 0054).
+An issue found mid-work gets its own branch, hand-off, and session when the owner decides so by its size (ADR 0054,
+0071); the steps below are that case. When the owner keeps it on the current branch: no new branch, hand-off or
+session; add `Includes #<N>: <why>` to the current hand-off at its next write, commit the issue's work separately
+(body `Refs #<N>`), and add `Closes #<N>` to the PR body at `finish`.
 
 1. Read the issue (`gh issue view <N>`); look up `git status` and `git branch --list`.
 2. Post the plan: branch `issue/<N>-<slug>`, its parent (the current branch: a spec branch, an issue branch, or

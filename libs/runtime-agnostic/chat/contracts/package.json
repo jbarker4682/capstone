@@ -21,6 +21,7 @@
     "tags": ["scope:chat", "type:contracts", "runtime:agnostic"]
   },
   "dependencies": {
+    "runtime-agnostic-shared-data-contracts": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {

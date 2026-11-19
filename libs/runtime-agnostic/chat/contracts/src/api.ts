@@ -1,5 +1,6 @@
+import { historyEvent, messageDescriptor } from 'runtime-agnostic-shared-data-contracts';
 import { z } from 'zod';
-import { a2uiAction, a2uiServerMessage } from './a2ui.ts';
+import { a2uiServerMessage, formAction } from './a2ui.ts';
 
 // Bodies of platform-chat-app's HTTP API (spec 012 contracts/http-api.md), validated on both sides
 
@@ -13,7 +14,7 @@ export const conversationSummary = z.strictObject({
 });
 export type ConversationSummary = z.infer<typeof conversationSummary>;
 
-export const turnStatus = z.enum(['answered', 'failed', 'timed_out']);
+export const turnStatus = z.enum(['answered', 'failed', 'timed_out', 'refused', 'aborted']);
 export type TurnStatus = z.infer<typeof turnStatus>;
 
 export const turnView = z.strictObject({
@@ -24,10 +25,17 @@ export const turnView = z.strictObject({
   /** The newest data snapshot's messages; empty unless answered. */
   messages: z.array(a2uiServerMessage),
   asOf: dateTime.nullable(),
-  outdated: z.boolean(),
+  /** True when the data changed after `asOf`. */
+  stale: z.boolean(),
   createdAt: dateTime,
 });
 export type TurnView = z.infer<typeof turnView>;
+
+/**
+ * The longest prompt, unless the service's `PROMPT_MAX_LENGTH` setting says otherwise; the page checks it before
+ * submitting, and the service refuses a longer one with `400 invalid_prompt` (spec 012 FR-019).
+ */
+export const DEFAULT_PROMPT_MAX_LENGTH = 2000;
 
 /** `POST /turns`; the length limit is the server's PROMPT_MAX_LENGTH setting. */
 export const postTurnRequest = z.strictObject({
@@ -48,14 +56,23 @@ export type GetConversationResponse = z.infer<typeof getConversationResponse>;
 export const refreshTurnResponse = z.strictObject({ turn: turnView });
 export type RefreshTurnResponse = z.infer<typeof refreshTurnResponse>;
 
-export const postActionRequest = z.strictObject({ action: a2uiAction });
+/**
+ * `GET /datasets/{historySource}/rows/{ref}/history`: one row's change events, oldest first, for a table whose dataset
+ * keeps a history (its `historySource`).
+ */
+export const rowHistoryResponse = z.strictObject({ events: z.array(historyEvent) });
+export type RowHistoryResponse = z.infer<typeof rowHistoryResponse>;
+
+export const postActionRequest = z.strictObject({ action: formAction });
 export type PostActionRequest = z.infer<typeof postActionRequest>;
 
 export const postActionResponse = z.strictObject({ messages: z.array(a2uiServerMessage) });
 export type PostActionResponse = z.infer<typeof postActionResponse>;
 
 export const errorBody = z.strictObject({
-  error: z.enum(['invalid_prompt', 'invalid_input', 'not_found', 'internal']),
-  fieldErrors: z.record(z.string(), z.string()).optional(),
+  // conflict: the component's action was already taken, so its state is recorded (409)
+  error: z.enum(['invalid_prompt', 'invalid_input', 'not_found', 'conflict', 'rate_limit_exceeded', 'internal']),
+  /** Each refused field's refusal, as user-facing text the page formats (#239). */
+  fieldErrors: z.record(z.string(), messageDescriptor).optional(),
 });
 export type ErrorBody = z.infer<typeof errorBody>;

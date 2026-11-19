@@ -1,63 +1,86 @@
 import type { DatabaseConfig } from './config.ts';
 import { createDatabase, type Database, type Queryable } from './database.ts';
 import { DatabaseQueryError } from './errors.ts';
-import { DB_MIGRATOR_GROUP } from './migrate.ts';
+import { AUDIT_READER, DB_MIGRATOR_GROUP } from './migrate.ts';
 import { quoteIdent, quoteLiteral } from './quote.ts';
+import { DB_MIGRATOR_BASE, groupName, isTenantName, loginBases, loginName, TENANT_NAME_RULE } from './role-names.ts';
 import { compiledStatement, sql, type SqlStatement } from './sql.ts';
+
+/** An orchestrator a tenant gets (ADR 0070), as platform-shared-iam-data's `orchestrationsOf` gives it. */
+export interface OrchestratorRoles {
+  /** `chat_fin_orc`: its group is `<base>_grp`, and the tenant's login for it `<tenant>_<base>_lgn`. */
+  readonly base: string;
+  /** The groups it may switch to, each one of the tenant's `groups`. */
+  readonly members: readonly string[];
+}
 
 export interface BootstrapOptions {
   /** Becomes the database name and the login prefix. */
   readonly tenant: string;
-  /** Group roles the tenant gets a login for, e.g. `['fin_reader', 'fin_writer', 'audit_reader']`. */
+  /** Group roles the tenant gets a login for, e.g. `['fin_rdr_grp', 'fin_wrtr_grp', 'audit_rdr_grp']` (ADR 0070). */
   readonly groups: readonly string[];
-  /** Login suffix → password: `migrator` and one entry per group. Read from the secrets layout, never from code. */
+  /** Orchestrators the tenant gets a login for; none when left out. */
+  readonly orchestrations?: readonly OrchestratorRoles[];
+  /**
+   * Login base → password: the migrator's, one per group, and one per orchestrator (`loginBases`). Read from the
+   * secrets layout, never from code.
+   */
   readonly logins: Readonly<Record<string, string>>;
 }
 
-const TENANT = /^[a-z][a-z0-9_]{1,30}$/;
-const GROUP = /^[a-z][a-z0-9_]*$/;
-// PostgreSQL silently truncates longer names (NAMEDATALEN - 1)
-const MAX_NAME_LENGTH = 63;
-/** Serializes creating the server-wide group roles; the value is arbitrary but must never change. */
-const ROLE_LOCK_KEY = 2_011_044;
-const MIGRATOR = 'migrator';
+// A role that exists, or that another transaction created while this one waited on the role-name index (#231)
+const ROLE_EXISTS = new Set(['42710', '23505']);
+
+/**
+ * How a login holds its group and how its sessions start (ADR 0070). A service login starts as its group, so the
+ * group is what every write records. The migrator stays itself, so the objects its migrations create are owned by its
+ * login. An orchestrator inherits nothing and starts as itself, so it has no rights until it switches to a member.
+ */
+type LoginKind = 'migrator' | 'service' | 'orchestrator';
 
 interface Login {
   readonly name: string;
   readonly group: string;
   readonly password: string;
+  readonly kind: LoginKind;
 }
 
-/** What a tenant name must be: also a database name and every login's prefix, so callers check it before any file or SQL. */
-export const TENANT_NAME_RULE = 'lowercase, ^[a-z][a-z0-9_]{1,30}$, not starting with pg_';
-
-/**
- * Whether `name` can be a tenant. PostgreSQL reserves role names starting with pg_, so such a tenant's logins could
- * never be created.
- */
-export function isTenantName(name: string): boolean {
-  return TENANT.test(name) && !name.startsWith('pg_');
+interface Orchestrator {
+  readonly group: string;
+  readonly members: readonly string[];
 }
 
-function checkOptions(options: BootstrapOptions): Login[] {
+function checkOrchestrations(options: BootstrapOptions): Orchestrator[] {
+  return (options.orchestrations ?? []).map(({ base, members }) => {
+    const group = groupName(base);
+    if (members.length === 0) throw new TypeError(`orchestrator ${group} needs at least one member`);
+    // So every member is a group name loginBases has checked
+    const outside = members.find((member) => !options.groups.includes(member));
+    if (outside !== undefined) throw new TypeError(`orchestrator ${group}: ${outside} is not one of the tenant's groups`);
+    return { group, members: [...new Set(members)] };
+  });
+}
+
+function checkOptions(options: BootstrapOptions): { logins: Login[]; orchestrators: Orchestrator[] } {
   if (!isTenantName(options.tenant)) throw new TypeError(`tenant must be ${TENANT_NAME_RULE}`);
-  for (const group of options.groups) {
-    if (!GROUP.test(group) || group === MIGRATOR) throw new TypeError(`group ${group} must match ^[a-z][a-z0-9_]*$`);
-  }
-  const suffixes = [MIGRATOR, ...options.groups];
+  const orchestrators = checkOrchestrations(options);
+  const orchestratorGroups = new Set(orchestrators.map(({ group }) => group));
+  const bases = loginBases([...options.groups, ...orchestratorGroups]);
   const given = Object.keys(options.logins);
-  if (given.length !== suffixes.length || suffixes.some((suffix) => !given.includes(suffix))) {
-    throw new TypeError(`logins must hold exactly ${suffixes.join(', ')}`);
+  if (given.length !== bases.length || bases.some((base) => !given.includes(base))) {
+    throw new TypeError(`logins must hold exactly ${bases.join(', ')}`);
   }
-  return suffixes.map((suffix) => {
-    const name = `${options.tenant}_${suffix}`;
-    if (name.length > MAX_NAME_LENGTH) throw new TypeError(`login ${name} is longer than ${MAX_NAME_LENGTH} characters`);
-    const password = options.logins[suffix] ?? '';
+  const logins = bases.map((base): Login => {
+    const name = loginName(options.tenant, base);
+    const password = options.logins[base] ?? '';
     if (password === '' || password.includes('\0')) {
       throw new TypeError(`the password for ${name} must be non-empty and hold no NUL character`);
     }
-    return { name, group: suffix === MIGRATOR ? DB_MIGRATOR_GROUP : suffix, password };
+    const group = groupName(base);
+    const kind: LoginKind = base === DB_MIGRATOR_BASE ? 'migrator' : orchestratorGroups.has(group) ? 'orchestrator' : 'service';
+    return { name, group, password, kind };
   });
+  return { logins, orchestrators };
 }
 
 /** DDL built from names already checked above and quoted here; never caller text. */
@@ -69,17 +92,69 @@ async function exists(db: Queryable, statement: SqlStatement): Promise<boolean> 
   return (await db.execute(statement)) > 0;
 }
 
-async function createGroups(admin: Database, groups: readonly string[]): Promise<boolean> {
-  return admin.transaction(async (tx) => {
-    // Two tenants bootstrapping at once would otherwise both try to create the same server-wide role
-    await tx.execute(sql`SELECT pg_advisory_xact_lock(${ROLE_LOCK_KEY})`);
-    let created = false;
-    for (const group of [DB_MIGRATOR_GROUP, ...groups]) {
-      if (await exists(tx, sql`SELECT 1 FROM pg_roles WHERE rolname = ${group}`)) continue;
+/**
+ * Creates each missing group role. Roles are server-wide, and another transaction, in any database, may be creating
+ * the same one: its role is invisible here until it commits, and an advisory lock would not stop it, being per
+ * database. So each create runs in a savepoint, and a role another transaction creates meanwhile counts as existing.
+ * In name order, so concurrent callers take the role names in one order and never deadlock. True when this call
+ * created one.
+ */
+export async function createGroupRoles(tx: Queryable, groups: Iterable<string>): Promise<boolean> {
+  let created = false;
+  for (const group of [...new Set(groups)].sort()) {
+    if (await exists(tx, sql`SELECT 1 FROM pg_roles WHERE rolname = ${group}`)) continue;
+    await tx.execute(sql`SAVEPOINT create_group`);
+    try {
       await tx.execute(ddl(`CREATE ROLE ${quoteIdent(group)} NOLOGIN`));
       created = true;
+    } catch (error) {
+      if (!(error instanceof DatabaseQueryError) || !ROLE_EXISTS.has(error.code ?? '')) throw error;
+      await tx.execute(sql`ROLLBACK TO SAVEPOINT create_group`);
     }
-    return created;
+    await tx.execute(sql`RELEASE SAVEPOINT create_group`);
+  }
+  return created;
+}
+
+/** `WITH INHERIT FALSE, SET TRUE`: the member has the role's rights only after `SET ROLE` to it (ADR 0070). */
+const SWITCH_ONLY = 'WITH INHERIT FALSE, SET TRUE';
+
+// Whether `member` already holds `role` the switch-only way, from any grantor
+async function holdsSwitchOnly(db: Queryable, role: string, member: string): Promise<boolean> {
+  return exists(
+    db,
+    sql`SELECT 1 FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles g ON g.oid = m.member
+        WHERE r.rolname = ${role} AND g.rolname = ${member} AND m.set_option AND NOT m.inherit_option`,
+  );
+}
+
+const byName = (a: string, b: string): number => (a < b ? -1 : a > b ? 1 : 0);
+
+/**
+ * Grants each orchestrator group its members, switch-only: `SET ROLE` to a group needs `SET` on every membership of
+ * the chain from the login. In name order of the member granted, so concurrent callers lock the roles in one order.
+ * No savepoint, unlike `createGroupRoles`: `GRANT` locks the role it grants, rereads the catalog after the wait, and
+ * a membership that already exists with the same options is a NOTICE (PostgreSQL 17 `user.c` `AddRoleMems`). True
+ * when this call granted one.
+ */
+async function grantMembers(tx: Queryable, orchestrators: readonly Orchestrator[]): Promise<boolean> {
+  const grants = orchestrators
+    .flatMap(({ group, members }) => members.map((member) => ({ role: member, member: group })))
+    .sort((a, b) => byName(a.role, b.role) || byName(a.member, b.member));
+  let granted = false;
+  for (const { role, member } of grants) {
+    if (await holdsSwitchOnly(tx, role, member)) continue;
+    await tx.execute(ddl(`GRANT ${quoteIdent(role)} TO ${quoteIdent(member)} ${SWITCH_ONLY}`));
+    granted = true;
+  }
+  return granted;
+}
+
+async function createGroups(admin: Database, groups: readonly string[], orchestrators: readonly Orchestrator[]): Promise<boolean> {
+  return admin.transaction(async (tx) => {
+    // migrate() grants the audit group its sys reads, so every tenant has it, whether or not it gets a login for it
+    const created = await createGroupRoles(tx, [DB_MIGRATOR_GROUP, AUDIT_READER, ...groups, ...orchestrators.map(({ group }) => group)]);
+    return (await grantMembers(tx, orchestrators)) || created;
   });
 }
 
@@ -102,12 +177,18 @@ async function createLogin(admin: Database, login: Login): Promise<boolean> {
       if (await exists(tx, sql`SELECT 1 WHERE has_parameter_privilege('log_statement', 'SET')`)) {
         await tx.execute(sql`SET LOCAL log_statement = 'none'`);
       }
+      // An orchestrator holds its group switch-only, granted in this transaction so a rerun never finds the login
+      // without it; every other login holds its group with the defaults (INHERIT and SET)
+      const membership = login.kind === 'orchestrator' ? '' : `IN ROLE ${quoteIdent(login.group)} `;
       await tx.execute(
         ddl(
           `CREATE ROLE ${quoteIdent(login.name)} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS ` +
-            `IN ROLE ${quoteIdent(login.group)} PASSWORD ${quoteLiteral(login.password)}`,
+            `${membership}PASSWORD ${quoteLiteral(login.password)}`,
         ),
       );
+      if (login.kind === 'orchestrator') {
+        await tx.execute(ddl(`GRANT ${quoteIdent(login.group)} TO ${quoteIdent(login.name)} ${SWITCH_ONLY}`));
+      }
     });
   } catch (error) {
     const reason = error instanceof DatabaseQueryError && error.code !== undefined ? { code: error.code } : {};
@@ -144,24 +225,32 @@ export function tenantDatabaseUrl(adminUrl: string, tenant: string): string {
 
 /**
  * Creates a tenant's database, logins, and `sys` schema with an admin login (spec 011 FR-044, contracts/roles.md
- * "Bootstrap"). Each step is skipped when already done, so a second run changes nothing and an interrupted one
- * resumes; an existing login keeps its password. `created` is true when this run changed anything.
+ * "Bootstrap"), and each orchestrator's group, memberships and login (ADR 0070). Each step is skipped when already
+ * done, so a second run changes nothing and an interrupted one resumes; an existing login keeps its password.
+ * `created` is true when this run changed anything.
  */
 export async function bootstrapTenant(admin: DatabaseConfig, options: BootstrapOptions): Promise<{ created: boolean }> {
-  const logins = checkOptions(options);
+  const { logins, orchestrators } = checkOptions(options);
   const { tenant } = options;
   const adminDb = createDatabase({ ...admin, maxConnections: 1 });
   try {
-    let created = await createGroups(adminDb, options.groups);
+    let created = await createGroups(adminDb, options.groups, orchestrators);
     created = (await createDatabaseFor(adminDb, tenant)) || created;
     for (const login of logins) {
       created = (await createLogin(adminDb, login)) || created;
       // Only the tenant's own logins may connect; group roles never get CONNECT (critique R5-C15)
       await adminDb.execute(ddl(`GRANT CONNECT ON DATABASE ${quoteIdent(tenant)} TO ${quoteIdent(login.name)}`));
+      // Every session of a service login starts as its group, so current_user and current_setting('role') name the
+      // group on every write, pooled or not (ADR 0070). Repeating it on a rerun changes nothing
+      if (login.kind === 'service') {
+        await adminDb.execute(
+          ddl(`ALTER ROLE ${quoteIdent(login.name)} IN DATABASE ${quoteIdent(tenant)} SET role = ${quoteLiteral(login.group)}`),
+        );
+      }
     }
     const tenantDb = createDatabase({ ...admin, url: tenantDatabaseUrl(admin.url, tenant), maxConnections: 1 });
     try {
-      created = (await prepareTenantDatabase(tenantDb, tenant, `${tenant}_${MIGRATOR}`)) || created;
+      created = (await prepareTenantDatabase(tenantDb, tenant, loginName(tenant, DB_MIGRATOR_BASE))) || created;
     } finally {
       await tenantDb.close();
     }

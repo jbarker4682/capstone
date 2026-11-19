@@ -1,8 +1,20 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { groupsOf, iamDomain, orderDomains, REQUIRED_EXTENSIONS, SYSTEM_DB_MIGRATE_USER_ID, withDataContext } from 'platform-shared-iam-data';
-import { bootstrapTenant, createDatabase, migrate, sql, withSettings, type Database, type Queryable } from 'platform-shared-postgres';
+import {
+  AUDIT_READER,
+  baseOfGroup,
+  bootstrapTenant,
+  createDatabase,
+  DB_MIGRATOR_BASE,
+  migrate,
+  sql,
+  tenantRoleNames,
+  withSettings,
+  type Database,
+  type Queryable,
+} from 'platform-shared-postgres';
 import { createTestTenant, type TestTenant } from 'tools-test-isolated/postgres';
-import { finDomain } from '../../src/index.ts';
+import { FIN_READER, FIN_WRITER, finDomain } from '../../src/index.ts';
 
 export const traceId = (): string => randomBytes(16).toString('hex');
 
@@ -27,8 +39,11 @@ export interface FinTestTenant {
  */
 export async function finTestTenant(finMigrations = finDomain.migrations): Promise<FinTestTenant> {
   const domains = orderDomains([iamDomain, { ...finDomain, migrations: finMigrations }]);
-  const tenant = await createTestTenant({ groups: groupsOf(domains), bootstrap: bootstrapTenant });
-  const { migrator: migratorLogin, fin_writer: writerLogin, fin_reader: readerLogin, audit_reader: auditorLogin } = tenant.logins;
+  const tenant = await createTestTenant({ groups: groupsOf(domains), bootstrap: bootstrapTenant, names: tenantRoleNames });
+  const migratorLogin = tenant.logins[DB_MIGRATOR_BASE];
+  const writerLogin = tenant.logins[baseOfGroup(FIN_WRITER)];
+  const readerLogin = tenant.logins[baseOfGroup(FIN_READER)];
+  const auditorLogin = tenant.logins[baseOfGroup(AUDIT_READER)];
   if (migratorLogin === undefined || writerLogin === undefined || readerLogin === undefined || auditorLogin === undefined) {
     throw new Error('the test tenant lacks a login');
   }

@@ -5,8 +5,22 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1794341621781,
+      "when": 1794971858332,
       "tag": "0000_create_fin_categories_and_expenses_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795003796754,
+      "tag": "0001_update_fin_categories_and_expenses_tables_helpers",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795043473784,
+      "tag": "0002_update_fin_expenses_table_helpers",
       "breakpoints": true
     }
   ]

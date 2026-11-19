@@ -41,11 +41,18 @@ Rows in [docs/competencies.md](../../../../docs/competencies.md); diagrams: the 
 of its own).
 
 - Implemented:
-  - Migration job with run history, installed from its build output alone: Built.
-  - Real PostgreSQL in tests (Testcontainers): Built.
-  - Picked by `nx affected` whenever the job changes (implicit dependency, #127): Built (spec 013 Phase 1).
+  - Migration job with run history, installed from its build output alone, every domain's migrations included (the
+    expectation reads each domain folder the output ships, so it follows `chat` and any new domain): Built. Diagram:
+    the job's "How it fits together" (`REGISTERED_DOMAINS`, the build config). Row: "Migration job with run history"
+    in [4. Data](../../../../docs/competencies.md#4-data).
+  - Real PostgreSQL in tests (Testcontainers): Built. Row: "Real PostgreSQL in tests (Testcontainers)" in
+    [10. Testing](../../../../docs/competencies.md#10-testing).
+  - Picked by `nx affected` whenever the job changes (implicit dependency, #127): Built (spec 013 Phase 1). Row, the
+    nearest: "PR gate: affected lint, typecheck, unit, functional, e2e and Lighthouse, started by hand, reported as a
+    required `verify` commit status" in [5. Cloud, CI and CD](../../../../docs/competencies.md#5-cloud-ci-and-cd).
   - Every test kind runs in CI, as part of the required `verify` check: Built (spec 013; required since spec 013's
-    merge, [ADR 0065](../../../../docs/adr/0065-github-actions-ci-and-cd.md)).
+    merge, [ADR 0065](../../../../docs/adr/0065-github-actions-ci-and-cd.md)). Row: "Every test kind runs in CI" in
+    [10. Testing](../../../../docs/competencies.md#10-testing).
 - Planned: nothing open for this project.
 
 ## Terms
@@ -55,4 +62,7 @@ of its own).
   import shows.
 - **E2e (end-to-end) test:** a test that drives a built app the way a user or caller does, from outside.
 - **Testcontainers:** a library that starts throwaway Docker containers for tests.
-- **Migration job, tenant, affected:** see [docs/glossary.md](../../../../docs/glossary.md).
+- **Migration job, tenant, affected, PR gate, commit status, Lighthouse CI:** see
+  [docs/glossary.md](../../../../docs/glossary.md).
+- **Domain:** one business area with its own schema and migrations (`iam`, `fin`, `chat`).
+- **CI (continuous integration):** the checks GitHub Actions runs on each pull request.

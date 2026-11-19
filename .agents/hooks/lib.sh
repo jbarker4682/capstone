@@ -10,6 +10,12 @@ payload=$(cat)
 # written without jq, in the format of whichever agent is asking.
 guard_fail() {
   local m="Agent guards cannot run: $1. Install jq (ADR 0058) or fix the hook input."
+  # A hook on the owner's own message (approval.sh record) lets it through instead: refusing would block every prompt,
+  # and failing there only means no approval is recorded (ADR 0072).
+  if [ "${GUARD_FAIL_OPEN:-}" = 1 ]; then
+    case "$payload" in *'"conversationId"'* | *'"toolCall"'*) printf '{}\n' ;; esac
+    exit 0
+  fi
   case "$payload" in
     *'"conversationId"'* | *'"toolCall"'*) printf '{"decision":"deny","reason":"%s"}\n' "$m"; exit 0 ;;
     *) printf '%s\n' "$m" >&2; exit 2 ;;
@@ -28,6 +34,8 @@ if [ "$(field 'has("toolCall") or has("conversationId")')" = true ]; then
   PATH_ARG=$(field '.toolCall.args.Path // .toolCall.args.AbsolutePath // .toolCall.args.SearchPath // .toolCall.args.SearchDirectory // ""')
   ERR=$(field '.error // ""')
   REPO=$(field '.workspacePaths[0] // ""')
+  # The owner's last message, on every PreInvocation (it stays the same across the model calls that follow it).
+  PROMPT=$(field '.lastUserInput // ""')
 else
   AGENT=claude
   SID=$(field '.session_id // "unknown"')
@@ -37,6 +45,8 @@ else
   # Claude Code runs PostToolUse only after a tool succeeds.
   ERR=""
   REPO=${CLAUDE_PROJECT_DIR:-}
+  # UserPromptSubmit's submitted text.
+  PROMPT=$(field '.prompt // ""')
 fi
 
 # The kind of tool, named the same way for both agents.

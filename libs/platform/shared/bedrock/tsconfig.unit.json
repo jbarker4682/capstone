@@ -1,0 +1,7 @@
+{
+  "extends": ["../../../../tsconfig.base.spec.json", "tools-test-isolated/tsconfig.unit.json"],
+  "compilerOptions": {
+    "tsBuildInfoFile": ".out-tsc/tsconfig.unit.tsbuildinfo"
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx", "live/**/*.ts"]
+}

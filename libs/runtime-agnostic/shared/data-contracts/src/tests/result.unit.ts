@@ -1,85 +1,117 @@
-import { toolResult } from '../index.ts';
+import { generate, randomSource, type RandomSource } from 'tools-test-isolated/generate';
+import {
+  columnMetadata,
+  columnType,
+  fieldConstraints,
+  resultShape,
+  rowsResult,
+  summaryQuery,
+  summaryResult,
+  toolResult,
+  type ColumnMetadata,
+  type RowsResult,
+  type SummaryResult,
+  type ToolResult,
+} from '../index.ts';
 
-const query = { dataset: 'expenses', filters: [], sort: [], page: { size: 50, after: null } };
-const amount = {
-  key: 'amount',
-  role: 'measure',
-  type: 'decimal',
-  filters: ['eq', 'in', 'range'],
-  sortable: true,
-  group: false,
-  aggregates: ['sum', 'avg', 'min', 'max'],
-  values: null,
-  measure: { unit: 'currency', currency: 'USD' },
-  pii: null,
-  constraints: { required: true, minLength: null, maxLength: null, trim: false, minValue: null, maxValue: null, pattern: null },
-};
-const rows = {
-  kind: 'rows',
-  resultId: '7f1c2c1e-4f6e-4b1a-9c55-0a6b3f0e2d11',
-  query,
-  columns: [amount],
-  rows: [{ ref: 'OTAwNzE5OTI1NDc0MDk5Mw', values: { amount: '0.10', categoryId: 'Food', count: 3, note: null } }],
-  totalRows: 1,
-  nextCursor: null,
-  asOf: '2026-10-31T09:15:00.000-04:00',
-};
-const summary = {
-  ...rows,
-  kind: 'summary',
-  query: {
-    ...query,
-    groupBy: [{ column: 'categoryId' }, { column: 'spentOn', part: 'month' }],
-    measures: [
-      { column: 'amount', fn: 'sum' },
-      { column: 'amount', fn: 'count' },
-    ],
-  },
-  rows: [
-    {
-      ref: null,
-      values: { categoryId: 'Food', spentOn: '2026-10' },
-      measures: [
-        { column: 'amount', fn: 'sum', value: '0.30' },
-        { column: 'amount', fn: 'count', value: 2 },
-      ],
-    },
-  ],
-};
+const SEEDS: readonly number[] = Array.from({ length: 10 }, (_, index) => index + 1);
+const KINDS: readonly ToolResult['kind'][] = ['rows', 'summary'];
 
-describe('tool results', () => {
-  it('accepts a rows result and a summary result', () => {
-    expect(toolResult.parse(rows)).toEqual(rows);
-    expect(toolResult.parse(summary)).toEqual(summary);
+// The constraints a column may leave out (null), read from the contract rather than listed here
+const OPTIONAL_CONSTRAINTS = Object.entries(fieldConstraints.shape)
+  .filter(([, schema]) => schema.safeParse(null).success)
+  .map(([key]) => key);
+
+/** Generated columns, each with none of the optional constraints, so any type fits. */
+function columnsFor(seed: number, random: RandomSource): ColumnMetadata[] {
+  return Array.from({ length: random.int(1, 4) }, (_, index) => {
+    const overrides = Object.fromEntries([['/type', () => random.pick(columnType.options)], ...OPTIONAL_CONSTRAINTS.map((key) => [`/constraints/${key}`, () => null])]);
+    return columnMetadata.parse(generate(columnMetadata, { seed: seed * 10 + index, overrides }));
+  });
+}
+
+/** A result of each kind, with generated columns in place of the generator's own. */
+function resultsFor(seed: number): { rows: RowsResult; summary: SummaryResult } {
+  const random = randomSource(seed);
+  const columns = columnsFor(seed, random);
+  const overrides = { '/columns': () => columns };
+  return {
+    rows: rowsResult.parse(generate(rowsResult, { seed, overrides })),
+    summary: summaryResult.parse(generate(summaryResult, { seed, overrides })),
+  };
+}
+
+for (const seed of SEEDS) {
+  describe(`tool results (seed ${seed})`, () => {
+    it('takes a rows result and a summary result generated from the contract, as given', () => {
+      const generated: ToolResult = toolResult.parse(generate(toolResult, { seed }));
+      expect(toolResult.parse(generated)).toEqual(generated);
+      const { rows, summary } = resultsFor(seed);
+      expect(toolResult.parse(rows)).toEqual(rows);
+      expect(toolResult.parse(summary)).toEqual(summary);
+    });
+
+    it('refuses a row value that is an object', () => {
+      const random = randomSource(seed);
+      const { rows } = resultsFor(seed);
+      const row = { ref: random.key(), values: { [random.key()]: { [random.key()]: random.word() } } };
+      expect(toolResult.safeParse({ ...rows, rows: [row] }).success).toBe(false);
+    });
+
+    it('gives each listed row a base64url handle and each summary row none', () => {
+      const random = randomSource(seed);
+      const { rows, summary } = resultsFor(seed);
+      const values = { [random.key()]: random.word() };
+      expect(toolResult.safeParse({ ...rows, rows: [{ ref: null, values }] }).success).toBe(false);
+      expect(toolResult.safeParse({ ...rows, rows: [{ ref: `${random.key()}${random.pick(['+', '/', '='])}`, values }] }).success).toBe(false);
+      expect(toolResult.safeParse({ ...rows, rows: [{ values }] }).success).toBe(false);
+      expect(toolResult.safeParse({ ...summary, rows: [{ ref: random.key(), values, measures: [] }] }).success).toBe(false);
+    });
+
+    it('keeps a summary row measures apart from its group values, each with its value', () => {
+      const random = randomSource(seed);
+      const { summary } = resultsFor(seed);
+      const values = { [random.key()]: random.word() };
+      expect(toolResult.safeParse({ ...summary, rows: [{ ref: null, values }] }).success).toBe(false);
+      expect(toolResult.safeParse({ ...summary, rows: [{ ref: null, values, measures: [{ column: random.key(), fn: 'count' }] }] }).success).toBe(false);
+    });
+
+    it('refuses a column the metadata contract refuses, and a kind it does not list', () => {
+      const random = randomSource(seed);
+      const { rows } = resultsFor(seed);
+      const [column] = rows.columns;
+      if (column === undefined) throw new Error('the result has generated columns');
+      expect(toolResult.safeParse({ ...rows, columns: [{ ...column, role: 'key' }] }).success).toBe(false);
+      expect(toolResult.safeParse({ ...rows, kind: `${rows.kind}${random.key()}` }).success).toBe(false);
+    });
+
+    it('pairs each kind with its own query', () => {
+      const { rows } = resultsFor(seed);
+      const query = summaryQuery.parse(generate(summaryQuery, { seed }));
+      expect(toolResult.safeParse({ ...rows, query }).success).toBe(false);
+    });
+
+    it('requires an offset on asOf and a uuid result id', () => {
+      const random = randomSource(seed);
+      const { rows } = resultsFor(seed);
+      expect(toolResult.safeParse({ ...rows, asOf: random.timestamp().slice(0, 19) }).success).toBe(false);
+      expect(toolResult.safeParse({ ...rows, resultId: random.key() }).success).toBe(false);
+    });
   });
 
-  it('rejects a row value that is an object', () => {
-    expect(toolResult.safeParse({ ...rows, rows: [{ ref: 'MQ', values: { amount: { value: '0.10' } } }] }).success).toBe(false);
+  describe(`resultShape (seed ${seed})`, () => {
+    it.each(KINDS)('gives the model what a %s result is, never a row value', (kind) => {
+      const results = resultsFor(seed);
+      const result: ToolResult = kind === 'rows' ? results.rows : results.summary;
+      expect(resultShape(result)).toEqual({
+        resultId: result.resultId,
+        kind: result.kind,
+        dataset: result.query.dataset,
+        columns: result.columns.map(({ key, type }) => ({ key, type })),
+        rowCount: result.rows.length,
+        totalRows: result.totalRows,
+        asOf: result.asOf,
+      });
+    });
   });
-
-  it('gives each listed row a base64url handle and each summary row none', () => {
-    expect(toolResult.safeParse({ ...rows, rows: [{ ref: null, values: {} }] }).success).toBe(false);
-    expect(toolResult.safeParse({ ...rows, rows: [{ ref: 'a+b/c=', values: {} }] }).success).toBe(false);
-    expect(toolResult.safeParse({ ...rows, rows: [{ values: {} }] }).success).toBe(false);
-    expect(toolResult.safeParse({ ...summary, rows: [{ ref: 'MQ', values: {}, measures: [] }] }).success).toBe(false);
-  });
-
-  it('keeps a summary row measures apart from its group values', () => {
-    expect(toolResult.safeParse({ ...summary, rows: [{ ref: null, values: { categoryId: 'Food' } }] }).success).toBe(false);
-    expect(toolResult.safeParse({ ...summary, rows: [{ ref: null, values: {}, measures: [{ column: 'amount', fn: 'sum' }] }] }).success).toBe(false);
-  });
-
-  it('rejects a column the metadata contract does not accept, and a bad result kind', () => {
-    expect(toolResult.safeParse({ ...rows, columns: [{ ...amount, role: 'key' }] }).success).toBe(false);
-    expect(toolResult.safeParse({ ...rows, kind: 'chart' }).success).toBe(false);
-  });
-
-  it('pairs each kind with its own query', () => {
-    expect(toolResult.safeParse({ ...rows, query: summary.query }).success).toBe(false);
-  });
-
-  it('requires an offset on asOf and a uuid result id', () => {
-    expect(toolResult.safeParse({ ...rows, asOf: '2026-10-31T09:15:00' }).success).toBe(false);
-    expect(toolResult.safeParse({ ...rows, resultId: 'r1' }).success).toBe(false);
-  });
-});
+}

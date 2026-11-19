@@ -3,52 +3,113 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { App } from 'aws-cdk-lib';
 import { Annotations, Match, Template } from 'aws-cdk-lib/assertions';
-import { CapstoneDemoStack, LWA_LAYER_ARN } from '../demo-stack.ts';
-import { ACCOUNT, REGION } from '../names.ts';
+import { BEDROCK_ENABLED_CONTEXT, CapstoneDemoStack, CHAT_API_PATH, LWA_LAYER_ARN } from '../demo-stack.ts';
+import {
+  ACCOUNT,
+  BEDROCK_FOUNDATION_MODEL_ID,
+  BEDROCK_MODEL_ID,
+  BEDROCK_PROFILE_REGIONS,
+  CHAT_FUNCTION_NAME,
+  CONTEXT_SECRET_CURRENT,
+  CONTEXT_SECRET_PREVIOUS,
+  DATA_MCP_FUNCTION_NAME,
+  DEMO_TENANT,
+  MIGRATE_FUNCTION_NAME,
+  REGION,
+  SECRETS_PREFIX,
+} from '../names.ts';
 
 // The demo stack's security, cost and wiring properties (spec 013 contract AWS 1.1 with Phase 4 plan P4, P5, P9,
-// P10; T019), read from the synthesized template; nothing is deployed and no app build is needed
+// P10; T019; spec 012 Phase 7 plan P5), read from the synthesized template; nothing is deployed and no app build is
+// needed. Expected values come from names.ts and the stack's own constants
 let codeDir: string;
 let stack: CapstoneDemoStack;
 let template: Template;
+let withBedrock: Template;
+
+function synth(app: App): CapstoneDemoStack {
+  return new CapstoneDemoStack(app, 'CapstoneDemoStack', {
+    env: { account: ACCOUNT, region: REGION },
+    migrateCodeDir: codeDir,
+    chatCodeDir: codeDir,
+    dataMcpCodeDir: codeDir,
+  });
+}
 
 beforeAll(() => {
   codeDir = mkdtempSync(join(tmpdir(), 'demo-stack-'));
   writeFileSync(join(codeDir, 'main.js'), '');
-  stack = new CapstoneDemoStack(new App(), 'CapstoneDemoStack', {
-    env: { account: ACCOUNT, region: REGION },
-    migrateCodeDir: codeDir,
-    chatCodeDir: codeDir,
-  });
+  stack = synth(new App());
   template = Template.fromStack(stack);
+  withBedrock = Template.fromStack(synth(new App({ context: { [BEDROCK_ENABLED_CONTEXT]: true } })));
 });
 
 afterAll(() => {
   rmSync(codeDir, { recursive: true, force: true });
 });
 
-function functionNamed(name: string): Record<string, unknown> {
-  const found = Object.values(template.findResources('AWS::Lambda::Function', { Properties: { FunctionName: name } }));
-  expect(found).toHaveLength(1);
-  const properties: unknown = found[0]?.['Properties'];
-  if (typeof properties !== 'object' || properties === null) throw new Error(`no properties on ${name}`);
-  return Object.fromEntries(Object.entries(properties));
+const parameterArn = (name: string): string => `arn:aws:ssm:${REGION}:${ACCOUNT}:parameter${name}`;
+const loginParameter = (suffix: string): string => `${SECRETS_PREFIX}/${DEMO_TENANT}/${suffix}`;
+// Each login's name without its tenant, naming its password's parameter and file (ADR 0070); typed out, since a tool
+// project cannot import platform-shared-postgres's loginSuffix
+const CHAT_WRITER_LOGIN = 'chat_wrtr_lgn';
+const FIN_READER_LOGIN = 'fin_rdr_lgn';
+const CHAT_FIN_ORCHESTRATOR_LOGIN = 'chat_fin_orc_lgn';
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
+function functionEntry(name: string, from: Template = template): { id: string; properties: Record<string, unknown> } {
+  const found = Object.entries(from.findResources('AWS::Lambda::Function', { Properties: { FunctionName: name } }));
+  expect(found).toHaveLength(1);
+  const [id, resource] = found[0] ?? [];
+  const properties: unknown = resource?.['Properties'];
+  if (id === undefined || !isRecord(properties)) throw new Error(`no properties on ${name}`);
+  return { id, properties };
+}
+
+const functionNamed = (name: string): Record<string, unknown> => functionEntry(name).properties;
+
 function environmentOf(name: string): Record<string, unknown> {
-  const environment: unknown = functionNamed(name)['Environment'];
-  const variables: unknown = typeof environment === 'object' && environment !== null && 'Variables' in environment ? environment.Variables : undefined;
-  if (typeof variables !== 'object' || variables === null) throw new Error(`no environment on ${name}`);
-  return Object.fromEntries(Object.entries(variables));
+  const environment = functionNamed(name)['Environment'];
+  const variables: unknown = isRecord(environment) ? environment['Variables'] : undefined;
+  if (!isRecord(variables)) throw new Error(`no environment on ${name}`);
+  return variables;
 }
 
 // Every string the template holds, at any depth
 function strings(value: unknown): string[] {
   if (typeof value === 'string') return [value];
   if (Array.isArray(value)) return value.flatMap(strings);
-  if (typeof value === 'object' && value !== null) return Object.values(value).flatMap(strings);
+  if (isRecord(value)) return Object.values(value).flatMap(strings);
   return [];
 }
+
+interface Statement {
+  readonly actions: string[];
+  readonly resources: unknown[];
+}
+
+const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : value === undefined ? [] : [value]);
+
+// The statements of the inline policies on a function's role
+function statementsOf(name: string, from: Template = template): Statement[] {
+  const role: unknown = functionEntry(name, from).properties['Role'];
+  const roleId = isRecord(role) && Array.isArray(role['Fn::GetAtt']) ? role['Fn::GetAtt'][0] : undefined;
+  return Object.values(from.findResources('AWS::IAM::Policy'))
+    .filter((policy) => list(policy['Properties']?.Roles).some((ref) => isRecord(ref) && ref['Ref'] === roleId))
+    .flatMap((policy) => list(policy['Properties']?.PolicyDocument?.Statement))
+    .filter(isRecord)
+    .map((statement) => ({ actions: list(statement['Action']).map(String), resources: list(statement['Resource']) }));
+}
+
+const resourcesFor = (name: string, action: string, from: Template = template): unknown[] =>
+  statementsOf(name, from)
+    .filter((statement) => statement.actions.includes(action))
+    .flatMap((statement) => statement.resources);
+
+const FUNCTIONS = [MIGRATE_FUNCTION_NAME, CHAT_FUNCTION_NAME, DATA_MCP_FUNCTION_NAME];
 
 describe('synthesis', () => {
   // A lookup CDK cannot answer without credentials is an error annotation; `cdk synth` then fails (Phase 4 plan P10)
@@ -79,13 +140,31 @@ describe('network', () => {
     }
   });
 
-  it('lets the migration function out over IPv6 and into PostgreSQL, and nothing else into the database', () => {
-    template.hasResourceProperties('AWS::EC2::SecurityGroup', {
-      GroupDescription: 'capstone demo migration Lambda',
-      SecurityGroupEgress: Match.arrayWith([Match.objectLike({ CidrIp: '0.0.0.0/0' }), Match.objectLike({ CidrIpv6: '::/0' })]),
-    });
-    template.resourceCountIs('AWS::EC2::SecurityGroupIngress', 1);
-    template.hasResourceProperties('AWS::EC2::SecurityGroupIngress', { IpProtocol: 'tcp', FromPort: 5432, ToPort: 5432 });
+  it.each(['capstone demo migration Lambda', 'capstone demo chat API Lambda', 'capstone demo data MCP Lambda'])(
+    'lets the %s out over IPv4 and IPv6',
+    (description) => {
+      template.hasResourceProperties('AWS::EC2::SecurityGroup', {
+        GroupDescription: description,
+        SecurityGroupEgress: Match.arrayWith([Match.objectLike({ CidrIp: '0.0.0.0/0' }), Match.objectLike({ CidrIpv6: '::/0' })]),
+      });
+    },
+  );
+
+  it('lets the three Lambdas into PostgreSQL and the two services into the endpoints, and nothing else in', () => {
+    const rules = Object.values(template.findResources('AWS::EC2::SecurityGroupIngress')).map((rule) => rule['Properties']);
+    expect(rules.filter((rule) => rule?.FromPort === 5432 && rule?.ToPort === 5432 && rule?.IpProtocol === 'tcp')).toHaveLength(3);
+    expect(rules.filter((rule) => rule?.FromPort === 443 && rule?.ToPort === 443 && rule?.IpProtocol === 'tcp')).toHaveLength(2);
+    expect(rules).toHaveLength(5);
+    for (const rule of rules) expect(rule).toHaveProperty('SourceSecurityGroupId');
+  });
+
+  it('has interface endpoints for Bedrock runtime and X-Ray, in one zone, with private DNS', () => {
+    const endpoints = Object.values(template.findResources('AWS::EC2::VPCEndpoint')).map((endpoint) => endpoint['Properties']);
+    expect(endpoints.map((endpoint) => endpoint?.ServiceName).sort()).toEqual([`com.amazonaws.${REGION}.bedrock-runtime`, `com.amazonaws.${REGION}.xray`]);
+    for (const endpoint of endpoints) {
+      expect(endpoint).toMatchObject({ VpcEndpointType: 'Interface', PrivateDnsEnabled: true });
+      expect(endpoint?.SubnetIds).toHaveLength(1);
+    }
   });
 });
 
@@ -105,7 +184,7 @@ describe('database', () => {
         DeletionProtection: true,
         BackupRetentionPeriod: 7,
         MasterUsername: 'postgres',
-        MasterUserPassword: '{{resolve:ssm-secure:/capstone/demo/secrets/admin}}',
+        MasterUserPassword: `{{resolve:ssm-secure:${SECRETS_PREFIX}/admin}}`,
       }),
     });
   });
@@ -124,7 +203,7 @@ describe('database', () => {
 
 describe('migration function', () => {
   it('runs the Lambda entry on Node.js 22 arm64 inside the VPC with IPv6 and active tracing', () => {
-    expect(functionNamed('capstone-demo-db-migrate')).toMatchObject({
+    expect(functionNamed(MIGRATE_FUNCTION_NAME)).toMatchObject({
       Handler: 'lambda-handler.handler',
       Runtime: 'nodejs22.x',
       Architectures: ['arm64'],
@@ -136,53 +215,123 @@ describe('migration function', () => {
   });
 
   it("has the job's settings and no traces endpoint (Phase 4 plan P4, P5)", () => {
-    const environment = environmentOf('capstone-demo-db-migrate');
+    const environment = environmentOf(MIGRATE_FUNCTION_NAME);
     expect(Object.keys(environment).sort()).toEqual(['ADMIN_DATABASE_URL', 'LOG_LEVEL', 'SSM_PARAMETER_PREFIX']);
-    expect(environment['SSM_PARAMETER_PREFIX']).toBe('/capstone/demo/secrets');
+    expect(environment['SSM_PARAMETER_PREFIX']).toBe(SECRETS_PREFIX);
     expect(environment['LOG_LEVEL']).toBe('info');
     const url = strings(environment['ADMIN_DATABASE_URL']).join('');
     expect(url).toMatch(/^postgres:\/\/postgres@.*:5432\/postgres\?sslmode=verify-full&sslrootcert=\/var\/runtime\/ca-cert\.pem$/);
   });
+});
 
-  it('reads SSM only on the secrets path and below it (critique R2-C31)', () => {
-    const ssmResources = Object.values(template.findResources('AWS::IAM::Policy')).flatMap((policy) =>
-      strings(policy['Properties']?.PolicyDocument).filter((value) => value.includes(':parameter')),
-    );
-    expect(ssmResources.sort()).toEqual([
-      'arn:aws:ssm:us-east-1:<aws-account-id>:parameter/capstone/demo/secrets',
-      'arn:aws:ssm:us-east-1:<aws-account-id>:parameter/capstone/demo/secrets/*',
-    ]);
+describe('secrets', () => {
+  // Each function's SSM grant names exactly what it reads; only the migration job, which writes every login, reads the
+  // whole path (critique R2-C31; Phase 7 plan P5 step 2)
+  const chatParameters = [
+    loginParameter(CHAT_WRITER_LOGIN),
+    loginParameter(FIN_READER_LOGIN),
+    loginParameter(CHAT_FIN_ORCHESTRATOR_LOGIN),
+    CONTEXT_SECRET_CURRENT,
+  ];
+  const dataMcpParameters = [loginParameter(FIN_READER_LOGIN), CONTEXT_SECRET_CURRENT, CONTEXT_SECRET_PREVIOUS];
+
+  it.each([
+    [MIGRATE_FUNCTION_NAME, [SECRETS_PREFIX, `${SECRETS_PREFIX}/*`]],
+    [CHAT_FUNCTION_NAME, chatParameters],
+    [DATA_MCP_FUNCTION_NAME, dataMcpParameters],
+  ])('%s reads exactly its own parameters', (name, parameters) => {
+    const resources = statementsOf(name).flatMap((statement) => strings(statement.resources).filter((value) => value.includes(':parameter')));
+    expect(resources.sort()).toEqual(parameters.map(parameterArn).sort());
+  });
+
+  it.each([
+    [CHAT_FUNCTION_NAME, chatParameters],
+    [DATA_MCP_FUNCTION_NAME, dataMcpParameters],
+  ])('%s writes those parameters to files under /tmp/secrets at cold start, never by path', (name, parameters) => {
+    expect(resourcesFor(name, 'ssm:GetParametersByPath')).toEqual([]);
+    const files: unknown = JSON.parse(String(environmentOf(name)['SSM_SECRET_FILES']));
+    expect(isRecord(files) && Object.keys(files).sort()).toEqual([...parameters].sort());
+    for (const file of strings(files)) expect(file.startsWith('/tmp/secrets/')).toBe(true);
   });
 });
 
 describe('chat function', () => {
-  it('runs run.sh under the web adapter layer, outside the VPC, with active tracing and no reserved concurrency', () => {
-    const chat = functionNamed('capstone-demo-chat-api');
+  it('runs run.sh under the web adapter layer, inside the VPC with IPv6, past the turn deadline, with no reserved concurrency', () => {
+    const chat = functionNamed(CHAT_FUNCTION_NAME);
     expect(chat).toMatchObject({
       Handler: 'run.sh',
       Runtime: 'nodejs22.x',
       Architectures: ['arm64'],
-      Timeout: 60,
+      Timeout: 150,
       MemorySize: 512,
       Layers: [LWA_LAYER_ARN],
       TracingConfig: { Mode: 'Active' },
+      VpcConfig: expect.objectContaining({ Ipv6AllowedForDualStack: true }),
     });
-    expect(chat['VpcConfig']).toBeUndefined();
     expect(chat['ReservedConcurrentExecutions']).toBeUndefined();
+    // The turn's own deadline, so the service ends a slow turn and records it before Lambda would stop it
+    expect(Number(chat['Timeout'])).toBeGreaterThan(Number(environmentOf(CHAT_FUNCTION_NAME)['MODEL_TIMEOUT_MS']) / 1000);
   });
 
-  it("has the adapter's settings and the placeholders spec 012 replaces (Phase 4 plan P9)", () => {
-    expect(environmentOf('capstone-demo-chat-api')).toEqual({
+  it("has the adapter's settings and the real ones a turn needs (Phase 7 plan P5 step 2)", () => {
+    const environment = environmentOf(CHAT_FUNCTION_NAME);
+    expect(environment).toMatchObject({
       AWS_LAMBDA_EXEC_WRAPPER: '/opt/bootstrap',
       PORT: '3000',
       AWS_LWA_PORT: '3000',
       AWS_LWA_INVOKE_MODE: 'response_stream',
       AWS_LWA_READINESS_CHECK_PATH: '/health',
-      AWS_LWA_REMOVE_BASE_PATH: '/api/chat',
-      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: 'https://xray.us-east-1.amazonaws.com/v1/traces',
-      DATABASE_URL: 'postgres://unused@127.0.0.1:1/unused',
-      OLLAMA_HOST: 'http://127.0.0.1:1',
+      AWS_LWA_REMOVE_BASE_PATH: CHAT_API_PATH,
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `https://xray.${REGION}.amazonaws.com/v1/traces`,
+      CHAT_APP_PASSWORD_FILE: `/tmp/secrets/${DEMO_TENANT}/${CHAT_WRITER_LOGIN}`,
+      FIN_READER_PASSWORD_FILE: `/tmp/secrets/${DEMO_TENANT}/${FIN_READER_LOGIN}`,
+      CHAT_FIN_ORCHESTRATOR_PASSWORD_FILE: `/tmp/secrets/${DEMO_TENANT}/${CHAT_FIN_ORCHESTRATOR_LOGIN}`,
+      INTERNAL_CONTEXT_SECRET_FILE: '/tmp/secrets/context/current',
+      DATA_MCP_AUTH: 'aws_iam',
+      MODEL_PROVIDER: 'bedrock',
+      BEDROCK_MODEL_ID,
+      MODEL_TIMEOUT_MS: '120000',
     });
+    expect(Object.keys(environment).sort()).toEqual(
+      [
+        'AWS_LAMBDA_EXEC_WRAPPER',
+        'PORT',
+        'AWS_LWA_PORT',
+        'AWS_LWA_INVOKE_MODE',
+        'AWS_LWA_READINESS_CHECK_PATH',
+        'AWS_LWA_REMOVE_BASE_PATH',
+        'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT',
+        'DATABASE_URL',
+        'CHAT_APP_PASSWORD_FILE',
+        'FIN_READER_PASSWORD_FILE',
+        'CHAT_FIN_ORCHESTRATOR_PASSWORD_FILE',
+        'INTERNAL_CONTEXT_SECRET_FILE',
+        'DATA_MCP_URL',
+        'DATA_MCP_AUTH',
+        'MODEL_PROVIDER',
+        'BEDROCK_MODEL_ID',
+        'MODEL_TIMEOUT_MS',
+        'SSM_SECRET_FILES',
+      ].sort(),
+    );
+    expect(strings(environment['DATABASE_URL']).join('')).toMatch(
+      new RegExp(`^postgres://[^@]*:5432/${DEMO_TENANT}\\?sslmode=verify-full&sslrootcert=/var/runtime/ca-cert\\.pem$`),
+    );
+    // The data MCP function's own Function URL, plus the service's path
+    const dataMcpId = functionEntry(DATA_MCP_FUNCTION_NAME).id;
+    const [urlId] = Object.entries(template.findResources('AWS::Lambda::Url', { Properties: { TargetFunctionArn: { 'Fn::GetAtt': [dataMcpId, 'Arn'] } } })).map(
+      ([id]) => id,
+    );
+    expect(environment['DATA_MCP_URL']).toEqual({ 'Fn::Join': ['', [{ 'Fn::GetAtt': [urlId, 'FunctionUrl'] }, 'mcp']] });
+  });
+
+  it('is the only caller the data MCP Function URL allows', () => {
+    const dataMcpId = functionEntry(DATA_MCP_FUNCTION_NAME).id;
+    for (const name of FUNCTIONS) {
+      const granted = resourcesFor(name, 'lambda:InvokeFunctionUrl');
+      if (name === CHAT_FUNCTION_NAME) expect(JSON.stringify(granted)).toContain(dataMcpId);
+      else expect(granted).toEqual([]);
+    }
   });
 
   it('has an IAM-authenticated streaming function URL', () => {
@@ -190,14 +339,73 @@ describe('chat function', () => {
   });
 });
 
+describe('Bedrock grant (Phase 7 plan Q12)', () => {
+  const modelArns = [
+    `arn:aws:bedrock:${REGION}:${ACCOUNT}:inference-profile/${BEDROCK_MODEL_ID}`,
+    ...BEDROCK_PROFILE_REGIONS.map((region) => `arn:aws:bedrock:${region}::foundation-model/${BEDROCK_FOUNDATION_MODEL_ID}`),
+  ];
+
+  it(`grants nothing on Bedrock unless ${BEDROCK_ENABLED_CONTEXT} is set`, () => {
+    for (const name of FUNCTIONS) expect(resourcesFor(name, 'bedrock:InvokeModel')).toEqual([]);
+  });
+
+  it(`with ${BEDROCK_ENABLED_CONTEXT}, lets only the chat function invoke the profile and its foundation model`, () => {
+    for (const name of FUNCTIONS) {
+      const granted = resourcesFor(name, 'bedrock:InvokeModel', withBedrock);
+      expect(granted.sort()).toEqual(name === CHAT_FUNCTION_NAME ? [...modelArns].sort() : []);
+    }
+  });
+});
+
+describe('data MCP function', () => {
+  it('runs run.sh under the web adapter layer inside the VPC with IPv6, a 30 s timeout and active tracing', () => {
+    expect(functionNamed(DATA_MCP_FUNCTION_NAME)).toMatchObject({
+      Handler: 'run.sh',
+      Runtime: 'nodejs22.x',
+      Architectures: ['arm64'],
+      Timeout: 30,
+      MemorySize: 512,
+      Layers: [LWA_LAYER_ARN],
+      TracingConfig: { Mode: 'Active' },
+      VpcConfig: expect.objectContaining({ Ipv6AllowedForDualStack: true }),
+    });
+  });
+
+  it('has its settings and keeps its /mcp path (no base path removed)', () => {
+    const environment = environmentOf(DATA_MCP_FUNCTION_NAME);
+    expect(environment).toMatchObject({
+      AWS_LAMBDA_EXEC_WRAPPER: '/opt/bootstrap',
+      PORT: '3000',
+      AWS_LWA_PORT: '3000',
+      AWS_LWA_READINESS_CHECK_PATH: '/health',
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `https://xray.${REGION}.amazonaws.com/v1/traces`,
+      FIN_READER_PASSWORD_FILE: `/tmp/secrets/${DEMO_TENANT}/${FIN_READER_LOGIN}`,
+      INTERNAL_CONTEXT_SECRET_FILE: '/tmp/secrets/context/current',
+      INTERNAL_CONTEXT_PREVIOUS_SECRET_FILE: '/tmp/secrets/context/previous',
+    });
+    expect(environment).not.toHaveProperty('AWS_LWA_REMOVE_BASE_PATH');
+    // The same tenant URL as the chat service: each names its own login
+    expect(environment['DATABASE_URL']).toEqual(environmentOf(CHAT_FUNCTION_NAME)['DATABASE_URL']);
+  });
+
+  it('has an IAM-authenticated buffered function URL', () => {
+    template.resourceCountIs('AWS::Lambda::Url', 2);
+    template.hasResourceProperties('AWS::Lambda::Url', { AuthType: 'AWS_IAM', InvokeMode: 'BUFFERED' });
+  });
+});
+
+describe('placeholders', () => {
+  it('keeps none of the spec 013 placeholder settings', () => {
+    const all = strings(template.toJSON());
+    expect(all.filter((value) => value.includes('/nonexistent') || value.includes('127.0.0.1'))).toEqual([]);
+  });
+});
+
 describe('logs and alarms', () => {
-  it('keeps both functions’ logs for two years in their own retained groups (critique R3-C17)', () => {
+  it('keeps every function’s logs for two years in their own retained groups (critique R3-C17)', () => {
     const groups = template.findResources('AWS::Logs::LogGroup');
     const named = Object.entries(groups).map(([id, group]) => ({ id, group }));
-    expect(named.map(({ group }) => group['Properties']?.LogGroupName).sort()).toEqual([
-      '/aws/lambda/capstone-demo-chat-api',
-      '/aws/lambda/capstone-demo-db-migrate',
-    ]);
+    expect(named.map(({ group }) => group['Properties']?.LogGroupName).sort()).toEqual(FUNCTIONS.map((name) => `/aws/lambda/${name}`).sort());
     for (const { id, group } of named) {
       expect(group).toMatchObject({ DeletionPolicy: 'Retain', Properties: { RetentionInDays: 731 } });
       const users = Object.values(template.findResources('AWS::Lambda::Function', { Properties: { LoggingConfig: { LogGroup: { Ref: id } } } }));
@@ -205,8 +413,8 @@ describe('logs and alarms', () => {
     }
   });
 
-  it('alarms on any error of either function', () => {
-    template.resourceCountIs('AWS::CloudWatch::Alarm', 2);
+  it('alarms on any error of each function', () => {
+    template.resourceCountIs('AWS::CloudWatch::Alarm', FUNCTIONS.length);
     template.allResourcesProperties('AWS::CloudWatch::Alarm', {
       MetricName: 'Errors',
       Threshold: 1,
@@ -230,7 +438,7 @@ describe('web delivery', () => {
     });
   });
 
-  it('reaches S3 and the function URL only through origin access control', () => {
+  it('reaches S3 and the chat function URL only through origin access control', () => {
     template.resourceCountIs('AWS::CloudFront::OriginAccessControl', 2);
     const controls = Object.values(template.findResources('AWS::CloudFront::OriginAccessControl')).map(
       (control) => control['Properties']?.OriginAccessControlConfig?.OriginAccessControlOriginType,
@@ -249,7 +457,7 @@ describe('web delivery', () => {
           FunctionAssociations: [expect.objectContaining({ EventType: 'viewer-request' })],
         },
         {
-          PathPattern: '/api/chat/*',
+          PathPattern: `${CHAT_API_PATH}/*`,
           CachePolicyId: '4135ea2d-6df8-44a3-9df3-4b5a84be39ad',
           OriginRequestPolicyId: 'b689b0a8-53d0-40ab-baf2-68738e2966ac',
           AllowedMethods: ['GET', 'HEAD', 'OPTIONS', 'PUT', 'PATCH', 'POST', 'DELETE'],
@@ -257,7 +465,7 @@ describe('web delivery', () => {
       ],
     });
     // LWA strips /api/chat, so that behavior has no CloudFront Function (Phase 4 plan P9)
-    const behaviors: unknown = typeof config === 'object' && config !== null && 'CacheBehaviors' in config ? config.CacheBehaviors : [];
+    const behaviors: unknown = isRecord(config) ? config['CacheBehaviors'] : [];
     const chatBehavior: unknown = Array.isArray(behaviors) ? behaviors[1] : undefined;
     expect(chatBehavior).not.toHaveProperty('FunctionAssociations');
     template.resourceCountIs('AWS::CloudFront::Function', 1);
@@ -279,7 +487,16 @@ describe('identity and outputs', () => {
 
   it('outputs what the deploy and smoke steps read', () => {
     expect(Object.keys(template.findOutputs('*')).sort()).toEqual(
-      ['CdnBucketName', 'ChatFunctionName', 'CloudFrontUrl', 'CognitoUserPoolClientId', 'CognitoUserPoolId', 'DistributionId', 'MigrateFunctionName'].sort(),
+      [
+        'CdnBucketName',
+        'ChatFunctionName',
+        'CloudFrontUrl',
+        'CognitoUserPoolClientId',
+        'CognitoUserPoolId',
+        'DataMcpFunctionName',
+        'DistributionId',
+        'MigrateFunctionName',
+      ].sort(),
     );
   });
 

@@ -13,7 +13,7 @@
     "smoke-deploy": "e2e-deploy --config lhci.deploy.json",
     "smoke": "playwright test --config playwright.smoke.config.ts",
     "smoke-local": "playwright test --config playwright.smoke.config.ts",
-    "lhci": "e2e-lhci --config lhci.deploy.json --url /capstone --url /capstone/chat --route /api/chat=http://127.0.0.1:4371 --service 'DATABASE_URL=postgres://e2e@127.0.0.1:1/e2e OLLAMA_HOST=http://127.0.0.1:1 PORT=4371 node ../../../../../dist/apps/platform/chat/app/main.js' --service-ready http://127.0.0.1:4371/health"
+    "lhci": "e2e-lhci --config lhci.deploy.json --url /capstone --url /capstone/chat --route /api/chat=http://127.0.0.1:4371 --service 'DATABASE_URL=postgres://e2e@127.0.0.1:1/e2e CHAT_APP_PASSWORD_FILE=/nonexistent/chat_wrtr_lgn FIN_READER_PASSWORD_FILE=/nonexistent/fin_rdr_lgn CHAT_FIN_ORCHESTRATOR_PASSWORD_FILE=/nonexistent/chat_fin_orc_lgn INTERNAL_CONTEXT_SECRET_FILE=/nonexistent/internal_context DATA_MCP_URL=http://127.0.0.1:1 OLLAMA_HOST=http://127.0.0.1:1 PORT=4371 node ../../../../../dist/apps/platform/chat/app/main.js' --service-ready http://127.0.0.1:4371/health"
   },
   "nx": {
     "tags": ["scope:host", "type:e2e", "runtime:node"],

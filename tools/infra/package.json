@@ -12,6 +12,7 @@
     }
   },
   "bin": {
+    "aws-check": "./bin/aws-check.js",
     "ci-base": "./bin/ci-base.js",
     "init-secrets": "./bin/init-secrets.js",
     "invoke-migrate": "./bin/invoke-migrate.js",
@@ -29,7 +30,8 @@
     "bootstrap": "cdk bootstrap aws://<aws-account-id>/us-east-1 --no-version-reporting --no-notices",
     "init-secrets": "node bin/init-secrets.js",
     "verify-guardrails": "node bin/verify-guardrails.js",
-    "invoke-migrate": "node bin/invoke-migrate.js"
+    "invoke-migrate": "node bin/invoke-migrate.js",
+    "aws-check": "node bin/aws-check.js"
   },
   "nx": {
     "tags": [
@@ -75,7 +77,8 @@
           {
             "projects": [
               "platform-db-migrate-app",
-              "platform-chat-app"
+              "platform-chat-app",
+              "platform-data-mcp-app"
             ],
             "target": "build"
           }
@@ -98,7 +101,8 @@
           {
             "projects": [
               "platform-db-migrate-app",
-              "platform-chat-app"
+              "platform-chat-app",
+              "platform-data-mcp-app"
             ],
             "target": "build"
           }
@@ -127,6 +131,9 @@
       },
       "invoke-migrate": {
         "cache": false
+      },
+      "aws-check": {
+        "cache": false
       }
     }
   },
@@ -135,6 +142,7 @@
     "@aws-sdk/client-cost-explorer": "catalog:",
     "@aws-sdk/client-lambda": "catalog:",
     "@aws-sdk/client-ssm": "catalog:",
+    "@modelcontextprotocol/sdk": "catalog:",
     "aws-cdk-lib": "catalog:",
     "constructs": "catalog:",
     "zod": "catalog:"

@@ -1,6 +1,8 @@
 # 0063. Tracing: manual OpenTelemetry spans, a SigV4-signed OTLP exporter to X-Ray, and a same-origin browser relay
 
-- Status: Accepted
+- Status: Accepted; partly superseded by [0068](0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) (an X-Ray
+  interface endpoint, rejected here on cost, now serves the chat and data-mcp Lambdas); refined by
+  [0079](0079-browser-web-vitals-and-gen-ai-spans.md)
 - Date: 2026-11-11
 - Source: spec 013 (FR-016, FR-017, `contracts/aws-infra-and-cli.md` 4.3, research R10); contentions `C3`, `C4`,
   `D2`, `D5` in

@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 import { sql, type SQL } from 'drizzle-orm';
+import { QueryRefusedError } from 'platform-shared-iam-data';
 import { z } from 'zod';
-import { QueryRefusedError } from './errors.ts';
 
 /** The largest page a read returns unless the caller lowers it (contracts/data-access.md `maxPageSize`). */
 export const MAX_PAGE_SIZE = 200;

@@ -1,15 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type SQL } from 'drizzle-orm';
 import { QueryBuilder } from 'drizzle-orm/pg-core';
+import { asText, QueryRefusedError, rawRow, wireValue, type DatasetColumn, type DatasetPlan } from 'platform-shared-iam-data';
 import { run, type Queryable } from 'platform-shared-postgres';
 import { summaryQuery, type ColumnMetadata, type DatePart, type Measure, type SummaryResult } from 'runtime-agnostic-shared-data-contracts';
 import { z } from 'zod';
-import type { DatasetColumn, DatasetPlan } from './datasets.ts';
-import { QueryRefusedError } from './errors.ts';
 import { columnFor, whereClause } from './filters.ts';
 import { parseQuery, planFor, textOf, type ReadOptions } from './list.ts';
 import { checkPageSize, decodeCursor, encodeCursor, keysetCondition, MAX_PAGE_SIZE, orderBy, queryHash, type OrderTerm } from './paging.ts';
-import { asText, rawRow, wireValue } from './row-by-key.ts';
 
 const PART_FORMATS: Readonly<Record<DatePart, string>> = { month: 'YYYY-MM', year: 'YYYY' };
 

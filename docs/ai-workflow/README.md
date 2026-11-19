@@ -60,7 +60,8 @@ rules, a flowchart and a sequence diagram: [process.md](process.md).
 - One GitHub issue and one commit per spec phase, in the spec's milestone; one branch (`NNN-name`) and
   one squash-merged pull request per spec, opened after its last phase. Work outside specs uses
   `issue/<N>-<slug>` branches, one PR each, branched from and merged back into the spec branch when one
-  is in progress.
+  is in progress, or the current branch when the owner decides so
+  ([ADR 0071](../adr/0071-owner-decides-issue-branches.md)).
 - A new spec starts in a new chat: `milestone handoff <spec-dir>` writes `specs/<NNN>-<name>/handoff.md`
   (state, decisions, open questions, files to read first), and the next chat starts by reading it.
 - Every change to tracked files is tied to an issue. Future specs wait in the `Backlog` milestone.

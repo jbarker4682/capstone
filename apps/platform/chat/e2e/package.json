@@ -7,17 +7,17 @@
   "scripts": {
     "lint": "eslint .",
     "typecheck-e2e": "tsc -p tsconfig.json --pretty false",
-    "e2e": "playwright test"
+    "e2e": "with-postgres --url-env ADMIN_DATABASE_URL --secrets-dir-env SECRETS_DIR --secret e2e/internal_context --setup 'node ../../../../dist/apps/platform/db-migrate/app/main.js secrets-init --tenant e2e' --setup 'env TENANT=e2e node ../../../../dist/apps/platform/db-migrate/app/main.js install' --setup 'env TENANT=e2e node ../../../../dist/apps/platform/db-migrate/app/main.js seed' -- playwright test"
   },
   "nx": {
     "tags": ["scope:chat", "type:e2e", "runtime:node"],
-    "implicitDependencies": ["platform-chat-app"],
+    "implicitDependencies": ["platform-chat-app", "platform-data-mcp-app", "platform-db-migrate-app"],
     "targets": {
       "e2e": {
         "dependsOn": [
           "typecheck-e2e",
           {
-            "projects": ["platform-chat-app"],
+            "projects": ["platform-chat-app", "platform-data-mcp-app", "platform-db-migrate-app"],
             "target": "build"
           }
         ]

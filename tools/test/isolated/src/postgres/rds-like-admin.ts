@@ -15,8 +15,9 @@ export interface RdsLikeAdmin extends TenantLogin {
   drop(): Promise<void>;
 }
 
-// The server-wide group every tenant's migrator login belongs to (spec 011 contracts/roles.md)
-const MIGRATOR_GROUP = 'db_migrator';
+// The server-wide group every tenant's migrator login belongs to (spec 011 contracts/roles.md, ADR 0070). Typed here,
+// not taken from platform-shared-postgres's DB_MIGRATOR_GROUP, because a tool project cannot import a platform library
+const MIGRATOR_GROUP = 'db_mgrtr_grp';
 
 const ROLE_NAME = /^[a-z][a-z0-9_]*$/;
 

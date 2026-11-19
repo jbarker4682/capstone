@@ -1,39 +1,65 @@
-import { A2UI_VERSION, errorBody, postActionRequest, postTurnRequest, turnView } from '../index.ts';
+import { generate, randomSource } from 'tools-test-isolated/generate';
+import type { ZodType } from 'zod';
+import { A2UI_VERSION, errorBody, formAction, messageDescriptor, postActionRequest, postTurnRequest, rowHistoryResponse, turnStatus, turnView } from '../index.ts';
 
-const id = '7f1c2c1e-4f6e-4b1a-9c55-0a6b3f0e2d11';
-const turn = {
-  id,
-  prompt: 'Show my expenses',
-  status: 'answered',
-  messages: [{ version: A2UI_VERSION, createSurface: { surfaceId: id, catalogId: 'urn:x' } }],
-  asOf: '2026-10-28T12:00:00.000Z',
-  outdated: false,
-  createdAt: '2026-10-28T12:00:00.000Z',
-};
+const SEEDS = [1, 2, 3, 4, 5, 6];
 
-describe('HTTP API bodies', () => {
-  it('accepts a turn view and rejects an unknown status or a malformed message', () => {
-    expect(turnView.safeParse(turn).success).toBe(true);
-    expect(turnView.safeParse({ ...turn, status: 'pending' }).success).toBe(false);
+const make = <T>(schema: ZodType<T>, seed: number): T => schema.parse(generate(schema, { seed }));
+
+describe.each(SEEDS)('HTTP API bodies (seed %i)', (seed) => {
+  const random = randomSource(seed);
+  const turn = make(turnView, seed);
+  // Never one of the listed values, which are lower-case words without digits
+  const unlisted = () => `${random.word()}0`;
+
+  it('accepts a turn view, and refuses an unknown status or a malformed message', () => {
+    expect(turnView.parse(turn)).toEqual(turn);
+    expect(turnView.safeParse({ ...turn, status: unlisted() }).success).toBe(false);
     expect(turnView.safeParse({ ...turn, messages: [{ version: A2UI_VERSION }] }).success).toBe(false);
-    expect(turnView.safeParse({ ...turn, status: 'failed', messages: [], asOf: null }).success).toBe(true);
+  });
+
+  it.each(turnStatus.exclude(['answered']).options)('accepts a %s turn with no messages and no data time', (status) => {
+    expect(turnView.safeParse({ ...turn, status, messages: [], asOf: null }).success).toBe(true);
+  });
+
+  it("names the data's freshness stale, not outdated", () => {
+    const { stale, ...rest } = turn;
+    expect(turnView.safeParse({ ...rest, outdated: stale }).success).toBe(false);
   });
 
   it('requires a non-blank prompt and a uuid conversation id when given', () => {
-    expect(postTurnRequest.safeParse({ prompt: 'hi' }).success).toBe(true);
-    expect(postTurnRequest.safeParse({ prompt: 'hi', conversationId: id }).success).toBe(true);
-    expect(postTurnRequest.safeParse({ prompt: '  ' }).success).toBe(false);
-    expect(postTurnRequest.safeParse({ prompt: 'hi', conversationId: 'abc' }).success).toBe(false);
+    const request = make(postTurnRequest, seed);
+    expect(postTurnRequest.safeParse({ prompt: request.prompt }).success).toBe(true);
+    const blank = Array.from({ length: random.int(1, 6) }, () => random.pick([' ', '\t', '\n'])).join('');
+    expect(postTurnRequest.safeParse({ ...request, prompt: blank }).success).toBe(false);
+    expect(postTurnRequest.safeParse({ ...request, conversationId: random.key() }).success).toBe(false);
   });
 
-  it('wraps an action', () => {
-    const action = { name: 'addExpense', surfaceId: id, sourceComponentId: 'form-1', timestamp: '2026-10-28T12:00:00Z', context: {} };
-    expect(postActionRequest.safeParse({ action }).success).toBe(true);
+  it('wraps a Form action, which says whether the Form was sent or cancelled', () => {
+    const action = make(formAction, seed);
+    expect(postActionRequest.parse({ action })).toEqual({ action });
     expect(postActionRequest.safeParse(action).success).toBe(false);
+    const { kind: _kind, ...published } = action;
+    expect(postActionRequest.safeParse({ action: published }).success).toBe(false);
   });
 
-  it('allows only the listed error codes', () => {
-    expect(errorBody.safeParse({ error: 'invalid_input', fieldErrors: { amount: 'must be greater than zero' } }).success).toBe(true);
-    expect(errorBody.safeParse({ error: 'teapot' }).success).toBe(false);
+  it("wraps a row's history events and refuses a bare list", () => {
+    const history = make(rowHistoryResponse, seed);
+    expect(rowHistoryResponse.parse(history)).toEqual(history);
+    expect(rowHistoryResponse.safeParse(history.events).success).toBe(false);
+  });
+
+  it.each(errorBody.shape.error.options)('allows the error code %s', (error) => {
+    expect(errorBody.safeParse({ error }).success).toBe(true);
+  });
+
+  it('refuses an unlisted error code', () => {
+    expect(errorBody.safeParse({ error: unlisted() }).success).toBe(false);
+  });
+
+  it('carries each refused field as a message descriptor the page formats, never as finished text', () => {
+    const field = random.key();
+    expect(errorBody.safeParse({ error: 'invalid_input', fieldErrors: { [field]: make(messageDescriptor, seed) } }).success).toBe(true);
+    expect(errorBody.safeParse({ error: 'invalid_input', fieldErrors: { [field]: random.word() } }).success).toBe(false);
   });
 });

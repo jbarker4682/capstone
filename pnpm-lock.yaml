@@ -167,6 +167,9 @@ catalogs:
     '@arethetypeswrong/cli':
       specifier: 0.18.5
       version: 0.18.5
+    '@aws-sdk/client-bedrock-runtime':
+      specifier: 3.1166.0
+      version: 3.1166.0
     '@aws-sdk/client-budgets':
       specifier: 3.1166.0
       version: 3.1166.0
@@ -329,6 +332,9 @@ catalogs:
     vitest:
       specifier: 5.0.5
       version: 5.0.5
+    web-vitals:
+      specifier: 6.2.3
+      version: 6.2.3
     zod:
       specifier: 4.6.6
       version: 4.6.6
@@ -368,6 +374,9 @@ importers:
 
   apps/platform/audit/app:
     dependencies:
+      platform-shared-chat-data:
+        specifier: workspace:*
+        version: link:../../../../libs/platform/shared/chat-data
       platform-shared-fin-data:
         specifier: workspace:*
         version: link:../../../../libs/platform/shared/fin-data
@@ -393,9 +402,24 @@ importers:
 
   apps/platform/chat/app:
     dependencies:
+      '@modelcontextprotocol/sdk':
+        specifier: 'catalog:'
+        version: 1.32.1(supports-color@8.1.1)(zod@4.6.6)
       ollama-lib:
         specifier: workspace:*
         version: link:../../../../libs/ollama
+      platform-shared-bedrock:
+        specifier: workspace:*
+        version: link:../../../../libs/platform/shared/bedrock
+      platform-shared-chat-data:
+        specifier: workspace:*
+        version: link:../../../../libs/platform/shared/chat-data
+      platform-shared-fin-data:
+        specifier: workspace:*
+        version: link:../../../../libs/platform/shared/fin-data
+      platform-shared-iam-data:
+        specifier: workspace:*
+        version: link:../../../../libs/platform/shared/iam-data
       platform-shared-logging:
         specifier: workspace:*
         version: link:../../../../libs/platform/shared/logging
@@ -411,6 +435,70 @@ importers:
       runtime-agnostic-chat-contracts:
         specifier: workspace:*
         version: link:../../../../libs/runtime-agnostic/chat/contracts
+      runtime-agnostic-shared-data-contracts:
+        specifier: workspace:*
+        version: link:../../../../libs/runtime-agnostic/shared/data-contracts
+      runtime-agnostic-shared-model-contracts:
+        specifier: workspace:*
+        version: link:../../../../libs/runtime-agnostic/shared/model-contracts
+      runtime-agnostic-shared-telemetry-contracts:
+        specifier: workspace:*
+        version: link:../../../../libs/runtime-agnostic/shared/telemetry-contracts
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
+    devDependencies:
+      tools-build:
+        specifier: workspace:*
+        version: link:../../../../tools/build
+      tools-lint:
+        specifier: workspace:*
+        version: link:../../../../tools/lint
+      tools-observability:
+        specifier: workspace:*
+        version: link:../../../../tools/observability
+      tools-test-common:
+        specifier: workspace:*
+        version: link:../../../../tools/test/common
+      tools-test-isolated:
+        specifier: workspace:*
+        version: link:../../../../tools/test/isolated
+
+  apps/platform/chat/e2e:
+    devDependencies:
+      tools-lint:
+        specifier: workspace:*
+        version: link:../../../../tools/lint
+      tools-test-e2e:
+        specifier: workspace:*
+        version: link:../../../../tools/test/e2e
+
+  apps/platform/data-mcp/app:
+    dependencies:
+      '@modelcontextprotocol/sdk':
+        specifier: 'catalog:'
+        version: 1.32.1(supports-color@8.1.1)(zod@4.6.6)
+      platform-shared-fin-data:
+        specifier: workspace:*
+        version: link:../../../../libs/platform/shared/fin-data
+      platform-shared-iam-data:
+        specifier: workspace:*
+        version: link:../../../../libs/platform/shared/iam-data
+      platform-shared-logging:
+        specifier: workspace:*
+        version: link:../../../../libs/platform/shared/logging
+      platform-shared-postgres:
+        specifier: workspace:*
+        version: link:../../../../libs/platform/shared/postgres
+      platform-shared-telemetry:
+        specifier: workspace:*
+        version: link:../../../../libs/platform/shared/telemetry
+      platform-shared-tracing:
+        specifier: workspace:*
+        version: link:../../../../libs/platform/shared/tracing
+      runtime-agnostic-shared-data-contracts:
+        specifier: workspace:*
+        version: link:../../../../libs/runtime-agnostic/shared/data-contracts
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -428,7 +516,7 @@ importers:
         specifier: workspace:*
         version: link:../../../../tools/test/isolated
 
-  apps/platform/chat/e2e:
+  apps/platform/data-mcp/e2e:
     devDependencies:
       tools-lint:
         specifier: workspace:*
@@ -439,6 +527,9 @@ importers:
 
   apps/platform/db-migrate/app:
     dependencies:
+      platform-shared-chat-data:
+        specifier: workspace:*
+        version: link:../../../../libs/platform/shared/chat-data
       platform-shared-fin-data:
         specifier: workspace:*
         version: link:../../../../libs/platform/shared/fin-data
@@ -516,6 +607,9 @@ importers:
       tools-test-isolated:
         specifier: workspace:*
         version: link:../../../../../tools/test/isolated
+      web-shared-telemetry:
+        specifier: workspace:*
+        version: link:../../../../../libs/web/shared/telemetry
 
   apps/web/ui/chat/e2e:
     devDependencies:
@@ -583,6 +677,9 @@ importers:
       react-dom:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
+      web-shared-telemetry:
+        specifier: workspace:*
+        version: link:../../../../../libs/web/shared/telemetry
     devDependencies:
       '@types/react':
         specifier: 19.3.0
@@ -697,6 +794,9 @@ importers:
       platform-shared-tracing:
         specifier: workspace:*
         version: link:../platform/shared/tracing
+      runtime-agnostic-shared-model-contracts:
+        specifier: workspace:*
+        version: link:../runtime-agnostic/shared/model-contracts
     devDependencies:
       tools-lint:
         specifier: workspace:*
@@ -710,6 +810,59 @@ importers:
       tools-test-isolated:
         specifier: workspace:*
         version: link:../../tools/test/isolated
+
+  libs/platform/shared/bedrock:
+    dependencies:
+      '@aws-sdk/client-bedrock-runtime':
+        specifier: 'catalog:'
+        version: 3.1166.0
+      platform-shared-tracing:
+        specifier: workspace:*
+        version: link:../tracing
+      runtime-agnostic-shared-model-contracts:
+        specifier: workspace:*
+        version: link:../../../runtime-agnostic/shared/model-contracts
+    devDependencies:
+      tools-lint:
+        specifier: workspace:*
+        version: link:../../../../tools/lint
+      tools-observability:
+        specifier: workspace:*
+        version: link:../../../../tools/observability
+      tools-test-isolated:
+        specifier: workspace:*
+        version: link:../../../../tools/test/isolated
+
+  libs/platform/shared/chat-data:
+    dependencies:
+      drizzle-orm:
+        specifier: 'catalog:'
+        version: 0.45.4(@opentelemetry/api@1.10.0)(@types/pg@8.23.1)(pg@8.23.1)
+      platform-shared-iam-data:
+        specifier: workspace:*
+        version: link:../iam-data
+      platform-shared-postgres:
+        specifier: workspace:*
+        version: link:../postgres
+      runtime-agnostic-shared-data-contracts:
+        specifier: workspace:*
+        version: link:../../../runtime-agnostic/shared/data-contracts
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
+    devDependencies:
+      platform-shared-logging:
+        specifier: workspace:*
+        version: link:../logging
+      tools-lint:
+        specifier: workspace:*
+        version: link:../../../../tools/lint
+      tools-schema:
+        specifier: workspace:*
+        version: link:../../../../tools/schema
+      tools-test-isolated:
+        specifier: workspace:*
+        version: link:../../../../tools/test/isolated
 
   libs/platform/shared/fin-data:
     dependencies:
@@ -878,6 +1031,9 @@ importers:
 
   libs/runtime-agnostic/chat/contracts:
     dependencies:
+      runtime-agnostic-shared-data-contracts:
+        specifier: workspace:*
+        version: link:../../shared/data-contracts
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -902,6 +1058,28 @@ importers:
         specifier: workspace:*
         version: link:../../../../tools/test/isolated
 
+  libs/runtime-agnostic/shared/model-contracts:
+    devDependencies:
+      tools-lint:
+        specifier: workspace:*
+        version: link:../../../../tools/lint
+      tools-test-isolated:
+        specifier: workspace:*
+        version: link:../../../../tools/test/isolated
+
+  libs/runtime-agnostic/shared/telemetry-contracts:
+    dependencies:
+      zod:
+        specifier: 'catalog:'
+        version: 4.6.6
+    devDependencies:
+      tools-lint:
+        specifier: workspace:*
+        version: link:../../../../tools/lint
+      tools-test-isolated:
+        specifier: workspace:*
+        version: link:../../../../tools/test/isolated
+
   libs/web/pages/chat:
     dependencies:
       design-system:
@@ -910,6 +1088,9 @@ importers:
       runtime-agnostic-chat-contracts:
         specifier: workspace:*
         version: link:../../../runtime-agnostic/chat/contracts
+      web-shared-telemetry:
+        specifier: workspace:*
+        version: link:../../shared/telemetry
       zod:
         specifier: 'catalog:'
         version: 4.6.6
@@ -926,6 +1107,25 @@ importers:
       react-dom:
         specifier: 19.3.1
         version: 19.3.1(react@19.3.1)
+      runtime-agnostic-shared-telemetry-contracts:
+        specifier: workspace:*
+        version: link:../../../runtime-agnostic/shared/telemetry-contracts
+      tools-lint:
+        specifier: workspace:*
+        version: link:../../../../tools/lint
+      tools-test-isolated:
+        specifier: workspace:*
+        version: link:../../../../tools/test/isolated
+
+  libs/web/shared/telemetry:
+    dependencies:
+      runtime-agnostic-shared-telemetry-contracts:
+        specifier: workspace:*
+        version: link:../../../runtime-agnostic/shared/telemetry-contracts
+      web-vitals:
+        specifier: 'catalog:'
+        version: 6.2.3
+    devDependencies:
       tools-lint:
         specifier: workspace:*
         version: link:../../../../tools/lint
@@ -1043,6 +1243,9 @@ importers:
       '@aws-sdk/client-ssm':
         specifier: 'catalog:'
         version: 3.1166.0
+      '@modelcontextprotocol/sdk':
+        specifier: 'catalog:'
+        version: 1.32.1(supports-color@8.1.1)(zod@4.6.6)
       aws-cdk-lib:
         specifier: 'catalog:'
         version: 2.276.0(constructs@10.8.1)
@@ -1312,6 +1515,10 @@ packages:
     resolution: {integrity: sha512-OHlfkNzDFjYnwNPABhwAkDTUi0HPjfsKUHJDR0bSMORpCXNzRpInPCNCIT08xKDhjaPlcLJ+2Av+Sk7hHnuC8A==}
     engines: {node: '>=20.0.0'}
 
+  '@aws-sdk/client-bedrock-runtime@3.1166.0':
+    resolution: {integrity: sha512-SUp9mKkMzYQc/Sh6JWnwvOdTayoV0/oqgQBr1DMwsFTILiyq+HU+Lb1Zuv0JMSxTcbYOiQzMDZ5uT+5LRrHt7Q==}
+    engines: {node: '>=20.0.0'}
+
   '@aws-sdk/client-budgets@3.1166.0':
     resolution: {integrity: sha512-JHf/I+jSf+eBxX+w7+4MBaIDpXdmf6CZ4BYwD6Eg3goacbImgcQdQVuIqYWxC0UZ+0nzRRdjfjXKCz4qY0AwdA==}
     engines: {node: '>=20.0.0'}
@@ -1372,9 +1579,21 @@ packages:
     resolution: {integrity: sha512-duLeE3xlf0viHeH+1RM4z5duR3b32BCZTWVMu+MbxFPjQBxy7hmIGEqt5hekuFPRuXoyhMovjNl+PNNsb5oiGQ==}
     engines: {node: '>=20.0.0'}
 
+  '@aws-sdk/eventstream-handler-node@3.972.42':
+    resolution: {integrity: sha512-YVB1wrpE1WF8NvMpaRyhwm9XBYl3HTbPNEIgybi0b0XpmBrJ7Y3Y/drbxh9qAVMbR+0hcwM63GPWzhOVRuerfg==}
+    engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/middleware-eventstream@3.972.38':
+    resolution: {integrity: sha512-4K6FDz2BxH3rve8Hw/8uApWXKCuKKMeYKzY23PoiGqUBWaA23eAy+GzW9aoG3Cm7HqgYzqkljl3ECJRJCxGs7g==}
+    engines: {node: '>=20.0.0'}
+
   '@aws-sdk/middleware-sdk-s3@3.972.89':
     resolution: {integrity: sha512-Lem2/ZT1eOicVATBukPRPm2S4JAmrTEkP3/dnJE9iTeyqIKqsJF2j04f5L0o+rrZIrwR13swiQMdzcE5jXRzNA==}
     engines: {node: '>=20.0.0'}
+
+  '@aws-sdk/middleware-websocket@3.972.66':
+    resolution: {integrity: sha512-feGNDB15ZgqX4DTsUykkgj7d8hzfzx03v80EIyRA1FTbsbAJQKxYB50kRbrrpE5WeFaWhgk+p5YHlsoyXrI2/g==}
+    engines: {node: '>= 14.0.0'}
 
   '@aws-sdk/nested-clients@3.998.3':
     resolution: {integrity: sha512-acHTTzMB13CU6dU4sxABYExMI3PQM2zStWH2MiUwJp/7QKTrLg2f7mbzSXoegW2kYOk2tdqQYagsZrWB8Xv7eA==}
@@ -6873,6 +7092,9 @@ packages:
   wcwidth@1.0.1:
     resolution: {integrity: sha512-XHPEwS0q6TaxcvG85+8EYkbiCux2XtWG2mkc47Ng2A77BQu9+DqIOJldST4HgPkuea7dvKSj5VgX3P1d4rW8Tg==}
 
+  web-vitals@6.2.3:
+    resolution: {integrity: sha512-Dmy+vdO1UPMqXiAtZSNayhl4f794Bxfd94W4HIj2HlYtczEQfEOon969memlcpcHrTuOKLa5baFjX7WbgmOq+A==}
+
   webdriver-bidi-protocol@1.0.2:
     resolution: {integrity: sha512-nghazPI+J5RrLZ+qb6vMjC6l1/tnwqr2muVEax4Ufd6eIdcjeqNnhLsAxTG9s+7Zf4umgf0DrEwDC8CoU91nAA==}
 
@@ -7126,6 +7348,21 @@ snapshots:
       '@smithy/types': 4.20.0
       tslib: 2.8.1
 
+  '@aws-sdk/client-bedrock-runtime@3.1166.0':
+    dependencies:
+      '@aws-sdk/core': 3.981.0
+      '@aws-sdk/credential-provider-node': 3.972.96
+      '@aws-sdk/eventstream-handler-node': 3.972.42
+      '@aws-sdk/middleware-eventstream': 3.972.38
+      '@aws-sdk/middleware-websocket': 3.972.66
+      '@aws-sdk/token-providers': 3.1166.0
+      '@aws-sdk/types': 3.975.1
+      '@smithy/core': 3.40.0
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/node-http-handler': 4.14.2
+      '@smithy/types': 4.20.0
+      tslib: 2.8.1
+
   '@aws-sdk/client-budgets@3.1166.0':
     dependencies:
       '@aws-sdk/core': 3.981.0
@@ -7290,12 +7527,36 @@ snapshots:
       '@smithy/types': 4.20.0
       tslib: 2.8.1
 
+  '@aws-sdk/eventstream-handler-node@3.972.42':
+    dependencies:
+      '@aws-sdk/types': 3.975.1
+      '@smithy/core': 3.40.0
+      '@smithy/types': 4.20.0
+      tslib: 2.8.1
+
+  '@aws-sdk/middleware-eventstream@3.972.38':
+    dependencies:
+      '@aws-sdk/types': 3.975.1
+      '@smithy/core': 3.40.0
+      '@smithy/types': 4.20.0
+      tslib: 2.8.1
+
   '@aws-sdk/middleware-sdk-s3@3.972.89':
     dependencies:
       '@aws-sdk/core': 3.981.0
       '@aws-sdk/signature-v4-multi-region': 3.996.52
       '@aws-sdk/types': 3.975.1
       '@smithy/core': 3.40.0
+      '@smithy/types': 4.20.0
+      tslib: 2.8.1
+
+  '@aws-sdk/middleware-websocket@3.972.66':
+    dependencies:
+      '@aws-sdk/core': 3.981.0
+      '@aws-sdk/types': 3.975.1
+      '@smithy/core': 3.40.0
+      '@smithy/fetch-http-handler': 5.8.1
+      '@smithy/signature-v4': 5.7.5
       '@smithy/types': 4.20.0
       tslib: 2.8.1
 
@@ -9265,6 +9526,28 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  '@modelcontextprotocol/sdk@1.32.1(supports-color@8.1.1)(zod@4.6.6)':
+    dependencies:
+      '@hono/node-server': 2.1.8(hono@4.13.18)
+      ajv: 8.20.0
+      ajv-formats: 3.0.1
+      content-type: 1.0.5
+      cors: 2.8.6
+      cross-spawn: 7.0.6
+      eventsource: 3.0.7
+      eventsource-parser: 3.1.1
+      express: 5.3.0(supports-color@8.1.1)
+      express-rate-limit: 8.7.1(express@5.3.0(supports-color@8.1.1))(supports-color@8.1.1)
+      hono: 4.13.18
+      jose: 6.2.12
+      json-schema-typed: 8.0.2
+      pkce-challenge: 5.0.1
+      raw-body: 3.0.2
+      zod: 4.6.6
+      zod-to-json-schema: 3.25.2(zod@4.6.6)
+    transitivePeerDependencies:
+      - supports-color
+
   '@module-federation/dts-plugin@2.9.3(typescript@7.0.2)':
     dependencies:
       '@module-federation/error-codes': 2.9.3
@@ -10705,6 +10988,20 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  body-parser@2.4.0(supports-color@8.1.1):
+    dependencies:
+      bytes: 3.1.2
+      content-type: 2.1.0
+      debug: 4.4.3(supports-color@8.1.1)
+      http-errors: 2.0.1
+      iconv-lite: 0.7.3
+      on-finished: 2.4.1
+      qs: 6.16.1
+      raw-body: 3.0.2
+      type-is: 2.1.0
+    transitivePeerDependencies:
+      - supports-color
+
   bowser@2.15.0: {}
 
   brace-expansion@1.1.21:
@@ -11556,6 +11853,14 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  express-rate-limit@8.7.1(express@5.3.0(supports-color@8.1.1))(supports-color@8.1.1):
+    dependencies:
+      debug: 4.4.3(supports-color@8.1.1)
+      express: 5.3.0(supports-color@8.1.1)
+      ip-address: 10.7.4
+    transitivePeerDependencies:
+      - supports-color
+
   express@4.22.3(supports-color@7.2.0):
     dependencies:
       accepts: 1.3.8
@@ -11625,6 +11930,39 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  express@5.3.0(supports-color@8.1.1):
+    dependencies:
+      accepts: 2.0.0
+      body-parser: 2.4.0(supports-color@8.1.1)
+      content-disposition: 2.0.1
+      content-type: 2.1.0
+      cookie: 0.7.2
+      cookie-signature: 1.2.2
+      debug: 4.4.3(supports-color@8.1.1)
+      depd: 2.0.0
+      encodeurl: 2.0.0
+      escape-html: 1.0.3
+      etag: 1.8.1
+      finalhandler: 2.1.1(supports-color@8.1.1)
+      fresh: 2.0.0
+      http-errors: 2.0.1
+      merge-descriptors: 2.0.0
+      mime-types: 3.0.2
+      on-finished: 2.4.1
+      once: 1.4.0
+      parseurl: 1.3.3
+      proxy-addr: 2.0.8
+      qs: 6.16.1
+      range-parser: 1.3.0
+      router: 2.2.0(supports-color@8.1.1)
+      send: 1.2.1(supports-color@8.1.1)
+      serve-static: 2.2.1(supports-color@8.1.1)
+      statuses: 2.0.2
+      type-is: 2.1.0
+      vary: 1.1.2
+    transitivePeerDependencies:
+      - supports-color
+
   fast-deep-equal@3.1.3: {}
 
   fast-fifo@1.3.2: {}
@@ -11674,6 +12012,17 @@ snapshots:
   finalhandler@2.1.1(supports-color@7.2.0):
     dependencies:
       debug: 4.4.3(supports-color@7.2.0)
+      encodeurl: 2.0.0
+      escape-html: 1.0.3
+      on-finished: 2.4.1
+      parseurl: 1.3.3
+      statuses: 2.0.2
+    transitivePeerDependencies:
+      - supports-color
+
+  finalhandler@2.1.1(supports-color@8.1.1):
+    dependencies:
+      debug: 4.4.3(supports-color@8.1.1)
       encodeurl: 2.0.0
       escape-html: 1.0.3
       on-finished: 2.4.1
@@ -13267,6 +13616,16 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  router@2.2.0(supports-color@8.1.1):
+    dependencies:
+      debug: 4.4.3(supports-color@8.1.1)
+      depd: 2.0.0
+      is-promise: 4.0.0
+      parseurl: 1.3.3
+      path-to-regexp: 8.4.2
+    transitivePeerDependencies:
+      - supports-color
+
   run-applescript@7.0.0: {}
 
   run-async@2.4.1: {}
@@ -13354,6 +13713,22 @@ snapshots:
     transitivePeerDependencies:
       - supports-color
 
+  send@1.2.1(supports-color@8.1.1):
+    dependencies:
+      debug: 4.4.3(supports-color@8.1.1)
+      encodeurl: 2.0.0
+      escape-html: 1.0.3
+      etag: 1.8.1
+      fresh: 2.0.0
+      http-errors: 2.0.1
+      mime-types: 3.0.2
+      ms: 2.1.3
+      on-finished: 2.4.1
+      range-parser: 1.3.0
+      statuses: 2.0.2
+    transitivePeerDependencies:
+      - supports-color
+
   sentry@0.49.0: {}
 
   seroval-plugins@1.6.11(seroval@1.6.11):
@@ -13377,6 +13752,15 @@ snapshots:
       escape-html: 1.0.3
       parseurl: 1.3.3
       send: 1.2.1(supports-color@7.2.0)
+    transitivePeerDependencies:
+      - supports-color
+
+  serve-static@2.2.1(supports-color@8.1.1):
+    dependencies:
+      encodeurl: 2.0.0
+      escape-html: 1.0.3
+      parseurl: 1.3.3
+      send: 1.2.1(supports-color@8.1.1)
     transitivePeerDependencies:
       - supports-color
 
@@ -14028,6 +14412,8 @@ snapshots:
   wcwidth@1.0.1:
     dependencies:
       defaults: 1.0.4
+
+  web-vitals@6.2.3: {}
 
   webdriver-bidi-protocol@1.0.2: {}
 

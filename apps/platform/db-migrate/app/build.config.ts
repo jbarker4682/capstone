@@ -1,6 +1,5 @@
-import { finDomain } from 'platform-shared-fin-data';
-import { iamDomain } from 'platform-shared-iam-data';
 import { defineBuildConfig } from 'tools-build';
+import { REGISTERED_DOMAINS } from './src/commands.ts';
 
 export const config = defineBuildConfig({
   // The CLI and the Lambda handler share one build; importing lambda-handler.js never runs the CLI (spec 013 P6)
@@ -10,5 +9,5 @@ export const config = defineBuildConfig({
   // pg loads pg-native only in forced native mode, which this job never uses (ADR 0032)
   external: ['pg-native'],
   // Each domain's migrations beside main.js, where migrate reads them; the built job never reads a source folder
-  files: [iamDomain, finDomain].map((domain) => ({ from: domain.migrations, to: `migrations/${domain.name}` })),
+  files: REGISTERED_DOMAINS.map((domain) => ({ from: domain.migrations, to: `migrations/${domain.name}` })),
 });

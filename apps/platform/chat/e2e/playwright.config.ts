@@ -1,15 +1,12 @@
 import { createE2EConfig } from 'tools-test-e2e/config';
-import { SERVICE_SETTINGS } from './tests/e2e/service-settings.ts';
+import { CHAT_MAIN, CHAT_PORT, chatSettings, commandSettings, DATA_MCP_MAIN, DATA_MCP_PORT, dataMcpSettings, MODEL_PORT } from './tests/e2e/service-settings.ts';
 
-const settings = Object.entries(SERVICE_SETTINGS)
-  .map(([name, value]) => `${name}=${value}`)
-  .join(' ');
-
-// The built service, as it would run in production; 4360 keeps clear of the test CDN (4350) and the default 3000
+// The built services, as they would run in production, on the database and secrets with-postgres made for this run,
+// with the fake model answering from the scripted replies
 export default createE2EConfig({
-  webServer: {
-    command: `${settings} PORT=4360 node ../../../../dist/apps/platform/chat/app/main.js`,
-    port: 4360,
-    readyPath: '/health',
-  },
+  webServer: { command: `${commandSettings(chatSettings(CHAT_PORT))} node ${CHAT_MAIN}`, port: CHAT_PORT, readyPath: '/health' },
+  services: [
+    { command: `${commandSettings(dataMcpSettings())} node ${DATA_MCP_MAIN}`, port: DATA_MCP_PORT, readyPath: '/health' },
+    { command: `fake-ollama --replies fixtures/model-replies.json --port ${MODEL_PORT}`, port: MODEL_PORT, readyPath: '/' },
+  ],
 });

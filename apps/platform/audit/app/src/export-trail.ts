@@ -1,3 +1,4 @@
+import { auditChat } from 'platform-shared-chat-data';
 import { auditFin } from 'platform-shared-fin-data';
 import { auditIam } from 'platform-shared-iam-data';
 import type { Queryable } from 'platform-shared-postgres';
@@ -15,7 +16,9 @@ export async function exportTrail(tx: Queryable, args: ExportArgs): Promise<Audi
     // A record id can match a row of another fin table too; --expense names an expense
     return (await auditFin(tx, args.selector)).filter((event) => event.table === 'expenses');
   }
-  const events = [...(await auditIam(tx, args.selector)), ...(await auditFin(tx, args.selector))];
+  // A conversation and its turns are chat's records only, as an expense is fin's
+  if (args.by === 'conversation') return auditChat(tx, args.selector);
+  const events = [...(await auditIam(tx, args.selector)), ...(await auditFin(tx, args.selector)), ...(await auditChat(tx, args.selector))];
   const tableOf = (event: AuditEvent) => `${event.schema}.${event.table}`;
   return events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || tableOf(a).localeCompare(tableOf(b)));
 }

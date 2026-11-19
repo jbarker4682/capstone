@@ -18,6 +18,8 @@ cmd_matches "${s}git[[:space:]]+clean([[:space:]]|$)" && reason 'git clean'
 cmd_matches "${s}git[[:space:]]+commit([[:space:]].*)?[[:space:]]--amend([[:space:]]|$)" && reason 'git commit --amend'
 cmd_matches "${s}git[[:space:]]+commit([[:space:]].*)?[[:space:]]--no-verify([[:space:]]|$)" && reason 'git commit --no-verify'
 cmd_matches 'review\.js[[:space:]]+(critique-skip|pr-skip)([[:space:]]|$)' && reason 'critique-skip / pr-skip are owner-only'
+# Only the owner records an approval (ADR 0072): agents may run approval.sh code, never record or approve.
+cmd_matches "${s}((bash|sh)[[:space:]]+)?([^[:space:];&|]*/)?(\.agents/bin/approve|approval\.sh[[:space:]]+(record|approve))([[:space:]]|$)" && reason 'approvals are recorded only by the owner (ADR 0072)'
 # It rewrites the Nx block of the agents' rules files, which docs/ai-workflow/nx.md now holds (ADR 0066).
 cmd_matches '(^|[[:space:]/])nx[[:space:]]+configure-ai-agents([[:space:]]|$)' && reason 'nx configure-ai-agents rewrites the agent rules files'
 allow

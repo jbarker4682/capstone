@@ -42,5 +42,5 @@ BEGIN
   RETURN NULL;
 END
 $$;
-GRANT INSERT ("topic") ON "fxt"."notes" TO "fxt_writer";
-GRANT UPDATE ("topic") ON "fxt"."notes" TO "fxt_writer";
+GRANT INSERT ("topic") ON "fxt"."notes" TO "fxt_wrtr_grp";
+GRANT UPDATE ("topic") ON "fxt"."notes" TO "fxt_wrtr_grp";

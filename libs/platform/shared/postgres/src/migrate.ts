@@ -2,6 +2,7 @@ import type { Database, Queryable } from './database.ts';
 import { MigrationError } from './errors.ts';
 import { compareHistory, readMigrations, type AppliedMigration } from './migration-files.ts';
 import { quoteIdent } from './quote.ts';
+import { DB_MIGRATOR_BASE, groupName, roleBase } from './role-names.ts';
 import { withSettings, type Settings } from './settings.ts';
 import { compiledStatement, fileStatement, sql } from './sql.ts';
 
@@ -33,8 +34,14 @@ export interface MigrateOptions {
   readonly extensions: readonly string[];
 }
 
-/** The group role every tenant's migrator login belongs to (spec 011 contracts/roles.md). */
-export const DB_MIGRATOR_GROUP = 'db_migrator';
+/** The group role every tenant's migrator login belongs to (spec 011 contracts/roles.md, ADR 0070). */
+export const DB_MIGRATOR_GROUP = groupName(DB_MIGRATOR_BASE);
+
+/**
+ * The platform group that reads every user's rows, every history table and the migration history (ADR 0038,
+ * ADR 0073). No domain owns it: every bootstrap creates it, and `migrate()` grants it its `sys` reads.
+ */
+export const AUDIT_READER = groupName(roleBase('audit', 'reader'));
 
 const DOMAIN = /^[a-z]{3,4}$/;
 // An extension name is part of the statement text (CREATE EXTENSION takes no parameters), so only plain names pass
@@ -133,6 +140,11 @@ async function createHistory(tx: Queryable): Promise<void> {
     CREATE TRIGGER schema_migrations_refuse_truncate BEFORE TRUNCATE ON sys.schema_migrations
       FOR EACH STATEMENT EXECUTE FUNCTION sys.refuse_change()
   `);
+  // The migrator owns sys, so the audit group's reads are granted here, once, when the history is created; the RDS
+  // admin that runs the bootstrap does not own sys and cannot grant on it
+  const auditReader = quoteIdent(AUDIT_READER);
+  await tx.execute(compiledStatement(`GRANT USAGE ON SCHEMA sys TO ${auditReader}`, []));
+  await tx.execute(compiledStatement(`GRANT SELECT ON sys.schema_migrations TO ${auditReader}`, []));
 }
 
 /**

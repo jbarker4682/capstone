@@ -1,8 +1,9 @@
 import { resolve } from 'node:path';
+import { DB_MIGRATOR_BASE, loginName } from 'platform-shared-postgres';
 import { readConfig, readSetting, type Setting } from '../config.ts';
 
 const ADMIN = 'postgres://postgres@db.example:5432/postgres';
-const MIGRATOR = 'postgres://acme_migrator@db.example:5432/acme';
+const MIGRATOR = `postgres://${loginName('acme', DB_MIGRATOR_BASE)}@db.example:5432/acme`;
 
 describe('readConfig', () => {
   it('reads only the settings each command uses', () => {

@@ -2,11 +2,15 @@
   "migrations": [
     {
       "file": "0000_create_fxt_notes_table.sql",
-      "sha256": "51c5a367aa615578f72ccb1f89ff05b2eae5417fb14b7fda7938e519a6faef57"
+      "sha256": "a98d67e30e78e543c5b53bdf78a5ebf3b7db1205797503bac8cff1f51723856a"
     },
     {
       "file": "0001_add_topic_column_to_fxt_notes_table_and_alter_fxt_notes_table.sql",
-      "sha256": "c79ab1852807303fb2ec1078b870ed7842a93578c595a2a15df8adaa0fbd7e90"
+      "sha256": "7c46e7ed023d0acdc4d28fda03415493597b9e5049b0be9a2afac6370cb1c9c7"
+    },
+    {
+      "file": "0002_update_fxt_notes_table_helpers.sql",
+      "sha256": "7d9208f1b90b587466ba324b54087ce32a9c3a9a55926babd3007a654b33dc96"
     }
   ],
   "helpers": [
@@ -14,49 +18,49 @@
       "key": {
         "kind": "schema-usage",
         "schema": "fxt",
-        "role": "audit_reader"
+        "role": "audit_rdr_grp"
       },
-      "sha256": "d899e9443248c16ab3ea8441dea29cf32898539811a1142604fac962e234a4fd"
+      "sha256": "86f04eb7f7a9c845a9d2c8dd9e17e390c37122b52772c3d7752bfa456d752863"
     },
     {
       "key": {
         "kind": "schema-usage",
         "schema": "fxt",
-        "role": "fxt_reader"
+        "role": "fxt_rdr_grp"
       },
-      "sha256": "085566e992f4e8d1754162a57dd0ecf1e0bca54d294758c710b9f8c027965d20"
+      "sha256": "590de411b0d7415f97afbb2b1b1ba05fee2b6bdac2f509cd86120b317de7d536"
     },
     {
       "key": {
         "kind": "schema-usage",
         "schema": "fxt",
-        "role": "fxt_writer"
+        "role": "fxt_wrtr_grp"
       },
-      "sha256": "2f98b69550a4633c6ec9474f0cd566b3ac0f8b2b0c31137cf30c24207b187185"
+      "sha256": "1903c2638350f3bd028981e38f20c7a3f765d34f8de93511708ad0a545d98340"
     },
     {
       "key": {
         "kind": "schema-usage",
         "schema": "sys",
-        "role": "audit_reader"
+        "role": "audit_rdr_grp"
       },
-      "sha256": "3187da012ebe41852ed8a7b6568ea1e579e85c52a89b8995e84109497bb858a3"
+      "sha256": "a18444bd90d48aab5de379f9771d613f0ecb0c30d933efaa05780161f9641e18"
     },
     {
       "key": {
         "kind": "schema-usage",
         "schema": "sys",
-        "role": "fxt_reader"
+        "role": "fxt_rdr_grp"
       },
-      "sha256": "3c389f777411bd76c08eaebae76f3fecb5451d8b8788f2a98fdaf73c30edb3fc"
+      "sha256": "977eecd10787ca0b4c4f0d7cb91b88717e1b1528b8b084e23cdd60c4ceddbd63"
     },
     {
       "key": {
         "kind": "schema-usage",
         "schema": "sys",
-        "role": "fxt_writer"
+        "role": "fxt_wrtr_grp"
       },
-      "sha256": "5e41e5c928c9686ba1fc00e19215b7cfe28329bb120affa418d60f03031c011c"
+      "sha256": "dfa91a3f32ff60a46dbfbf8858168ac32ce65e800501f3ce3445cd2e04bf13c8"
     }
   ],
   "tables": [
@@ -311,7 +315,7 @@
             "as": "permissive",
             "for": "select",
             "to": [
-              "audit_reader"
+              "audit_rdr_grp"
             ],
             "using": "true",
             "withCheck": null
@@ -321,7 +325,7 @@
             "as": "permissive",
             "for": "insert",
             "to": [
-              "db_migrator"
+              "db_mgrtr_grp"
             ],
             "using": null,
             "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
@@ -331,7 +335,7 @@
             "as": "permissive",
             "for": "select",
             "to": [
-              "fxt_reader"
+              "fxt_rdr_grp"
             ],
             "using": "owner_user_id = current_setting('ctx.user_id')::uuid",
             "withCheck": null
@@ -371,20 +375,20 @@
             "kind": "table-grant",
             "schema": "fxt",
             "table": "note_changes",
-            "role": "audit_reader",
+            "role": "audit_rdr_grp",
             "privilege": "select"
           },
-          "sha256": "62763fb172738e729af86f51ded4df8b1686876cd6a76a5b1d7d3a060c38c65b"
+          "sha256": "4748afe9dae5027813eaaf2a05acda217c2a0cfb91cd99f9a9bf74ad151ecdf1"
         },
         {
           "key": {
             "kind": "table-grant",
             "schema": "fxt",
             "table": "note_changes",
-            "role": "fxt_reader",
+            "role": "fxt_rdr_grp",
             "privilege": "select"
           },
-          "sha256": "2bc13d1e7965dd6da3ba3ef7bd58da828190c5b04581158c87076038bf202e45"
+          "sha256": "6901124e107ea08ad3fc6144ea457479996da1740f62420b78cf23c0baa4e4a6"
         }
       ]
     },
@@ -728,7 +732,7 @@
             "as": "permissive",
             "for": "select",
             "to": [
-              "audit_reader"
+              "audit_rdr_grp"
             ],
             "using": "true",
             "withCheck": null
@@ -738,7 +742,7 @@
             "as": "permissive",
             "for": "insert",
             "to": [
-              "fxt_writer"
+              "fxt_wrtr_grp"
             ],
             "using": null,
             "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
@@ -748,7 +752,7 @@
             "as": "permissive",
             "for": "select",
             "to": [
-              "fxt_writer"
+              "fxt_wrtr_grp"
             ],
             "using": "owner_user_id = current_setting('ctx.user_id')::uuid",
             "withCheck": null
@@ -758,7 +762,7 @@
             "as": "permissive",
             "for": "select",
             "to": [
-              "fxt_reader"
+              "fxt_rdr_grp"
             ],
             "using": "owner_user_id = current_setting('ctx.user_id')::uuid AND deleted_at IS NULL",
             "withCheck": null
@@ -768,7 +772,7 @@
             "as": "permissive",
             "for": "update",
             "to": [
-              "fxt_writer"
+              "fxt_wrtr_grp"
             ],
             "using": "owner_user_id = current_setting('ctx.user_id')::uuid",
             "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
@@ -800,7 +804,7 @@
             "schema": "fxt",
             "name": "notes_set_updated"
           },
-          "sha256": "7fa22bf7042bf890bf135d99c833c9a39ed70f3192a8f0e9fdc7c2077a439796"
+          "sha256": "24d9ea1f510cb76e7aa7b30498965b5660c1ada650259dfe765c61df4c1392fc"
         },
         {
           "key": {
@@ -817,7 +821,7 @@
             "schema": "fxt",
             "name": "notes_soft_delete"
           },
-          "sha256": "4a3ba6e0d85660b84d018fe1be327090cd2aac1f635adbc224c731789316271b"
+          "sha256": "d97b8489bd5622773f78d64ecb20961edc8305e6703d1a6ed463a53e1695caa0"
         },
         {
           "key": {
@@ -859,85 +863,85 @@
             "kind": "table-grant",
             "schema": "fxt",
             "table": "notes",
-            "role": "fxt_reader",
+            "role": "fxt_rdr_grp",
             "privilege": "select"
           },
-          "sha256": "d9c5dd645cac8268105dbec95bb898cbea0875a004a47edce06cb629a9ea4446"
+          "sha256": "855942b14e28cf7ed9f95ea2cd014251af689793a588e85acc8c1b02dea9655a"
         },
         {
           "key": {
             "kind": "table-grant",
             "schema": "fxt",
             "table": "notes",
-            "role": "fxt_writer",
+            "role": "fxt_wrtr_grp",
             "privilege": "select"
           },
-          "sha256": "c2aa08b2a7ae4c1a44012dd1e99726b4a3d4ae781782d2245b47e77bfd0f7bf8"
+          "sha256": "d89f9dd13b5776915953c9cab59e7cf3e1be9f6b3e2eb20933f78b29acf466a3"
         },
         {
           "key": {
             "kind": "column-grant",
             "schema": "fxt",
             "table": "notes",
-            "role": "fxt_writer",
+            "role": "fxt_wrtr_grp",
             "privilege": "insert",
             "column": "body"
           },
-          "sha256": "1989a91f8730a367a7990bc769f65f3196d61e9907f264de20629504a36855f4"
+          "sha256": "cbf089b5679d418b4c7d224811b8489d3627ad8e7f17cb362e99a581db466574"
         },
         {
           "key": {
             "kind": "column-grant",
             "schema": "fxt",
             "table": "notes",
-            "role": "fxt_writer",
+            "role": "fxt_wrtr_grp",
             "privilege": "insert",
             "column": "topic"
           },
-          "sha256": "8fe10a6c8079326215246c743499c2ddaf0cc6f2be101cd15b7caaab29b1aad6"
+          "sha256": "06e3a0945631fb9e2ae57b8f16ff2f2b068d39f55f92c9e6e29d774ea050a296"
         },
         {
           "key": {
             "kind": "column-grant",
             "schema": "fxt",
             "table": "notes",
-            "role": "fxt_writer",
+            "role": "fxt_wrtr_grp",
             "privilege": "update",
             "column": "body"
           },
-          "sha256": "6bee12742a28292780a71d8316f12ef01303b5e869d67c8fc113ea7e5d4aa881"
+          "sha256": "e00a65870c22ba187cc81632c82daa0d75fe5b2b420051220efbd7244e7b6b47"
         },
         {
           "key": {
             "kind": "column-grant",
             "schema": "fxt",
             "table": "notes",
-            "role": "fxt_writer",
+            "role": "fxt_wrtr_grp",
             "privilege": "update",
             "column": "topic"
           },
-          "sha256": "f7295af754d715849d09b83ddaa91ddd5a0a12449dee959e6d4563dce7584bf5"
+          "sha256": "9869d8c0b3b8c91a00df23c5eb6d87d11780d4211f2e3e442b6554f048bb3401"
         },
         {
           "key": {
             "kind": "column-grant",
             "schema": "fxt",
             "table": "notes",
-            "role": "fxt_writer",
+            "role": "fxt_wrtr_grp",
             "privilege": "update",
             "column": "deleted_at"
           },
-          "sha256": "2bb232dc45f6768781a4def302e690beaca9efcd5f57d32c6f2b1c2c79a77872"
+          "sha256": "1852cd8b9a0b1a3e7737734166ce0df179deeaa5a97b6f46705083866b14fd33"
         },
         {
           "key": {
             "kind": "table-grant",
             "schema": "fxt",
             "table": "notes",
-            "role": "audit_reader",
+            "role": "audit_rdr_grp",
             "privilege": "select"
           },
-          "sha256": "b240db658584ff07dab7d7a91710f2f879316b8d50f46d19af9563b680dbefb9"
+          "sha256": "3a4a6cb8dc744f12225817a8daf22d1c1ae16f14f8139b2b2bfbb0d7d2b17e11"
         },
         {
           "key": {
@@ -945,7 +949,7 @@
             "schema": "fxt",
             "name": "note_record_change"
           },
-          "sha256": "319ec4ca6d40e46baa03d70a24f1f0aca8ff5ebc34079eabc5ab803d06d2a00a"
+          "sha256": "9e0ba3f808d7d23f3daf8c42952d5b8506878f8dedc36e98304ff88feab65074"
         },
         {
           "key": {

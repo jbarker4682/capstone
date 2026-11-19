@@ -1,5 +1,5 @@
 {
-  "id": "8850991b-d78c-45b3-ba72-68b331959244",
+  "id": "717d4261-4a5d-46c8-84b9-bf90e4589cfd",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -202,7 +202,7 @@
           "as": "PERMISSIVE",
           "for": "SELECT",
           "to": [
-            "audit_reader"
+            "audit_rdr_grp"
           ],
           "using": "true"
         },
@@ -211,7 +211,7 @@
           "as": "PERMISSIVE",
           "for": "INSERT",
           "to": [
-            "db_migrator"
+            "db_mgrtr_grp"
           ],
           "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
         },
@@ -220,7 +220,7 @@
           "as": "PERMISSIVE",
           "for": "SELECT",
           "to": [
-            "fxt_reader"
+            "fxt_rdr_grp"
           ],
           "using": "owner_user_id = current_setting('ctx.user_id')::uuid"
         }
@@ -485,7 +485,7 @@
           "as": "PERMISSIVE",
           "for": "SELECT",
           "to": [
-            "fxt_reader"
+            "fxt_rdr_grp"
           ],
           "using": "owner_user_id = current_setting('ctx.user_id')::uuid AND deleted_at IS NULL"
         },
@@ -494,7 +494,7 @@
           "as": "PERMISSIVE",
           "for": "SELECT",
           "to": [
-            "fxt_writer"
+            "fxt_wrtr_grp"
           ],
           "using": "owner_user_id = current_setting('ctx.user_id')::uuid"
         },
@@ -503,7 +503,7 @@
           "as": "PERMISSIVE",
           "for": "INSERT",
           "to": [
-            "fxt_writer"
+            "fxt_wrtr_grp"
           ],
           "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
         },
@@ -512,7 +512,7 @@
           "as": "PERMISSIVE",
           "for": "UPDATE",
           "to": [
-            "fxt_writer"
+            "fxt_wrtr_grp"
           ],
           "using": "owner_user_id = current_setting('ctx.user_id')::uuid",
           "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
@@ -522,7 +522,7 @@
           "as": "PERMISSIVE",
           "for": "SELECT",
           "to": [
-            "audit_reader"
+            "audit_rdr_grp"
           ],
           "using": "true"
         }

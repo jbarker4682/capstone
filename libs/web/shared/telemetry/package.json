@@ -1,0 +1,32 @@
+{
+  "name": "web-shared-telemetry",
+  "version": "0.0.1",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "sideEffects": false,
+  "exports": {
+    ".": {
+      "types": "./.out-tsc/index.d.ts",
+      "default": "./src/index.ts"
+    },
+    "./package.json": "./package.json"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --pretty false",
+    "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
+    "unit": "vitest run --passWithNoTests"
+  },
+  "nx": {
+    "tags": ["scope:shared", "type:data-access", "runtime:browser"]
+  },
+  "dependencies": {
+    "runtime-agnostic-shared-telemetry-contracts": "workspace:*",
+    "web-vitals": "catalog:"
+  },
+  "devDependencies": {
+    "tools-lint": "workspace:*",
+    "tools-test-isolated": "workspace:*"
+  }
+}

@@ -29,13 +29,15 @@ export function Card({ title, level = 3, kicker, children, meta }: CardProps) {
   const titleId = useId();
   const Heading = level === 2 ? 'h2' : level === 4 ? 'h4' : 'h3';
   return (
-    <section aria-labelledby={titleId} className="ds-card">
+    // An article named by its title, not a region: a page can show many cards with one title (a chat's answers), and
+    // landmarks are for the page's own areas, each named once (axe landmark-unique; spec 012 Phase 8)
+    <article aria-labelledby={titleId} className="ds-card">
       {kicker && <p className="ds-card-kicker">{kicker}</p>}
       <Heading id={titleId} className="ds-card-title">
         {title}
       </Heading>
       <div className="ds-card-body">{children}</div>
       {meta && <div className="ds-card-meta">{meta}</div>}
-    </section>
+    </article>
   );
 }

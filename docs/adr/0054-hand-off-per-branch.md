@@ -1,6 +1,7 @@
 # 0054. One hand-off per branch; issue branches stack on their parent
 
-- Status: Accepted; amended by [0060](0060-one-spec-workflow.md) (which agent writes the hand-off)
+- Status: Accepted; amended by [0060](0060-one-spec-workflow.md) (which agent writes the hand-off) and
+  [0071](0071-owner-decides-issue-branches.md) (the owner decides whether an issue gets its own branch)
 - Date: 2026-11-06
 - Source: issue #136 (its body holds the rules); refines
   [0045](0045-side-issues-branch-from-the-spec-branch.md)

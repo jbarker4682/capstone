@@ -20,7 +20,7 @@ flowchart LR
   createFunc -->|"database: 'postgres'"| setup["global-setup.ts<br/>Testcontainers starts postgres:17.11-alpine"]
   setup -->|Docker unreachable| docker["tools-test-common/docker<br/>Docker-missing message"]
   setup -->|provides admin URL| testDb["createTestDatabase()<br/>one database per test file"]
-  setup -->|provides admin URL| testTenant["createTestTenant()<br/>(test-tenant.ts)<br/>caller's bootstrap, one login per group"]
+  setup -->|provides admin URL| testTenant["createTestTenant()<br/>(test-tenant.ts)<br/>caller's bootstrap, one login per group and per orchestrator"]
 ```
 
 ## Exports
@@ -30,7 +30,8 @@ flowchart LR
 | `tools-test-isolated/unit` | `createUnitTestConfig({ environment?: 'node' \| 'dom', overrides? })`; default `node` |
 | `tools-test-isolated/functional` | `createFunctionalTestConfig({ environment?: 'browser' \| 'node', database?: 'postgres', overrides? })`; default `browser` |
 | `tools-test-isolated/css` | `cssDeclarations(css)`: each declaration with selector, attributes, value parts and `@media` conditions (CSS checks without text matching) |
-| `tools-test-isolated/postgres` | `createTestDatabase()` and `TestDatabase` (`url`, `drop()`); `createTestTenant({ groups, bootstrap })` and `TestTenant` (`name`, `logins`, `drop()`), `TenantLogin`, `TenantBootstrap`; `createRdsLikeAdmin({ groups, password? })` and `RdsLikeAdmin` (`name`, `url`, `passwordFile`, `drop()`) |
+| `tools-test-isolated/postgres` | `createTestDatabase()` and `TestDatabase` (`url`, `drop()`); `createTestTenant({ groups, orchestrations?, bootstrap, names })` and `TestTenant` (`name`, `logins`, `drop()`), `TenantLogin`, `TenantOrchestration`, `TenantBootstrap`, `TenantRoleNames`; `createRdsLikeAdmin({ groups, password? })` and `RdsLikeAdmin` (`name`, `url`, `passwordFile`, `drop()`) |
+| `tools-test-isolated/generate` | `generate(schema, { seed, overrides? })`: random data fitting the schema the test hands in; `randomSource(seed)`: seeded values (from `tools-test-common`) |
 | `tools-test-isolated/react` | `render` for browser functional tests |
 | `tools-test-isolated/browser` | `page` and `userEvent`: real browser input |
 | `tools-test-isolated` | `axe` and `configureAxe`: accessibility checks (needs a DOM) |
@@ -102,22 +103,32 @@ as the tenant's service logins and never as the superuser (spec 011 FR-034, FR-0
 
 ```ts
 // tests/functional/expenses.test.ts
-import { bootstrapTenant } from 'platform-shared-postgres';
+import { bootstrapTenant, tenantRoleNames } from 'platform-shared-postgres';
 import { createTestTenant, type TestTenant } from 'tools-test-isolated/postgres';
 
 let tenant: TestTenant;
 beforeAll(async () => {
-  tenant = await createTestTenant({ groups: ['fin_reader', 'fin_writer', 'audit_reader'], bootstrap: bootstrapTenant });
+  tenant = await createTestTenant({
+    groups: ['fin_rdr_grp', 'fin_wrtr_grp', 'audit_rdr_grp'],
+    bootstrap: bootstrapTenant,
+    names: tenantRoleNames,
+  });
 });
 afterAll(() => tenant.drop());
-// tenant.logins.migrator, tenant.logins.fin_reader, ...: each { url, passwordFile }
+// tenant.logins.db_mgrtr, tenant.logins.fin_rdr, ...: by login base, each { url, passwordFile }
 ```
 
-- The tenant name is `t_<random>`, so test files never collide. Logins are `<name>_migrator` and `<name>_<group>`.
+- The tenant name is `t` and four random base-36 characters, within the tenant name rule; the helper picks one no
+  database on the server has yet (up to five tries), so test files never collide. Logins are
+  `<name>_db_mgrtr_lgn` and `<name>_<base>_lgn` per group `<base>_grp`, and one per orchestrator.
+- `orchestrations` (optional) lists `{ base, group, members }`, as `platform-shared-iam-data`'s `orchestrationsOf`
+  gives them; the tenant then has a login for each, under `tenant.logins[base]` (ADR 0070).
 - Each login gets a random password, written to its own file (mode `0600`) in a new temporary folder. Its `url`
   holds no password; pass both to `platform-shared-postgres` as `{ url, passwordFile }`.
-- `bootstrap` is passed in, because a tool project cannot import a platform library. The helper calls it with the
-  admin URL and `{ tenant, groups, logins }` (login suffix to password); `bootstrapTenant` fits that shape.
+- `bootstrap` and `names` are passed in, because a tool project cannot import a platform library: `names` gives the
+  login bases and login names (`platform-shared-postgres`'s `tenantRoleNames`), so every name still comes from that
+  one builder. The helper calls `bootstrap` with the admin URL and `{ tenant, groups, orchestrations, logins }`
+  (login base to password); `bootstrapTenant` fits that shape.
 - `drop()` removes the tenant database, its logins, and the password folder. Group roles stay, as on a real server.
   If `bootstrap` fails, the helper cleans up the same way and rethrows.
 - Without `database: 'postgres'` it throws the same missing-option message as `createTestDatabase()`.
@@ -130,13 +141,13 @@ a superuser (spec 013 FR-014), with no `pg` import in the test.
 ```ts
 import { createRdsLikeAdmin } from 'tools-test-isolated/postgres';
 
-const admin = await createRdsLikeAdmin({ groups: ['fin_reader', 'fin_writer', 'audit_reader'] });
+const admin = await createRdsLikeAdmin({ groups: ['fin_rdr_grp', 'fin_wrtr_grp', 'audit_rdr_grp'] });
 await bootstrapTenant({ url: admin.url, passwordFile: admin.passwordFile }, options);
 await admin.drop();
 ```
 
 - The login is `t_rds_<random>`: `LOGIN NOSUPERUSER CREATEDB CREATEROLE`, `createrole_self_grant` off, and `ADMIN` on
-  `db_migrator` and the given groups, which must already exist (bootstrap one tenant as the superuser first).
+  `db_mgrtr_grp` and the given groups, which must already exist (bootstrap one tenant as the superuser first).
 - `password` is random unless given (e.g. the admin password a job's `secrets-init` wrote). It is written to
   `passwordFile` (mode `0600`); `url` holds no password and connects to the run's admin database.
 - `drop()` removes every database the login owns, each one's `<database>_*` logins, then the login and its file.
@@ -151,18 +162,36 @@ pnpm nx run tools-test-isolated:functional   # browser fixtures, then the Postgr
 
 ## Competencies
 
-Rows in [docs/competencies.md](../../../docs/competencies.md); diagrams: the overview in that file (this project has
-no diagram of its own yet, #14).
+Rows in [docs/competencies.md](../../../docs/competencies.md); diagrams: "How it fits together" above and the
+overview in that file.
 
 - Implemented:
-  - Test tools by execution model (unit, functional, e2e): Built.
+  - Test tools by execution model (unit, functional, e2e): Built. Diagram: "How it fits together" above. Row: the
+    same name in [10. Testing](../../../docs/competencies.md#10-testing).
   - Real PostgreSQL in tests (Testcontainers), with a Docker check by step: Built for local runs; its proof is open in
-    #80 (on 2026-11-13 the quickstart's `DOCKER_HOST` test did not show it failing).
-  - An RDS-like admin for tests of code that must run without a superuser: Built.
+    #80 (on 2026-11-13 the quickstart's `DOCKER_HOST` test did not show it failing). Diagram: "How it fits together"
+    above (`global-setup.ts`). Row: "Real PostgreSQL in tests (Testcontainers)" in
+    [10. Testing](../../../docs/competencies.md#10-testing).
+  - An RDS-like admin for tests of code that must run without a superuser: Built. No diagram of its own. Row:
+    "Logging and tracing test tools (span capture, log lines) and an RDS-like admin, all in tools projects" in
+    [10. Testing](../../../docs/competencies.md#10-testing).
+  - Test tenants with orchestrator logins, for the privilege-boundary tests of "Atomic writes across domains, each
+    under its own domain's writer group (unit of work)": Built (#231). Diagram: "How it fits together" above
+    (`createTestTenant`). Row: that name in [4. Data](../../../docs/competencies.md#4-data).
   - Flaky tests on CI retried once and reported (job summary, JUnit), with traces of failed browser tests: Built
-    (spec 013 Phase 4; [ADR 0065](../../../docs/adr/0065-github-actions-ci-and-cd.md)).
+    (spec 013 Phase 4; [ADR 0065](../../../docs/adr/0065-github-actions-ci-and-cd.md)). No diagram of its own. Row: "A
+    flaky task retried once on CI and recorded (annotation, job summary, `verify` text, Vitest flaky list, browser
+    traces)" in [6. Reliability (SRE)](../../../docs/competencies.md#6-reliability-sre).
+  - `tools-test-isolated/generate`, the entry point test projects import `generate` and `randomSource` from, so they
+    reach `tools-test-common` only through this tool: Built (spec 012 Phase 4a, #222). Details:
+    [tools-test-common](../common/README.md#exports). No diagram of its own. Row: "Generated test data from a
+    contract's own schema" in [10. Testing](../../../docs/competencies.md#10-testing).
 - Planned:
-  - A real proof of the Docker-missing check, locally and as a CI step that stops Docker: Backlog (#80).
+  - A real proof of the Docker-missing check, locally and as a CI step that stops Docker: Later, #80. Diagram: "How it
+    fits together" above (Docker unreachable). Row: "Real PostgreSQL in tests (Testcontainers)" in
+    [10. Testing](../../../docs/competencies.md#10-testing).
+  - `tool-unit`'s inputs do not list `src/generate.ts`, so a change to it alone may not rerun a cached unit run:
+    Later, #244 (Batch H). No diagram or row of its own.
 
 ## Terms
 
@@ -172,5 +201,12 @@ no diagram of its own yet, #14).
 - **Testcontainers:** a library that starts throwaway Docker containers for tests.
 - **Flaky test:** a test that fails and then passes on the same code.
 - **Playwright trace:** a recording of a browser test's steps, network and console, opened in Playwright's viewer.
-- **rds_superuser:** see [docs/glossary.md](../../../docs/glossary.md).
+- **rds_superuser, tenant, group role, login, role base, orchestrator:** see [docs/glossary.md](../../../docs/glossary.md).
+- **RDS, unit of work:** see [docs/glossary.md](../../../docs/glossary.md). **Docker:** the program that runs
+  containers; Testcontainers starts the PostgreSQL container through it.
+- **Base-36:** digits written with `0`-`9` and `a`-`z`, so a short name holds many values.
+- **Generated test data, seed, Standard Schema:** see [tools-test-common](../common/README.md#terms); generated
+  fixture: see the glossary.
+- **Entry point (of a package):** a path a package lets others import (`tools-test-isolated/generate`), listed in its
+  `package.json` `exports`.
 - More terms: [docs/glossary.md](../../../docs/glossary.md).

@@ -12,6 +12,12 @@ export interface DatabaseConfig {
   connectTimeoutMs?: number;
   /** Default 30000. */
   statementTimeoutMs?: number;
+  /**
+   * Every transaction starts read only (`default_transaction_read_only = on`), so a write fails even where the
+   * login's grants would allow it; a second control beside the grants for a read-only service (spec 012
+   * contracts/mcp-server.md). Default false.
+   */
+  readOnly?: boolean;
 }
 
 /** `url` is the connection URL, with the password file's password in it when one was given. Internal only. */
@@ -69,6 +75,7 @@ export function checkConfig(config: DatabaseConfig): CheckedConfig {
     maxConnections: config.maxConnections ?? DEFAULTS.maxConnections,
     connectTimeoutMs: config.connectTimeoutMs ?? DEFAULTS.connectTimeoutMs,
     statementTimeoutMs: config.statementTimeoutMs ?? DEFAULTS.statementTimeoutMs,
+    readOnly: config.readOnly ?? false,
   };
   checkLimit('maxConnections', checked.maxConnections);
   checkLimit('connectTimeoutMs', checked.connectTimeoutMs);

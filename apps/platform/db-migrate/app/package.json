@@ -33,6 +33,7 @@
     }
   },
   "dependencies": {
+    "platform-shared-chat-data": "workspace:*",
     "platform-shared-fin-data": "workspace:*",
     "platform-shared-iam-data": "workspace:*",
     "platform-shared-logging": "workspace:*",

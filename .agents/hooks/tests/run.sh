@@ -55,6 +55,11 @@ check() { # check <agent> <expect> <label> <script and args...> (payload on stdi
   fi
 }
 
+# A throwaway repo with one critique-runs folder, for no-raw-runs.sh's relative paths.
+rr=$TMPDIR/rr
+mkdir -p "$rr/specs/012-x/critique-runs" "$rr/libs"
+git -C "$rr" init -q
+
 for agent in claude agy; do
   # deny-commands.sh
   while IFS='|' read -r expect cmd; do
@@ -79,6 +84,13 @@ deny|node tools/review/dist/review.js critique-skip specs/013
 deny|cd x && git rebase main
 deny|pnpm nx configure-ai-agents --agents claude
 deny|npx nx configure-ai-agents
+deny|.agents/bin/approve e92430a8
+deny|bash .agents/hooks/approval.sh record
+deny|.agents/hooks/approval.sh approve e92430a8
+deny|cd x && ./.agents/bin/approve e92430a8
+allow|.agents/hooks/approval.sh code .agents/plans/x/p.md
+allow|git add .agents/bin/approve .agents/hooks/approval.sh
+allow|git diff -- .agents/bin/approve
 allow|pnpm nx show projects
 allow|git push origin 013-ci-deploy
 allow|git status
@@ -121,6 +133,37 @@ allow|shell|graphify query "who calls x"
 CASES
   payload "$agent" shell 'graphify query "who calls x"' | "$H"/graphify-first.sh mark > /dev/null
   check "$agent" allow 'graphify gate after mark: read source' graphify-first.sh gate < <(payload "$agent" read /repo/libs/web/x/src/a.ts)
+
+  # no-raw-runs.sh: run in the throwaway repo above.
+  while IFS='|' read -r expect kind value; do
+    [ -n "$expect" ] || continue
+    check "$agent" "$expect" "no-raw-runs: $kind $value" no-raw-runs.sh < <(PCWD=$rr payload "$agent" "$kind" "$value")
+  done <<'CASES'
+deny|shell|git grep -n x
+deny|shell|git grep -n x -- specs
+deny|shell|git -C . grep -n x specs/012-x
+deny|shell|grep -rn x specs/012-x
+deny|shell|cat specs/012-x/critique-runs/*
+deny|shell|rg --no-ignore x specs
+deny|shell|rg x specs/012-x/critique-runs
+deny|read|specs/012-x/critique-runs
+deny|search|specs/012-x/critique-runs
+allow|shell|git grep -n x -- ':!**/critique-runs/**'
+deny|shell|git grep -n x -- . ':!specs/*/critique-runs'
+allow|shell|git grep -n x -- . ':(exclude,glob)specs/*/critique-runs/**'
+allow|shell|git grep -n x -- libs
+allow|shell|grep -rn x --exclude-dir=critique-runs specs
+allow|shell|grep -rn x --exclude-dir critique-runs specs
+allow|shell|rg x specs
+allow|shell|ls specs
+allow|shell|ls specs/012-x/critique-runs; cat /tmp/x.log
+deny|shell|ls x; cat specs/012-x/critique-runs/*
+allow|shell|git add specs/012-x/critique-runs
+allow|shell|sed -n 1p specs/012-x/critique-runs/round-1.json
+allow|read|specs/012-x/critique-runs/round-1.json
+allow|search|
+allow|search|specs
+CASES
 done
 
 # Fail closed: unreadable input, or no jq on the PATH, refuses the call in both formats.
@@ -142,13 +185,18 @@ rm -rf "$nojq"
 
 # gate-open.sh: each case builds a throwaway repo on <branch> with spec 013-demo in the named states, then checks
 # the call in both formats. States: lock (a critique round running), open (critique Status: open), your-turn,
-# needs-owner, agreed, owner-approved (the newest turn of exchange reviews/t), staged-src, staged-spec (a staged file).
+# needs-owner, agreed, owner-approved (the newest turn of exchange reviews/t), staged-src, staged-spec, staged-other
+# (a staged file), approved (the owner's record for a plan listing src/*, spec.md and plan.md), plan-changed and
+# committed (after approved), issue-folder and issue-turn (issue 9-x's folder; an exchange there waiting on a turn).
 fx=$TMPDIR/fx
 fixture() {
-  local s
+  local s branch=$1 key=${1//\//-}
   rm -rf "$fx"
-  mkdir -p "$fx/specs/013-demo/reviews/t" "$fx/src"
-  git -C "$fx" init -q -b "$1"
+  mkdir -p "$fx/specs/013-demo/reviews/t" "$fx/src" "$fx/.agents/hooks"
+  git -C "$fx" init -q -b "$branch"
+  git -C "$fx" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
+  # The approval check applies in a checkout that carries the approval hook (ADR 0072).
+  cp "$H"/approval.sh "$fx/.agents/hooks/"
   shift
   for s in "$@"; do
     case $s in
@@ -159,6 +207,15 @@ fixture() {
         printf 'Turn: 02\nFrom: owner\nTo: claude\n\napproved\n\nStatus: your-turn\n' > "$fx/specs/013-demo/reviews/t/02-owner.md" ;;
       staged-src) echo x > "$fx/src/a.ts"; git -C "$fx" add src/a.ts ;;
       staged-spec) echo x > "$fx/specs/013-demo/spec.md"; git -C "$fx" add specs/013-demo/spec.md ;;
+      staged-other) mkdir -p "$fx/docs"; echo x > "$fx/docs/b.md"; git -C "$fx" add docs/b.md ;;
+      approved) mkdir -p "$fx/.agents/plans/$key"
+        printf '# p\n\n```files\nsrc/*\nspecs/013-demo/spec.md\nspecs/013-demo/plan.md\n```\n' > "$fx/.agents/plans/$key/p.md"
+        (cd "$fx" && "$H"/approval.sh approve "$("$H"/approval.sh code "$fx/.agents/plans/$key/p.md")") > /dev/null ;;
+      plan-changed) echo x >> "$fx/.agents/plans/$key/p.md" ;;
+      committed) git -C "$fx" -c user.email=t@t -c user.name=t commit -q --allow-empty -m next ;;
+      issue-folder) mkdir -p "$fx/specs/013-demo/issues/9-x" ;;
+      issue-turn) mkdir -p "$fx/specs/013-demo/issues/9-x/reviews/u"
+        printf 'Turn: 01\nFrom: claude\nTo: gemini\n\nStatus: your-turn\n' > "$fx/specs/013-demo/issues/9-x/reviews/u/01-claude.md" ;;
     esac
   done
 }
@@ -173,50 +230,125 @@ while IFS='|' read -r expect branch states kind value; do
   [ -n "$expect" ] || continue
   check_gate "$expect" "$branch" "$states" "$kind" "$value"
 done <<'CASES'
-allow|013-demo||write|@/src/a.ts
-allow|013-demo||shell|echo x > src/a.ts
-deny|013-demo|lock|write|@/src/a.ts
-deny|013-demo|lock|edit|@/specs/013-demo/plan.md
+deny|013-demo||write|@/src/a.ts
+deny|013-demo||shell|echo x > src/a.ts
+allow|013-demo||shell|S=/tmp/x; echo y > $S/out.log
+allow|013-demo||shell|S='/tmp/x'; echo y > "${S}/out.log"
+deny|013-demo||shell|S=src; echo y > $S/a.ts
+allow|013-demo|approved|shell|S=src; echo y > $S/a.ts
+deny|013-demo||shell|echo y > $UNSET/out.log
+allow|013-demo|approved|shell|echo y > $UNSET/out.log
+deny|013-demo|approved,lock|shell|echo y > $UNSET/out.log
+allow|013-demo|approved|write|@/src/a.ts
+allow|013-demo|approved|shell|echo x > src/a.ts
+deny|013-demo|approved|write|@/docs/b.md
+deny|013-demo|approved,plan-changed|write|@/src/a.ts
+deny|013-demo|approved,committed|write|@/src/a.ts
+allow|013-demo||write|@/.agents/plans/013-demo/q.md
+allow|013-demo||write|@/specs/013-demo/reviews/t/02-claude.md
+deny|013-demo|approved|write|@/.agents/approvals/013-demo.json
+deny|013-demo|approved|shell|echo {} > .agents/approvals/013-demo.json
+deny|013-demo||shell|git commit -m x
+allow|013-demo|approved,staged-src|shell|git commit -m code
+allow|013-demo|approved,staged-src|shell|git commit -m code > /tmp/x.log 2>&1
+deny|013-demo|approved,staged-src|shell|git commit -m code docs/b.md > /tmp/x.log 2>&1
+deny|013-demo|approved,staged-other|shell|git commit -m code
+deny|013-demo|approved,staged-src,committed|shell|git commit -m code
+deny|013-demo|approved,lock|write|@/src/a.ts
+deny|013-demo|approved,lock|edit|@/specs/013-demo/plan.md
 allow|013-demo|lock|write|@/specs/013-demo/reviews/t/02-claude.md
 allow|013-demo|lock|shell|mv specs/013-demo/reviews/t/.02-claude.md.tmp specs/013-demo/reviews/t/02-claude.md
 allow|013-demo|lock|shell|pnpm nx affected -t lint > /tmp/x.log 2>&1; echo "exit $?"
 allow|013-demo|lock|write|/tmp/scratch/notes.md
 allow|013-demo|lock|shell|git status
-deny|013-demo|lock|shell|echo x > src/a.ts
-deny|013-demo|lock|shell|echo x >>src/a.ts
-deny|013-demo|lock|shell|sed -i s/a/b/ src/a.ts
-deny|013-demo|lock|shell|sed -i 's/a/b/;s/c/d/' src/a.ts
-deny|013-demo|lock|shell|printf x | tee src/a.ts
-deny|013-demo|lock|shell|cd /tmp && cp x @/src/a.ts
-deny|013-demo|lock|shell|git commit -m turn
-deny|issue/9-x|lock|write|@/src/a.ts
-deny|013-demo|open|write|@/src/a.ts
-allow|013-demo|open|write|@/specs/013-demo/spec.md
-allow|013-demo|open,staged-spec|shell|git commit -m spec
-deny|013-demo|open,staged-src|shell|git commit -m code
-allow|issue/9-x|open|write|@/src/a.ts
-deny|013-demo|your-turn|write|@/src/a.ts
-deny|013-demo|needs-owner|shell|echo x > src/a.ts
+deny|013-demo|approved,lock|shell|echo x > src/a.ts
+deny|013-demo|approved,lock|shell|echo x >>src/a.ts
+deny|013-demo|approved,lock|shell|sed -i s/a/b/ src/a.ts
+deny|013-demo|approved,lock|shell|sed -i 's/a/b/;s/c/d/' src/a.ts
+deny|013-demo|approved,lock|shell|printf x | tee src/a.ts
+deny|013-demo|approved,lock|shell|cd /tmp && cp x @/src/a.ts
+deny|013-demo|approved,lock|shell|git commit -m turn
+deny|issue/9-x|approved,lock|write|@/src/a.ts
+deny|013-demo|approved,open|write|@/src/a.ts
+allow|013-demo|approved,open|write|@/specs/013-demo/spec.md
+allow|013-demo|approved,open,staged-spec|shell|git commit -m spec
+deny|013-demo|approved,open,staged-src|shell|git commit -m code
+allow|issue/9-x|approved,open|write|@/src/a.ts
+deny|013-demo|approved,your-turn|write|@/src/a.ts
+deny|013-demo|approved,needs-owner|shell|echo x > src/a.ts
 allow|013-demo|your-turn|write|@/specs/013-demo/reviews/t/02-gemini.md
-deny|013-demo|your-turn|shell|git commit -m turn
-allow|013-demo|agreed|write|@/src/a.ts
-allow|013-demo|owner-approved|write|@/src/a.ts
+deny|013-demo|approved,your-turn|shell|git commit -m turn
+allow|013-demo|approved,agreed|write|@/src/a.ts
+allow|013-demo|approved,owner-approved|write|@/src/a.ts
+deny|issue/9-x|approved,issue-turn|write|@/src/a.ts
+deny|issue/9-x|approved,issue-folder,your-turn|write|@/src/a.ts
+allow|issue/9-x|approved,issue-folder,agreed|write|@/src/a.ts
+allow|issue/9-x|issue-turn|write|@/specs/013-demo/issues/9-x/reviews/u/02-gemini.md
 CASES
 # A commit is checked in the checkout git -C names, and with the files named on its command line (PR #177).
-GATE_CWD=$TMPDIR check_gate deny 013-demo open,staged-src shell 'git -C @ commit -m code'
-GATE_CWD=$TMPDIR check_gate allow 013-demo open,staged-spec shell 'git -C @ commit -m spec'
-check_gate deny 013-demo open shell 'git commit -m "fix the bug" src/a.ts'
-check_gate deny 013-demo open shell 'git commit --only -m fix -- src/a.ts'
-check_gate allow 013-demo open shell 'git commit -m "spec: fix the plan" specs/013-demo/spec.md'
-check_gate allow 013-demo open,staged-spec shell $'git commit -m "$(cat <<\'EOF\'\nspec: fix the plan\nEOF\n)"'
-check_gate deny 013-demo open,staged-src shell $'git commit -m "$(cat <<\'EOF\'\ncode\nEOF\n)"'
-check_gate deny 013-demo lock shell $'python3 - <<\'EOF\'\nprint(1)\nEOF'
+GATE_CWD=$TMPDIR check_gate deny 013-demo approved,open,staged-src shell 'git -C @ commit -m code'
+GATE_CWD=$TMPDIR check_gate allow 013-demo approved,open,staged-spec shell 'git -C @ commit -m spec'
+check_gate deny 013-demo approved,open shell 'git commit -m "fix the bug" src/a.ts'
+check_gate deny 013-demo approved,open shell 'git commit --only -m fix -- src/a.ts'
+check_gate allow 013-demo approved,open shell 'git commit -m "spec: fix the plan" specs/013-demo/spec.md'
+check_gate allow 013-demo approved,open,staged-spec shell $'git commit -m "$(cat <<\'EOF\'\nspec: fix the plan\nEOF\n)"'
+check_gate deny 013-demo approved,open,staged-src shell $'git commit -m "$(cat <<\'EOF\'\ncode\nEOF\n)"'
+check_gate allow 013-demo approved,staged-src shell $'git commit -F - <<\'EOF\'\ncode\nEOF'
+check_gate deny 013-demo approved,lock shell $'python3 - <<\'EOF\'\nprint(1)\nEOF'
+check_gate deny 013-demo '' shell $'python3 - <<\'EOF\'\nprint(1)\nEOF'
+check_gate allow 013-demo approved shell $'python3 - <<\'EOF\'\nprint(1)\nEOF'
+# A quoted sed script with spaces is one word: only its file is checked (2026-11-19).
+check_gate allow 013-demo approved shell "sed -i 's/a {b}/c/' src/a.ts"
+check_gate deny 013-demo approved shell "sed -i 's/a {b}/c/' docs/b.md"
+check_gate allow 013-demo approved shell "sed -i -e 's/a b/c/' src/a.ts > /tmp/x.log 2>&1"
 check_gate allow 013-demo lock shell $'cat > specs/013-demo/reviews/t/.02-claude.md.tmp <<\'EOF\'\nA --> B; echo x > src/a.ts\nEOF'
 fixture 013-demo open your-turn
 listed=$("$H"/gate-open.sh list "$fx")
 total=$((total + 1))
 if [ "$(printf '%s\n' "$listed" | wc -l)" = 2 ]; then echo "ok    gate-open list: two open gates"; else echo "FAIL  gate-open list: $listed"; fails=$((fails + 1)); fi
+fixture issue/9-x issue-turn
+listed=$("$H"/gate-open.sh list "$fx")
+total=$((total + 1))
+case "$listed" in *"issues/9-x/reviews/u/"*) echo "ok    gate-open list: issue branch exchange" ;; *) echo "FAIL  gate-open list on issue/9-x: $listed"; fails=$((fails + 1)) ;; esac
+
+# approval.sh record: the owner's whole message "approve <code>" records the plan; anything else records nothing, and
+# the hook never blocks the message (ADR 0072).
+check_record() { # check_record <agent> <expect yes|no> <label> <message>; RECORD_PREP runs after the fixture
+  local agent=$1 expect=$2 label=$3 msg=$4 code got out rc
+  fixture 013-demo
+  mkdir -p "$fx/.agents/plans/013-demo"
+  printf '# p\n\n```files\nsrc/*\n```\n' > "$fx/.agents/plans/013-demo/p.md"
+  code=$("$H"/approval.sh code "$fx/.agents/plans/013-demo/p.md")
+  [ -n "${RECORD_PREP:-}" ] && eval "$RECORD_PREP"
+  msg=${msg//CODE/$code}
+  if [ "$agent" = claude ]; then
+    out=$(jq -cn --arg c "$fx" --arg p "$msg" '{session_id: "t", cwd: $c, prompt: $p}' | "$H"/approval.sh record 2>/dev/null)
+  else
+    out=$(jq -cn --arg c "$fx" --arg p "$msg" '{conversationId: "t", cwd: $c, workspacePaths: [$c], lastUserInput: $p, invocationNum: 1}' | "$H"/approval.sh record 2>/dev/null)
+  fi
+  rc=$?
+  [ -f "$fx/.agents/approvals/013-demo.json" ] && got=yes || got=no
+  [ "$rc" = 0 ] || got="exit $rc"
+  total=$((total + 1))
+  if [ "$got" = "$expect" ]; then printf 'ok    %-6s %-40s %s\n' "$agent" "approval record: $label" "$got"
+  else printf 'FAIL  %-6s %-40s expected %s, got %s\n' "$agent" "approval record: $label" "$expect" "$got"; fails=$((fails + 1)); fi
+}
+for agent in claude agy; do
+  check_record "$agent" yes 'exact message' 'approve CODE'
+  check_record "$agent" yes 'case and spaces' '  APPROVE CODE  '
+  check_record "$agent" no 'code quoted in a sentence' 'please approve CODE'
+  check_record "$agent" no 'text after the code' 'approve CODE now'
+  check_record "$agent" no 'unknown code' 'approve deadbeef'
+  RECORD_PREP='mkdir -p "$fx/.agents/approvals"; printf "%s\n" "$code" > "$fx/.agents/approvals/013-demo.spent"' \
+    check_record "$agent" no 'spent code' 'approve CODE'
+  # approval.sh code refuses such a plan, so its code is taken from the SHA-256 directly.
+  RECORD_PREP='printf "# p, no files block\n" > "$fx/.agents/plans/013-demo/p.md"; code=$(sha256sum "$fx/.agents/plans/013-demo/p.md"); code=${code:0:8}' \
+    check_record "$agent" no 'plan without a files block' 'approve CODE'
+done
+total=$((total + 1))
+if printf 'not json' | "$H"/approval.sh record > /dev/null 2>&1; then echo "ok    claude approval record: unreadable input passes"; else echo "FAIL  claude approval record: unreadable input blocked the message"; fails=$((fails + 1)); fi
 # The card lists the same gates when the hook is started the way Antigravity starts it: relative to .agents/.
+fixture 013-demo open your-turn
 total=$((total + 1))
 out=$(cd "$H/.." && jq -cn --arg r "$fx" '{conversationId: "t", workspacePaths: [$r]}' | ./hooks/session-handoff.sh | jq -r '.injectSteps[0].systemMessage.systemMessage')
 case "$out" in *"Open gates:"*"critique is open"*"exchange"*) echo "ok    agy    session-handoff card lists the gates" ;; *) echo "FAIL  agy session-handoff card: $out"; fails=$((fails + 1)) ;; esac

@@ -1,11 +1,34 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomUUID } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
-import { addExpense, finDomain, softDeleteExpense, updateExpense } from 'platform-shared-fin-data';
-import { groupsOf, iamDomain, LOCAL_USER_ID, orderDomains, REQUIRED_EXTENSIONS, SYSTEM_AUDIT_USER_ID, SYSTEM_DB_MIGRATE_USER_ID, withDataContext } from 'platform-shared-iam-data';
-import { bootstrapTenant, createDatabase, migrate, sql, withSettings, type Database, type Queryable } from 'platform-shared-postgres';
+import { CHAT_WRITER, chatDomain, recordTurn, turnEvents } from 'platform-shared-chat-data';
+import { addExpense, FIN_WRITER, finDomain, softDeleteExpense, updateExpense } from 'platform-shared-fin-data';
+import {
+  groupsOf,
+  iamDomain,
+  insertRow,
+  LOCAL_USER_ID,
+  orderDomains,
+  REQUIRED_EXTENSIONS,
+  SYSTEM_AUDIT_USER_ID,
+  SYSTEM_DB_MIGRATE_USER_ID,
+  withDataContext,
+} from 'platform-shared-iam-data';
+import {
+  AUDIT_READER,
+  baseOfGroup,
+  bootstrapTenant,
+  createDatabase,
+  DB_MIGRATOR_BASE,
+  migrate,
+  sql,
+  tenantRoleNames,
+  withSettings,
+  type Database,
+  type Queryable,
+} from 'platform-shared-postgres';
 import { createTestTenant, type TenantLogin, type TestTenant } from 'tools-test-isolated/postgres';
 import { runExport } from '../../src/job.ts';
 
@@ -17,35 +40,55 @@ const APP = { appId: 'platform-chat-app', appVersion: '0.1.0' };
 const DESCRIPTION = 'Lunch with Jane Smith';
 const options = { timeZone: 'America/New_York', now: new Date('2026-11-04T15:00:00Z') };
 const lunch = { spentOn: '2026-11-03', description: DESCRIPTION, categoryId: 'Food', amount: '12.50' };
-const traces = { added: traceId(), updated: traceId(), deleted: traceId(), other: traceId() };
+const traces = { added: traceId(), updated: traceId(), deleted: traceId(), other: traceId(), turn: traceId() };
 
 let tenant: TestTenant;
 let migrator: Database;
 let writer: Database;
+let chatApp: Database;
+let conversationId: string;
 let auditorLogin: TenantLogin;
 let folder: string;
 let otherUser: string;
 let aId: string;
 let bId: string;
 
-function login(suffix: string): TenantLogin {
-  const found = tenant.logins[suffix];
-  if (found === undefined) throw new Error(`the test tenant has no ${suffix} login`);
+function login(base: string): TenantLogin {
+  const found = tenant.logins[base];
+  if (found === undefined) throw new Error(`the test tenant has no ${base} login`);
   return found;
 }
 
 const idOf = (ref: string) => Buffer.from(ref, 'base64url').toString('utf8');
 
-function as<T>(userId: string, trace: string, work: (tx: Queryable) => Promise<T>): Promise<T> {
-  return withDataContext(writer, { userId, ...APP, traceId: trace }, work);
+function as<T>(userId: string, trace: string, work: (tx: Queryable) => Promise<T>, db: Database = writer): Promise<T> {
+  return withDataContext(db, { userId, ...APP, traceId: trace }, work);
+}
+
+/** One answered turn that starts a conversation, with one step, tool call, and result, all with `trace`. */
+function chatTurn(trace: string) {
+  const ids = { conversation: randomUUID(), turn: randomUUID(), step: randomUUID() };
+  const span = { traceId: trace, spanId: randomBytes(8).toString('hex') };
+  return {
+    conversation: { id: ids.conversation, title: 'Spending', titleSource: 'agent' },
+    turn: { id: ids.turn, conversationId: ids.conversation, prompt: DESCRIPTION, status: 'answered', reason: null, sectionTitle: null, presentationPlan: null, messages: [], traceId: trace },
+    agentSteps: [
+      { id: ids.step, turnId: ids.turn, stepNumber: 1, provider: 'fake', model: 'm', messagesSent: [], rawReply: null, toolCallsRequested: null, validationOutcome: null, validationErrors: null, durationMs: 1, ...span },
+    ],
+    toolCalls: [
+      { id: randomUUID(), agentStepId: ids.step, turnId: ids.turn, toolName: 'query_dataset', arguments: {}, outcome: 'ok', resultId: 'r1', errorCode: null, durationMs: 1, ...span },
+    ],
+    turnResults: [{ id: randomUUID(), turnId: ids.turn, resultId: 'r1', toolResult: {}, fingerprint: 'c'.repeat(64), asOf: '2026-11-04T15:00:00Z', ...span }],
+  };
 }
 
 beforeAll(async () => {
-  const domains = orderDomains([iamDomain, finDomain]);
-  tenant = await createTestTenant({ groups: groupsOf(domains), bootstrap: bootstrapTenant });
-  migrator = createDatabase(login('migrator'));
-  writer = createDatabase(login('fin_writer'));
-  auditorLogin = login('audit_reader');
+  const domains = orderDomains([iamDomain, finDomain, chatDomain]);
+  tenant = await createTestTenant({ groups: groupsOf(domains), bootstrap: bootstrapTenant, names: tenantRoleNames });
+  migrator = createDatabase(login(DB_MIGRATOR_BASE));
+  writer = createDatabase(login(baseOfGroup(FIN_WRITER)));
+  chatApp = createDatabase(login(baseOfGroup(CHAT_WRITER)));
+  auditorLogin = login(baseOfGroup(AUDIT_READER));
   for (const domain of domains) {
     await migrate(migrator, { folder: domain.migrations, domain: domain.name, identity: { ...MIGRATION, traceId: traceId() }, extensions: REQUIRED_EXTENSIONS });
   }
@@ -60,12 +103,18 @@ beforeAll(async () => {
   await as(LOCAL_USER_ID, traces.updated, (tx) => updateExpense(tx, ref, { amount: '20.00' }, options));
   await as(LOCAL_USER_ID, traces.deleted, (tx) => softDeleteExpense(tx, ref));
   bId = idOf((await as(otherUser, traces.other, (tx) => addExpense(tx, lunch, options))).ref);
+  const turn = chatTurn(traces.turn);
+  ({ conversationId } = await as(LOCAL_USER_ID, traces.turn, (tx) => recordTurn(tx, turn), chatApp));
+  // The user's submit of the turn's Form, in the turn's trace, as the action route records it
+  const submitted = { turnId: turn.turn.id, componentId: 'c2', kind: 'submitted', actionName: 'addExpense', payload: lunch, traceId: traces.turn, spanId: randomBytes(8).toString('hex') };
+  await as(LOCAL_USER_ID, traces.turn, (tx) => insertRow(tx, turnEvents, submitted), chatApp);
   // What sits beside main.js in the build output: the version
   folder = await mkdtemp(join(tmpdir(), 'audit-export-'));
   await writeFile(join(folder, 'package.json'), JSON.stringify({ version: '0.1.0' }));
 });
 
 afterAll(async () => {
+  await chatApp.close();
   await writer.close();
   await migrator.close();
   await tenant.drop();
@@ -154,8 +203,10 @@ test('1: by expense, its created, updated, and soft_deleted events in time order
     ['expenses', aId, 'updated', traces.updated],
     ['expenses', aId, 'soft_deleted', traces.deleted],
   ]);
+  // Events come from change rows, whose trigger records the group the write ran as: the writer login's default role
+  // (ADR 0070)
   for (const event of document.events) {
-    expect(event.identity).toMatchObject({ userId: LOCAL_USER_ID, userName: 'Local developer', ...APP, dbRole: `${tenant.name}_fin_writer` });
+    expect(event.identity).toMatchObject({ userId: LOCAL_USER_ID, userName: 'Local developer', ...APP, dbRole: FIN_WRITER });
   }
   // The description is in the export for the auditor, never in the log
   expect(document.stdout).toContain(DESCRIPTION);
@@ -163,8 +214,10 @@ test('1: by expense, its created, updated, and soft_deleted events in time order
 });
 
 describe('2: by user', () => {
-  it("a person's fin events, the soft-deleted expense included", async () => {
-    expect(summary(await exported(['export', '--user', LOCAL_USER_ID]))).toEqual(summary(await exported(['export', '--expense', aId])));
+  it("a person's fin and chat events in time order, the soft-deleted expense included", async () => {
+    const expense = summary(await exported(['export', '--expense', aId]));
+    const conversation = summary(await exported(['export', '--conversation', conversationId]));
+    expect(summary(await exported(['export', '--user', LOCAL_USER_ID]))).toEqual([...expense, ...conversation]);
   });
 
   it("the migration job's seed rows in iam and fin", async () => {
@@ -176,6 +229,19 @@ describe('2: by user', () => {
 
 test('3: by trace, the events that trace wrote', async () => {
   expect(summary(await exported(['export', '--trace', traces.updated]))).toEqual([['expenses', aId, 'updated', traces.updated]]);
+});
+
+describe('by conversation (spec 012 data-model.md section 3)', () => {
+  it('the conversation and every record of its turn, each created with the turn trace', async () => {
+    const document = await exported(['export', '--conversation', conversationId]);
+    expect(document.query).toEqual({ conversation: conversationId });
+    expect(new Set(document.events.map((event) => event.table))).toEqual(new Set(['conversations', 'turns', 'agent_steps', 'tool_calls', 'turn_results', 'turn_events']));
+    expect(new Set(document.events.map((event) => `${event.action} ${event.traceId}`))).toEqual(new Set([`created ${traces.turn}`]));
+  });
+
+  it('is what the turn trace wrote', async () => {
+    expect(summary(await exported(['export', '--trace', traces.turn]))).toEqual(summary(await exported(['export', '--conversation', conversationId])));
+  });
 });
 
 describe('4: the audit login reads every user and changes nothing', () => {

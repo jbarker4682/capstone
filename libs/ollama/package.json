@@ -21,7 +21,8 @@
   },
   "dependencies": {
     "ollama": "catalog:",
-    "platform-shared-tracing": "workspace:*"
+    "platform-shared-tracing": "workspace:*",
+    "runtime-agnostic-shared-model-contracts": "workspace:*"
   },
   "devDependencies": {
     "tools-lint": "workspace:*",

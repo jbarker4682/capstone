@@ -35,11 +35,12 @@ Refused: a registry id that exists, or a path that equals or overlaps another en
 
 ### `create-platform-app <name> [--e2e]`
 
-A Node service on `node:http` with no third-party runtime dependencies: validated configuration (`PORT`,
-`SHUTDOWN_TIMEOUT_MS`, `LOG_LEVEL`; every bad value reported at once, exit 1 before listening), `GET /health`, a
-request ID on every request and log line (`x-request-id`), JSON logs through `platform-shared-logging`, and graceful
-shutdown on SIGTERM/SIGINT. `build node` bundles the logging library, so `node dist/apps/platform/<name>/app/main.js`
-runs on its own. With `--e2e`, an e2e project that starts the built `main.js` on port 4360.
+A Node service on `node:http`: validated configuration (`PORT`, `SHUTDOWN_TIMEOUT_MS`, `LOG_LEVEL`; every bad value
+reported at once, exit 1 before listening), `GET /health`, a request ID on every request and log line
+(`x-request-id`), JSON logs through `platform-shared-logging`, and graceful shutdown on SIGTERM/SIGINT. Its
+`build.config.ts` sets `bundleDependencies: true`, like every platform app, so `main.js` carries the npm packages its
+libraries import (OpenTelemetry through `platform-shared-logging`) and `node dist/apps/platform/<name>/app/main.js`
+runs with no install. With `--e2e`, an e2e project that starts the built `main.js` on port 4360.
 
 ### `create-library <name> --family <web|platform|runtime-agnostic> --group <group> --layer <layer>`
 
@@ -82,11 +83,18 @@ Rows in [docs/competencies.md](../../../docs/competencies.md); diagrams: the ove
 no diagram of its own yet, #14).
 
 - Implemented:
-  - Enforced module boundaries and layers (every generated project gets its tags): Built.
+  - Enforced module boundaries and layers (every generated project gets its tags): Built. Row: the same name in
+    [1. System design and architecture](../../../docs/competencies.md#1-system-design-and-architecture).
   - Generated e2e projects carry the implicit dependencies that let `nx affected` reach them when an app they drive
-    changes (#127): Built (spec 013 Phase 1).
+    changes (#127): Built (spec 013 Phase 1). No row of its own.
   - PR gate: affected lint, typecheck, unit, functional, e2e, as the required `verify` check: Built (spec 013;
-    required since spec 013's merge, [ADR 0065](../../../docs/adr/0065-github-actions-ci-and-cd.md)).
+    required since spec 013's merge, [ADR 0065](../../../docs/adr/0065-github-actions-ci-and-cd.md)). Row: "PR gate:
+    affected lint, typecheck, unit, functional, e2e and Lighthouse, ..." in
+    [5. Cloud, CI and CD](../../../docs/competencies.md#5-cloud-ci-and-cd).
+  - A generated platform app is a Node HTTP service with a health check and typed config whose `build.config.ts`
+    bundles its npm packages, so `main.js` runs with no install: Built (spec 012 Phase 1, with a unit test). Row:
+    "Node HTTP service with health check and typed config" in
+    [3. Backend and API](../../../docs/competencies.md#3-backend-and-api).
 - Planned: nothing open for this project.
 
 ## Terms

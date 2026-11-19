@@ -29,6 +29,7 @@
   "dependencies": {
     "design-system": "workspace:*",
     "runtime-agnostic-chat-contracts": "workspace:*",
+    "web-shared-telemetry": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {
@@ -36,6 +37,7 @@
     "@types/react-dom": "catalog:",
     "react": "catalog:",
     "react-dom": "catalog:",
+    "runtime-agnostic-shared-telemetry-contracts": "workspace:*",
     "tools-lint": "workspace:*",
     "tools-test-isolated": "workspace:*"
   }

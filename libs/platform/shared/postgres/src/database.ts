@@ -87,7 +87,8 @@ function createPool(config: CheckedConfig): Pool {
     connectionString: config.url,
     max: config.maxConnections,
     connectionTimeoutMillis: config.connectTimeoutMs,
-    options: `-c statement_timeout=${config.statementTimeoutMs}`,
+    // Session defaults for every connection; a transaction may still say otherwise, which no code here does
+    options: `-c statement_timeout=${config.statementTimeoutMs}${config.readOnly ? ' -c default_transaction_read_only=on' : ''}`,
     // A second past the server's timeout, so the server's error (with its code) normally comes first; this one
     // only ends a wait on a connection that stopped answering (critique R1-C2)
     query_timeout: config.statementTimeoutMs + 1000,

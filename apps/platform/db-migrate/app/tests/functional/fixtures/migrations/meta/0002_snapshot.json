@@ -1,0 +1,578 @@
+{
+  "id": "9ab5f4ef-fccd-4c8b-8bef-bdd8fe655848",
+  "prevId": "e8e3911b-ebdd-4be1-942c-ff0d4c2af21b",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "fxt.note_changes": {
+      "name": "note_changes",
+      "schema": "fxt",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "note_changes_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "fxt",
+            "type": "always"
+          }
+        },
+        "note_id": {
+          "name": "note_id",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "before": {
+          "name": "before",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "after": {
+          "name": "after",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "trace_id": {
+          "name": "trace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "span_id": {
+          "name": "span_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by_user_id": {
+          "name": "created_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.user_id')::uuid"
+        },
+        "created_by_app_id": {
+          "name": "created_by_app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.app_id')"
+        },
+        "created_by_app_version": {
+          "name": "created_by_app_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.app_version')"
+        },
+        "created_by_db_role": {
+          "name": "created_by_db_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_user"
+        }
+      },
+      "indexes": {
+        "note_changes_created_at_idx": {
+          "name": "note_changes_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "note_changes_note_id_idx": {
+          "name": "note_changes_note_id_idx",
+          "columns": [
+            {
+              "expression": "note_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "note_changes_trace_id_idx": {
+          "name": "note_changes_trace_id_idx",
+          "columns": [
+            {
+              "expression": "trace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "note_changes_note_id_notes_id_fk": {
+          "name": "note_changes_note_id_notes_id_fk",
+          "tableFrom": "note_changes",
+          "columnsFrom": [
+            "note_id"
+          ],
+          "tableTo": "notes",
+          "schemaTo": "fxt",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "note_changes_owner_user_id_users_id_fk": {
+          "name": "note_changes_owner_user_id_users_id_fk",
+          "tableFrom": "note_changes",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "note_changes_created_by_user_id_users_id_fk": {
+          "name": "note_changes_created_by_user_id_users_id_fk",
+          "tableFrom": "note_changes",
+          "columnsFrom": [
+            "created_by_user_id"
+          ],
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "audit_read_every_user": {
+          "name": "audit_read_every_user",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "audit_rdr_grp"
+          ],
+          "using": "true"
+        },
+        "history_insert": {
+          "name": "history_insert",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "db_mgrtr_grp"
+          ],
+          "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
+        },
+        "read_accessible_changes": {
+          "name": "read_accessible_changes",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "fxt_rdr_grp"
+          ],
+          "using": "owner_user_id = current_setting('ctx.user_id')::uuid"
+        }
+      },
+      "checkConstraints": {
+        "note_changes_kind_check": {
+          "name": "note_changes_kind_check",
+          "value": "kind IN ('created', 'updated', 'soft_deleted')"
+        },
+        "note_changes_trace_id_check": {
+          "name": "note_changes_trace_id_check",
+          "value": "trace_id ~ '^[0-9a-f]{32}$'"
+        },
+        "note_changes_span_id_check": {
+          "name": "note_changes_span_id_check",
+          "value": "span_id ~ '^[0-9a-f]{16}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "fxt.notes": {
+      "name": "notes",
+      "schema": "fxt",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "name": "notes_id_seq",
+            "increment": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "startWith": "1",
+            "cache": "1",
+            "cycle": false,
+            "schema": "fxt",
+            "type": "always"
+          }
+        },
+        "body": {
+          "name": "body",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "topic": {
+          "name": "topic",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by_user_id": {
+          "name": "created_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.user_id')::uuid"
+        },
+        "created_by_app_id": {
+          "name": "created_by_app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.app_id')"
+        },
+        "created_by_app_version": {
+          "name": "created_by_app_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.app_version')"
+        },
+        "created_by_db_role": {
+          "name": "created_by_db_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_user"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by_user_id": {
+          "name": "updated_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by_app_id": {
+          "name": "updated_by_app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by_app_version": {
+          "name": "updated_by_app_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by_db_role": {
+          "name": "updated_by_db_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_by_user_id": {
+          "name": "deleted_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_by_app_id": {
+          "name": "deleted_by_app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_by_app_version": {
+          "name": "deleted_by_app_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_by_db_role": {
+          "name": "deleted_by_db_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.user_id')::uuid"
+        }
+      },
+      "indexes": {
+        "notes_created_at_idx": {
+          "name": "notes_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "notes_owner_user_id_idx": {
+          "name": "notes_owner_user_id_idx",
+          "columns": [
+            {
+              "expression": "owner_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "btree",
+          "concurrently": false
+        },
+        "notes_body_trgm": {
+          "name": "notes_body_trgm",
+          "columns": [
+            {
+              "expression": "body",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "gin",
+          "concurrently": false
+        },
+        "notes_topic_trgm": {
+          "name": "notes_topic_trgm",
+          "columns": [
+            {
+              "expression": "topic",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "with": {},
+          "method": "gin",
+          "concurrently": false
+        }
+      },
+      "foreignKeys": {
+        "notes_created_by_user_id_users_id_fk": {
+          "name": "notes_created_by_user_id_users_id_fk",
+          "tableFrom": "notes",
+          "columnsFrom": [
+            "created_by_user_id"
+          ],
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "notes_updated_by_user_id_users_id_fk": {
+          "name": "notes_updated_by_user_id_users_id_fk",
+          "tableFrom": "notes",
+          "columnsFrom": [
+            "updated_by_user_id"
+          ],
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "notes_deleted_by_user_id_users_id_fk": {
+          "name": "notes_deleted_by_user_id_users_id_fk",
+          "tableFrom": "notes",
+          "columnsFrom": [
+            "deleted_by_user_id"
+          ],
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        },
+        "notes_owner_user_id_users_id_fk": {
+          "name": "notes_owner_user_id_users_id_fk",
+          "tableFrom": "notes",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsTo": [
+            "id"
+          ],
+          "onUpdate": "no action",
+          "onDelete": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "read_accessible_non_deleted": {
+          "name": "read_accessible_non_deleted",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "fxt_rdr_grp"
+          ],
+          "using": "owner_user_id = current_setting('ctx.user_id')::uuid AND deleted_at IS NULL"
+        },
+        "read_accessible_all": {
+          "name": "read_accessible_all",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "fxt_wrtr_grp"
+          ],
+          "using": "owner_user_id = current_setting('ctx.user_id')::uuid"
+        },
+        "insert_own": {
+          "name": "insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "fxt_wrtr_grp"
+          ],
+          "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
+        },
+        "update_accessible": {
+          "name": "update_accessible",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "fxt_wrtr_grp"
+          ],
+          "using": "owner_user_id = current_setting('ctx.user_id')::uuid",
+          "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
+        },
+        "audit_read_every_user": {
+          "name": "audit_read_every_user",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "audit_rdr_grp"
+          ],
+          "using": "true"
+        }
+      },
+      "checkConstraints": {
+        "notes_updated_all_or_none": {
+          "name": "notes_updated_all_or_none",
+          "value": "(updated_at IS NULL) = (updated_by_user_id IS NULL) AND (updated_at IS NULL) = (updated_by_app_id IS NULL) AND (updated_at IS NULL) = (updated_by_app_version IS NULL) AND (updated_at IS NULL) = (updated_by_db_role IS NULL)"
+        },
+        "notes_deleted_all_or_none": {
+          "name": "notes_deleted_all_or_none",
+          "value": "(deleted_at IS NULL) = (deleted_by_user_id IS NULL) AND (deleted_at IS NULL) = (deleted_by_app_id IS NULL) AND (deleted_at IS NULL) = (deleted_by_app_version IS NULL) AND (deleted_at IS NULL) = (deleted_by_db_role IS NULL)"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {
+    "fxt": "fxt"
+  },
+  "views": {},
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

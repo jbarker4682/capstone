@@ -1,12 +1,12 @@
-import { addExpense, listDataset, softDeleteExpense } from 'platform-shared-fin-data';
+import { addExpense, FIN_WRITER, listDataset, softDeleteExpense } from 'platform-shared-fin-data';
 import { LOCAL_USER_ID, withDataContext } from 'platform-shared-iam-data';
-import { createDatabase, type Queryable } from 'platform-shared-postgres';
+import { baseOfGroup, createDatabase, type Queryable } from 'platform-shared-postgres';
 import { APP_ID, loginUrl } from './commands.ts';
 import { loginPasswordFile } from './secrets.ts';
 
 // The sample data goes in as the chat app writes: through the writer login, in a request context, by the domain
 // library, so identity columns and change rows fill as in real use (critique R6-C5, spec 013 FR-015)
-const WRITER = 'fin_writer';
+const WRITER = baseOfGroup(FIN_WRITER);
 
 /** Marks the rows as sample data, not a release of the job (spec 013 contracts/aws-infra-and-cli.md). */
 export const SAMPLE_APP_VERSION = '0.0.0-sample';

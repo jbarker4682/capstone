@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# The owner's terminal path to an approval record (ADR 0072): .agents/bin/approve <code>, run in the owner's own shell.
+# In Claude Code the owner can instead type "approve <code>" as a message. Agents are denied this command
+# (.agents/hooks/deny-commands.sh, .claude/settings.json).
+set -u
+here=$(cd "$(dirname "$0")" && pwd)
+cd "$here/../.." || exit 1
+exec .agents/hooks/approval.sh approve "${1:-}"

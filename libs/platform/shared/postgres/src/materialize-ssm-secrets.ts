@@ -6,7 +6,7 @@ import {
   type GetParametersByPathCommandInput,
   type GetParametersByPathCommandOutput,
 } from '@aws-sdk/client-ssm';
-import { isTenantName } from './bootstrap.ts';
+import { isTenantName } from './role-names.ts';
 import { SsmSecretsError } from './errors.ts';
 
 /** One `GetParametersByPath` page. */
@@ -62,7 +62,8 @@ function fileFor(dir: string, prefix: string, name: string): string {
   return file;
 }
 
-async function writeSecret(file: string, value: string): Promise<void> {
+/** Writes one secret file, mode 0600 in a folder of mode 0700; shared with `materializeSsmFiles`. */
+export async function writeSecret(file: string, value: string): Promise<void> {
   await mkdir(dirname(file), { recursive: true, mode: 0o700 });
   await chmod(dirname(file), 0o700);
   // Overwritten on a warm start, so a rotated password reaches the next connection

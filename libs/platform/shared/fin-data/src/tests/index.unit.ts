@@ -1,6 +1,7 @@
 import { isAbsolute } from 'node:path';
 import { getTableConfig } from 'drizzle-orm/pg-core';
-import { expenses, finDatasets, finDomain } from '../index.ts';
+import { AUDIT_READER } from 'platform-shared-postgres';
+import { expenses, FIN_READER, FIN_WRITER, finDatasets, finDomain } from '../index.ts';
 
 describe('platform-shared-fin-data', () => {
   it('has a dataset for each record table, none for lookups or change tables', () => {
@@ -8,7 +9,7 @@ describe('platform-shared-fin-data', () => {
   });
 
   it('exposes the visible expense columns, keys and internal columns left out', () => {
-    expect((finDatasets['expenses'] ?? []).map((item) => item.key)).toEqual([
+    expect((finDatasets['expenses']?.columns ?? []).map((item) => item.key)).toEqual([
       'spentOn',
       'description',
       'categoryId',
@@ -23,7 +24,7 @@ describe('platform-shared-fin-data', () => {
   });
 
   it('shows the category by its label, with the lookup values as its value set', () => {
-    const category = (finDatasets['expenses'] ?? []).find((item) => item.key === 'categoryId');
+    const category = (finDatasets['expenses']?.columns ?? []).find((item) => item.key === 'categoryId');
     expect(category).toMatchObject({
       role: 'dimension',
       type: 'text',
@@ -32,9 +33,19 @@ describe('platform-shared-fin-data', () => {
   });
 
   it('marks the amount a measure in US dollars and the description possibly personal', () => {
-    const columns = finDatasets['expenses'] ?? [];
+    const columns = finDatasets['expenses']?.columns ?? [];
     expect(columns.find((item) => item.key === 'amount')).toMatchObject({ role: 'measure', measure: { unit: 'currency', currency: 'USD' } });
     expect(columns.find((item) => item.key === 'description')).toMatchObject({ role: 'dimension', pii: 'possible' });
+  });
+
+  // The published action contract (spec 012 data-model.md, contracts/mcp-server.md): addExpense fills every writable
+  // column, and its date may not be after today
+  it('publishes addExpense with its writable columns and its not-after-today rule', () => {
+    const expensesDataset = finDatasets['expenses'];
+    const writable = (expensesDataset?.columns ?? []).filter((item) => item.role === 'dimension' || item.role === 'measure').map((item) => item.key);
+    expect(expensesDataset?.actions).toEqual([
+      { name: 'addExpense', kind: 'create', fieldKeys: writable, rules: [{ field: 'spentOn', kind: 'maxDate', bound: 'today' }] },
+    ]);
   });
 
   it('indexes expenses by row owner and date', () => {
@@ -46,7 +57,7 @@ describe('platform-shared-fin-data', () => {
     expect(finDomain.name).toBe('fin');
     expect(finDomain.dependsOn).toEqual(['iam']);
     expect(isAbsolute(finDomain.migrations)).toBe(true);
-    expect(finDomain.groups).toEqual(['audit_reader', 'fin_reader', 'fin_writer']);
+    expect(finDomain.groups).toEqual([AUDIT_READER, FIN_READER, FIN_WRITER].sort());
     expect(finDomain.userDataTables).toEqual(['fin.expenses']);
     expect(finDomain.matchedColumns).toEqual([
       { table: 'fin.categories', columns: ['label'] },

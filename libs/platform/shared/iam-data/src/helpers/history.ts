@@ -1,12 +1,12 @@
 import { getTableColumns, sql } from 'drizzle-orm';
 import { bigint, check, getTableConfig, index, jsonb, text, uuid, type PgColumn, type PgTable } from 'drizzle-orm/pg-core';
+import { AUDIT_READER } from 'platform-shared-postgres';
 import { auditAction, type AuditAction } from 'runtime-agnostic-shared-data-contracts';
-import { AUDIT_READER } from './grants.ts';
 import { forceRls, refusal, tableSelect, targetOf, triggerObject, type HelperObject } from './helper-objects.ts';
 import { recordName } from './names.ts';
 import { changePolicies, changeReaders } from './policies.ts';
 import { columnRoles } from './roles.ts';
-import { identityColumns, tableRecord, type TableRecord } from './table.ts';
+import { findRecord, identityColumns, tableRecord, type TableRecord } from './table.ts';
 
 // Every name here passed the helpers' name patterns ([a-z][a-z0-9_]*), so quoting never needs escaping
 function quote(name: string): string {
@@ -141,15 +141,32 @@ export function changesOf(table: PgTable): OwnedChanges | SharedChanges {
   const known = changeTables.get(table);
   if (known !== undefined) return known;
   const record = tableRecord(table);
+  if (record.appendOnly) throw new TypeError(`${record.domain.name}.${record.name}: an appendOnly table has no change table`);
   const built = record.kind === 'user-data' ? ownedChanges(table, record) : sharedChanges(table, record);
   changeTables.set(table, built);
   changeRecords.set(built, table);
   return built;
 }
 
-/** The tables a schema entry must export with this one, which tools-schema checks: a record table's change table. */
+/**
+ * Whether the table's rows keep a history: `changesOf` made its change table, as a domain's schema entry does when it
+ * exports it (`datasetMetadata`'s `history`).
+ */
+export function hasChangeTable(table: PgTable): boolean {
+  return changeTables.has(table);
+}
+
+/**
+ * The tables a schema entry must export with this one, which tools-schema checks: a record table's change table. An
+ * append-only table has none, since its rows never change.
+ */
 export function requiredTables(table: PgTable): readonly PgTable[] {
-  return changeRecords.has(table) ? [] : [changesOf(table)];
+  return changeRecords.has(table) || findRecord(table)?.appendOnly === true ? [] : [changesOf(table)];
+}
+
+/** Whether a table was made with `table()` and `appendOnly: true`. */
+export function isAppendOnly(table: PgTable): boolean {
+  return findRecord(table)?.appendOnly === true;
 }
 
 export function isChangeTable(table: PgTable): boolean {
@@ -171,8 +188,13 @@ function image(table: PgTable, row: 'NEW' | 'OLD'): string {
 
 type Event = 'created' | 'updated' | 'deleted';
 
+// Inside SECURITY DEFINER, current_user is the function's owner, but the role setting still names the group the caller
+// acts as (a login's default role, or the unit of work's SET LOCAL ROLE); a login acting as itself, as the migrator
+// does, has role none, so the login is recorded (ADR 0070)
+const ACTING_ROLE = "coalesce(nullif(current_setting('role'), 'none'), session_user)";
+
 function actor(prefix: Event, row = 'NEW'): string {
-  return `${row}.${prefix}_at, ${row}.${prefix}_by_user_id, ${row}.${prefix}_by_app_id, ${row}.${prefix}_by_app_version, session_user`;
+  return `${row}.${prefix}_at, ${row}.${prefix}_by_user_id, ${row}.${prefix}_by_app_id, ${row}.${prefix}_by_app_version, ${ACTING_ROLE}`;
 }
 
 /** The listed columns of a row as one row value, so one comparison tells whether any of them changed. */
@@ -259,7 +281,7 @@ export function recordChangeObjects(table: PgTable): HelperObject[] {
 
 /**
  * The objects the schema builder cannot express for a change table: append-only refusal, FORCE row-level security for
- * a user-data record's changes, and SELECT for `audit_reader` and, for user data, the roles that only read the record
+ * a user-data record's changes, and SELECT for `audit_rdr_grp` and, for user data, the roles that only read the record
  * table (contracts/roles.md).
  */
 export function changeTableObjects(changes: PgTable): HelperObject[] {

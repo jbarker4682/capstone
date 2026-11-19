@@ -22,7 +22,8 @@
     "design-system": "workspace:*",
     "federation-core": "workspace:*",
     "react": "catalog:",
-    "react-dom": "catalog:"
+    "react-dom": "catalog:",
+    "web-shared-telemetry": "workspace:*"
   },
   "devDependencies": {
     "@types/react": "catalog:",

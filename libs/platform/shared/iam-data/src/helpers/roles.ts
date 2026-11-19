@@ -66,3 +66,8 @@ export function columnRoles(table: PgTable): ColumnInfo[] {
     return { key, column, role, value: shown && valueColumn !== undefined ? valueColumn() : undefined };
   });
 }
+
+/** The columns a user writes: dimensions and measures, never keys, identity, or internal columns (contracts/roles.md). */
+export function writableColumns(table: PgTable): ColumnInfo[] {
+  return columnRoles(table).filter((info) => info.role === 'dimension' || info.role === 'measure');
+}

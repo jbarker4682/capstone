@@ -23,11 +23,12 @@ describe('checkConfig', () => {
       maxConnections: 10,
       connectTimeoutMs: 5000,
       statementTimeoutMs: 30000,
+      readOnly: false,
     });
   });
 
   it('keeps settings that are given', () => {
-    const config = { url: URL_OK, maxConnections: 2, connectTimeoutMs: 1000, statementTimeoutMs: 500 };
+    const config = { url: URL_OK, maxConnections: 2, connectTimeoutMs: 1000, statementTimeoutMs: 500, readOnly: true };
     expect(checkConfig(config)).toEqual(config);
   });
 

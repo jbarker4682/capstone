@@ -9,24 +9,39 @@
     "typecheck": "tsc -p tsconfig.json --pretty false",
     "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
     "unit": "vitest run --passWithNoTests",
+    "typecheck-functional": "tsc -p tsconfig.functional.json --pretty false",
+    "functional": "vitest run --config vitest.functional.config.ts",
+    "evals-live": "vitest run --config vitest.functional.config.ts tests/functional/evals.test.ts",
     "build": "build node"
   },
   "nx": {
-    "tags": ["scope:chat", "type:app", "runtime:node"]
+    "tags": ["scope:chat", "type:app", "runtime:node"],
+    "targets": {
+      "evals-live": { "cache": false }
+    }
   },
   "dependencies": {
+    "@modelcontextprotocol/sdk": "catalog:",
     "ollama-lib": "workspace:*",
+    "platform-shared-bedrock": "workspace:*",
+    "platform-shared-chat-data": "workspace:*",
+    "platform-shared-fin-data": "workspace:*",
+    "platform-shared-iam-data": "workspace:*",
     "platform-shared-logging": "workspace:*",
     "platform-shared-postgres": "workspace:*",
     "platform-shared-telemetry": "workspace:*",
     "platform-shared-tracing": "workspace:*",
     "runtime-agnostic-chat-contracts": "workspace:*",
+    "runtime-agnostic-shared-data-contracts": "workspace:*",
+    "runtime-agnostic-shared-model-contracts": "workspace:*",
+    "runtime-agnostic-shared-telemetry-contracts": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {
     "tools-build": "workspace:*",
     "tools-lint": "workspace:*",
     "tools-observability": "workspace:*",
+    "tools-test-common": "workspace:*",
     "tools-test-isolated": "workspace:*"
   }
 }

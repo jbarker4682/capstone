@@ -28,4 +28,21 @@ describe.each<Theme>(['light', 'dark'])('NavList (%s)', (theme) => {
     expect(onDelete).toHaveBeenCalledTimes(1);
     expect(await axe(screen.container)).toHaveNoViolations();
   });
+
+  test('with onNavigate, a plain click hands the link to the page instead of loading it', async () => {
+    const onNavigate = vi.fn();
+    const before = window.location.href;
+    const items: NavListItem[] = [{ id: 'a', href: '/capstone/chat/a', label: 'Trip costs' }];
+    const screen = await render(
+      <DesignSystemRoot theme={theme}>
+        <NavList label="Conversations" items={items} onNavigate={onNavigate} />
+      </DesignSystemRoot>,
+    );
+    const link = screen.getByRole('link', { name: 'Trip costs' });
+    await expect.element(link).toHaveAttribute('href', '/capstone/chat/a');
+    await link.click();
+    expect(onNavigate).toHaveBeenCalledWith('/capstone/chat/a');
+    expect(window.location.href).toBe(before);
+    expect(await axe(screen.container)).toHaveNoViolations();
+  });
 });

@@ -137,22 +137,32 @@ jobs:
 
       # #80: with Docker stopped, the functional tests must fail with ensureDockerRunning()'s message. Runs after every
       # Docker-dependent step; --skip-nx-cache because a cached result would prove nothing.
+      # #252: that failure is the expected result, so its output goes to the reports artifact and is printed only when
+      # the check fails; a pass prints one verdict line. Expected in the saved output: Vitest's "No test files found"
+      # (its run summary after a global-setup error, before any file ran) and Nx's "flaky task" (the same task passed
+      # earlier in this job, with Docker running).
       - name: Docker-missing check
         id: docker-missing
         if: steps.docker-scope.outputs.run == 'true'
         run: |
           sudo systemctl stop docker.socket docker
-          systemctl status docker --no-pager || true
+          echo "docker.service: $(systemctl is-active docker || true)"
+          mkdir -p dist/reports/ci
+          LOG=dist/reports/ci/docker-missing.log
           set +e
-          OUTPUT=$(pnpm nx run platform-shared-postgres:functional --skip-nx-cache 2>&1)
+          pnpm nx run platform-shared-postgres:functional --skip-nx-cache > "$LOG" 2>&1
           STATUS=$?
           set -e
-          echo "$OUTPUT"
-          test $STATUS -ne 0
-          case "$OUTPUT" in
-            *"Docker is not running or not reachable: start Docker Desktop and run the tests again."*) ;;
-            *) echo "Expected ensureDockerRunning() diagnostic not found"; exit 1 ;;
-          esac
+          fail() {
+            echo "::group::platform-shared-postgres:functional with Docker stopped (exit $STATUS)"
+            cat "$LOG"
+            echo "::endgroup::"
+            echo "::error::$1"
+            exit 1
+          }
+          [ "$STATUS" -ne 0 ] || fail "The functional tests passed with Docker stopped"
+          grep -qF "Docker is not running or not reachable: start Docker Desktop and run the tests again." "$LOG" || fail "Expected ensureDockerRunning() diagnostic not found"
+          echo "Docker-missing check passed: the target failed (exit $STATUS) with ensureDockerRunning()'s message; output in $LOG"
 
       - name: Upload reports and SBOM
         if: always()

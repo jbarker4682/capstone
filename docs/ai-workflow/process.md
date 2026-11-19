@@ -14,7 +14,8 @@ How the agents wait at gates and report to the owner: [owner-communication.md](o
 - **Phase 0:** a spec's authoring: `spec.md`, `plan.md`, `tasks.md`, design documents and the critique.
 - **Phase plan:** the plan for one implementation phase (files, exact change per file, why, alternatives), written by
   Claude Code in `specs/<spec>/reviews/phase-<N>-plan/01-claude.md` and reviewed by Gemini through an exchange.
-- **Micro-plan:** the AGENTS.md section 0.1 plan for one small change, approved by the owner, with no second-model
+- **Micro-plan:** the AGENTS.md section 0.1 plan for one small change, written as a plan file in
+  `.agents/plans/<branch>/` and approved by the owner with `approve <code>` (ADR 0072), with no second-model
   review.
 - **Housekeeping change:** a change to a Spec Kit artifact that only ticks checkboxes, renumbers references (ADR
   numbers, task IDs), or fixes typos or links, with no change to what any requirement, decision or task says.
@@ -53,7 +54,7 @@ question); `.agents/hooks/gate-open.sh` refuses edits until it clears
 | `/milestone finish` (Phase 0), `/handoff` | Gemini | Phase 0 issue closed; hand-off passing Phase 1 to Claude Code | `specs/<spec>/handoff.md` |
 | `/milestone start <spec> <N>` | Claude Code | phase issue (after `critique-verify` passes) | GitHub |
 | Phase plan, exchange | Claude Code writes, Gemini reviews | turn files ending `Status: agreed` | `specs/<spec>/reviews/phase-<N>-plan/` |
-| Owner approves the agreed plan | owner | approval | Claude Code's chat |
+| Owner approves the agreed plan | owner | `approve <code>` (ADR 0072) | Claude Code's chat |
 | Implement, verify | Claude Code; Gemini answers questions through the exchange | the phase's changes; AGENTS.md section 5 passes | the repo |
 | `/milestone finish` | Claude Code | commit, push, phase issue closed | spec branch |
 | Last phase: pull request | Claude Code | PR; `/milestone review` answers Greptile; merge on the owner's "merge" | GitHub |
@@ -90,8 +91,10 @@ A finding outside the current task:
 
 1. The phase checkpoint or the definition of done cannot pass without it: fold it into the phase, with the owner's
    approval (a micro-plan, or the exchange if it changes a plan decision).
-2. Otherwise a new issue: an `issue/<N>-<slug>` branch now if it blocks the work in progress or the next phase but is
-   its own concern (`/milestone start issue <N>`), else the `Backlog` milestone.
+2. Otherwise a new issue. If it blocks the work in progress or the next phase but is its own concern, the owner
+   decides by its size ([ADR 0071](../adr/0071-owner-decides-issue-branches.md)): its own `issue/<N>-<slug>` branch
+   now (`/milestone start issue <N>`), or the current branch (one line in the current hand-off, its own commit, and
+   `Closes #<N>` in the current branch's PR). Else the `Backlog` milestone.
 
 ## Hand-offs
 

@@ -1,8 +1,15 @@
 # 0038. Least-privilege logins and row-level security
 
-- Status: Accepted; partly superseded by [0056](0056-records-updated-in-place.md) (updates on dimension and measure columns)
+- Status: Accepted; partly superseded by [0056](0056-records-updated-in-place.md) (updates on dimension and measure columns); amended by [0070](0070-unit-of-work-orchestrator.md) (role names; orchestrator groups, the one exception to one group per login) and [0073](0073-dependent-domains-declare-their-reads.md) (the platform groups belong to platform-shared-postgres)
 - Date: 2026-10-30
 - Source: spec 011 amendment (#90); research R20; `specs/011-agent-chat-app/contracts/roles.md`
+
+## Terms
+
+- **Group role, login, tenant login, platform group, RLS (row-level security):** see the [glossary](../glossary.md).
+- **`BYPASSRLS`:** a role attribute that skips every row-level security policy.
+- **`SECURITY DEFINER`:** a function that runs with its owner's privileges instead of the caller's.
+- **Pooler:** a service that shares a few database connections among many clients (PgBouncer, RDS Proxy).
 
 ## Context
 

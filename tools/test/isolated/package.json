@@ -32,6 +32,10 @@
       "types": "./.out-tsc/css.d.ts",
       "default": "./src/css.ts"
     },
+    "./generate": {
+      "types": "./.out-tsc/generate.d.ts",
+      "default": "./src/generate.ts"
+    },
     "./postgres": {
       "types": "./.out-tsc/postgres/index.d.ts",
       "default": "./src/postgres/index.ts"

@@ -1,167 +1,205 @@
-import { columnMetadata } from 'runtime-agnostic-shared-data-contracts';
-import { column, datasetMetadata, date, domain, integer, lookup, numeric, table, text, uuid, type PgColumn } from '../index.ts';
-import { columnRoles } from '../roles.ts';
+import type { PgColumnBuilderBase } from 'drizzle-orm/pg-core';
+import { actionMetadata, columnMetadata } from 'runtime-agnostic-shared-data-contracts';
+import {
+  buildersOf,
+  columnOf,
+  columnSpec,
+  columnSpecs,
+  generatedNames,
+  groupOf,
+  SEEDS,
+  type ColumnSpec,
+} from '../../../tests/functional/support/generated-domain.ts';
+import { changesOf, column, datasetMetadata, date, domain, integer, lookup, table, text, uuid, type ActionDeclaration, type PgColumn } from '../index.ts';
+import { columnRoles, writableColumns } from '../roles.ts';
+import { numericPattern } from '../rules.ts';
 
-// A domain with every kind of column the deduction rules cover
-const fxt = domain('fxt');
-const users = table(fxt, 'users', {
-  kind: 'system',
-  users: true,
-  // Declared, since users and profiles name each other and neither type could be inferred first
-  value: (): PgColumn => profiles.displayName,
-  grants: {},
-  columns: { id: uuid('id').primaryKey() },
-});
-const profiles = table(fxt, 'profiles', {
-  kind: 'system',
-  grants: {},
-  columns: {
-    userId: uuid('user_id')
+/** The constraints a column's metadata carries, from its spec: the declared rules, and a decimal's digits as its pattern. */
+function constraintsOf(spec: ColumnSpec) {
+  const { rules, digits } = spec;
+  return {
+    required: spec.notNull,
+    minLength: rules.minLength ?? null,
+    maxLength: rules.maxLength ?? null,
+    trim: rules.trim ?? false,
+    minValue: rules.minValue ?? null,
+    maxValue: rules.maxValue ?? null,
+    pattern: digits === undefined ? (rules.pattern ?? null) : numericPattern(digits.precision, digits.scale, rules),
+  };
+}
+
+describe.each(SEEDS)('a generated domain, seed %i', (seed) => {
+  const names = generatedNames(seed);
+  const { random } = names;
+  const owner = domain(names.domain());
+
+  // users and profiles name each other, so the users table's value column is declared, not inferred
+  const profileKey = names.column();
+  const display = names.column();
+  const users = table(owner, names.table(), {
+    kind: 'system',
+    users: true,
+    value: (): PgColumn => columnOf(profiles, display.key),
+    grants: {},
+    columns: { id: uuid('id').primaryKey() },
+  });
+  const profileColumns: Record<string, PgColumnBuilderBase> = {
+    [profileKey.key]: uuid(profileKey.name)
       .primaryKey()
       .references(() => users.id),
-    displayName: column(text('display_name').notNull(), { meta: { pii: 'possible' }, rules: { maxLength: 100 } }),
-  },
-});
-const labels = lookup(fxt, 'labels', {
-  columns: { id: text('id').primaryKey(), label: column(text('label').notNull(), { rules: { maxLength: 30 } }) },
-  value: 'label',
-  values: [
-    { key: 'food', value: 'Food' },
-    { key: 'other', value: 'Other' },
-  ],
-  grants: {},
-});
-const entries = table(fxt, 'entries', {
-  kind: 'user-data',
-  owner: () => users.id,
-  softDelete: true,
-  grants: {},
-  columns: {
+    [display.key]: column(text(display.name).notNull(), { meta: { pii: 'possible' } }),
+  };
+  const profiles = table(owner, names.table(), { kind: 'system', grants: {}, columns: profileColumns });
+
+  // A lookup: its value column is what a reference to it shows
+  const label = names.column();
+  const labelMax = random.int(10, 30);
+  const rows = Array.from({ length: random.int(1, 4) }, (_, index) => ({ key: `${names.word()}${index}`, value: `${names.word()}${index}` }));
+  const lookupColumns: Record<string, PgColumnBuilderBase> = { id: text('id').primaryKey(), [label.key]: column(text(label.name).notNull(), { rules: { maxLength: labelMax } }) };
+  const lookupTable = lookup(owner, names.table(), { columns: lookupColumns, value: label.key, values: rows, grants: {} });
+
+  // A user-data table with every type, a reference to the lookup, a number marked a dimension, and a key-only reference
+  const plainText = columnSpec(names, { type: 'text', listed: false });
+  const specs = [plainText, ...columnSpecs(names)];
+  const [reference, code, keyOnly] = [names.column(), names.column(), names.column()];
+  const ownedColumns: Record<string, PgColumnBuilderBase> = {
     id: text('id').primaryKey(),
-    spentOn: date('spent_on').notNull(),
-    description: column(text('description').notNull(), {
-      meta: { pii: 'possible' },
-      rules: { minLength: 1, maxLength: 200, trim: true },
-    }),
-    labelId: text('label_id')
+    ...buildersOf(specs),
+    [reference.key]: text(reference.name)
       .notNull()
-      .references(() => labels.id),
-    amount: column(numeric('amount', { precision: 12, scale: 2 }).notNull(), {
-      meta: { measure: { unit: 'currency', currency: 'USD' } },
-      rules: { minValue: { value: '0', exclusive: true }, maxValue: { value: '1000000', exclusive: false } },
-    }),
-    note: column(text('note'), { rules: { oneOf: ['a', 'b'] } }),
-    code: column(integer('code'), { meta: { role: 'dimension' } }),
+      .references(() => columnOf(lookupTable, 'id')),
+    [code.key]: column(integer(code.name), { meta: { role: 'dimension' } }),
     // A foreign key to a table that declares no value column is only a key
-    profileId: uuid('profile_id').references(() => profiles.userId),
-  },
-});
+    [keyOnly.key]: uuid(keyOnly.name).references(() => columnOf(profiles, profileKey.key)),
+  };
+  const owned = table(owner, names.table(), { kind: 'user-data', owner: () => users.id, softDelete: true, grants: {}, columns: ownedColumns });
+  // Before any metadata is read: the metadata says whether the table has history
+  changesOf(owned);
 
-const roles = new Map(columnRoles(entries).map((info) => [info.key, info]));
-const metadata = datasetMetadata(entries);
-const byKey = new Map(metadata.map((item) => [item.key, item]));
+  const roles = new Map(columnRoles(owned).map((info) => [info.key, info]));
+  const metadata = datasetMetadata(owned).columns;
+  const byKey = new Map(metadata.map((item) => [item.key, item]));
 
-describe('columnRoles', () => {
-  it.each([
-    ['id', 'key'],
-    ['ownerUserId', 'key'],
-    ['profileId', 'key'],
-    ['spentOn', 'dimension'],
-    ['description', 'dimension'],
-    ['labelId', 'dimension'],
-    ['code', 'dimension'],
-    ['amount', 'measure'],
-    ['createdAt', 'audit_time'],
-    ['updatedAt', 'audit_time'],
-    ['deletedAt', 'audit_time'],
-    ['createdByUserId', 'audit_user'],
-    ['deletedByUserId', 'audit_user'],
-    ['createdByAppId', 'internal'],
-    ['updatedByAppVersion', 'internal'],
-    ['deletedByDbRole', 'internal'],
-  ])('deduces %s as %s', (key, role) => {
-    expect(roles.get(key)?.role).toBe(role);
-  });
-
-  it("resolves a reference to the referenced table's value column", () => {
-    expect(roles.get('labelId')?.value).toBe(labels.label);
-    expect(roles.get('createdByUserId')?.value).toBe(profiles.displayName);
-    expect(roles.get('profileId')?.value).toBeUndefined();
-  });
-});
-
-describe('datasetMetadata', () => {
-  it('lists only visible columns, in table order, each a valid ColumnMetadata', () => {
-    expect(metadata.map((item) => item.key)).toEqual([
-      'spentOn',
-      'description',
-      'labelId',
-      'amount',
-      'note',
-      'code',
-      'createdAt',
-      'createdByUserId',
-      'updatedAt',
-      'updatedByUserId',
-      'deletedAt',
-      'deletedByUserId',
-    ]);
-    for (const item of metadata) expect(columnMetadata.parse(item)).toEqual(item);
-  });
-
-  it('gives operators by type, grouping to dimensions, and aggregates to measures', () => {
-    expect(byKey.get('spentOn')).toMatchObject({ type: 'date', filters: ['eq', 'range'], group: ['month', 'year'], aggregates: [] });
-    expect(byKey.get('description')).toMatchObject({ type: 'text', filters: ['eq', 'in', 'contains', 'like'], group: true });
-    expect(byKey.get('amount')).toMatchObject({
-      type: 'decimal',
-      filters: ['eq', 'in', 'range'],
-      group: false,
-      aggregates: ['sum', 'avg', 'min', 'max'],
-      measure: { unit: 'currency', currency: 'USD' },
+  describe('columnRoles', () => {
+    it('deduces keys, dimensions, measures, and the audit roles of the helper-added columns', () => {
+      const expected: [string, string][] = [
+        ['id', 'key'],
+        ['ownerUserId', 'key'],
+        [keyOnly.key, 'key'],
+        [reference.key, 'dimension'],
+        [code.key, 'dimension'],
+        ...specs.flatMap((spec): [string, string][] => {
+          if (spec.type === 'text' || spec.type === 'date') return [[spec.key, 'dimension']];
+          return spec.type === 'decimal' ? [[spec.key, 'measure']] : [];
+        }),
+        ['createdAt', 'audit_time'],
+        ['updatedAt', 'audit_time'],
+        ['deletedAt', 'audit_time'],
+        ['createdByUserId', 'audit_user'],
+        ['deletedByUserId', 'audit_user'],
+        ['createdByAppId', 'internal'],
+        ['updatedByAppVersion', 'internal'],
+        ['deletedByDbRole', 'internal'],
+      ];
+      for (const [key, role] of expected) expect({ key, role: roles.get(key)?.role }).toEqual({ key, role });
     });
-    expect(byKey.get('code')).toMatchObject({ type: 'integer', group: true, aggregates: [] });
-    expect(byKey.get('createdAt')).toMatchObject({ role: 'audit_time', type: 'timestamp', group: false, sortable: true });
-  });
 
-  it("shows a reference as its value column's type and value set", () => {
-    expect(byKey.get('labelId')).toMatchObject({ role: 'dimension', type: 'text', values: ['Food', 'Other'], pii: null });
-    expect(byKey.get('labelId')?.constraints).toEqual({
-      required: true,
-      minLength: null,
-      maxLength: 30,
-      trim: false,
-      minValue: null,
-      maxValue: null,
-      pattern: null,
+    it("resolves a reference to the referenced table's value column", () => {
+      expect(roles.get(reference.key)?.value).toBe(columnOf(lookupTable, label.key));
+      expect(roles.get('createdByUserId')?.value).toBe(columnOf(profiles, display.key));
+      expect(roles.get(keyOnly.key)?.value).toBeUndefined();
     });
   });
 
-  it("shows a user column as the user's display name, an open set marked personal", () => {
-    expect(byKey.get('createdByUserId')).toMatchObject({ role: 'audit_user', type: 'text', values: null, pii: 'possible' });
-  });
-
-  it('gives an inline value list as the value set', () => {
-    expect(byKey.get('note')).toMatchObject({ values: ['a', 'b'], constraints: { required: false } });
-  });
-
-  it('derives constraints from the column and the same rules as its check', () => {
-    expect(byKey.get('description')?.constraints).toEqual({
-      required: true,
-      minLength: 1,
-      maxLength: 200,
-      trim: true,
-      minValue: null,
-      maxValue: null,
-      pattern: null,
+  describe('datasetMetadata', () => {
+    it('lists only visible columns, in table order, each a valid ColumnMetadata', () => {
+      const audit = ['createdAt', 'createdByUserId', 'updatedAt', 'updatedByUserId', 'deletedAt', 'deletedByUserId'];
+      expect(metadata.map((item) => item.key)).toEqual([...specs.map((spec) => spec.key), reference.key, code.key, ...audit]);
+      for (const item of metadata) expect(columnMetadata.parse(item)).toEqual(item);
     });
-    expect(byKey.get('amount')?.constraints).toEqual({
-      required: true,
-      minLength: null,
-      maxLength: null,
-      trim: false,
-      minValue: { value: '0', exclusive: true },
-      maxValue: { value: '1000000', exclusive: false },
-      pattern: '^\\d{1,10}(\\.\\d{1,2})?$',
+
+    it("derives each column's constraints, value set, and personal-data mark from its declaration", () => {
+      for (const spec of specs) {
+        expect({ key: spec.key, ...byKey.get(spec.key) }).toMatchObject({
+          key: spec.key,
+          type: spec.type,
+          values: spec.rules.oneOf ?? null,
+          pii: spec.meta.pii ?? null,
+          constraints: constraintsOf(spec),
+        });
+      }
+    });
+
+    it('gives operators by type, grouping to dimensions, and aggregates to measures', () => {
+      const dated = specs.find((spec) => spec.type === 'date');
+      const decimal = specs.find((spec) => spec.type === 'decimal');
+      expect(byKey.get(dated?.key ?? '')).toMatchObject({ role: 'dimension', filters: ['eq', 'range'], group: ['month', 'year'], aggregates: [] });
+      expect(byKey.get(plainText.key)).toMatchObject({ role: 'dimension', filters: ['eq', 'in', 'contains', 'like'], group: true });
+      expect(byKey.get(decimal?.key ?? '')).toMatchObject({
+        role: 'measure',
+        filters: ['eq', 'in', 'range'],
+        group: false,
+        aggregates: ['sum', 'avg', 'min', 'max'],
+        measure: decimal?.meta.measure ?? null,
+      });
+      expect(byKey.get(code.key)).toMatchObject({ type: 'integer', group: true, aggregates: [] });
+      expect(byKey.get('createdAt')).toMatchObject({ role: 'audit_time', type: 'timestamp', group: false, sortable: true });
+    });
+
+    it("shows a reference as its value column's type, value set, and constraints", () => {
+      expect(byKey.get(reference.key)).toMatchObject({ role: 'dimension', type: 'text', values: rows.map((row) => row.value), pii: null });
+      expect(byKey.get(reference.key)?.constraints).toEqual({
+        required: true,
+        minLength: null,
+        maxLength: labelMax,
+        trim: false,
+        minValue: null,
+        maxValue: null,
+        pattern: null,
+      });
+    });
+
+    it("shows a user column as the user's display name, an open set marked personal", () => {
+      expect(byKey.get('createdByUserId')).toMatchObject({ role: 'audit_user', type: 'text', values: null, pii: 'possible' });
+    });
+
+    it('says the table has history once its change table is made, and not for one without', () => {
+      expect(datasetMetadata(owned).history).toBe(true);
+      const bare = table(owner, names.table(), { kind: 'system', grants: {}, columns: { id: uuid('id').primaryKey() } });
+      expect(datasetMetadata(bare).history).toBe(false);
+    });
+  });
+
+  describe('actions', () => {
+    const day = columnSpec(names, { type: 'date', notNull: true, ruled: false });
+    const body = columnSpec(names, { type: 'text', ruled: false });
+    const declared: readonly ActionDeclaration[] = [
+      { name: names.action(), kind: 'create', rules: [{ field: day.key, kind: 'maxDate', bound: 'today' }] },
+      { name: names.action(), kind: 'system-create' },
+    ];
+    const actionColumns: Record<string, PgColumnBuilderBase> = {
+      id: uuid('id').primaryKey().defaultRandom(),
+      [day.key]: date(day.name).notNull(),
+      ...buildersOf([body]),
+    };
+    const ruled = table(owner, names.table(), {
+      kind: 'user-data',
+      owner: () => users.id,
+      grants: { [groupOf(owner, 'writer')]: ['select', 'insert'] },
+      columns: actionColumns,
+      actions: declared,
+    });
+
+    it('publishes each create action, filling every writable column, with its rules; never a system-create action', () => {
+      const fieldKeys = writableColumns(ruled).map((info) => info.key);
+      const expected = declared.flatMap((action) => (action.kind === 'create' ? [{ name: action.name, kind: action.kind, fieldKeys, rules: action.rules ?? [] }] : []));
+      const { actions } = datasetMetadata(ruled);
+      expect(actions).toEqual(expected);
+      for (const action of actions) expect(actionMetadata.parse(action)).toEqual(action);
+    });
+
+    it('publishes no action for a table that declares none', () => {
+      expect(datasetMetadata(owned).actions).toEqual([]);
     });
   });
 });

@@ -1,13 +1,13 @@
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { addExpense } from 'platform-shared-fin-data';
+import { addExpense, FIN_WRITER } from 'platform-shared-fin-data';
 import { LOCAL_USER_ID, withDataContext } from 'platform-shared-iam-data';
-import { sql, type Database } from 'platform-shared-postgres';
+import { baseOfGroup, DB_MIGRATOR_BASE, sql, type Database } from 'platform-shared-postgres';
 import { captureLogLines } from 'tools-observability';
 import { APP_ID } from '../../src/commands.ts';
 import { runJob } from '../../src/job.ts';
-import { cleanUp, login, migrateTenant, newTenant, newTraceId, open, type Installed } from './installed-tenant.ts';
+import { AUDITOR, cleanUp, login, migrateTenant, newTenant, newTraceId, open, type Installed } from './installed-tenant.ts';
 
 // Spec 013 FR-015, SC-004, R1-C42, R1-C9: seed and reset through the job, repeatable, soft-deleting only, and every
 // row, change row, and log line of a run carrying the run's trace id.
@@ -30,7 +30,7 @@ let folder: string;
 beforeAll(async () => {
   installed = await newTenant();
   await migrateTenant(installed);
-  auditor = open(login(installed.tenant, 'audit_reader'));
+  auditor = open(login(installed.tenant, AUDITOR));
   folder = await mkdtemp(join(tmpdir(), 'db-migrate-seed-'));
 });
 
@@ -43,7 +43,7 @@ async function run(command: 'seed' | 'reset'): Promise<Run> {
   const out = captureLogLines();
   const err = captureLogLines();
   // The job finds the writer login from the admin URL; the migrator's URL names the same server
-  const env = { ADMIN_DATABASE_URL: login(installed.tenant, 'migrator').url, TENANT: installed.tenant.name, SECRETS_DIR: installed.secretsDir };
+  const env = { ADMIN_DATABASE_URL: login(installed.tenant, DB_MIGRATOR_BASE).url, TENANT: installed.tenant.name, SECRETS_DIR: installed.secretsDir };
   const result = await runJob([command], env, { folder, stdout: out.stream, stderr: err.stream });
   const lines = err.lines();
   const traceId = field(lines.find((line) => field(line, 'message') === 'run'), 'traceId');
@@ -100,7 +100,7 @@ test('seed again adds nothing', async () => {
 
 test('reset soft-deletes every live expense, across pages, then adds 60', async () => {
   // A 61st live row, so a count taken from one page of 60 would be caught
-  const writer = open(login(installed.tenant, 'fin_writer'));
+  const writer = open(login(installed.tenant, baseOfGroup(FIN_WRITER)));
   const context = { userId: LOCAL_USER_ID, appId: APP_ID, appVersion: '0.0.0-sample', traceId: newTraceId() };
   await withDataContext(writer, context, (tx) =>
     addExpense(tx, { spentOn: '2026-11-01', description: 'Extra', categoryId: 'Food', amount: '1.00' }, { timeZone: 'UTC' }),

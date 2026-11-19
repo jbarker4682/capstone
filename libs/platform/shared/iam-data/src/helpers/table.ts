@@ -14,11 +14,12 @@ import {
 } from 'drizzle-orm/pg-core';
 import { optionsOf, type ColumnOptions } from './column.ts';
 import type { Domain } from './domain.ts';
-import type { Grants } from './grants.ts';
+import { rolesWhere, type Grants } from './grants.ts';
 import { matchColumns, matcher } from './matcher.ts';
 import { recordName } from './names.ts';
 import { ownerPolicies } from './policies.ts';
-import { setRecord, tableRecord, type LookupRow, type TableKind } from './records.ts';
+import { registerAction, setRecord, tableRecord, type ActionDeclaration, type LookupRow, type TableKind } from './records.ts';
+import { columnType, writableColumns } from './roles.ts';
 import { ruleCheck } from './rules.ts';
 
 export { findRecord, tableRecord, type LookupRow, type TableKind, type TableRecord } from './records.ts';
@@ -48,6 +49,10 @@ export interface BaseOptions<TColumns extends Builders, TKey extends string> {
   readonly columns: TColumns;
   /** Indexes beyond the ones the helpers add, each named `<table>_<columns>_idx` (contracts/schema-dsl.md). */
   readonly indexes?: readonly IndexKeys<TKey>[];
+  /** Unique keys over one or more columns, each named `<table>_<columns>_key`. */
+  readonly unique?: readonly IndexKeys<TKey>[];
+  /** The named writes the unit of work runs on this table, each under the one group granted `insert` (ADR 0070). */
+  readonly actions?: readonly ActionDeclaration[];
 }
 
 /** A user-data table names the users table its rows belong to, so a table without a row owner does not compile. */
@@ -56,6 +61,12 @@ export interface UserDataOptions<TColumns extends Builders>
   readonly kind: 'user-data';
   /** The users table's id, e.g. `() => users.id`; `owner_user_id` references it. */
   readonly owner: () => PgColumn;
+  /**
+   * Rows are only inserted, never updated or deleted, by any role (spec 012 data-model.md: AI-interaction records).
+   * Such a table has no update columns and no change table: each row is its own audit record, so it must declare a
+   * `traceId` column; the audit export reads the rows themselves.
+   */
+  readonly appendOnly?: boolean;
 }
 
 export interface SharedOptions<TColumns extends Builders> extends BaseOptions<TColumns, DomainKey<TColumns>> {
@@ -186,6 +197,17 @@ function checkOptions(domain: Domain, name: string, options: BaseOptions<Builder
   }
 }
 
+/**
+ * An append-only table is never changed, so it cannot grant updates, and carries its own trace. softDelete with
+ * appendOnly matches no overload of table(), so the compiler refuses it.
+ */
+function checkAppendOnly<TColumns extends Builders>(domain: Domain, name: string, options: UserDataOptions<TColumns>): void {
+  for (const [role, privileges] of Object.entries(options.grants)) {
+    if (privileges.includes('update')) throw new TypeError(`${domain.name}.${name}: ${role} is granted update on an appendOnly table`);
+  }
+  if (!('traceId' in options.columns)) throw new TypeError(`${domain.name}.${name}: an appendOnly table needs a traceId column`);
+}
+
 const INTEGER_TYPES: ReadonlySet<string> = new Set(['smallint', 'integer', 'bigint']);
 
 /** `minValue` and `maxValue` bound numbers; on any other column they are a mistake in the schema, refused when it loads. */
@@ -203,6 +225,7 @@ interface RecordExtras {
   readonly valueColumn?: (() => PgColumn) | undefined;
   readonly lookupRows?: readonly LookupRow[];
   readonly users?: boolean;
+  readonly appendOnly?: boolean;
 }
 
 function register<T extends PgTable>(
@@ -226,6 +249,7 @@ function register<T extends PgTable>(
     name,
     kind,
     softDelete: options.softDelete === true,
+    appendOnly: extras.appendOnly === true,
     grants: options.grants,
     primaryKey,
     columns,
@@ -236,7 +260,37 @@ function register<T extends PgTable>(
     if (usersTables.has(domain.name)) throw new TypeError(`${domain.name}.${name}: the domain already has a users table`);
     usersTables.set(domain.name, table);
   }
+  registerActions(table, domain, name, options.actions ?? []);
   return table;
+}
+
+/**
+ * Each action runs under the one group the grants let insert, so the unit of work never has to choose between two. A
+ * rule belongs to a `create` action and names one of its writable `date` columns, since `maxDate` is the only kind; a
+ * `system-create` action writes server values, which no rule checks.
+ */
+function registerActions(table: PgTable, domain: Domain, name: string, declared: readonly ActionDeclaration[]): void {
+  if (declared.length === 0) return;
+  const inserting = rolesWhere(tableRecord(table).grants, (privileges) => privileges.includes('insert'));
+  const [group] = inserting;
+  if (group === undefined || inserting.length > 1) {
+    throw new TypeError(`${domain.name}.${name}: an action needs exactly one group granted insert, found ${inserting.length}`);
+  }
+  for (const action of declared) {
+    const rules = action.rules ?? [];
+    if (rules.length > 0 && action.kind !== 'create') {
+      throw new TypeError(`${domain.name}.${name}: ${action.name} is a ${action.kind} action, which takes no rules`);
+    }
+    // Read only for a ruled action: a reference resolves its table lazily, which may not be defined yet otherwise
+    const writable = new Map<string, PgColumn>(rules.length === 0 ? [] : writableColumns(table).map((info) => [info.key, info.column]));
+    for (const rule of rules) {
+      const column = writable.get(rule.field);
+      if (column === undefined || columnType(column) !== 'date') {
+        throw new TypeError(`${domain.name}.${name}: ${action.name}'s ${rule.kind} rule names ${rule.field}, which is not a writable date column`);
+      }
+    }
+    registerAction({ name: action.name, kind: action.kind, rules, table, group });
+  }
 }
 
 /** The built column for a key, from the extra-config callback's columns, which carry the names the domain gave. */
@@ -264,6 +318,16 @@ function extraIndexes(name: string, indexes: readonly IndexKeys<string>[] | unde
     const [first, ...rest] = keys.map((key) => builtColumn(name, built, key));
     if (first === undefined) throw new TypeError(`${name}: an index needs at least one column`);
     return index(`${name}_${[first, ...rest].map((column) => column.name).join('_')}_idx`).on(first, ...rest);
+  });
+}
+
+/** The table's `unique` option, from the built columns by key, named `<table>_<columns>_key`. */
+function extraUniques(name: string, keys: readonly IndexKeys<string>[] | undefined, built: object) {
+  return (keys ?? []).map((names) => {
+    const columns = names.map((key) => builtColumn(name, built, key));
+    const [first, ...rest] = columns;
+    if (first === undefined) throw new TypeError(`${name}: a unique key needs at least one column`);
+    return unique(`${name}_${columns.map((column) => column.name).join('_')}_key`).on(first, ...rest);
   });
 }
 
@@ -314,6 +378,7 @@ function createPlain<TName extends string, TColumns extends Builders>(
   const created = domain.schema.table(name, { ...options.columns, ...identityColumns(domain), ...updatedColumns(domain) }, (t) => [
     index(`${name}_created_at_idx`).on(t.createdAt),
     ...extraIndexes(name, options.indexes, t),
+    ...extraUniques(name, options.unique, t),
     ...searchIndexes(name, building, t),
     check(`${name}_updated_all_or_none`, sql.raw(allOrNone('updated'))),
     ...ruleChecks(name, options.columns, t),
@@ -336,6 +401,7 @@ function createSoftDelete<TName extends string, TColumns extends Builders>(
     return [
       index(`${name}_created_at_idx`).on(t.createdAt),
       ...extraIndexes(name, options.indexes, t),
+      ...extraUniques(name, options.unique, t),
       ...searchIndexes(name, building, t),
       check(`${name}_updated_all_or_none`, sql.raw(allOrNone('updated'))),
       check(`${name}_deleted_all_or_none`, sql.raw(allOrNone('deleted'))),
@@ -359,6 +425,7 @@ function createOwned<TName extends string, TColumns extends Builders>(
     index(`${name}_created_at_idx`).on(t.createdAt),
     index(`${name}_owner_user_id_idx`).on(t.ownerUserId),
     ...extraIndexes(name, options.indexes, t),
+    ...extraUniques(name, options.unique, t),
     ...searchIndexes(name, building, t),
     check(`${name}_updated_all_or_none`, sql.raw(allOrNone('updated'))),
     ...ruleChecks(name, options.columns, t),
@@ -385,11 +452,36 @@ function createOwnedSoftDelete<TName extends string, TColumns extends Builders>(
     index(`${name}_created_at_idx`).on(t.createdAt),
     index(`${name}_owner_user_id_idx`).on(t.ownerUserId),
     ...extraIndexes(name, options.indexes, t),
+    ...extraUniques(name, options.unique, t),
     ...searchIndexes(name, building, t),
     check(`${name}_updated_all_or_none`, sql.raw(allOrNone('updated'))),
     check(`${name}_deleted_all_or_none`, sql.raw(allOrNone('deleted'))),
     ...ruleChecks(name, options.columns, t),
     ...ownerPolicies(options.grants, true),
+  ]);
+  building.table = created;
+  return created;
+}
+
+/**
+ * An append-only user-data table: identity and owner columns, no update columns, since no row changes after insert;
+ * the helper objects refuse UPDATE and DELETE for every role (helper-sql.ts).
+ */
+function createOwnedAppendOnly<TName extends string, TColumns extends Builders>(
+  domain: Domain,
+  name: TName,
+  options: UserDataOptions<TColumns>,
+): DomainTable<TName, TColumns & IdentityColumns & OwnerColumns> {
+  const columns = { ...options.columns, ...identityColumns(domain), ...ownerColumns(options.owner) };
+  const building: Building = {};
+  const created = domain.schema.table(name, columns, (t) => [
+    index(`${name}_created_at_idx`).on(t.createdAt),
+    index(`${name}_owner_user_id_idx`).on(t.ownerUserId),
+    ...extraIndexes(name, options.indexes, t),
+    ...extraUniques(name, options.unique, t),
+    ...searchIndexes(name, building, t),
+    ...ruleChecks(name, options.columns, t),
+    ...ownerPolicies(options.grants, false),
   ]);
   building.table = created;
   return created;
@@ -403,12 +495,17 @@ function createOwnedSoftDelete<TName extends string, TColumns extends Builders>(
 export function table<TName extends string, TColumns extends Builders>(
   domain: Domain,
   name: TName,
-  options: UserDataOptions<TColumns> & { readonly softDelete: true },
+  options: UserDataOptions<TColumns> & { readonly appendOnly: true; readonly softDelete?: false },
+): ReturnType<typeof createOwnedAppendOnly<TName, TColumns>>;
+export function table<TName extends string, TColumns extends Builders>(
+  domain: Domain,
+  name: TName,
+  options: UserDataOptions<TColumns> & { readonly softDelete: true; readonly appendOnly?: false },
 ): ReturnType<typeof createOwnedSoftDelete<TName, TColumns>>;
 export function table<TName extends string, TColumns extends Builders>(
   domain: Domain,
   name: TName,
-  options: UserDataOptions<TColumns> & { readonly softDelete?: false },
+  options: UserDataOptions<TColumns> & { readonly softDelete?: false; readonly appendOnly?: false },
 ): ReturnType<typeof createOwned<TName, TColumns>>;
 export function table<TName extends string, TColumns extends Builders>(
   domain: Domain,
@@ -423,6 +520,10 @@ export function table<TName extends string, TColumns extends Builders>(
 export function table<TName extends string, TColumns extends Builders>(domain: Domain, name: TName, options: TableOptions<TColumns>) {
   checkOptions(domain, name, options);
   if (options.kind === 'user-data') {
+    if (options.appendOnly === true) {
+      checkAppendOnly(domain, name, options);
+      return register(createOwnedAppendOnly(domain, name, options), domain, name, 'user-data', options, { appendOnly: true });
+    }
     const created =
       options.softDelete === true ? createOwnedSoftDelete(domain, name, options) : createOwned(domain, name, options);
     return register(created, domain, name, 'user-data', options);

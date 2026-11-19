@@ -1,0 +1,7 @@
+import { defineBuildConfig } from 'tools-build';
+
+export const config = defineBuildConfig({
+  // Bundle npm packages, so dist/ runs with `node main.js` and no install, like chat, audit and db-migrate; the
+  // libraries pull some in (OpenTelemetry through platform-shared-logging), and the e2e starts main.js directly
+  bundleDependencies: true,
+});

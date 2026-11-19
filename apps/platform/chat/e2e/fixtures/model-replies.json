@@ -1,0 +1,18 @@
+{
+  "replies": {
+    "Show my expenses and how many there are": [
+      {
+        "toolCalls": [
+          { "name": "query_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [], "page": { "size": 20, "after": null } } },
+          {
+            "name": "aggregate_dataset",
+            "arguments": { "dataset": "expenses", "filters": [], "sort": [], "page": { "size": 1, "after": null }, "measures": [{ "column": "amount", "fn": "count" }] }
+          }
+        ]
+      },
+      "",
+      "{\"outcome\":\"answered\",\"title\":\"Your expenses\",\"components\":[{\"component\":\"DataTable\",\"resultId\":\"<result:0>\",\"title\":\"Expenses\"},{\"component\":\"Card\",\"resultId\":\"<result:1>\",\"title\":\"Expense count\"}]}"
+    ]
+  },
+  "default": "{\"outcome\":\"refused\",\"title\":\"Not scripted\",\"refusalReason\":\"This prompt has no scripted reply.\"}"
+}

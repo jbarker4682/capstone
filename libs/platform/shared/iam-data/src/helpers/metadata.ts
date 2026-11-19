@@ -1,8 +1,18 @@
 import { getTableColumns, is } from 'drizzle-orm';
 import { PgNumeric, type PgColumn, type PgTable } from 'drizzle-orm/pg-core';
-import type { ColumnMetadata, ColumnType, FieldConstraints, FilterOperator } from 'runtime-agnostic-shared-data-contracts';
+import type {
+  ActionMetadata,
+  ColumnMetadata,
+  ColumnType,
+  DatasetMetadata,
+  FieldConstraints,
+  FieldMetadata,
+  FilterOperator,
+} from 'runtime-agnostic-shared-data-contracts';
 import type { ColumnOptions, ValueBound } from './column.ts';
-import { columnRoles, columnType } from './roles.ts';
+import { hasChangeTable } from './history.ts';
+import { actionsOf } from './records.ts';
+import { columnRoles, columnType, writableColumns, type ColumnInfo } from './roles.ts';
 import { numericPattern } from './rules.ts';
 import { findRecord, tableRecord } from './table.ts';
 
@@ -46,21 +56,30 @@ function valueSet(value: PgColumn | undefined, options: ColumnOptions): string[]
 }
 
 /**
- * The dataset's visible columns as plain data, in table order (contracts/schema-dsl.md "Metadata"): keys and
- * internal columns are left out, and a reference is listed under its own key with its value column's type, value set,
- * and rules. Everything is deduced from the schema and the column's rules, the same rules as its CHECK constraint.
+ * One column as a form field checks it: the type, value set, and constraints of the value entered, which for a
+ * reference is its value column's; undefined for a type metadata has no name for (jsonb, boolean). The same
+ * derivation serves the published metadata and the server's value schemas, so both check one set of rules.
  */
-export function datasetMetadata(table: PgTable): ColumnMetadata[] {
+export function fieldOf({ column, value }: ColumnInfo): FieldMetadata | undefined {
+  const shown = value ?? column;
+  const type = columnType(shown);
+  if (type === undefined) return undefined;
+  const entered = value === undefined ? optionsOfColumn(column) : optionsOfColumn(value);
+  return { type, values: valueSet(value, entered), constraints: constraints(column, shown, entered) };
+}
+
+function columnsOf(table: PgTable): ColumnMetadata[] {
   const record = tableRecord(table);
-  return columnRoles(table).flatMap(({ key, column, role, value }) => {
+  return columnRoles(table).flatMap((info) => {
+    const { key, column, role, value } = info;
     if (role === 'key' || role === 'internal') return [];
-    const shown = value ?? column;
-    const type = columnType(shown);
-    if (type === undefined) {
-      throw new TypeError(`${record.domain.name}.${record.name}: column ${key} is ${shown.getSQLType()}, which has no metadata type`);
+    const field = fieldOf(info);
+    if (field === undefined) {
+      throw new TypeError(`${record.domain.name}.${record.name}: column ${key} is ${(value ?? column).getSQLType()}, which has no metadata type`);
     }
     const own = optionsOfColumn(column);
     const entered = value === undefined ? own : optionsOfColumn(value);
+    const { type } = field;
     const item: ColumnMetadata = {
       key,
       role,
@@ -69,11 +88,29 @@ export function datasetMetadata(table: PgTable): ColumnMetadata[] {
       sortable: true,
       group: role !== 'dimension' ? false : type === 'date' || type === 'timestamp' ? ['month', 'year'] : true,
       aggregates: role === 'measure' ? ['sum', 'avg', 'min', 'max'] : [],
-      values: valueSet(value, entered),
+      values: field.values,
       measure: own.meta?.measure ?? null,
       pii: entered.meta?.pii ?? null,
-      constraints: constraints(column, shown, entered),
+      constraints: field.constraints,
     };
     return [item];
   });
+}
+
+/** The published actions: `create` only, each filling every writable column, with its rules (ADR 0069, ADR 0070). */
+function actionsMetadata(table: PgTable): ActionMetadata[] {
+  const created = actionsOf(table).filter((entry) => entry.kind === 'create');
+  if (created.length === 0) return [];
+  const fieldKeys = writableColumns(table).map((info) => info.key);
+  return created.map((entry) => ({ name: entry.name, kind: 'create', fieldKeys, rules: [...entry.rules] }));
+}
+
+/**
+ * The dataset as plain data (contracts/schema-dsl.md "Metadata"): its visible columns in table order, keys and
+ * internal columns left out, a reference listed under its own key with its value column's type, value set, and rules;
+ * its published actions; and whether its rows keep a history. Everything is deduced from the schema, the column's
+ * rules (the same as its CHECK constraint), the table's action declarations, and its change table.
+ */
+export function datasetMetadata(table: PgTable): DatasetMetadata {
+  return { columns: columnsOf(table), actions: actionsMetadata(table), history: hasChangeTable(table) };
 }

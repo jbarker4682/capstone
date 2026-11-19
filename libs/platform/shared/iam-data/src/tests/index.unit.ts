@@ -1,5 +1,8 @@
 import { isAbsolute } from 'node:path';
-import { getTableConfig } from 'drizzle-orm/pg-core';
+import { getTableColumns, is } from 'drizzle-orm';
+import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
+import { isChangeTable } from '../helpers/history.ts';
+import { tableRecord } from '../helpers/records.ts';
 import {
   appChanges,
   apps,
@@ -12,6 +15,12 @@ import {
   userProfiles,
   users,
 } from '../index.ts';
+import * as schema from '../schema/index.ts';
+
+// iam's record tables, as its schema entry declares them: the source the descriptor is derived from
+const exported: Record<string, unknown> = schema;
+const recordTables = Object.values(exported).filter((value): value is PgTable => is(value, PgTable) && !isChangeTable(value));
+const qualified = (table: PgTable) => `${getTableConfig(table).schema ?? 'public'}.${getTableConfig(table).name}`;
 
 // The same rule migrate() and the request context apply to a user id
 const LOWERCASE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
@@ -39,12 +48,17 @@ describe('platform-shared-iam-data', () => {
     expect(iamDomain.name).toBe('iam');
     expect(iamDomain.dependsOn).toEqual([]);
     expect(isAbsolute(iamDomain.migrations)).toBe(true);
-    expect(iamDomain.groups).toEqual(['audit_reader', 'fin_reader', 'fin_writer']);
-    expect(iamDomain.userDataTables).toEqual([]);
-    expect(iamDomain.matchedColumns).toEqual([
-      { table: 'iam.apps', columns: ['description'] },
-      { table: 'iam.user_profiles', columns: ['display_name'] },
-      { table: 'iam.users', columns: ['kind', 'system_name'] },
-    ]);
+    // Every role a table's grants name, and no other
+    const granted = new Set(recordTables.flatMap((table) => Object.keys(tableRecord(table).grants)));
+    expect(iamDomain.groups).toEqual([...granted].sort());
+    const userData = recordTables.filter((table) => tableRecord(table).kind === 'user-data').map(qualified);
+    expect(iamDomain.userDataTables).toEqual(userData.sort());
+    // Which columns the matcher picks is its own tests' business; here every record table is covered, by text columns
+    expect(iamDomain.matchedColumns.map((entry) => entry.table).sort()).toEqual(recordTables.map(qualified).sort());
+    for (const entry of iamDomain.matchedColumns) {
+      const table = recordTables.find((item) => qualified(item) === entry.table);
+      const columns = Object.values(table === undefined ? {} : getTableColumns(table));
+      for (const name of entry.columns) expect(columns.find((column) => column.name === name)?.getSQLType()).toBe('text');
+    }
   });
 });

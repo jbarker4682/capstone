@@ -4,5 +4,7 @@ export {
   createTestTenant,
   type TenantBootstrap,
   type TenantLogin,
+  type TenantOrchestration,
+  type TenantRoleNames,
   type TestTenant,
 } from './test-tenant.ts';

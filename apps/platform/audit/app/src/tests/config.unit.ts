@@ -1,13 +1,13 @@
 import { resolve } from 'node:path';
 import { readConfig, readSetting, type Setting } from '../config.ts';
 
-const URL = 'postgres://acme_audit_reader@db:5432/acme';
+const URL = 'postgres://acme_audit_rdr_lgn@db:5432/acme';
 
 describe('readConfig', () => {
   it('reads valid values, the password file resolved, the log level defaulted', () => {
-    expect(readConfig({ AUDIT_DATABASE_URL: URL, AUDIT_DATABASE_PASSWORD_FILE: 'secrets/acme/audit_reader' })).toEqual({
+    expect(readConfig({ AUDIT_DATABASE_URL: URL, AUDIT_DATABASE_PASSWORD_FILE: 'secrets/acme/audit_rdr_lgn' })).toEqual({
       ok: true,
-      config: { databaseUrl: URL, passwordFile: resolve('secrets/acme/audit_reader'), logLevel: 'info' },
+      config: { databaseUrl: URL, passwordFile: resolve('secrets/acme/audit_rdr_lgn'), logLevel: 'info' },
     });
   });
 
@@ -22,9 +22,9 @@ describe('readConfig', () => {
   });
 
   it.each([
-    ['a URL holding a password', 'postgres://acme_audit_reader:hunter2@db:5432/acme'],
-    ['a URL without a database', 'postgres://acme_audit_reader@db:5432'],
-    ['another scheme', 'mysql://acme_audit_reader@db:5432/acme'],
+    ['a URL holding a password', 'postgres://acme_audit_rdr_lgn:hunter2@db:5432/acme'],
+    ['a URL without a database', 'postgres://acme_audit_rdr_lgn@db:5432'],
+    ['another scheme', 'mysql://acme_audit_rdr_lgn@db:5432/acme'],
     ['text that is not a URL', 'hunter2'],
   ])('refuses %s without showing it', (_what, value) => {
     const result = readConfig({ AUDIT_DATABASE_URL: value, AUDIT_DATABASE_PASSWORD_FILE: 'pw' });

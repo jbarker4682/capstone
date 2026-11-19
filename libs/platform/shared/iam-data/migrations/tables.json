@@ -2,11 +2,19 @@
   "migrations": [
     {
       "file": "0000_create_iam_apps_and_user_profiles_and_users_tables.sql",
-      "sha256": "7cadc752a5608d34a22a6bdcabd61554468bf8920fad67eb5c48e7eefacd741c"
+      "sha256": "43719c5f634a5464d0353ecea13c923ec91d4662b3956a64ee0cc409f6dd221a"
     },
     {
       "file": "0001_seed_users_profiles_and_apps.sql",
-      "sha256": "3a1feabdef6190658389c0bb33934370ebea8cc1d16bf2e43466aaff764ab1da"
+      "sha256": "f8c7bf0c3f40f348387302088ef9dfe7306ec36bc7c948e21c2e84d7afdb89a1"
+    },
+    {
+      "file": "0002_seed_data_mcp_app.sql",
+      "sha256": "df8eef3986a42ab1f4aeb47f39d921b89bab999cd9549bbe90c5fa661cc174b7"
+    },
+    {
+      "file": "0003_update_iam_apps_and_user_profiles_and_users_tables_helpers.sql",
+      "sha256": "bbee21bcaa256cda2f2795393520863100db0aca87f5cbf66f23a03867ecaecc"
     }
   ],
   "helpers": [
@@ -14,49 +22,17 @@
       "key": {
         "kind": "schema-usage",
         "schema": "iam",
-        "role": "audit_reader"
+        "role": "audit_rdr_grp"
       },
-      "sha256": "77cad002b0a5426ae038e205b81db105e566b11057676925aeeb132d5c51e90f"
-    },
-    {
-      "key": {
-        "kind": "schema-usage",
-        "schema": "iam",
-        "role": "fin_reader"
-      },
-      "sha256": "9ea88ef75b1258d36a62df7debeee64c0be3b3d8cec5649ecac330f004536a63"
-    },
-    {
-      "key": {
-        "kind": "schema-usage",
-        "schema": "iam",
-        "role": "fin_writer"
-      },
-      "sha256": "05da6d92df167092c8f56d0dcafbc0bab6e49918672842d88a47e67b4cc82cd2"
+      "sha256": "3b603e88fd570ae542a670d5b23fb1c62f772536a183ce799e45cf35b1c73b9f"
     },
     {
       "key": {
         "kind": "schema-usage",
         "schema": "sys",
-        "role": "audit_reader"
+        "role": "audit_rdr_grp"
       },
-      "sha256": "3187da012ebe41852ed8a7b6568ea1e579e85c52a89b8995e84109497bb858a3"
-    },
-    {
-      "key": {
-        "kind": "schema-usage",
-        "schema": "sys",
-        "role": "fin_reader"
-      },
-      "sha256": "825f61d8716cbe7450276e7d463738a591bf6e1d0e02376337c3e5133774f0cf"
-    },
-    {
-      "key": {
-        "kind": "schema-usage",
-        "schema": "sys",
-        "role": "fin_writer"
-      },
-      "sha256": "c44cde391f94e7a6feb35a58bc2899af75002df8021b59cecd18a9f124958602"
+      "sha256": "a18444bd90d48aab5de379f9771d613f0ecb0c30d933efaa05780161f9641e18"
     }
   ],
   "tables": [
@@ -308,10 +284,10 @@
             "kind": "table-grant",
             "schema": "iam",
             "table": "app_changes",
-            "role": "audit_reader",
+            "role": "audit_rdr_grp",
             "privilege": "select"
           },
-          "sha256": "ab8224d45be6c25caab00c2c615dc615e32e2bed0239d628b4d94d7d05d63c4f"
+          "sha256": "1ccc1140f3e7def4612d6750e7c006a2b0596cd3cf03a28981f089f5d0f63c4d"
         }
       ]
     },
@@ -622,7 +598,7 @@
             "schema": "iam",
             "name": "apps_set_updated"
           },
-          "sha256": "91268306918b56e5977955b585f7d772969cdc6d38e3e5eb73e81d51cc5d720c"
+          "sha256": "354dcec4214be691d327fca339d71c08234fe80902989a0903f41cb0b2892961"
         },
         {
           "key": {
@@ -639,7 +615,7 @@
             "schema": "iam",
             "name": "apps_soft_delete"
           },
-          "sha256": "144e851144861ddbda7b734a76a77fa9ae3fb9137e0caf3faa5bfb4bfa9a937a"
+          "sha256": "16f573bf8947bd837d60ae36a38c5477c51b1ede9520b4261a35eef251ea73cb"
         },
         {
           "key": {
@@ -670,57 +646,13 @@
         },
         {
           "key": {
-            "kind": "column-grant",
-            "schema": "iam",
-            "table": "apps",
-            "role": "fin_reader",
-            "privilege": "select",
-            "column": "id"
-          },
-          "sha256": "d2d4e29490588817350c32e947472f6b69bc3eed7e939a8ce5bda6b802978176"
-        },
-        {
-          "key": {
-            "kind": "column-grant",
-            "schema": "iam",
-            "table": "apps",
-            "role": "fin_reader",
-            "privilege": "select",
-            "column": "deleted_at"
-          },
-          "sha256": "e5d01fcc8f81e0c0512d5377105db1eeec376d5aac73b595809ebd518eb0cd75"
-        },
-        {
-          "key": {
-            "kind": "column-grant",
-            "schema": "iam",
-            "table": "apps",
-            "role": "fin_writer",
-            "privilege": "select",
-            "column": "id"
-          },
-          "sha256": "7f0ba8abd56853b1ed26086f4199594c85bba3dfa7bd18d16148958e3ff90b17"
-        },
-        {
-          "key": {
-            "kind": "column-grant",
-            "schema": "iam",
-            "table": "apps",
-            "role": "fin_writer",
-            "privilege": "select",
-            "column": "deleted_at"
-          },
-          "sha256": "d21a7d226c5f2350daf3c831927af808a04c83de23c371716af4b7feca5964fe"
-        },
-        {
-          "key": {
             "kind": "table-grant",
             "schema": "iam",
             "table": "apps",
-            "role": "audit_reader",
+            "role": "audit_rdr_grp",
             "privilege": "select"
           },
-          "sha256": "a0e9fb23ffd9d18e95077f5783a6817e74949dc70fdfec444342f5b31608d006"
+          "sha256": "afe6b28b8c803d89889f748ce484a94cb6d4ec6fc2316776bc78d6514e1f835e"
         },
         {
           "key": {
@@ -728,7 +660,7 @@
             "schema": "iam",
             "name": "app_record_change"
           },
-          "sha256": "dd51a46db5c708cbb88c369f4354f135bd9ed49beefb2c298d48dd4946a0bcf9"
+          "sha256": "699753fb3b4bf3dcc9083073c5713f5229558f3c6569a52273077eb52aa2a16a"
         },
         {
           "key": {
@@ -989,10 +921,10 @@
             "kind": "table-grant",
             "schema": "iam",
             "table": "user_changes",
-            "role": "audit_reader",
+            "role": "audit_rdr_grp",
             "privilege": "select"
           },
-          "sha256": "c927eed7e05c6b0915e6b978e5d6d8caaa66c66bc6e4aea822707cc773861acf"
+          "sha256": "48e60880b7fa85ba501e2f83a13b5cbba323c5ed3a4c084af48191634e893683"
         }
       ]
     },
@@ -1244,10 +1176,10 @@
             "kind": "table-grant",
             "schema": "iam",
             "table": "user_profile_changes",
-            "role": "audit_reader",
+            "role": "audit_rdr_grp",
             "privilege": "select"
           },
-          "sha256": "75947bccedd6f015bc402505c8c573b101fdbd6bb0eceea7cb18a01c74ef7068"
+          "sha256": "561c37dfecc4293a83b932096e16127c987b708444f4e27fe8cb8c46e217b8c5"
         }
       ]
     },
@@ -1570,7 +1502,7 @@
             "schema": "iam",
             "name": "user_profiles_set_updated"
           },
-          "sha256": "6533bfa17e32a349858ec8f43ae4d51db40e98314f66326f93b2da2d0b0fe628"
+          "sha256": "e64776ea7030eef6343f7855d26d620c081023f2e3e804ae5bed6fe0a6eb36c6"
         },
         {
           "key": {
@@ -1587,7 +1519,7 @@
             "schema": "iam",
             "name": "user_profiles_soft_delete"
           },
-          "sha256": "70458ae9d33d7ef90dd46b10917f5418726f7b90f238a557a7a6faaf18962a99"
+          "sha256": "0b17544c56f67978a0626471fe09486a0b6dc8a6fc64e1f6ac2a4252e424a307"
         },
         {
           "key": {
@@ -1618,57 +1550,13 @@
         },
         {
           "key": {
-            "kind": "column-grant",
-            "schema": "iam",
-            "table": "user_profiles",
-            "role": "fin_reader",
-            "privilege": "select",
-            "column": "user_id"
-          },
-          "sha256": "a3d5fbe075e21e167f9cefc773558a237a24603abef639ffc141f51268ab7ac5"
-        },
-        {
-          "key": {
-            "kind": "column-grant",
-            "schema": "iam",
-            "table": "user_profiles",
-            "role": "fin_reader",
-            "privilege": "select",
-            "column": "display_name"
-          },
-          "sha256": "85fdd2c4c2fdb43300c1d0469c6e2df1ac5e0d07a976651b8a56c57103e60327"
-        },
-        {
-          "key": {
-            "kind": "column-grant",
-            "schema": "iam",
-            "table": "user_profiles",
-            "role": "fin_writer",
-            "privilege": "select",
-            "column": "user_id"
-          },
-          "sha256": "b6ad5983a756ec66288b091148d6f95262997ca63f25f7b375168e9d09207656"
-        },
-        {
-          "key": {
-            "kind": "column-grant",
-            "schema": "iam",
-            "table": "user_profiles",
-            "role": "fin_writer",
-            "privilege": "select",
-            "column": "display_name"
-          },
-          "sha256": "4ecb0a1e3c5ccf99fd3d268b8a3d7d91901f591fc431987afe9a4dd9ff789036"
-        },
-        {
-          "key": {
             "kind": "table-grant",
             "schema": "iam",
             "table": "user_profiles",
-            "role": "audit_reader",
+            "role": "audit_rdr_grp",
             "privilege": "select"
           },
-          "sha256": "32ea41ff26ff6fbea9161722fecdb86f4380e87be1d29f34dd66f61630c22b14"
+          "sha256": "d23433294de80d6beb230fc156bde9310e1a9298ec57be2e3958a3943a5a9890"
         },
         {
           "key": {
@@ -1676,7 +1564,7 @@
             "schema": "iam",
             "name": "user_profile_record_change"
           },
-          "sha256": "2c3cfa806c4dc570b9125927f1d62579ce2aa3084d8fa8a5c957dc34e22bab32"
+          "sha256": "08db6e17866a8af3d27a0c2df170955633784860dc978c526848cdaaf6997844"
         },
         {
           "key": {
@@ -2021,7 +1909,7 @@
             "schema": "iam",
             "name": "users_set_updated"
           },
-          "sha256": "20ec5ba29b904425d71eb41a339af3945017f93d19fb3f66fbde9438c0008172"
+          "sha256": "e772650083c77ae602a054576c2249c4fdb54ea72ddc79a860880617f223771e"
         },
         {
           "key": {
@@ -2038,7 +1926,7 @@
             "schema": "iam",
             "name": "users_soft_delete"
           },
-          "sha256": "aad171a7ac77207c971565423b5476c76486c4e78a6ac7a22de784ddc7a741fe"
+          "sha256": "e1ca090c9ea4fc8e7b5434d07215c9169762b0f47faef30053c12f70ceadd00f"
         },
         {
           "key": {
@@ -2069,79 +1957,13 @@
         },
         {
           "key": {
-            "kind": "column-grant",
-            "schema": "iam",
-            "table": "users",
-            "role": "fin_reader",
-            "privilege": "select",
-            "column": "id"
-          },
-          "sha256": "178a81533750198fb71460f3d38b08b8743ca367e21a838a7ffdbe3c4dc75eb3"
-        },
-        {
-          "key": {
-            "kind": "column-grant",
-            "schema": "iam",
-            "table": "users",
-            "role": "fin_reader",
-            "privilege": "select",
-            "column": "kind"
-          },
-          "sha256": "92648ffdff76d1a029aac1edd01db93fdc8bbab88ca4756851f5c39c83bfd498"
-        },
-        {
-          "key": {
-            "kind": "column-grant",
-            "schema": "iam",
-            "table": "users",
-            "role": "fin_reader",
-            "privilege": "select",
-            "column": "deleted_at"
-          },
-          "sha256": "f68b8bd2e0bca701fc3358acda785d165dc38edf8669b78b612d9b79524aeb94"
-        },
-        {
-          "key": {
-            "kind": "column-grant",
-            "schema": "iam",
-            "table": "users",
-            "role": "fin_writer",
-            "privilege": "select",
-            "column": "id"
-          },
-          "sha256": "afe3f0672824a424a69b38507857b697455be4924f8ab62f1c8119c29a3b9da5"
-        },
-        {
-          "key": {
-            "kind": "column-grant",
-            "schema": "iam",
-            "table": "users",
-            "role": "fin_writer",
-            "privilege": "select",
-            "column": "kind"
-          },
-          "sha256": "619d123a122ee835c7e56749f8ffd60d44284c657c6bda74a9f44c3ee4870b87"
-        },
-        {
-          "key": {
-            "kind": "column-grant",
-            "schema": "iam",
-            "table": "users",
-            "role": "fin_writer",
-            "privilege": "select",
-            "column": "deleted_at"
-          },
-          "sha256": "80dff531ed24023ec7e6b93c654b8b2ff59e29a6abe201afab480eab4accd8f4"
-        },
-        {
-          "key": {
             "kind": "table-grant",
             "schema": "iam",
             "table": "users",
-            "role": "audit_reader",
+            "role": "audit_rdr_grp",
             "privilege": "select"
           },
-          "sha256": "7431d89e2ceddafd89eff910d267efa72b2c465bd4772666df66b9c54cda557c"
+          "sha256": "809690a3ea734f2a71ffa2e4758448ab98f02b4745da071f81d7ac2d38f9c540"
         },
         {
           "key": {
@@ -2149,7 +1971,7 @@
             "schema": "iam",
             "name": "user_record_change"
           },
-          "sha256": "77a40202e08e95d9adce178514990d50d9f502375dc7f5cd096377945f88c848"
+          "sha256": "80ae2703d938d453b4173f4a557ea4a51cb76350c3a579191a3bcb11f045bd8d"
         },
         {
           "key": {

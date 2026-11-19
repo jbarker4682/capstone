@@ -60,12 +60,25 @@ Rules:
 | `Switch` | `children` (label) | `isSelected`/`defaultSelected`, `onChange`, `isDisabled` |
 | `Form` | `children` | `validationErrors` (server field errors, by field `name`), `onSubmit`, `validationBehavior` |
 | `NumberField` | `label` | `currency` (ISO 4217, formats money), `minValue`, `value`/`defaultValue`, `onChange`, `name`, `description`, `errorMessage` |
-| `Table` | `title` (visible, names the table), `columns: { id, label, numeric? }[]`, `rows: { id, cells }[]` | `emptyState` |
+| `Table` | `title` (visible, names the table), `columns: { id, label, numeric?, sortable? }[]`, `rows: { id, cells }[]` | `emptyState`; `sort` + `onSortChange` (sortable headers, `aria-sort`); `filter` + `onFilterChange` (a field labelled `Filter <title>`); `page: { index, size, total }` + `onPageChange` (previous and next, "1-20 of 57"); `selectedRowId` + `onRowSelect(id \| undefined)` (one row at a time: click, Space or Enter selects it, again clears it); `renderRowDetails(id)` (row selection details, see below). Presentational: it reports each change and shows what it is given (ADR 0042) |
 | `Card` | `title`, `children` | `level: 2 \| 3 \| 4`, `kicker`, `meta` |
 | `ConfirmDialog` | `title`, `message`, `confirmLabel`, `onConfirm`, `children` (the trigger) | `cancelLabel`; Escape and Cancel close without acting; focus returns to the trigger |
 | `ProgressIndicator` | `label` | (indeterminate; still under reduced motion) |
 | `Alert` | `tone: 'info' \| 'warning' \| 'error'`, `children` | `action: { label, onPress }`; tone shown by icon and a hidden word, `role="alert"` for errors, `status` otherwise |
-| `NavList` | `label`, `items: { id, href, label, current?, action? }[]` | `current` sets `aria-current="page"`; an action button is named `<action> <item>` |
+| `NavList` | `label`, `items: { id, href, label, current?, action? }[]` | `current` sets `aria-current="page"`; an action button is named `<action> <item>`; `onNavigate(href)`: a plain primary click calls it instead of loading the page (client-side navigation), while a click with a modifier key (new tab or window) stays the browser's |
+
+`Table` row selection details: with `renderRowDetails`, a details panel, `<div role="group" aria-label="<title>: selected row">`,
+sits to the right of the table and wraps under it when the two don't fit (flex wrap, no media query), which meets
+WCAG 1.4.10 Reflow at 320 px. Before a row is selected it shows "Select a row to see its details.", so the layout does
+not shift. The DOM order is table, then panel, so reading and focus order follow the visual order either way. Without
+`renderRowDetails` the markup is unchanged. A selected row has `aria-selected`, a tinted background and a medium
+font weight, and `Highlight` in forced colors. `NavList`'s `onNavigate` uses react-aria `Link`'s `render` prop, so
+the anchor keeps every prop react-aria gives it.
+
+No component part is a landmark. The details panel and the `Table` pager (`<div role="group" aria-label="<title>
+pages">`) are named groups, and a `Card` is an `article` named by its title. A page can show many cards and tables
+with one title (a chat's answers), and landmarks are for the page's own areas, each named once (axe's
+`landmark-unique`); a conversation with two answers repeated three landmark names before (spec 012 Phase 8).
 
 Props types are exported (`ButtonProps`, …). There are no `className` or `style` props: every visual value
 comes from tokens. Missing labels and `className` are type errors.
@@ -116,3 +129,50 @@ both themes.
   in `tests/types/`.
 - `e2e`: `fixtures/sample-app` built with `build web` and mounted twice in `fixtures/shell`: per-instance
   themes and styles, lazy chunk, popover placement, unmount cleanup, OS preference, live theme switch.
+
+## Competencies
+
+Rows in [docs/competencies.md](../../docs/competencies.md) (section 2, Frontend; section 9, Performance and cost);
+diagrams: the one above and the architecture overview in that file; decisions:
+[ADR 0016](../../docs/adr/0016-design-system.md) (the design system), [ADR 0010](../../docs/adr/0010-one-accessibility-engine.md) (one accessibility engine),
+[ADR 0042](../../docs/adr/0042-generic-results-and-presentational-table.md) (presentational table).
+
+- Implemented:
+  - Design system with tokens (Terrazzo): Built. Row: "Design system with tokens (Terrazzo)" in
+    [2. Frontend](../../docs/competencies.md#2-frontend).
+  - Accessibility, WCAG 2.2 AA checked in tests (axe): Built; `Card`, the `Table` pager and the details panel are not
+    landmarks, so a page with many answers passes `landmark-unique`: Built, spec 012 Phase 8 (#246). Diagram: "How it
+    fits together" above (components). Row: "Accessibility, WCAG 2.2 AA checked in tests (axe)" in
+    [2. Frontend](../../docs/competencies.md#2-frontend).
+  - Generic results rendering (presentational table): Built; sort, filter and paging controls that report changes,
+    for client mode in `chat-page`: Built, spec 012 Phase 3 (#216); single row selection with a row selection details
+    panel (Reflow-safe), and `NavList`'s `onNavigate` for client-side navigation, used by `chat-page` for a record's
+    edit history and its conversation list: Built, spec 012 Phase 5 (#218). Diagram: "How it fits together" above
+    (components). Rows: "Generic results rendering (presentational table)" in
+    [2. Frontend](../../docs/competencies.md#2-frontend); "Conversation history: reopen a conversation from its URL,
+    ..." in [11. AI systems](../../docs/competencies.md#11-ai-systems).
+- Planned:
+  - Server-mode paging and virtualization for large tables: Later, #97. Row: "Server-side table paging and
+    virtualization" in [9. Performance and cost](../../docs/competencies.md#9-performance-and-cost).
+  - Storybook: Later, #11. Row: "Storybook" in [2. Frontend](../../docs/competencies.md#2-frontend).
+
+## Terms
+
+- **Design token:** one named visual value (a colour, a size, a font), defined once and used by every component.
+- **Terrazzo:** the tool that turns the token files into code (`src/generated/tokens.ts`).
+- **DTCG:** the Design Tokens Community Group format the token files are written in.
+- **WCAG 2.2 AA:** the web accessibility standard level the components meet. **axe:** the automated accessibility
+  checker the tests run; `landmark-unique` is its rule that no two landmarks share a role and a name.
+- **Landmark:** see [docs/glossary.md](../../docs/glossary.md).
+- **ARIA:** the roles and attributes that tell assistive technology what an element is. **`article`, `group`:** ARIA
+  roles that are not landmarks: an `article` is a self-contained piece of
+  content, such as a card; a named `group` is a set of related controls or content inside one, such as a pager.
+- **Presentational component:** one that shows the data and state it is given and reports user changes, owning
+  neither (ADR 0042).
+- **Client mode:** the page sorts, filters and pages rows it already holds, in the browser, rather than asking the
+  server for each page.
+- **`aria-sort`:** the attribute that tells assistive technology how a column is sorted.
+- **`aria-selected`:** the attribute that tells assistive technology a row is selected.
+- **Row selection details, Reflow (WCAG 1.4.10), forced colors, client-side navigation:** see
+  [docs/glossary.md](../../docs/glossary.md).
+- **Modifier key:** Ctrl, Shift, Alt or Cmd held during a click, which asks the browser for a new tab or window.

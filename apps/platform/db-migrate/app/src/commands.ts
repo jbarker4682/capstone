@@ -1,20 +1,37 @@
 import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { chatDomain } from 'platform-shared-chat-data';
 import { finDomain } from 'platform-shared-fin-data';
-import { groupsOf, iamDomain, orderDomains, REQUIRED_EXTENSIONS, SYSTEM_DB_MIGRATE_USER_ID } from 'platform-shared-iam-data';
-import { bootstrapTenant, createDatabase, migrate } from 'platform-shared-postgres';
-import { adminPasswordFile, loginPasswordFile, MIGRATOR, readLoginPasswords } from './secrets.ts';
+import {
+  groupsOf,
+  iamDomain,
+  orchestrationsOf,
+  orderDomains,
+  REQUIRED_EXTENSIONS,
+  SYSTEM_DB_MIGRATE_USER_ID,
+  type DomainDescriptor,
+  type Orchestration,
+} from 'platform-shared-iam-data';
+import { bootstrapTenant, createDatabase, DB_MIGRATOR_BASE, loginBases, loginName, migrate } from 'platform-shared-postgres';
+import { adminPasswordFile, loginPasswordFile, readLoginPasswords } from './secrets.ts';
 
 /** The app id every row this job writes records (iam.apps). */
 export const APP_ID = 'platform-db-migrate-app';
 
-const REGISTERED_DOMAINS = orderDomains([iamDomain, finDomain]);
+/** Every domain the job installs, in dependency order; the build, the job, and its tests all read this one list. */
+export const REGISTERED_DOMAINS: readonly DomainDescriptor[] = orderDomains([iamDomain, finDomain, chatDomain]);
 
 /** Every group role a tenant gets a login for, derived from the registered domains' table grants. */
 export const TENANT_GROUPS: readonly string[] = groupsOf(REGISTERED_DOMAINS);
 
-/** Each tenant login's suffix: the migrator, then one per group. */
-export const TENANT_LOGINS: readonly string[] = [MIGRATOR, ...TENANT_GROUPS];
+/** The sets of domains whose writes one unit of work joins; each gets an orchestrator (ADR 0070). */
+export const ORCHESTRATED_DOMAIN_SETS: readonly (readonly string[])[] = [[chatDomain.name, finDomain.name]];
+
+/** Every orchestrator a tenant gets: its group and login, and the domains' writer groups it may switch to. */
+export const TENANT_ORCHESTRATIONS: readonly Orchestration[] = orchestrationsOf(REGISTERED_DOMAINS, ORCHESTRATED_DOMAIN_SETS);
+
+/** Each tenant login's base: the migrator's, then one per group, then one per orchestrator (ADR 0070). */
+export const TENANT_LOGINS: readonly string[] = loginBases([...TENANT_GROUPS, ...TENANT_ORCHESTRATIONS.map(({ group }) => group)]);
 
 /** Applied in this order: derived from `dependsOn` on each domain descriptor (`iam` first, data-model.md). */
 export const DOMAINS: readonly string[] = REGISTERED_DOMAINS.map((domain) => domain.name);
@@ -32,12 +49,12 @@ export async function readAppVersion(folder: string): Promise<string> {
 }
 
 /**
- * The admin URL with the tenant's database and one of its logins, no password; query parameters such as `sslmode`
+ * The admin URL with the tenant's database and its login for `base`, no password; query parameters such as `sslmode`
  * and `sslrootcert` are kept (spec 013 phase 2 plan P4).
  */
-export function loginUrl(adminUrl: string, tenant: string, login: string): string {
+export function loginUrl(adminUrl: string, tenant: string, base: string): string {
   const url = new URL(adminUrl);
-  url.username = `${tenant}_${login}`;
+  url.username = loginName(tenant, base);
   url.password = '';
   url.pathname = `/${tenant}`;
   return url.href;
@@ -45,7 +62,7 @@ export function loginUrl(adminUrl: string, tenant: string, login: string): strin
 
 /** The admin URL with the tenant's database and its migrator login, no password (contracts/cli.md `install`). */
 export function migratorUrl(adminUrl: string, tenant: string): string {
-  return loginUrl(adminUrl, tenant, MIGRATOR);
+  return loginUrl(adminUrl, tenant, DB_MIGRATOR_BASE);
 }
 
 export interface BootstrapInput {
@@ -58,7 +75,7 @@ export async function runBootstrap({ adminUrl, tenant, secretsDir }: BootstrapIn
   const logins = await readLoginPasswords(secretsDir, tenant, TENANT_LOGINS);
   const { created } = await bootstrapTenant(
     { url: adminUrl, passwordFile: adminPasswordFile(secretsDir) },
-    { tenant, groups: TENANT_GROUPS, logins },
+    { tenant, groups: TENANT_GROUPS, orchestrations: TENANT_ORCHESTRATIONS, logins },
   );
   return created ? 'created' : 'exists';
 }
@@ -77,7 +94,7 @@ export interface MigrateInput {
 export async function runMigrate(input: MigrateInput): Promise<string[]> {
   const database = createDatabase({
     url: input.migratorUrl,
-    passwordFile: loginPasswordFile(input.secretsDir, input.tenant, MIGRATOR),
+    passwordFile: loginPasswordFile(input.secretsDir, input.tenant, DB_MIGRATOR_BASE),
   });
   const identity = { userId: SYSTEM_DB_MIGRATE_USER_ID, appId: APP_ID, appVersion: input.appVersion, traceId: input.traceId };
   const applied: string[] = [];

@@ -1,68 +1,91 @@
-import { datasetQuery, filter, summaryQuery } from '../index.ts';
+import { generate, randomSource, type RandomSource } from 'tools-test-isolated/generate';
+import { datasetQuery, datePart, filter, filterOperator, measure, summaryQuery, type DatasetQuery, type FilterOperator } from '../index.ts';
 
-const query = {
-  dataset: 'expenses',
-  filters: [{ column: 'spentOn', op: 'range', from: '2026-10-01', to: '2026-10-31' }],
-  sort: [{ column: 'amount', direction: 'desc' }],
-  page: { size: 50, after: null },
+const SEEDS: readonly number[] = Array.from({ length: 10 }, (_, index) => index + 1);
+
+const queryFor = (seed: number): DatasetQuery => datasetQuery.parse(generate(datasetQuery, { seed }));
+const outside = (random: RandomSource, options: readonly string[]) => `${random.pick(options)}${random.key()}`;
+
+// Each operator with the value shape it takes (the published contract)
+const SHAPES: { readonly [Op in FilterOperator]: (random: RandomSource) => Readonly<Record<string, unknown>> } = {
+  eq: (random) => ({ value: random.bool() ? random.word() : random.int(-99, 99) }),
+  in: (random) => ({ values: Array.from({ length: random.int(1, 4) }, () => random.word()) }),
+  range: (random) => (random.bool() ? { from: random.decimal() } : { to: random.date() }),
+  contains: (random) => ({ value: random.word(1) }),
+  like: (random) => ({ value: random.word(1) }),
 };
 
-describe('dataset queries', () => {
-  it('accepts a list query and rejects unknown fields', () => {
-    expect(datasetQuery.parse(query)).toEqual(query);
-    expect(datasetQuery.safeParse({ ...query, limit: 10 }).success).toBe(false);
+for (const seed of SEEDS) {
+  describe(`dataset queries (seed ${seed})`, () => {
+    it('takes a list query generated from the contract and refuses a field it does not list', () => {
+      const random = randomSource(seed);
+      const query = queryFor(seed);
+      expect(datasetQuery.parse(query)).toEqual(query);
+      expect(datasetQuery.safeParse({ ...query, [`${random.key()}Extra`]: random.int(1, 9) }).success).toBe(false);
+    });
+
+    it('takes a positive whole page size only', () => {
+      const random = randomSource(seed);
+      const query = queryFor(seed);
+      for (const size of [random.int(-99, 0), random.int(1, 99) + 0.5]) {
+        expect(datasetQuery.safeParse({ ...query, page: { ...query.page, size } }).success).toBe(false);
+      }
+    });
+
+    it.each(filterOperator.options)('takes the %s operator with its own value shape only', (op) => {
+      const random = randomSource(seed);
+      const column = random.key();
+      const own = SHAPES[op](random);
+      expect(filter.safeParse({ column, op, ...own }).success).toBe(true);
+      // Another operator's value shape, with none of this one's keys; this operator's other shapes are its own
+      const others = filterOperator.options
+        .filter((name) => name !== op)
+        .map((name) => SHAPES[name](random))
+        .filter((shape) => Object.keys(shape).every((key) => !(key in own)));
+      expect(filter.safeParse({ column, op, ...random.pick(others) }).success).toBe(false);
+    });
+
+    it('refuses an unknown operator, an empty term or list, and a range without bounds', () => {
+      const random = randomSource(seed);
+      const column = random.key();
+      expect(filter.safeParse({ column, op: outside(random, filterOperator.options), value: random.word() }).success).toBe(false);
+      for (const op of ['contains', 'like']) expect(filter.safeParse({ column, op, value: '' }).success).toBe(false);
+      expect(filter.safeParse({ column, op: 'in', values: [] }).success).toBe(false);
+      expect(filter.safeParse({ column, op: 'range' }).success).toBe(false);
+    });
   });
 
-  it.each([[0], [-1], [1.5]])('rejects the page size %j', (size) => {
-    expect(datasetQuery.safeParse({ ...query, page: { size, after: null } }).success).toBe(false);
-  });
+  describe(`summary queries (seed ${seed})`, () => {
+    const summaryFor = () => summaryQuery.parse(generate(summaryQuery, { seed }));
 
-  it('accepts each operator with its own value shape', () => {
-    expect(filter.safeParse({ column: 'categoryId', op: 'eq', value: 'food' }).success).toBe(true);
-    expect(filter.safeParse({ column: 'categoryId', op: 'in', values: ['food', 'health'] }).success).toBe(true);
-    expect(filter.safeParse({ column: 'amount', op: 'range', from: '10.00' }).success).toBe(true);
-    expect(filter.safeParse({ column: 'description', op: 'contains', value: 'lunch' }).success).toBe(true);
-    expect(filter.safeParse({ column: 'categoryId', op: 'like', value: 'grocries' }).success).toBe(true);
-  });
+    it('takes a summary generated from the contract, grouped or not', () => {
+      const summary = summaryFor();
+      expect(summaryQuery.parse(summary)).toEqual(summary);
+      const { groupBy: _groupBy, ...totals } = summary;
+      expect(summaryQuery.safeParse(totals).success).toBe(true);
+    });
 
-  it('rejects an empty like term', () => {
-    expect(filter.safeParse({ column: 'categoryId', op: 'like', value: '' }).success).toBe(false);
-  });
+    it('names group columns by key, with a date part apart from the key and from its list', () => {
+      const random = randomSource(seed);
+      const summary = summaryFor();
+      expect(summaryQuery.safeParse({ ...summary, groupBy: [random.key()] }).success).toBe(false);
+      expect(summaryQuery.safeParse({ ...summary, groupBy: [{ column: random.key(), part: outside(random, datePart.options) }] }).success).toBe(false);
+    });
 
-  it('rejects an unknown operator, an empty in list, and a range without bounds', () => {
-    expect(filter.safeParse({ column: 'amount', op: 'gt', value: '10' }).success).toBe(false);
-    expect(filter.safeParse({ column: 'categoryId', op: 'in', values: [] }).success).toBe(false);
-    expect(filter.safeParse({ column: 'amount', op: 'range' }).success).toBe(false);
-    expect(filter.safeParse({ column: 'categoryId', op: 'eq', values: ['food'] }).success).toBe(false);
-  });
-});
+    it('sorts by a group column or a measure, and takes count and the column aggregates only', () => {
+      const random = randomSource(seed);
+      const summary = summaryFor();
+      const fns = measure.shape.fn.options;
+      const byMeasure = { measure: { column: random.key(), fn: random.pick(fns) }, direction: 'desc' };
+      expect(summaryQuery.safeParse({ ...summary, sort: [byMeasure, { column: random.key(), direction: 'asc' }] }).success).toBe(true);
+      expect(summaryQuery.safeParse({ ...summary, measures: [{ column: random.key(), fn: 'count' }] }).success).toBe(true);
+      expect(summaryQuery.safeParse({ ...summary, measures: [{ column: random.key(), fn: outside(random, fns) }] }).success).toBe(false);
+      expect(summaryQuery.safeParse({ ...summary, sort: [{ ...byMeasure, measure: { ...byMeasure.measure, fn: outside(random, fns) } }] }).success).toBe(false);
+    });
 
-describe('summary queries', () => {
-  const measures = [{ column: 'amount', fn: 'sum' }];
-
-  it('accepts a grouped summary and a summary of totals without groupBy', () => {
-    const groupBy = [{ column: 'categoryId' }, { column: 'spentOn', part: 'month' }];
-    expect(summaryQuery.safeParse({ ...query, groupBy, measures }).success).toBe(true);
-    expect(summaryQuery.safeParse({ ...query, measures }).success).toBe(true);
+    it('refuses a field it does not list', () => {
+      const random = randomSource(seed);
+      expect(summaryQuery.safeParse({ ...summaryFor(), [`${random.key()}Extra`]: random.word() }).success).toBe(false);
+    });
   });
-
-  it('names group columns by key, with the part apart from the key', () => {
-    expect(summaryQuery.safeParse({ ...query, groupBy: ['categoryId'], measures }).success).toBe(false);
-    expect(summaryQuery.safeParse({ ...query, groupBy: [{ column: 'spentOn', part: 'week' }], measures }).success).toBe(false);
-  });
-
-  it('sorts by a group column or by a measure', () => {
-    const sort = [{ measure: { column: 'amount', fn: 'sum' }, direction: 'desc' }, { column: 'categoryId', direction: 'asc' }];
-    expect(summaryQuery.safeParse({ ...query, sort, measures }).success).toBe(true);
-    expect(summaryQuery.safeParse({ ...query, sort: [{ measure: { column: 'amount', fn: 'median' }, direction: 'desc' }], measures }).success).toBe(false);
-  });
-
-  it('allows count and the column aggregates, nothing else', () => {
-    expect(summaryQuery.safeParse({ ...query, measures: [{ column: 'id', fn: 'count' }] }).success).toBe(true);
-    expect(summaryQuery.safeParse({ ...query, measures: [{ column: 'amount', fn: 'median' }] }).success).toBe(false);
-  });
-
-  it('rejects unknown fields', () => {
-    expect(summaryQuery.safeParse({ ...query, measures, having: 'x' }).success).toBe(false);
-  });
-});
+}

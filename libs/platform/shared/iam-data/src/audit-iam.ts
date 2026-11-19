@@ -5,7 +5,7 @@ import * as schema from './schema/index.ts';
 
 /**
  * iam's part of an audit trail for `{ recordId } | { userId } | { traceId }` (contracts/data-access.md "trail
- * reader"): its own change tables only. Run as `audit_reader`, which reads every user's rows.
+ * reader"): its own change tables only. Run as `audit_rdr_grp`, which reads every user's rows.
  */
 export function auditIam(tx: Queryable, query: unknown): Promise<AuditEvent[]> {
   return auditDomain(tx, { tables: schema, profiles: schema.userProfiles }, query);

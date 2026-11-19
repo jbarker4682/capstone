@@ -1,12 +1,19 @@
 import { getTableName } from 'drizzle-orm';
-import type { ValueSchema } from 'platform-shared-iam-data/schema';
+import {
+  addRecord,
+  checkedValues,
+  decodeRowRef,
+  QueryRefusedError,
+  softDeleteRecord,
+  updateRecord,
+  type DatasetRow,
+  type RecordValues,
+} from 'platform-shared-iam-data';
+import { datasetMetadata, type ValueSchema } from 'platform-shared-iam-data/schema';
 import type { Queryable } from 'platform-shared-postgres';
+import { checkActionRules, formatDefault, ruleMessages, todayIn } from 'runtime-agnostic-shared-data-contracts';
 import { expenses } from '../schema/index.ts';
-import { QueryRefusedError } from './errors.ts';
 import { planFor } from './list.ts';
-import { addRecord, checkedValues, softDeleteRecord, updateRecord, type RecordValues } from './record-commands.ts';
-import { decodeRowRef } from './row-ref.ts';
-import type { DatasetRow } from './row-by-key.ts';
 
 /** What "today" means for a command: the caller's time zone (its `TIME_ZONE` setting; no library default) and clock. */
 export interface CommandOptions {
@@ -20,27 +27,20 @@ const plan = planFor(getTableName(expenses));
 
 /**
  * The expense value schema (contracts/data-access.md), derived from the schema module, so its rules exist once.
- * "Not after today" is the one rule added in code, since it depends on the clock.
+ * "Not after today" depends on the clock, so it is an action rule (`addExpense`'s), checked below.
  */
 export const expenseValues: ValueSchema = plan.values;
 
-/** Today's date in `timeZone` as `YYYY-MM-DD`. */
-export function today(timeZone: string, now: Date): string {
-  let format: Intl.DateTimeFormat;
-  try {
-    format = new Intl.DateTimeFormat('en-US', { timeZone, year: 'numeric', month: '2-digit', day: '2-digit' });
-  } catch {
-    throw new TypeError('timeZone must be an IANA time zone name, like America/New_York');
-  }
-  const parts = new Map(format.formatToParts(now).map((part) => [part.type, part.value]));
-  return `${parts.get('year') ?? ''}-${parts.get('month') ?? ''}-${parts.get('day') ?? ''}`;
-}
+// The rules of every action the table publishes; the validate trigger applies them to every write, so the commands do
+const rules = datasetMetadata(expenses).actions.flatMap((action) => action.rules);
 
-// ISO dates compare as text in date order
+// The first field a rule refuses, refused before SQL as a bad value is, with the rule's own refusal
 function notAfterToday(values: RecordValues, options: CommandOptions): void {
-  const spentOn = values['spentOn'];
-  if (typeof spentOn === 'string' && spentOn > today(options.timeZone, options.now ?? new Date())) {
-    throw new QueryRefusedError(plan.name, 'values.spentOn', 'after-today', 'spentOn must not be after today');
+  const refusals = checkActionRules(rules, values, { today: todayIn(options.timeZone, options.now ?? new Date()) });
+  const [first] = Object.entries(refusals);
+  if (first !== undefined) {
+    const [field, descriptor] = first;
+    throw new QueryRefusedError(plan.name, `values.${field}`, 'action-rule', `${field} ${formatDefault(descriptor, ruleMessages)}`, [], descriptor);
   }
 }
 

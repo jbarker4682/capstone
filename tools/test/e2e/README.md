@@ -12,13 +12,16 @@ reaches an app's runtime output.
 
 ```mermaid
 flowchart LR
-  config["project playwright.config.ts"] --> createE2EConfig["createE2EConfig (config.ts)"]
+  withPostgres["with-postgres (with-postgres.ts)<br/>runWithPostgres"] --> container[("postgres:17.11-alpine<br/>through Testcontainers")]
+  withPostgres -->|"--secrets-dir-env, --secret"| secrets[("secrets folder<br/>admin, each --secret")]
+  withPostgres -->|"each --setup, in order"| setup(["setup commands<br/>e.g. the migration job"])
+  withPostgres -->|"then the command"| playwright(["playwright test"])
+  playwright --> config["project playwright.config.ts"]
+  config --> createE2EConfig["createE2EConfig (config.ts)"]
   createE2EConfig -->|"webServer"| own(["project's own server"])
   createE2EConfig -->|"cdn"| serveCdn["serve-cdn --dir (test CDN)<br/>--route (prefix)=(url)"]
   createE2EConfig -->|"services, in order"| services(["more servers"])
-  services --> withPostgres["with-postgres (with-postgres.ts)<br/>runWithPostgres"]
   services --> fakeOllama["fake-ollama (fake-ollama.ts)<br/>createFakeOllama"]
-  withPostgres --> container[("postgres:17.11-alpine<br/>through Testcontainers")]
   fixturesBin["e2e-fixtures (cli.ts)"] --> buildFixtures["buildFixtures (fixtures.ts)<br/>build web per fixture"]
   deployBin["e2e-deploy (cli.ts)"] --> deploy["deploy (deploy.ts)"]
   deploy -->|"publish, then release"| cdn[("dist/reports/(projectRoot)/cdn")]
@@ -38,7 +41,7 @@ flowchart LR
 | `e2e-fixtures` | builds every `fixtures/<folder>` that holds a `package.json`, with `build web` |
 | `e2e-deploy [--config <file>]` | publishes into the project's empty test CDN and releases its registry; default config `e2e.deploy.json` |
 | `e2e-lhci [--config <file>] [--url <path>]... [--port <n>] [--route <prefix>=<url>]... [--service <command> --service-ready <url>]` | fills the test CDN like `e2e-deploy`, serves it, and runs Lighthouse CI against it |
-| `with-postgres [--url-env <NAME>] [--secrets-dir-env <NAME>] [--setup <command>] [--seed <file.sql>] -- <command...>` | runs a command against a throwaway PostgreSQL |
+| `with-postgres [--url-env <NAME>] [--secrets-dir-env <NAME> [--secret <path>]...] [--setup <command>]... [--seed <file.sql>] -- <command...>` | runs a command against a throwaway PostgreSQL, after setup steps, with an optional secrets folder |
 | `fake-ollama --replies <file.json> [--port <n>]` | answers Ollama chat requests from a file |
 | `serve-static <dir> <port>` | a minimal static file server for this tool's own fixture app |
 
@@ -46,7 +49,7 @@ flowchart LR
 
 | Export | Purpose |
 |---|---|
-| `tools-test-e2e` | `test`; `expect` with the `toHaveNoViolations` matcher; `checkA11y(page, { include?, exclude?, disableRules? })` (axe, with the WCAG 2.2 target-size rule turned on); types `Page`, `Locator`, `Route`, `Request`, `Response`, `BrowserContext`, `TestInfo`, `AxeResults`, `CheckA11yOptions` |
+| `tools-test-e2e` | `test`; `expect` with the `toHaveNoViolations` matcher; `checkA11y(page, { include?, exclude?, disableRules? })` (axe, with the WCAG 2.2 target-size rule turned on); types `Page`, `Locator`, `Route`, `Request`, `Response`, `BrowserContext`, `TestInfo`, `APIRequestContext`, `APIResponse`, `AxeResults`, `CheckA11yOptions` (`APIRequestContext` and `APIResponse` are the `request` fixture and its reply, so a spec that calls an API over HTTP never imports Playwright) |
 | `tools-test-e2e/config` | `createE2EConfig(options)`; types `E2EConfigOptions`, `WebServerOptions`, `CdnOptions` |
 | `tools-test-e2e/fake-ollama` | `createFakeOllama(replies)`, `parseReplies(raw)`; types `FakeReplies`, `FakeReply` |
 | `tools-test-e2e/tsconfig.e2e.json` | e2e preset (Node types) |
@@ -97,15 +100,23 @@ export default createE2EConfig({
 ### `with-postgres`
 
 1. Starts `postgres:17.11-alpine` through Testcontainers (120 s limit). A missing `--seed` file fails before that.
-2. Runs `--setup`, if given. It is split on spaces and runs without a shell, so it takes no quoting. A non-zero exit
-   ends the run with that code.
-3. Copies the `--seed` file, if given, into the container and runs it with `psql -v ON_ERROR_STOP=1 -f`.
-4. Runs the command after `--`, without a shell, with inherited stdio.
+2. With `--secrets-dir-env`, makes the secrets folder and writes each `--secret` into it.
+3. Runs each `--setup`, in the order given. Each is split on spaces and runs without a shell, so it takes no quoting;
+   set a variable with `env NAME=value <command>`. The first step that exits non-zero ends the run with its code, and
+   the later steps and the command do not run.
+4. Copies the `--seed` file, if given, into the container and runs it with `psql -v ON_ERROR_STOP=1 -f`.
+5. Runs the command after `--`, without a shell, with inherited stdio.
 
 - `--setup` and the command get the container's admin URL in `--url-env` (default `DATABASE_URL`).
 - `--secrets-dir-env <NAME>` writes the admin password to `<dir>/admin` (mode `0600`) in a new temporary folder,
   sets `<NAME>` to that folder, and leaves the password out of the URL (ADR 0043). The folder is removed on every
   exit path.
+- `--secret <path>`, repeatable, needs `--secrets-dir-env`. Each path is a file inside the secrets folder: an
+  absolute path, or one that leaves the folder (`..`), is a usage error. Each file gets a new random secret, 32 random
+  bytes in base64url (the form the migration job's `secrets-init` writes passwords in), mode `0600`, in folders mode
+  `0700`, before the setup steps run; a path named twice, or `admin`, fails instead of replacing a file. It is for a
+  secret an app needs that no setup step writes, such as the signing key the chat and data services share, which
+  only `tools-infra` writes, to SSM.
 - Both names must match `^[A-Z][A-Z0-9_]*$`.
 - `SIGINT` and `SIGTERM` are passed to the running child. The exit code is the command's (130 or 143 when a signal
   ended it). The container is stopped on every exit path.
@@ -114,6 +125,13 @@ export default createE2EConfig({
 ```jsonc
 // apps/platform/db-migrate/e2e/package.json
 "e2e": "with-postgres --url-env ADMIN_DATABASE_URL --secrets-dir-env SECRETS_DIR -- playwright test"
+```
+
+The service suites install a tenant with the migration job's three steps and add the signing key, then run Playwright
+(`apps/platform/data-mcp/e2e/package.json`, `<job>` standing for `../../../../dist/apps/platform/db-migrate/app/main.js`):
+
+```jsonc
+"e2e": "with-postgres --url-env ADMIN_DATABASE_URL --secrets-dir-env SECRETS_DIR --secret e2e/internal_context --setup 'node <job> secrets-init --tenant e2e' --setup 'env TENANT=e2e node <job> install' --setup 'env TENANT=e2e node <job> seed' -- playwright test"
 ```
 
 ### `fake-ollama`
@@ -132,6 +150,28 @@ content }, done: true, done_reason: 'stop' }`.
 - The reply is picked by the request's first `user` message, so a retry that appends messages keeps its prompt.
 - Each prompt's list gives one reply per attempt, in order; the last one repeats. An unknown prompt gets `default`.
 - A reply is text, or `{ delayMs, content }` to answer late (for example past the app's model timeout).
+- A reply can also ask for tool calls: `{ toolCalls: [{ name, arguments }], content?, delayMs? }` (spec 012 T013).
+  Its `message` then carries Ollama's wire shape, `tool_calls: [{ function: { name, arguments } }]`, with
+  `content` `''` when none is given; `arguments` must be an object. Since an agent turn's tool phase and its answer
+  phase send the same first `user` message, one prompt's list scripts both phases in order:
+
+  ```json
+  {
+    "replies": {
+      "Show my expenses from last month": [
+        { "toolCalls": [{ "name": "query_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [], "page": { "size": 50, "after": null } } }] },
+        "{\"outcome\":\"answered\",\"title\":\"Last month's expenses\",\"components\":[{\"component\":\"DataTable\",\"resultId\":\"<result:0>\"}]}"
+      ]
+    },
+    "default": "{\"outcome\":\"refused\",\"title\":\"No answer\",\"refusalReason\":\"no scripted reply\"}"
+  }
+  ```
+- In a reply's text, `<result:N>` (a result placeholder) becomes the Nth distinct `resultId` value found in the
+  request's message texts, counted from 0 in the order they first appear; an id that appears twice counts once. A
+  scripted plan needs it because every result gets a new random id per call, and the plan step's messages carry the
+  turn's results only as text. A token with no Nth id stays as written, so the app's plan check refuses it as it
+  would a real model's wrong id. It is the same token the eval recordings use
+  (`apps/platform/chat/app/tests/functional/evals/eval-tools.ts`), so recorded and scripted plans share one format.
 - A body that is not JSON gets 400; any other path gets 404.
 
 ### `e2e-fixtures` and `e2e-deploy`
@@ -184,21 +224,46 @@ pnpm nx run tools-test-e2e:e2e            # the fixture app in fixtures/app, ser
 
 ## Competencies
 
-Rows in [docs/competencies.md](../../../docs/competencies.md); diagram: "How it fits together" above.
+Rows in [docs/competencies.md](../../../docs/competencies.md); diagrams: "How it fits together" above, and for the
+service suites' stack, "How the stack is built" in
+[apps/web/ui/chat/e2e/README.md](../../../apps/web/ui/chat/e2e/README.md#how-the-stack-is-built).
 
 - Implemented:
-  - Accessibility, WCAG 2.2 AA checked in tests (axe): Built.
-  - Real PostgreSQL in tests (Testcontainers): Built.
-  - Test tools by execution model (unit, functional, e2e): Built.
-  - Lighthouse CI lab gate (accessibility 1.0, layout shift) on the host and chat pages, `host-e2e:lhci`: Built.
+  - Accessibility, WCAG 2.2 AA checked in tests (axe): Built. Row: "Accessibility, WCAG 2.2 AA checked in tests (axe)"
+    in [2. Frontend](../../../docs/competencies.md#2-frontend).
+  - Real PostgreSQL in tests (Testcontainers): Built. Row: "Real PostgreSQL in tests (Testcontainers)" in
+    [10. Testing](../../../docs/competencies.md#10-testing).
+  - A tenant installed per e2e run: repeatable `--setup` steps run the migration job's `secrets-init`, `install` and
+    `seed`, and `--secret` writes the signing key the services need, so each suite builds its stack from nothing and
+    leaves nothing behind: Built, spec 012 Phase 8 (#246). Diagram: chat-e2e's "How the stack is
+    built" (`with-postgres`, secret files). Rows: "Real PostgreSQL in tests (Testcontainers)" in
+    [10. Testing](../../../docs/competencies.md#10-testing); "Secrets injected as files, never committed" in
+    [8. Security](../../../docs/competencies.md#8-security).
+  - A scripted fake model for agent turns: `fake-ollama` replies with text, a delay, or Ollama tool calls, one per
+    attempt, so a test drives the tool phase and the answer phase: Built, spec 012 T013 (#216); result placeholders
+    (`<result:N>`), so a scripted plan names the turn's real results: Built, spec 012 Phase 8 (#246). Diagram: "How it
+    fits together" above (`fake-ollama`). Row: "Scripted fake model for
+    agent turns (text, delays, tool calls)" in [10. Testing](../../../docs/competencies.md#10-testing).
+  - Test tools by execution model (unit, functional, e2e): Built. Row: "Test tools by execution model (unit,
+    functional, e2e)" in [10. Testing](../../../docs/competencies.md#10-testing).
+  - Lighthouse CI lab gate (accessibility 1.0, layout shift) on the host and chat pages, `host-e2e:lhci`: Built. Row:
+    "Lighthouse CI lab gate (accessibility 1.0, layout shift) on the host and chat pages" in
+    [9. Performance and cost](../../../docs/competencies.md#9-performance-and-cost).
   - Smoke runs: the `smoke` report folder and a `baseURL` for a running site, used by `host-e2e:smoke`: Built (spec
-    013 Phase 5).
+    013 Phase 5). Row: "Post-deploy smoke test against the live environment" in
+    [6. Reliability (SRE)](../../../docs/competencies.md#6-reliability-sre).
   - Post-deploy smoke test against the live environment, through these options: Built; 5 of 5 on the live site in
-    T030 (2026-11-13).
+    T030 (2026-11-13). Row: the same.
   - The Lighthouse gate as part of the required `verify` check: Built (spec 013; `ci.yml` runs it, and the
     `Require CI on main` ruleset requires `verify` since spec 013's merge,
-    [ADR 0065](../../../docs/adr/0065-github-actions-ci-and-cd.md)).
-- Planned: nothing open for this project.
+    [ADR 0065](../../../docs/adr/0065-github-actions-ci-and-cd.md)). Row: "PR gate: affected lint, typecheck, unit,
+    functional, e2e and Lighthouse, ..." in [5. Cloud, CI and CD](../../../docs/competencies.md#5-cloud-ci-and-cd).
+- Planned:
+  - An SSE frame reader and a JSON path helper for the e2e projects: the helper, `at()`, is now copied in three
+    suites (`platform-chat-e2e`'s `tests/e2e/turns.spec.ts`, `chat-e2e`'s `tests/e2e/scripted-plan.ts` and
+    `platform-data-mcp-e2e`'s `tests/e2e/mcp.spec.ts`), and the reader lives in `platform-chat-e2e`'s `turns.spec.ts`
+    only (an interface change of this tool): Later, #247, in Batch H (#201). No diagram of its own. Row: "Test tools
+    by execution model (unit, functional, e2e)" in [10. Testing](../../../docs/competencies.md#10-testing).
 
 ## Terms
 
@@ -209,6 +274,18 @@ Rows in [docs/competencies.md](../../../docs/competencies.md); diagram: "How it 
 - **CLS, LCP, TBT:** Lighthouse's layout shift, largest paint time, and main-thread blocking time measures.
 - **Target size (WCAG 2.5.8):** see [docs/glossary.md](../../../docs/glossary.md); axe-core ships this rule off,
   and `checkA11y` turns it on.
+- **Tool call:** a model reply that asks the agent host to run a named tool with arguments, instead of answering
+  in text; Ollama sends them in `message.tool_calls`.
 - **`baseURL`:** the address Playwright puts in front of a relative path such as `page.goto('/capstone')`.
 - **Smoke test:** see [docs/glossary.md](../../../docs/glossary.md).
+- **Secrets folder, result placeholder (`<result:N>`), migration job, tenant, SSE, SSM Parameter Store:** see
+  [docs/glossary.md](../../../docs/glossary.md).
+- **Testcontainers:** the library that starts and removes Docker containers from test code.
+- **Base64url:** a way to write bytes as text with only letters, digits, `-` and `_`, safe in a file name, header or
+  URL.
+- **Mode `0600`, `0700`:** file permissions: only the owner may read and write the file (`0600`), or open the folder
+  (`0700`).
+- **`resultId`:** the random id the chat service gives each tool result of a turn; a plan names a result by it.
+- **`APIRequestContext`, `APIResponse`:** Playwright's HTTP client, which a test gets as `request`, and its reply.
+- **SSE frame reader:** test code that splits an event-stream body into its named events.
 - More terms: [docs/glossary.md](../../../docs/glossary.md).

@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { bootstrapTenant, createDatabase, migrate } from 'platform-shared-postgres';
+import { bootstrapTenant, createDatabase, DB_MIGRATOR_BASE, migrate, tenantRoleNames } from 'platform-shared-postgres';
 import { createTestTenant } from 'tools-test-isolated/postgres';
 import { iamDomain, REQUIRED_EXTENSIONS, SYSTEM_DB_MIGRATE_USER_ID } from '../../src/index.ts';
 
@@ -9,9 +9,9 @@ const folder = process.env['SCHEMA_CANDIDATE_MIGRATIONS'] ?? '';
 
 describe.runIf(folder !== '')('a schema add-sql candidate', () => {
   it('applies after every earlier migration of iam', async () => {
-    // iam's grants name the fin and audit groups, so the tenant has them
-    const tenant = await createTestTenant({ groups: iamDomain.groups, bootstrap: bootstrapTenant });
-    const { migrator: login } = tenant.logins;
+    // iam's tables grant only the audit group, so the tenant has it (ADR 0073)
+    const tenant = await createTestTenant({ groups: iamDomain.groups, bootstrap: bootstrapTenant, names: tenantRoleNames });
+    const login = tenant.logins[DB_MIGRATOR_BASE];
     if (login === undefined) throw new Error('the test tenant lacks a migrator login');
     const migrator = createDatabase(login);
     try {

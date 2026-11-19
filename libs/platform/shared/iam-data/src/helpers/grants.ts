@@ -1,18 +1,23 @@
+import type { PgTable } from 'drizzle-orm/pg-core';
+
 /** `{ select: [...] }` grants SELECT on the listed column keys only. No group gets DELETE, TRUNCATE, REFERENCES, or TRIGGER. */
 export type Privilege = 'select' | 'insert' | 'update' | 'soft-delete' | { readonly select: readonly string[] };
 export type Grants = Readonly<Record<string, readonly Privilege[]>>;
 
-/** The iam group that reads every user's rows and every history table (contracts/roles.md). */
-export const AUDIT_READER = 'audit_reader';
-
-/** The group every tenant's migrator login belongs to; it owns every table and runs the history triggers. */
-export const DB_MIGRATOR = 'db_migrator';
+/**
+ * Columns read from a table of another domain, by column key as `{ select: [...] }` grants name them. The domain that
+ * owns the table publishes them; the domain that reads them grants them to its own groups (`domain()`'s `reads`, ADR 0073).
+ */
+export interface TableRead {
+  readonly table: PgTable;
+  readonly select: readonly string[];
+}
 
 export function hasSelect(privileges: readonly Privilege[]): boolean {
   return privileges.some((privilege) => privilege === 'select' || typeof privilege === 'object');
 }
 
-/** Granted reading and nothing else, like `fin_reader`; such roles read their own records' changes (contracts/roles.md). */
+/** Granted reading and nothing else, like a domain's reader group; such roles read their own records' changes (contracts/roles.md). */
 export function readsOnly(privileges: readonly Privilege[]): boolean {
   return hasSelect(privileges) && privileges.every((privilege) => privilege === 'select' || typeof privilege === 'object');
 }

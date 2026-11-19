@@ -1,4 +1,4 @@
-import { QueryRefusedError } from '../errors.ts';
+import { QueryRefusedError } from 'platform-shared-iam-data';
 import { decodeCursor, encodeCursor, queryHash } from '../paging.ts';
 
 describe('cursors', () => {

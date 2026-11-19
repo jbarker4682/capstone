@@ -11,7 +11,7 @@ describe.each<Theme>(['light', 'dark'])('Card (%s)', (theme) => {
         </Card>
       </DesignSystemRoot>,
     );
-    await expect.element(screen.getByRole('region', { name: 'March spending' })).toBeVisible();
+    await expect.element(screen.getByRole('article', { name: 'March spending' })).toBeVisible();
     await expect.element(screen.getByRole('heading', { level: 2, name: 'March spending' })).toBeVisible();
     await expect.element(screen.getByText('Summary')).toBeVisible();
     await expect.element(screen.getByText('Updated today')).toBeVisible();

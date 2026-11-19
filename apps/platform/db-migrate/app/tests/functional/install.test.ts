@@ -2,15 +2,27 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { FIN_READER, FIN_WRITER } from 'platform-shared-fin-data';
 import { LOCAL_USER_ID, SYSTEM_AUDIT_USER_ID, SYSTEM_DB_MIGRATE_USER_ID } from 'platform-shared-iam-data';
-import { DatabaseQueryError, sql, type Database, type SqlStatement } from 'platform-shared-postgres';
+import {
+  baseOfGroup,
+  DatabaseQueryError,
+  DB_MIGRATOR_BASE,
+  DB_MIGRATOR_GROUP,
+  loginName,
+  sql,
+  type Database,
+  type SqlStatement,
+} from 'platform-shared-postgres';
 import { captureLogLines } from 'tools-observability';
 import { createRdsLikeAdmin, type RdsLikeAdmin } from 'tools-test-isolated/postgres';
-import { APP_ID, TENANT_GROUPS } from '../../src/commands.ts';
+import { APP_ID, TENANT_GROUPS, TENANT_LOGINS, TENANT_ORCHESTRATIONS } from '../../src/commands.ts';
 import { runJob } from '../../src/job.ts';
 import {
   APP_VERSION,
+  AUDITOR,
   cleanUp,
+  expectedMigrations,
   INSTALLED_DOMAINS,
   login,
   migrateTenant,
@@ -48,16 +60,12 @@ describe('install', () => {
   beforeAll(async () => {
     first = await newTenant();
     applied = await migrateTenant(first, traceId);
-    auditor = open(login(first.tenant, 'audit_reader'));
+    auditor = open(login(first.tenant, AUDITOR));
   });
 
-  it('applies every domain, iam first', () => {
-    expect(applied).toEqual([
-      'iam/0000_create_iam_apps_and_user_profiles_and_users_tables.sql',
-      'iam/0001_seed_users_profiles_and_apps.sql',
-      // fin's USAGE on sys, once a hand-written 0001, is generated with fin's schema usage (issue #140)
-      'fin/0000_create_fin_categories_and_expenses_tables.sql',
-    ]);
+  it('applies every domain, iam first', async () => {
+    expect(applied[0]?.startsWith('iam/')).toBe(true);
+    expect(applied).toEqual(await expectedMigrations());
   });
 
   it('creates the domain schemas and leaves public empty and closed to CREATE (scenario 1)', async () => {
@@ -69,7 +77,7 @@ describe('install', () => {
       'n',
     );
     expect(objects).toEqual(['0']);
-    const migrator = open(login(first.tenant, 'migrator'));
+    const migrator = open(login(first.tenant, DB_MIGRATOR_BASE));
     const refused = migrator.execute(sql`CREATE TABLE public.not_allowed (id int)`);
     await expect(refused).rejects.toBeInstanceOf(DatabaseQueryError);
     await expect(refused).rejects.toMatchObject({ code: '42501' });
@@ -79,7 +87,7 @@ describe('install', () => {
     const roles = await column(auditor, sql`SELECT rolname::text AS name FROM pg_roles ORDER BY 1`, 'name');
     const name = first.tenant.name;
     expect(roles).toEqual(
-      expect.arrayContaining(['db_migrator', 'audit_reader', 'fin_reader', 'fin_writer', `${name}_migrator`, `${name}_audit_reader`, `${name}_fin_reader`, `${name}_fin_writer`]),
+      expect.arrayContaining([DB_MIGRATOR_GROUP, ...TENANT_GROUPS, ...TENANT_LOGINS.map((base) => loginName(name, base))]),
     );
   });
 
@@ -103,13 +111,15 @@ describe('install', () => {
     expect(await column(auditor, sql`SELECT id FROM iam.apps ORDER BY id`, 'id')).toEqual([
       'platform-audit-app',
       'platform-chat-app',
+      'platform-data-mcp-app',
       'platform-db-migrate-app',
     ]);
   });
 
   it('records history, seed rows, and change rows as the migration job, with the run trace (FR-048)', async () => {
-    // Business rows record current_user and change rows session_user; the job connects as its login, so both are it
-    const expected = { user_id: SYSTEM_DB_MIGRATE_USER_ID, app_id: APP_ID, app_version: APP_VERSION, db_role: `${first.tenant.name}_migrator` };
+    // Business rows record current_user and change rows session_user; the job connects as its login, which unlike a
+    // service login never starts as its group (ADR 0070), so both are it
+    const expected = { user_id: SYSTEM_DB_MIGRATE_USER_ID, app_id: APP_ID, app_version: APP_VERSION, db_role: loginName(first.tenant.name, DB_MIGRATOR_BASE) };
     // Table names cannot be parameters, so each statement is written out
     const statements = [
       sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM sys.schema_migrations`,
@@ -136,8 +146,24 @@ describe('install', () => {
   it("lets the fin logins use the matcher's operator in sys (ADR 0049)", async () => {
     // migrate() installs it from the job's extension list, not a migration file (issue #140)
     expect(await column(auditor, sql`SELECT extnamespace::regnamespace::text AS schema FROM pg_extension WHERE extname = 'pg_trgm'`, 'schema')).toEqual(['sys']);
-    const reader = open(login(first.tenant, 'fin_reader'));
+    const reader = open(login(first.tenant, baseOfGroup(FIN_READER)));
     expect(await column(reader, sql`SELECT id FROM fin.categories WHERE label OPERATOR(sys.%) ${'Fod'}`, 'id')).toEqual(['food']);
+  });
+
+  it("starts each orchestrator's login as itself, able to switch to each member but holding none of their rights (ADR 0070)", async () => {
+    expect(TENANT_ORCHESTRATIONS.length).toBeGreaterThan(0);
+    for (const { base, members } of TENANT_ORCHESTRATIONS) {
+      const orchestrator = open(login(first.tenant, base));
+      // No default role: a service login would start as its group
+      expect(await column(orchestrator, sql`SELECT current_user AS name`, 'name')).toEqual([loginName(first.tenant.name, base)]);
+      for (const member of members) {
+        const rights = await orchestrator.query(
+          sql`SELECT pg_has_role(current_user, ${member}, 'SET') AS can_switch, pg_has_role(current_user, ${member}, 'USAGE') AS holds_rights`,
+          (row) => row,
+        );
+        expect(rights).toEqual([{ can_switch: true, holds_rights: false }]);
+      }
+    }
   });
 
   it('applies nothing on a second run (scenario 2)', async () => {
@@ -151,12 +177,12 @@ describe('two installs', () => {
     const [one, two] = await Promise.all([migrateTenant(tenant), migrateTenant(tenant)]);
     const all = [...(one ?? []), ...(two ?? [])].sort();
     expect(all).toEqual([...new Set(all)]);
-    expect(all).toHaveLength(3);
+    expect(all).toHaveLength((await expectedMigrations()).length);
   });
 
   it("keep each tenant's logins out of the other tenant's database (scenario 4)", async () => {
     const [a, b] = [await newTenant(), await newTenant()];
-    const intruder = login(a.tenant, 'fin_writer');
+    const intruder = login(a.tenant, baseOfGroup(FIN_WRITER));
     const url = new URL(intruder.url);
     url.pathname = `/${b.tenant.name}`;
     const crossed = open({ url: url.href, passwordFile: intruder.passwordFile });
@@ -172,7 +198,8 @@ describe('install as an admin that is not a superuser', () => {
   let rdsAdmin: RdsLikeAdmin;
   let secretsDir: string;
   let build: string;
-  const tenant = `t_${randomBytes(5).toString('hex')}`;
+  // `r` and four hex digits: within the tenant rule (ADR 0070), and never a test tenant's `t` name
+  const tenant = `r${randomBytes(2).toString('hex')}`;
   let env: Record<string, string>;
 
   async function install(): Promise<{ code: number; stdout: string[] }> {
@@ -193,7 +220,8 @@ describe('install as an admin that is not a superuser', () => {
     expect(await runJob(['secrets-init', '--tenant', tenant], { SECRETS_DIR: secretsDir }, { folder: build, stdout: quiet, stderr: quiet })).toMatchObject({ exitCode: 0 });
     // The admin login's password is the one secrets-init wrote, as the job reads it from SECRETS_DIR
     const adminPassword = (await readFile(join(secretsDir, 'admin'), 'utf8')).trimEnd();
-    rdsAdmin = await createRdsLikeAdmin({ groups: TENANT_GROUPS, password: adminPassword });
+    // ADMIN on the orchestrator groups too: the bootstrap grants each to its tenant's orchestrator login
+    rdsAdmin = await createRdsLikeAdmin({ groups: [...TENANT_GROUPS, ...TENANT_ORCHESTRATIONS.map(({ group }) => group)], password: adminPassword });
     env = { ADMIN_DATABASE_URL: rdsAdmin.url, TENANT: tenant, SECRETS_DIR: secretsDir };
   });
 
@@ -205,15 +233,7 @@ describe('install as an admin that is not a superuser', () => {
   });
 
   it('creates the tenant and applies every migration, and a second run changes nothing', async () => {
-    expect(await install()).toEqual({
-      code: 0,
-      stdout: [
-        'created',
-        'iam/0000_create_iam_apps_and_user_profiles_and_users_tables.sql',
-        'iam/0001_seed_users_profiles_and_apps.sql',
-        'fin/0000_create_fin_categories_and_expenses_tables.sql',
-      ],
-    });
+    expect(await install()).toEqual({ code: 0, stdout: ['created', ...(await expectedMigrations())] });
     expect(await install()).toEqual({ code: 0, stdout: ['exists', 'nothing to apply'] });
   });
 });

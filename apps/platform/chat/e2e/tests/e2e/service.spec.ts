@@ -1,9 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { fileURLToPath } from 'node:url';
 import { expect, test } from 'tools-test-e2e';
-import { SERVICE_SETTINGS } from './service-settings.ts';
-
-const MAIN = fileURLToPath(new URL('../../../../../../dist/apps/platform/chat/app/main.js', import.meta.url));
+import { CHAT_MAIN, CHAT_PORT, chatSettings } from './service-settings.ts';
 
 test('reports health and echoes x-request-id', async ({ request }) => {
   const response = await request.get('/health', { headers: { 'x-request-id': 'e2e-1' } });
@@ -15,7 +12,7 @@ test('reports health and echoes x-request-id', async ({ request }) => {
 // Started directly, not through the web server, to see the exit code and stderr of a refused start; with every other
 // setting valid, so PORT is the only reason it refuses
 test('refuses to start with an invalid PORT, naming it', () => {
-  const run = spawnSync(process.execPath, [MAIN], { env: { ...process.env, ...SERVICE_SETTINGS, PORT: 'x' }, encoding: 'utf8' });
+  const run = spawnSync(process.execPath, [CHAT_MAIN], { env: { ...process.env, ...chatSettings(CHAT_PORT), PORT: 'x' }, encoding: 'utf8' });
   expect(run.status).toBe(1);
   expect(run.stderr).toContain('PORT');
 });
@@ -36,8 +33,8 @@ const browserSpan = {
   endTimeUnixNano: '1762800001000000000',
 };
 
-// Spec 013 contracts/aws-infra-and-cli.md 4.3; the 429 case stays a unit test, since a burst here would rate-limit
-// the other tests on the shared server
+// Spec 013 contracts/aws-infra-and-cli.md 4.3; a burst here would rate-limit the other tests on the shared server, so
+// the 429 case runs on its own server (turns.spec.ts)
 test('relays browser spans: 202 with the count, 400 for an invalid payload, 413 over 64 KiB', async ({ request }) => {
   const accepted = await request.post('/traces', { data: { spans: [browserSpan] } });
   expect(accepted.status()).toBe(202);

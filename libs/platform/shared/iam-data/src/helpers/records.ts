@@ -1,4 +1,5 @@
 import type { PgColumn, PgTable } from 'drizzle-orm/pg-core';
+import type { ActionRule } from 'runtime-agnostic-shared-data-contracts';
 import type { ColumnOptions } from './column.ts';
 import type { Domain } from './domain.ts';
 import type { Grants } from './grants.ts';
@@ -21,6 +22,8 @@ export interface TableRecord {
   readonly name: string;
   readonly kind: TableKind;
   readonly softDelete: boolean;
+  /** Rows are only inserted: no update columns, no change table, and UPDATE and DELETE refused for every role. */
+  readonly appendOnly: boolean;
   readonly grants: Grants;
   /** The single primary-key column's key, which change rows reference. */
   readonly primaryKey: string;
@@ -47,4 +50,44 @@ export function tableRecord(table: PgTable): TableRecord {
 /** The record of a table defined with the helpers; undefined for any other table. */
 export function findRecord(table: PgTable): TableRecord | undefined {
   return records.get(table);
+}
+
+/**
+ * A named write a table declares (ADR 0070): `create` writes a user's record through its dataset plan; `system-create`
+ * writes a row only server code writes, such as an append-only event. Typed here only, never in the published
+ * contracts.
+ */
+export interface ActionDeclaration {
+  readonly name: string;
+  readonly kind: 'create' | 'system-create';
+  /**
+   * Checks a column CHECK cannot make (ADR 0069), on a `create` action's writable `date` columns only; each becomes
+   * the table's `<table>_validate` trigger as well as the check every write path runs before SQL.
+   */
+  readonly rules?: readonly ActionRule[];
+}
+
+/** What the unit of work needs to run an action: its table, the one group that may insert into it, and its rules. */
+export interface ActionEntry extends ActionDeclaration {
+  readonly table: PgTable;
+  readonly group: string;
+  readonly rules: readonly ActionRule[];
+}
+
+// Action names are global across every domain, so a caller names an action without naming its domain
+const actions = new Map<string, ActionEntry>();
+
+export function registerAction(entry: ActionEntry): void {
+  if (actions.has(entry.name)) throw new TypeError(`action ${entry.name} is declared twice`);
+  actions.set(entry.name, entry);
+}
+
+/** The action declared with this name; undefined when no loaded schema module declares it. */
+export function actionEntry(name: string): ActionEntry | undefined {
+  return actions.get(name);
+}
+
+/** The actions a table declared, in declared order. */
+export function actionsOf(table: PgTable): ActionEntry[] {
+  return [...actions.values()].filter((entry) => entry.table === table);
 }

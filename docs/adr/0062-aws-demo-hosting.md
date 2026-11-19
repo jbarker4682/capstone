@@ -1,6 +1,8 @@
 # 0062. AWS demo hosting: CloudFront in front, the chat API behind OAC, an IPv6-only VPC, and passwords from SSM
 
-- Status: Accepted
+- Status: Accepted; partly superseded by [0068](0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) (items 6
+  and 7 for the chat and data-mcp Lambdas, and the $20 a month: chat moves into the VPC, secrets are read by name, the
+  ceiling is $50)
 - Date: 2026-11-10
 - Source: spec 013 (`specs/013-ci-deploy/plan.md`, contract `contracts/aws-infra-and-cli.md` 1.1, research R4 and
   R5); contentions `C1`, `C2`, `C8`, `D4` in

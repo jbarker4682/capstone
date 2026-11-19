@@ -1,6 +1,7 @@
+import { QueryRefusedError } from 'platform-shared-iam-data';
 import type { Queryable } from 'platform-shared-postgres';
-import { addExpense, expenseValues, QueryRefusedError, softDeleteExpense, updateExpense } from '../../index.ts';
-import { today } from '../expense-commands.ts';
+import { ruleMessageKeys } from 'runtime-agnostic-shared-data-contracts';
+import { addExpense, expenseValues, softDeleteExpense, updateExpense } from '../../index.ts';
 
 // Every refusal happens before SQL, so a transaction that refuses every statement proves none ran
 const tx: Queryable = {
@@ -51,23 +52,11 @@ describe('expenseValues', () => {
   });
 });
 
-describe('today', () => {
-  it('is the date in the given time zone', () => {
-    const now = new Date('2026-11-05T03:00:00Z');
-    expect(today('America/New_York', now)).toBe('2026-11-04');
-    expect(today('UTC', now)).toBe('2026-11-05');
-  });
-
-  it('refuses a name that is not a time zone', () => {
-    expect(() => today('Mars/Olympus', new Date())).toThrow(TypeError);
-  });
-});
-
 describe('command refusals', () => {
   it('refuses a date that is tomorrow in the time zone, though today in another', async () => {
     const now = new Date('2026-11-05T03:00:00Z');
     const error = await refusal(addExpense(tx, { ...valid, spentOn: '2026-11-05' }, { timeZone: 'America/New_York', now }));
-    expect(error).toMatchObject({ field: 'values.spentOn', reason: 'after-today' });
+    expect(error).toMatchObject({ field: 'values.spentOn', reason: 'action-rule', descriptor: { id: ruleMessageKeys.Contracts.Data.Rules.MaxDate.AfterToday } });
     await expect(addExpense(tx, { ...valid, spentOn: '2026-11-05' }, { timeZone: 'UTC', now })).rejects.toThrow('no SQL may run');
   });
 

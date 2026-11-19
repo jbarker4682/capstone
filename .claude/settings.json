@@ -22,6 +22,16 @@
         ]
       }
     ],
+    "UserPromptSubmit": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.agents/hooks/approval.sh record"
+          }
+        ]
+      }
+    ],
     "PreToolUse": [
       {
         "matcher": "Bash",
@@ -51,6 +61,10 @@
           {
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.agents/hooks/graphify-first.sh gate"
+          },
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.agents/hooks/no-raw-runs.sh"
           }
         ]
       }
@@ -86,6 +100,12 @@
       "Bash(*review.js critique-skip*)",
       "Bash(*review.js pr-skip*)",
       "Bash(*nx configure-ai-agents*)",
+      "Bash(.agents/bin/approve*)",
+      "Bash(./.agents/bin/approve*)",
+      "Bash(bash .agents/bin/approve*)",
+      "Bash(*approval.sh record*)",
+      "Bash(*approval.sh approve*)",
+      "Edit(/.agents/approvals/**)",
       "Agent(grok-build:grok-delegate)",
       "Skill(grok-build:delegate)",
       "Skill(grok-build:grok-delegate-runtime)",

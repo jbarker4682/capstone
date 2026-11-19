@@ -57,14 +57,14 @@ CREATE INDEX "note_changes_trace_id_idx" ON "fxt"."note_changes" USING btree ("t
 CREATE INDEX "notes_created_at_idx" ON "fxt"."notes" USING btree ("created_at");--> statement-breakpoint
 CREATE INDEX "notes_owner_user_id_idx" ON "fxt"."notes" USING btree ("owner_user_id");--> statement-breakpoint
 CREATE INDEX "notes_body_trgm" ON "fxt"."notes" USING gin ("body" sys.gin_trgm_ops);--> statement-breakpoint
-CREATE POLICY "audit_read_every_user" ON "fxt"."note_changes" AS PERMISSIVE FOR SELECT TO "audit_reader" USING (true);--> statement-breakpoint
-CREATE POLICY "history_insert" ON "fxt"."note_changes" AS PERMISSIVE FOR INSERT TO "db_migrator" WITH CHECK (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
-CREATE POLICY "read_accessible_changes" ON "fxt"."note_changes" AS PERMISSIVE FOR SELECT TO "fxt_reader" USING (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
-CREATE POLICY "read_accessible_non_deleted" ON "fxt"."notes" AS PERMISSIVE FOR SELECT TO "fxt_reader" USING (owner_user_id = current_setting('ctx.user_id')::uuid AND deleted_at IS NULL);--> statement-breakpoint
-CREATE POLICY "read_accessible_all" ON "fxt"."notes" AS PERMISSIVE FOR SELECT TO "fxt_writer" USING (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
-CREATE POLICY "insert_own" ON "fxt"."notes" AS PERMISSIVE FOR INSERT TO "fxt_writer" WITH CHECK (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
-CREATE POLICY "update_accessible" ON "fxt"."notes" AS PERMISSIVE FOR UPDATE TO "fxt_writer" USING (owner_user_id = current_setting('ctx.user_id')::uuid) WITH CHECK (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
-CREATE POLICY "audit_read_every_user" ON "fxt"."notes" AS PERMISSIVE FOR SELECT TO "audit_reader" USING (true);
+CREATE POLICY "audit_read_every_user" ON "fxt"."note_changes" AS PERMISSIVE FOR SELECT TO "audit_rdr_grp" USING (true);--> statement-breakpoint
+CREATE POLICY "history_insert" ON "fxt"."note_changes" AS PERMISSIVE FOR INSERT TO "db_mgrtr_grp" WITH CHECK (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
+CREATE POLICY "read_accessible_changes" ON "fxt"."note_changes" AS PERMISSIVE FOR SELECT TO "fxt_rdr_grp" USING (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
+CREATE POLICY "read_accessible_non_deleted" ON "fxt"."notes" AS PERMISSIVE FOR SELECT TO "fxt_rdr_grp" USING (owner_user_id = current_setting('ctx.user_id')::uuid AND deleted_at IS NULL);--> statement-breakpoint
+CREATE POLICY "read_accessible_all" ON "fxt"."notes" AS PERMISSIVE FOR SELECT TO "fxt_wrtr_grp" USING (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
+CREATE POLICY "insert_own" ON "fxt"."notes" AS PERMISSIVE FOR INSERT TO "fxt_wrtr_grp" WITH CHECK (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
+CREATE POLICY "update_accessible" ON "fxt"."notes" AS PERMISSIVE FOR UPDATE TO "fxt_wrtr_grp" USING (owner_user_id = current_setting('ctx.user_id')::uuid) WITH CHECK (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
+CREATE POLICY "audit_read_every_user" ON "fxt"."notes" AS PERMISSIVE FOR SELECT TO "audit_rdr_grp" USING (true);
 
 -- Helper objects, added by tools-schema (schema sync)
 CREATE OR REPLACE FUNCTION "fxt"."notes_set_identity"() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
@@ -156,18 +156,18 @@ CREATE OR REPLACE TRIGGER refuse_delete BEFORE DELETE ON "fxt"."notes" FOR EACH 
 CREATE OR REPLACE TRIGGER refuse_truncate BEFORE TRUNCATE ON "fxt"."notes" FOR EACH STATEMENT EXECUTE FUNCTION sys.refuse_change();
 CREATE OR REPLACE TRIGGER record_change AFTER INSERT OR UPDATE ON "fxt"."notes" FOR EACH ROW EXECUTE FUNCTION "fxt"."note_record_change"();
 ALTER TABLE "fxt"."note_changes" FORCE ROW LEVEL SECURITY;
-GRANT SELECT ON "fxt"."note_changes" TO "audit_reader";
-GRANT SELECT ON "fxt"."note_changes" TO "fxt_reader";
+GRANT SELECT ON "fxt"."note_changes" TO "audit_rdr_grp";
+GRANT SELECT ON "fxt"."note_changes" TO "fxt_rdr_grp";
 ALTER TABLE "fxt"."notes" FORCE ROW LEVEL SECURITY;
-GRANT SELECT ON "fxt"."notes" TO "fxt_reader";
-GRANT SELECT ON "fxt"."notes" TO "fxt_writer";
-GRANT INSERT ("body") ON "fxt"."notes" TO "fxt_writer";
-GRANT UPDATE ("body") ON "fxt"."notes" TO "fxt_writer";
-GRANT UPDATE ("deleted_at") ON "fxt"."notes" TO "fxt_writer";
-GRANT SELECT ON "fxt"."notes" TO "audit_reader";
-GRANT USAGE ON SCHEMA "fxt" TO "audit_reader";
-GRANT USAGE ON SCHEMA "fxt" TO "fxt_reader";
-GRANT USAGE ON SCHEMA "fxt" TO "fxt_writer";
-GRANT USAGE ON SCHEMA "sys" TO "audit_reader";
-GRANT USAGE ON SCHEMA "sys" TO "fxt_reader";
-GRANT USAGE ON SCHEMA "sys" TO "fxt_writer";
+GRANT SELECT ON "fxt"."notes" TO "fxt_rdr_grp";
+GRANT SELECT ON "fxt"."notes" TO "fxt_wrtr_grp";
+GRANT INSERT ("body") ON "fxt"."notes" TO "fxt_wrtr_grp";
+GRANT UPDATE ("body") ON "fxt"."notes" TO "fxt_wrtr_grp";
+GRANT UPDATE ("deleted_at") ON "fxt"."notes" TO "fxt_wrtr_grp";
+GRANT SELECT ON "fxt"."notes" TO "audit_rdr_grp";
+GRANT USAGE ON SCHEMA "fxt" TO "audit_rdr_grp";
+GRANT USAGE ON SCHEMA "fxt" TO "fxt_rdr_grp";
+GRANT USAGE ON SCHEMA "fxt" TO "fxt_wrtr_grp";
+GRANT USAGE ON SCHEMA "sys" TO "audit_rdr_grp";
+GRANT USAGE ON SCHEMA "sys" TO "fxt_rdr_grp";
+GRANT USAGE ON SCHEMA "sys" TO "fxt_wrtr_grp";

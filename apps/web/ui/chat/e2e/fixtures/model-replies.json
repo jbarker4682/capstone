@@ -1,0 +1,96 @@
+{
+  "replies": {
+    "Show my expenses": [
+      {
+        "delayMs": 1500,
+        "toolCalls": [
+          { "name": "query_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [{ "column": "spentOn", "direction": "desc" }], "page": { "size": 200, "after": null } } },
+          { "name": "aggregate_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [], "page": { "size": 1, "after": null }, "measures": [{ "column": "amount", "fn": "count" }] } }
+        ]
+      },
+      "",
+      "{\"outcome\":\"answered\",\"title\":\"Your expenses\",\"components\":[{\"component\":\"DataTable\",\"resultId\":\"<result:0>\",\"title\":\"Expenses\"},{\"component\":\"Card\",\"resultId\":\"<result:1>\",\"title\":\"Expense count\"}]}"
+    ],
+    "Show my expenses before adding one": [
+      {
+        "toolCalls": [
+          { "name": "query_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [{ "column": "spentOn", "direction": "desc" }], "page": { "size": 200, "after": null } } },
+          { "name": "aggregate_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [], "page": { "size": 1, "after": null }, "measures": [{ "column": "amount", "fn": "count" }] } }
+        ]
+      },
+      "",
+      "{\"outcome\":\"answered\",\"title\":\"Expenses before adding\",\"components\":[{\"component\":\"DataTable\",\"resultId\":\"<result:0>\",\"title\":\"Expenses\"},{\"component\":\"Card\",\"resultId\":\"<result:1>\",\"title\":\"Expense count\"}]}"
+    ],
+    "Add an expense": [
+      {
+        "toolCalls": [
+          { "name": "query_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [{ "column": "spentOn", "direction": "desc" }], "page": { "size": 200, "after": null } } },
+          { "name": "aggregate_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [], "page": { "size": 1, "after": null }, "measures": [{ "column": "amount", "fn": "count" }] } }
+        ]
+      },
+      "",
+      "{\"outcome\":\"answered\",\"title\":\"Adding an expense\",\"components\":[{\"component\":\"Form\",\"action\":\"addExpense\",\"title\":\"New expense\"},{\"component\":\"DataTable\",\"resultId\":\"<result:0>\",\"title\":\"Expenses\"},{\"component\":\"Card\",\"resultId\":\"<result:1>\",\"title\":\"Expense count\"}]}"
+    ],
+    "Start an expense, then cancel it": [
+      {
+        "toolCalls": [
+          { "name": "query_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [{ "column": "spentOn", "direction": "desc" }], "page": { "size": 200, "after": null } } },
+          { "name": "aggregate_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [], "page": { "size": 1, "after": null }, "measures": [{ "column": "amount", "fn": "count" }] } }
+        ]
+      },
+      "",
+      "{\"outcome\":\"answered\",\"title\":\"Cancelling an expense\",\"components\":[{\"component\":\"Form\",\"action\":\"addExpense\",\"title\":\"New expense\"},{\"component\":\"DataTable\",\"resultId\":\"<result:0>\",\"title\":\"Expenses\"},{\"component\":\"Card\",\"resultId\":\"<result:1>\",\"title\":\"Expense count\"}]}"
+    ],
+    "Add an expense another tab completes": [
+      {
+        "toolCalls": [
+          { "name": "query_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [{ "column": "spentOn", "direction": "desc" }], "page": { "size": 200, "after": null } } },
+          { "name": "aggregate_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [], "page": { "size": 1, "after": null }, "measures": [{ "column": "amount", "fn": "count" }] } }
+        ]
+      },
+      "",
+      "{\"outcome\":\"answered\",\"title\":\"A form completed elsewhere\",\"components\":[{\"component\":\"Form\",\"action\":\"addExpense\",\"title\":\"New expense\"},{\"component\":\"DataTable\",\"resultId\":\"<result:0>\",\"title\":\"Expenses\"},{\"component\":\"Card\",\"resultId\":\"<result:1>\",\"title\":\"Expense count\"}]}"
+    ],
+    "Add an expense to reopen later": [
+      {
+        "toolCalls": [
+          { "name": "query_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [{ "column": "spentOn", "direction": "desc" }], "page": { "size": 200, "after": null } } },
+          { "name": "aggregate_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [], "page": { "size": 1, "after": null }, "measures": [{ "column": "amount", "fn": "count" }] } }
+        ]
+      },
+      "",
+      "{\"outcome\":\"answered\",\"title\":\"Reopened after adding\",\"components\":[{\"component\":\"Form\",\"action\":\"addExpense\",\"title\":\"New expense\"},{\"component\":\"DataTable\",\"resultId\":\"<result:0>\",\"title\":\"Expenses\"},{\"component\":\"Card\",\"resultId\":\"<result:1>\",\"title\":\"Expense count\"}]}"
+    ],
+    "Start an expense to cancel and reopen": [
+      {
+        "toolCalls": [
+          { "name": "query_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [{ "column": "spentOn", "direction": "desc" }], "page": { "size": 200, "after": null } } },
+          { "name": "aggregate_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [], "page": { "size": 1, "after": null }, "measures": [{ "column": "amount", "fn": "count" }] } }
+        ]
+      },
+      "",
+      "{\"outcome\":\"answered\",\"title\":\"Reopened after cancelling\",\"components\":[{\"component\":\"Form\",\"action\":\"addExpense\",\"title\":\"New expense\"},{\"component\":\"DataTable\",\"resultId\":\"<result:0>\",\"title\":\"Expenses\"},{\"component\":\"Card\",\"resultId\":\"<result:1>\",\"title\":\"Expense count\"}]}"
+    ],
+    "Add one more expense": [
+      {
+        "toolCalls": [
+          { "name": "query_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [{ "column": "spentOn", "direction": "desc" }], "page": { "size": 200, "after": null } } },
+          { "name": "aggregate_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [], "page": { "size": 1, "after": null }, "measures": [{ "column": "amount", "fn": "count" }] } }
+        ]
+      },
+      "",
+      "{\"outcome\":\"answered\",\"title\":\"One more expense\",\"components\":[{\"component\":\"Form\",\"action\":\"addExpense\",\"title\":\"New expense\"},{\"component\":\"DataTable\",\"resultId\":\"<result:0>\",\"title\":\"Expenses\"},{\"component\":\"Card\",\"resultId\":\"<result:1>\",\"title\":\"Expense count\"}]}"
+    ],
+    "Add an expense and read its history": [
+      {
+        "toolCalls": [
+          { "name": "query_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [{ "column": "spentOn", "direction": "desc" }], "page": { "size": 200, "after": null } } },
+          { "name": "aggregate_dataset", "arguments": { "dataset": "expenses", "filters": [], "sort": [], "page": { "size": 1, "after": null }, "measures": [{ "column": "amount", "fn": "count" }] } }
+        ]
+      },
+      "",
+      "{\"outcome\":\"answered\",\"title\":\"An expense's history\",\"components\":[{\"component\":\"Form\",\"action\":\"addExpense\",\"title\":\"New expense\"},{\"component\":\"DataTable\",\"resultId\":\"<result:0>\",\"title\":\"Expenses\"},{\"component\":\"Card\",\"resultId\":\"<result:1>\",\"title\":\"Expense count\"}]}"
+    ]
+  },
+  "default": "{\"outcome\":\"refused\",\"title\":\"Not scripted\",\"refusalReason\":\"This prompt has no scripted reply.\"}"
+}

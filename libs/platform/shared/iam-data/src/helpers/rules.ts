@@ -50,39 +50,3 @@ export function numericPattern(precision: number, scale: number, rules: ColumnRu
   const whole = precision - scale;
   return scale === 0 ? `^${sign}\\d{1,${precision}}$` : `^${sign}\\d{1,${whole}}(\\.\\d{1,${scale}})?$`;
 }
-
-interface DecimalParts {
-  readonly negative: boolean;
-  readonly whole: string;
-  readonly fraction: string;
-}
-
-// Leading zeros of the whole part and trailing zeros of the fraction carry no value; zero is never negative
-function decimalParts(value: string): DecimalParts {
-  const unsigned = value.startsWith('-') ? value.slice(1) : value;
-  const [rawWhole = '', rawFraction = ''] = unsigned.split('.');
-  const whole = rawWhole.replace(/^0+(?=\d)/, '');
-  const fraction = rawFraction.replace(/0+$/, '');
-  return { negative: value.startsWith('-') && (whole !== '0' || fraction !== ''), whole, fraction };
-}
-
-function compareMagnitude(a: DecimalParts, b: DecimalParts): number {
-  if (a.whole.length !== b.whole.length) return a.whole.length < b.whole.length ? -1 : 1;
-  if (a.whole !== b.whole) return a.whole < b.whole ? -1 : 1;
-  const width = Math.max(a.fraction.length, b.fraction.length);
-  const fa = a.fraction.padEnd(width, '0');
-  const fb = b.fraction.padEnd(width, '0');
-  return fa === fb ? 0 : fa < fb ? -1 : 1;
-}
-
-/**
- * -1, 0, or 1 as decimal string `a` is below, equal to, or above `b`, digit by digit, so a money value is compared
- * exactly, never through a JavaScript number. Both must be decimal strings (`-?\d+(\.\d+)?`).
- */
-export function compareDecimal(a: string, b: string): number {
-  const pa = decimalParts(decimal(a, 'value'));
-  const pb = decimalParts(decimal(b, 'value'));
-  if (pa.negative !== pb.negative) return pa.negative ? -1 : 1;
-  const magnitude = compareMagnitude(pa, pb);
-  return pa.negative ? -magnitude : magnitude;
-}

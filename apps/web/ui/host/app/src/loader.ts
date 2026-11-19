@@ -7,6 +7,9 @@ import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import * as ReactDOMClient from 'react-dom/client';
 import * as JsxRuntime from 'react/jsx-runtime';
+import * as Telemetry from 'web-shared-telemetry';
+// The version chat-app's peer range is checked against (tools-build federationOptions: ^ the installed version)
+import telemetryPackage from 'web-shared-telemetry/package.json' with { type: 'json' };
 
 export const LOAD_TIMEOUT_MS = 10_000;
 
@@ -24,19 +27,20 @@ const share = (version: string, lib: unknown) => ({
   shareConfig: { singleton: true, requiredVersion: `^${version}` },
 });
 
+/** The libraries the host provides to micro-frontends that declare them as peers: one copy of each for the page. */
+export const HOST_SHARED = {
+  react: share(React.version, React),
+  'react/jsx-runtime': share(React.version, JsxRuntime),
+  'react-dom': share(ReactDOM.version, ReactDOM),
+  'react-dom/client': share(ReactDOM.version, ReactDOMClient),
+  '@tanstack/react-router': share(routerPackage.version, TanStackRouter),
+  // One session id and one trace relay for the host's Web Vitals and the chat page's spans (spec 012 T031)
+  'web-shared-telemetry': share(telemetryPackage.version, Telemetry),
+};
+
 /** The host's federation instance: provides the shared libraries micro-frontends declare as peers. */
 export function createFederation(): Federation {
-  return createInstance({
-    name: 'host',
-    remotes: [],
-    shared: {
-      react: share(React.version, React),
-      'react/jsx-runtime': share(React.version, JsxRuntime),
-      'react-dom': share(ReactDOM.version, ReactDOM),
-      'react-dom/client': share(ReactDOM.version, ReactDOMClient),
-      '@tanstack/react-router': share(routerPackage.version, TanStackRouter),
-    },
-  });
+  return createInstance({ name: 'host', remotes: [], shared: HOST_SHARED });
 }
 
 function isModule(value: unknown): value is MicroFrontendModule {

@@ -20,6 +20,14 @@
     "./reports": {
       "types": "./.out-tsc/reports.d.ts",
       "default": "./src/reports.ts"
+    },
+    "./random-source": {
+      "types": "./.out-tsc/random-source.d.ts",
+      "default": "./src/random-source.ts"
+    },
+    "./generate": {
+      "types": "./.out-tsc/generate.d.ts",
+      "default": "./src/generate.ts"
     }
   },
   "scripts": {

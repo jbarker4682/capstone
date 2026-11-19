@@ -1,8 +1,29 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { bootstrapTenant, createDatabase, migrate, sql, withSettings, type Database, type Queryable } from 'platform-shared-postgres';
+import {
+  AUDIT_READER,
+  baseOfGroup,
+  bootstrapTenant,
+  createDatabase,
+  DB_MIGRATOR_BASE,
+  loginName,
+  migrate,
+  sql,
+  tenantRoleNames,
+  withSettings,
+  type Database,
+  type Queryable,
+} from 'platform-shared-postgres';
 import { auditEvent, type AuditEvent } from 'runtime-agnostic-shared-data-contracts';
 import { createTestTenant, type TestTenant } from 'tools-test-isolated/postgres';
-import { auditIam, iamDomain, LOCAL_USER_ID, REQUIRED_EXTENSIONS, SYSTEM_AUDIT_USER_ID, SYSTEM_DB_MIGRATE_USER_ID, withDataContext } from '../../src/index.ts';
+import {
+  auditIam,
+  iamDomain,
+  LOCAL_USER_ID,
+  REQUIRED_EXTENSIONS,
+  SYSTEM_AUDIT_USER_ID,
+  SYSTEM_DB_MIGRATE_USER_ID,
+  withDataContext,
+} from '../../src/index.ts';
 
 const traceId = () => randomBytes(16).toString('hex');
 
@@ -15,9 +36,10 @@ let migrator: Database;
 let auditor: Database;
 
 beforeAll(async () => {
-  // iam's grants name the fin and audit groups, so the tenant has them
-  tenant = await createTestTenant({ groups: iamDomain.groups, bootstrap: bootstrapTenant });
-  const { migrator: migratorLogin, audit_reader: auditorLogin } = tenant.logins;
+  // iam's tables grant only the audit group, so the tenant has it (ADR 0073)
+  tenant = await createTestTenant({ groups: iamDomain.groups, bootstrap: bootstrapTenant, names: tenantRoleNames });
+  const migratorLogin = tenant.logins[DB_MIGRATOR_BASE];
+  const auditorLogin = tenant.logins[baseOfGroup(AUDIT_READER)];
   if (migratorLogin === undefined || auditorLogin === undefined) throw new Error('the test tenant lacks a login');
   migrator = createDatabase(migratorLogin);
   auditor = createDatabase(auditorLogin);
@@ -33,7 +55,7 @@ afterAll(async () => {
   await tenant.drop();
 });
 
-/** iam's part of a trail, read as the audit export reads it: audit_reader, in the audit app's context. */
+/** iam's part of a trail, read as the audit export reads it: audit_rdr_grp, in the audit app's context. */
 function audit(query: unknown): Promise<AuditEvent[]> {
   const context = { userId: SYSTEM_AUDIT_USER_ID, appId: 'platform-audit-app', appVersion: '0.1.0', traceId: traceId() };
   return withDataContext(auditor, context, (tx: Queryable) => auditIam(tx, query));
@@ -49,7 +71,8 @@ test("by the migration job's user: the seed rows' created events, with the run's
       action: 'created',
       traceId: migrationTrace,
       spanId: null,
-      identity: { userId: SYSTEM_DB_MIGRATE_USER_ID, userName: 'Migration job', appId: MIGRATION.appId, dbRole: `${tenant.name}_migrator` },
+      // The migrator's sessions stay its login, which owns what its migrations create (ADR 0070)
+      identity: { userId: SYSTEM_DB_MIGRATE_USER_ID, userName: 'Migration job', appId: MIGRATION.appId, dbRole: loginName(tenant.name, DB_MIGRATOR_BASE) },
     });
   }
   const times = events.map((event) => Date.parse(event.at));

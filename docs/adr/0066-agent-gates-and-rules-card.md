@@ -1,6 +1,7 @@
 # 0066. Agents stop at open gates: a gate hook, a rules card after every reset, and tracked reporting rules
 
-- Status: Accepted
+- Status: Accepted; amended by [0072](0072-owner-approval-records.md) (approval records, exchange gates on issue
+  branches)
 - Date: 2026-11-12
 - Source: #176; owner decisions of 2026-11-12 (the plan in
   `specs/013-ci-deploy/issues/176-agent-rule-enforcement/reviews/plan/`, agreed with Gemini and approved); amends

@@ -1,3 +1,4 @@
+import { AUDIT_READER } from 'platform-shared-postgres';
 import { changesOf, column, table, text, uuid, type PgColumn } from '../helpers/index.ts';
 import { iam } from './domain.ts';
 
@@ -14,9 +15,7 @@ export const users = table(iam, 'users', {
   value: (): PgColumn => userProfiles.displayName,
   softDelete: true,
   grants: {
-    fin_reader: [{ select: ['id', 'kind', 'deletedAt'] }],
-    fin_writer: [{ select: ['id', 'kind', 'deletedAt'] }],
-    audit_reader: ['select'],
+    [AUDIT_READER]: ['select'],
   },
   columns: {
     id: uuid('id').primaryKey(),
@@ -37,9 +36,7 @@ export const userProfiles = table(iam, 'user_profiles', {
   kind: 'system',
   softDelete: true,
   grants: {
-    fin_reader: [{ select: ['userId', 'displayName'] }],
-    fin_writer: [{ select: ['userId', 'displayName'] }],
-    audit_reader: ['select'],
+    [AUDIT_READER]: ['select'],
   },
   columns: {
     userId: uuid('user_id')

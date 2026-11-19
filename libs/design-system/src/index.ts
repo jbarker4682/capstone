@@ -11,6 +11,6 @@ export { RadioGroup, type RadioGroupProps, type RadioOption } from './RadioGroup
 export { DesignSystemRoot, type DesignSystemRootProps, type Theme } from './Root.tsx';
 export { Select, type SelectItem, type SelectProps } from './Select.tsx';
 export { Switch, type SwitchProps } from './Switch.tsx';
-export { Table, type TableColumn, type TableProps, type TableRow } from './Table.tsx';
+export { Table, type TableColumn, type TablePage, type TableProps, type TableRow, type TableSort } from './Table.tsx';
 export { TextField, type TextFieldProps } from './TextField.tsx';
 export { vars, type TokenId } from './generated/tokens.ts';

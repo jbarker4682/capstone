@@ -1,17 +1,37 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
+import { setTimeout as delay } from 'node:timers/promises';
 import { Client } from 'pg';
 import { createRdsLikeAdmin, createTestDatabase, type TestDatabase } from 'tools-test-isolated/postgres';
 import {
+  AUDIT_READER,
   bootstrapTenant,
   createDatabase,
   DatabaseQueryError,
+  DB_MIGRATOR_BASE,
+  groupName,
+  loginBases,
+  loginName,
+  orchestratorBase,
+  roleBase,
   sql,
   type BootstrapOptions,
   type Database,
+  type OrchestratorRoles,
 } from '../../src/index.ts';
 import { parseValue } from './support/sample-table.ts';
 
-const GROUPS = ['fin_reader', 'fin_writer', 'audit_reader'];
+const FIN_READER = roleBase('fin', 'reader');
+const GROUPS = [FIN_READER, roleBase('fin', 'writer'), roleBase('audit', 'reader')].map(groupName);
+// Every tenant here gets one orchestrator, so each test covers its login too. Its members are the fin groups, which
+// every test keeps; bootstrapTenant creates whatever orchestrator it is given
+const ORCHESTRATION: OrchestratorRoles = { base: orchestratorBase(['audit', 'fin']), members: [FIN_READER, roleBase('fin', 'writer')].map(groupName) };
+const ORCHESTRATOR_GROUP = groupName(ORCHESTRATION.base);
+const LOGIN_BASES = loginBases([...GROUPS, ORCHESTRATOR_GROUP]);
+// A login that starts as itself: the migrator, so its migrations' objects are its own; the orchestrator, so it has
+// no rights until it switches (ADR 0070)
+const startsAsItself = (base: string): boolean => base === DB_MIGRATOR_BASE || base === ORCHESTRATION.base;
+const BASE36 = 36;
+const NAME_DIGITS = 4;
 
 let testDatabase: TestDatabase;
 // The container's admin login, connected to this file's own database
@@ -44,12 +64,21 @@ function password(): string {
   return randomBytes(12).toString('base64url');
 }
 
-/** A new tenant's options, with random passwords; registered for cleanup. */
-function tenantOptions(logins: Record<string, string> = {}): BootstrapOptions {
-  const tenant = `t_${randomBytes(5).toString('hex')}`;
-  const all = { migrator: password(), ...Object.fromEntries(GROUPS.map((group) => [group, password()])), ...logins };
-  created.push({ tenant, logins: Object.keys(all).map((suffix) => `${tenant}_${suffix}`) });
-  return { tenant, groups: GROUPS, logins: all };
+/**
+ * `b` and four base-36 characters, not yet used here: within the tenant rule (ADR 0070), and never one of the `t`
+ * names createTestTenant gives other files on the same server.
+ */
+function tenantName(): string {
+  const name = `b${randomInt(BASE36 ** NAME_DIGITS).toString(BASE36).padStart(NAME_DIGITS, '0')}`;
+  return created.some(({ tenant }) => tenant === name) ? tenantName() : name;
+}
+
+/** A new tenant's options, with its orchestrator and random passwords keyed by login base; registered for cleanup. */
+function tenantOptions(logins: Record<string, string> = {}, groups: readonly string[] = GROUPS): BootstrapOptions {
+  const tenant = tenantName();
+  const all = { ...Object.fromEntries(loginBases([...groups, ORCHESTRATOR_GROUP]).map((base) => [base, password()])), ...logins };
+  created.push({ tenant, logins: Object.keys(all).map((base) => loginName(tenant, base)) });
+  return { tenant, groups, orchestrations: [ORCHESTRATION], logins: all };
 }
 
 /** A login with CREATEDB but not CREATEROLE. Plain driver call: CREATE ROLE takes no parameters. */
@@ -78,11 +107,11 @@ function connectAs(login: string, loginPassword: string, database: string): Data
 
 async function asLogin<T>(
   options: BootstrapOptions,
-  suffix: string,
+  base: string,
   database: string,
   work: (db: Database) => Promise<T>,
 ): Promise<T> {
-  const db = connectAs(`${options.tenant}_${suffix}`, options.logins[suffix] ?? '', database);
+  const db = connectAs(loginName(options.tenant, base), options.logins[base] ?? '', database);
   try {
     return await work(db);
   } finally {
@@ -110,30 +139,38 @@ test('a first run creates the tenant; a second changes nothing, password hashes 
   const options = tenantOptions();
   expect(await bootstrapTenant(adminConfig(), options)).toEqual({ created: true });
   const hashes = await passwordHashes(options);
-  expect(hashes).toHaveLength(4);
+  expect(hashes).toHaveLength(LOGIN_BASES.length);
   const again = { ...options, logins: Object.fromEntries(Object.keys(options.logins).map((key) => [key, password()])) };
   expect(await bootstrapTenant(adminConfig(), again)).toEqual({ created: false });
   expect(await passwordHashes(options)).toEqual(hashes);
 });
 
 test('an admin that is not a superuser bootstraps a tenant, and again changes nothing (RDS, spec 013 FR-014)', async () => {
-  // The server-wide group roles exist before the RDS-like admin is given ADMIN on them
+  // The server-wide group roles exist before the RDS-like admin is given ADMIN on them; it grants the orchestrator
+  // group to the tenant's orchestrator login, so it needs ADMIN on that group too
   await bootstrapTenant(adminConfig(), tenantOptions());
-  const rdsAdmin = await createRdsLikeAdmin({ groups: GROUPS });
+  const rdsAdmin = await createRdsLikeAdmin({ groups: [...GROUPS, ORCHESTRATOR_GROUP] });
   const options = tenantOptions();
   const config = { url: rdsAdmin.url, passwordFile: rdsAdmin.passwordFile };
   try {
     expect(await bootstrapTenant(config, options)).toEqual({ created: true });
     expect(await bootstrapTenant(config, options)).toEqual({ created: false });
-    const owner = await asLogin(options, 'migrator', options.tenant, (db) =>
+    const owner = await asLogin(options, DB_MIGRATOR_BASE, options.tenant, (db) =>
       db.query(sql`SELECT pg_get_userbyid(nspowner) AS value FROM pg_namespace WHERE nspname = 'sys'`, parseValue),
     );
-    expect(owner).toEqual([`${options.tenant}_migrator`]);
+    expect(owner).toEqual([loginName(options.tenant, DB_MIGRATOR_BASE)]);
   } finally {
     // The tenant's database and logins, then the admin that owns and granted them
     await rdsAdmin.drop();
   }
 });
+
+/** The tenant's logins with their bases and groups, in the order `ORDER BY rolname COLLATE "C"` returns them. */
+function expectedLogins(tenant: string): { base: string; login: string; group: string }[] {
+  return LOGIN_BASES
+    .map((base) => ({ base, login: loginName(tenant, base), group: groupName(base) }))
+    .sort((a, b) => (a.login < b.login ? -1 : 1));
+}
 
 test('logins have no special powers and belong to their group', async () => {
   const options = tenantOptions();
@@ -141,14 +178,66 @@ test('logins have no special powers and belong to their group', async () => {
   const logins = await admin.query(
     sql`SELECT json_build_object('login', r.rolname, 'canLogin', r.rolcanlogin,
           'special', r.rolsuper OR r.rolcreatedb OR r.rolcreaterole OR r.rolbypassrls,
-          'member', pg_has_role(r.oid, CASE WHEN r.rolname LIKE '%\\_migrator' THEN 'db_migrator'
-                                            ELSE substr(r.rolname, length(${options.tenant}) + 2) END, 'MEMBER')) AS value
-        FROM pg_roles r WHERE r.rolname LIKE ${`${options.tenant}\\_%`} ORDER BY r.rolname`,
+          'groups', ARRAY(SELECT g.rolname FROM pg_auth_members m JOIN pg_roles g ON g.oid = m.roleid
+                          WHERE m.member = r.oid ORDER BY g.rolname)) AS value
+        FROM pg_roles r WHERE r.rolname LIKE ${`${options.tenant}\\_%`} ORDER BY r.rolname COLLATE "C"`,
     parseValue,
   );
   expect(logins).toEqual(
-    [...GROUPS, 'migrator'].sort().map((suffix) => ({ login: `${options.tenant}_${suffix}`, canLogin: true, special: false, member: true })),
+    expectedLogins(options.tenant).map(({ login, group }) => ({ login, canLogin: true, special: false, groups: [group] })),
   );
+});
+
+test('each service login starts as its group in the tenant database; the migrator and the orchestrator stay themselves (ADR 0070)', async () => {
+  const options = tenantOptions();
+  await bootstrapTenant(adminConfig(), options);
+  const settings = await admin.query(
+    sql`SELECT json_build_object('login', r.rolname, 'settings', s.setconfig) AS value
+        FROM pg_roles r
+        LEFT JOIN pg_db_role_setting s
+          ON s.setrole = r.oid AND s.setdatabase = (SELECT oid FROM pg_database WHERE datname = ${options.tenant})
+        WHERE r.rolname LIKE ${`${options.tenant}\\_%`} ORDER BY r.rolname COLLATE "C"`,
+    parseValue,
+  );
+  const expected = expectedLogins(options.tenant);
+  expect(settings).toEqual(
+    expected.map(({ base, login, group }) => ({ login, settings: startsAsItself(base) ? null : [`role=${group}`] })),
+  );
+  // What the setting is for: every session of a service login runs as its group, so the group is what its writes record
+  for (const { base, login, group } of expected) {
+    const user = await asLogin(options, base, options.tenant, (db) => db.query(sql`SELECT current_user AS value`, parseValue));
+    expect(user).toEqual([startsAsItself(base) ? login : group]);
+  }
+});
+
+test('an orchestrator login holds its group, and the group each member, switch-only: no rights until it switches (ADR 0070)', async () => {
+  const options = tenantOptions();
+  await bootstrapTenant(adminConfig(), options);
+  const login = loginName(options.tenant, ORCHESTRATION.base);
+  const memberships = await admin.query(
+    sql`SELECT json_build_object('role', r.rolname, 'member', g.rolname, 'inherit', m.inherit_option, 'set', m.set_option) AS value
+        FROM pg_auth_members m JOIN pg_roles r ON r.oid = m.roleid JOIN pg_roles g ON g.oid = m.member
+        WHERE g.rolname IN (${ORCHESTRATOR_GROUP}, ${login})`,
+    parseValue,
+  );
+  const expected = [
+    ...ORCHESTRATION.members.map((member) => ({ role: member, member: ORCHESTRATOR_GROUP, inherit: false, set: true })),
+    { role: ORCHESTRATOR_GROUP, member: login, inherit: false, set: true },
+  ];
+  expect(memberships).toHaveLength(expected.length);
+  expect(memberships).toEqual(expect.arrayContaining(expected));
+  // set_config('role', ..., true) is SET LOCAL ROLE with the name as a parameter
+  for (const member of ORCHESTRATION.members) {
+    const seen = await asLogin(options, ORCHESTRATION.base, options.tenant, (db) =>
+      db.transaction(async (tx) => {
+        const before = await tx.query(sql`SELECT pg_has_role(current_user, ${member}, 'USAGE') AS value`, parseValue);
+        await tx.query(sql`SELECT set_config('role', ${member}, true) AS value`, parseValue);
+        const after = await tx.query(sql`SELECT current_user AS value`, parseValue);
+        return { before, after };
+      }),
+    );
+    expect(seen).toEqual({ before: [false], after: [member] });
+  }
 });
 
 test('PUBLIC cannot connect; sys belongs to the migrator', async () => {
@@ -157,16 +246,16 @@ test('PUBLIC cannot connect; sys belongs to the migrator', async () => {
   expect(
     await admin.query(sql`SELECT has_database_privilege('public', ${options.tenant}, 'CONNECT') AS value`, parseValue),
   ).toEqual([false]);
-  const owner = await asLogin(options, 'migrator', options.tenant, (db) =>
+  const owner = await asLogin(options, DB_MIGRATOR_BASE, options.tenant, (db) =>
     db.query(sql`SELECT pg_get_userbyid(nspowner) AS value FROM pg_namespace WHERE nspname = 'sys'`, parseValue),
   );
-  expect(owner).toEqual([`${options.tenant}_migrator`]);
+  expect(owner).toEqual([loginName(options.tenant, DB_MIGRATOR_BASE)]);
 });
 
 test('the migrator can create a domain schema but nothing in public', async () => {
   const options = tenantOptions();
   await bootstrapTenant(adminConfig(), options);
-  await asLogin(options, 'migrator', options.tenant, async (db) => {
+  await asLogin(options, DB_MIGRATOR_BASE, options.tenant, async (db) => {
     await db.execute(sql`CREATE SCHEMA fin`);
     const refused = await rejectionOf(db.execute(sql`CREATE TABLE public.anything (id integer)`));
     expect(refused).toBeInstanceOf(DatabaseQueryError);
@@ -175,9 +264,9 @@ test('the migrator can create a domain schema but nothing in public', async () =
 });
 
 test('a password holding a quote and a backslash logs in (critique R4-C16)', async () => {
-  const options = tenantOptions({ fin_reader: `it's a \\ test '' \\' ${password()}` });
+  const options = tenantOptions({ [FIN_READER]: `it's a \\ test '' \\' ${password()}` });
   await bootstrapTenant(adminConfig(), options);
-  expect(await asLogin(options, 'fin_reader', options.tenant, (db) => db.query(sql`SELECT 1 AS value`, parseValue))).toEqual([1]);
+  expect(await asLogin(options, FIN_READER, options.tenant, (db) => db.query(sql`SELECT 1 AS value`, parseValue))).toEqual([1]);
 });
 
 test("one tenant's login cannot connect to another tenant's database (critique R4-C8)", async () => {
@@ -185,8 +274,21 @@ test("one tenant's login cannot connect to another tenant's database (critique R
   const beta = tenantOptions();
   await bootstrapTenant(adminConfig(), acme);
   await bootstrapTenant(adminConfig(), beta);
-  const error = await rejectionOf(asLogin(acme, 'fin_reader', beta.tenant, (db) => db.execute(sql`SELECT 1`)));
+  const error = await rejectionOf(asLogin(acme, FIN_READER, beta.tenant, (db) => db.execute(sql`SELECT 1`)));
   expect(error).toMatchObject({ code: '42501' });
+});
+
+test('a tenant whose groups lack the audit group still has it, since migrate() grants to it (ADR 0073)', async () => {
+  const options = tenantOptions();
+  const groups = options.groups.filter((group) => group !== AUDIT_READER);
+  const logins = Object.fromEntries(loginBases(groups).map((base) => [base, password()]));
+  await bootstrapTenant(adminConfig(), { tenant: options.tenant, groups, logins });
+  expect(
+    await admin.query(
+      sql`SELECT json_build_object('group', rolname, 'canLogin', rolcanlogin) AS value FROM pg_roles WHERE rolname = ${AUDIT_READER}`,
+      parseValue,
+    ),
+  ).toEqual([{ group: AUDIT_READER, canLogin: false }]);
 });
 
 test('a group role cannot log in or connect (critique R5-C15)', async () => {
@@ -195,7 +297,7 @@ test('a group role cannot log in or connect (critique R5-C15)', async () => {
   expect(
     await admin.query(
       sql`SELECT json_build_object('canLogin', rolcanlogin, 'connect', has_database_privilege(rolname, ${options.tenant}, 'CONNECT')) AS value
-          FROM pg_roles WHERE rolname = 'fin_reader'`,
+          FROM pg_roles WHERE rolname = ${groupName(FIN_READER)}`,
       parseValue,
     ),
   ).toEqual([{ canLogin: false, connect: false }]);
@@ -217,6 +319,53 @@ test('a failure names the login and its code, never a password', async () => {
   const error = await rejectionOf(bootstrapTenant({ url: url.href }, options));
   expect(error).toBeInstanceOf(DatabaseQueryError);
   expect(error).toMatchObject({ code: '42501' });
-  expect(String(error)).toContain(`${options.tenant}_migrator`);
+  expect(String(error)).toContain(loginName(options.tenant, DB_MIGRATOR_BASE));
   for (const value of Object.values(options.logins)) expect(String(error)).not.toContain(value);
+});
+
+/** A group no other test uses: `r` and four base-36 characters as its owner (ADR 0070). */
+function freshGroup(): string {
+  return groupName(roleBase(`r${randomInt(BASE36 ** NAME_DIGITS).toString(BASE36).padStart(NAME_DIGITS, '0')}`, 'reader'));
+}
+
+const WAIT_STEP_MS = 50;
+const WAIT_DEADLINE_MS = 10_000;
+
+/** Resolves once a backend's CREATE ROLE for `group` is waiting for another transaction to finish. */
+async function untilCreateRoleWaits(group: string): Promise<void> {
+  const deadline = Date.now() + WAIT_DEADLINE_MS;
+  while (Date.now() < deadline) {
+    const waiting = await admin.query(
+      sql`SELECT count(*)::int AS value FROM pg_stat_activity
+          WHERE wait_event_type = 'Lock' AND wait_event = 'transactionid' AND query LIKE ${`CREATE ROLE %${group}%`}`,
+      parseValue,
+    );
+    if (waiting[0] !== 0) return;
+    await delay(WAIT_STEP_MS);
+  }
+  throw new Error(`no CREATE ROLE for ${group} waited on another transaction within ${WAIT_DEADLINE_MS} ms`);
+}
+
+// Roles are server-wide, but a transaction cannot see another's uncommitted role, and an advisory lock is per
+// database, so nothing makes a bootstrap wait for a group another database's transaction is creating (#231). Forced
+// here rather than left to timing: the other transaction keeps its CREATE ROLE open until the bootstrap is seen
+// waiting on it. Plain driver calls: CREATE ROLE takes no parameters, and the name was generated above.
+test('a group another transaction is creating at the same moment, from another database, is waited for and counts as existing (#231)', async () => {
+  const group = freshGroup();
+  const other = await createTestDatabase();
+  const client = new Client({ connectionString: other.url });
+  await client.connect();
+  try {
+    await client.query('BEGIN');
+    await client.query(`CREATE ROLE ${group} NOLOGIN`);
+    // Settled into a value, so a failure shows in the assertion below instead of as an unhandled rejection
+    const outcome = bootstrapTenant(adminConfig(), tenantOptions({}, [...GROUPS, group])).catch((error: unknown) => error);
+    await untilCreateRoleWaits(group);
+    await client.query('COMMIT');
+    expect(await outcome).toEqual({ created: true });
+    expect(await admin.query(sql`SELECT count(*)::int AS value FROM pg_roles WHERE rolname = ${group}`, parseValue)).toEqual([1]);
+  } finally {
+    await client.end();
+    await other.drop();
+  }
 });

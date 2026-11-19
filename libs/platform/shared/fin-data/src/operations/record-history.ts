@@ -1,12 +1,20 @@
 import { sql, type SQL } from 'drizzle-orm';
 import { QueryBuilder, type PgColumn } from 'drizzle-orm/pg-core';
+import {
+  asText,
+  decodeRowRef,
+  encodeRowRef,
+  rawRow,
+  wireValue,
+  type DatasetPlan,
+  type RawRow,
+  type ValueReference,
+  type WritableColumn,
+} from 'platform-shared-iam-data';
 import { run, type Queryable } from 'platform-shared-postgres';
 import { auditAction, historyEvent, type HistoryEvent } from 'runtime-agnostic-shared-data-contracts';
 import { z } from 'zod';
-import type { DatasetPlan, ValueReference, WritableColumn } from './datasets.ts';
 import { parseQuery, planFor } from './list.ts';
-import { asText, rawRow, wireValue, type RawRow } from './row-by-key.ts';
-import { decodeRowRef, encodeRowRef } from './row-ref.ts';
 
 const historyQuery = z.strictObject({ dataset: z.string().min(1), ref: z.string() });
 const changesQuery = z.strictObject({ dataset: z.string().min(1), since: z.iso.datetime({ offset: true }) });
@@ -43,7 +51,7 @@ function toEvent(plan: DatasetPlan, data: readonly WritableColumn[], row: RawRow
 /**
  * Change events in time order, each listing the data columns (dimensions and measures) it changed; the event's `at`
  * and `by` say when and who. Row-level security on the change table limits them to the acting user's records, so
- * these run on a login granted only reads (`fin_reader`).
+ * these run on a login granted only reads (`fin_rdr_grp`).
  */
 async function events(tx: Queryable, plan: DatasetPlan, where: SQL): Promise<HistoryEvent[]> {
   const changes = plan.changes;

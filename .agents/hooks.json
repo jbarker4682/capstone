@@ -9,6 +9,14 @@
       { "matcher": "run_command", "hooks": [{ "type": "command", "command": "./hooks/no-piped-filters.sh", "timeout": 5 }] }
     ]
   },
+  "no-raw-runs": {
+    "PreToolUse": [
+      {
+        "matcher": "run_command|read_file|view_file|grep_search|find_by_name",
+        "hooks": [{ "type": "command", "command": "./hooks/no-raw-runs.sh", "timeout": 5 }]
+      }
+    ]
+  },
   "graphify-first": {
     "PreToolUse": [
       {
@@ -27,5 +35,8 @@
   },
   "session-handoff": {
     "SessionStart": [{ "type": "command", "command": "./hooks/session-handoff.sh", "timeout": 10 }]
+  },
+  "approval": {
+    "PreInvocation": [{ "type": "command", "command": "./hooks/approval.sh record", "timeout": 5 }]
   }
 }

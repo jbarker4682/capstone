@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import { mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative, sep } from 'node:path';
@@ -19,9 +20,17 @@ export interface InitSecretsOptions {
   readonly tenant: string;
   /** The SSM folder, e.g. `/capstone/demo/secrets`. */
   readonly prefix: string;
+  /**
+   * The internal context secret's parameters (current and previous), each put as 32 random bytes in base64url, so the
+   * two services start with a key and a rotation has a slot to copy into (Phase 7 plan P5 step 5).
+   */
+  readonly contextSecretNames: readonly string[];
 }
 
-// Every file below the folder, as a path relative to it with forward slashes (admin, demo/migrator, ...)
+/** The context secret's size: the least `readContextSecret` takes (iam-data `MIN_SECRET_BYTES`). */
+export const CONTEXT_SECRET_BYTES = 32;
+
+// Every file below the folder, as a path relative to it with forward slashes (admin, demo/db_mgrtr_lgn, ...)
 function filesUnder(dir: string, base = dir): string[] {
   return readdirSync(dir)
     .sort()
@@ -47,18 +56,20 @@ function errorName(error: unknown): string {
  * also after a failure. A failed put stops the run and is reported by the error's name only: AWS's message is
  * dropped, since nothing documents that it never repeats the value sent.
  */
-export async function initSecrets(deps: InitSecretsDeps, { tenant, prefix }: InitSecretsOptions): Promise<InitSecretsResult> {
+export async function initSecrets(deps: InitSecretsDeps, { tenant, prefix, contextSecretNames }: InitSecretsOptions): Promise<InitSecretsResult> {
   // mkdtemp creates the folder with mode 0700
   const dir = mkdtempSync(join(tmpdir(), 'capstone-secrets-'));
   try {
     await deps.runSecretsInit(dir, tenant);
     const files = filesUnder(dir);
     if (files.length === 0) throw new Error(`secrets-init --tenant ${tenant} wrote no file`);
+    const parameters = [
+      ...files.map((file) => ({ name: `${prefix}/${file}`, value: () => readFileSync(join(dir, file), 'utf8').trimEnd() })),
+      ...contextSecretNames.map((name) => ({ name, value: () => randomBytes(CONTEXT_SECRET_BYTES).toString('base64url') })),
+    ];
     const lines: string[] = [];
-    for (const file of files) {
-      const name = `${prefix}/${file}`;
-      const value = readFileSync(join(dir, file), 'utf8').trimEnd();
-      const outcome: PutOutcome | { failed: string } = await deps.putParameter(name, value).catch((error: unknown) => ({ failed: errorName(error) }));
+    for (const { name, value } of parameters) {
+      const outcome: PutOutcome | { failed: string } = await deps.putParameter(name, value()).catch((error: unknown) => ({ failed: errorName(error) }));
       if (typeof outcome !== 'string') return { ok: false, lines: [...lines, `failed ${name}: ${outcome.failed}`] };
       lines.push(`${outcome} ${name}`);
     }

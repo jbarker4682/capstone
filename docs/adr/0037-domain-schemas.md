@@ -1,8 +1,15 @@
 # 0037. One schema per domain, references point toward identity
 
-- Status: Accepted; refined by [0048](0048-column-roles-and-value-resolution.md) (the audit identity user columns are foreign keys to `iam.users`)
+- Status: Accepted; refined by [0048](0048-column-roles-and-value-resolution.md) (the audit identity user columns are foreign keys to `iam.users`); amended by [0073](0073-dependent-domains-declare-their-reads.md) (a dependent domain grants on its dependencies' tables from its own module)
 - Date: 2026-10-30
 - Source: spec 011 amendment (#90); research R20
+
+## Terms
+
+- **Domain:** one business area (identity, finance, chat) with its own PostgreSQL schema and data library.
+- **Schema:** a named folder of tables inside one database, such as `iam` or `fin`.
+- **Foreign key:** a column whose value must match a row of another table, checked by the database.
+- **Migration, tenant, read declaration:** see the [glossary](../glossary.md).
 
 ## Context
 

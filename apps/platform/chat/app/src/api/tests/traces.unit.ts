@@ -1,10 +1,10 @@
 import type { Server } from 'node:http';
 import { createLogger } from 'platform-shared-logging';
 import type { RelayedSpanInput } from 'platform-shared-telemetry';
+import { BROWSER_SPAN_ATTRIBUTES } from 'runtime-agnostic-shared-telemetry-contracts';
 import { captureLogLines } from 'tools-observability';
 import { BODY_LIMIT_BYTES } from '../body.ts';
 import { ownerFromSetting } from '../owner.ts';
-import type { RateLimiter } from '../rate-limit.ts';
 import { tracesRoute } from '../traces.ts';
 import { createAppServer } from '../../server.ts';
 
@@ -15,20 +15,16 @@ const span = {
   name: 'load page',
   startTimeUnixNano: '1762800000123456789',
   endTimeUnixNano: '1762800001000000000',
-  attributes: { 'page.route': '/capstone/chat', 'capstone.source': 'trusted', 'capstone.tenant': 'x' },
+  attributes: { 'session.id': 's-1', 'capstone.source': 'trusted', 'capstone.tenant': 'x' },
 };
 
 let server: Server;
 let base: string;
 let relayed: (readonly RelayedSpanInput[])[];
-let allow: boolean;
-
-const limiter: RateLimiter = { take: () => allow };
 
 beforeEach(async () => {
   relayed = [];
-  allow = true;
-  const route = tracesRoute({ relay: async (spans) => void relayed.push(spans), limiter });
+  const route = tracesRoute({ relay: async (spans) => void relayed.push(spans) });
   const logger = createLogger({ name: 'test', level: 'error', stream: captureLogLines().stream });
   server = createAppServer({ logger, ownerOf: ownerFromSetting('ada'), routes: [route] });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -61,8 +57,15 @@ describe('POST /traces', () => {
       name: 'load page',
       startTimeUnixNano: 1_762_800_000_123_456_789n,
       endTimeUnixNano: 1_762_800_001_000_000_000n,
-      attributes: { 'page.route': '/capstone/chat', 'capstone.source': 'browser-untrusted' },
+      attributes: { 'session.id': 's-1', 'capstone.source': 'browser-untrusted' },
     });
+  });
+
+  it('relays every allowlisted attribute and drops any other key', async () => {
+    const allowed = Object.fromEntries(BROWSER_SPAN_ATTRIBUTES.map((key) => [key, 'v']));
+
+    expect((await send([{ ...span, attributes: { ...allowed, 'user.prompt': 'free text', 'page.route': '/x' } }])).status).toBe(202);
+    expect(relayed[0]?.[0]?.attributes).toEqual({ ...allowed, 'capstone.source': 'browser-untrusted' });
   });
 
   it('stamps capstone.source on a span sent without attributes', async () => {
@@ -95,15 +98,5 @@ describe('POST /traces', () => {
 
     expect(response.status).toBe(413);
     expect(await response.json()).toEqual({ error: 'payload_too_large' });
-  });
-
-  it('answers 429 rate_limit_exceeded when the limiter refuses, and relays nothing', async () => {
-    allow = false;
-
-    const response = await send([span]);
-
-    expect(response.status).toBe(429);
-    expect(await response.json()).toEqual({ error: 'rate_limit_exceeded' });
-    expect(relayed).toEqual([]);
   });
 });

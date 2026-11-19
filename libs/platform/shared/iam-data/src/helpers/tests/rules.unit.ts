@@ -1,61 +1,70 @@
-import { compareDecimal, numericPattern, ruleCheck } from '../rules.ts';
+import { generatedNames, SEEDS } from '../../../tests/functional/support/generated-domain.ts';
+import { numericPattern, ruleCheck } from '../rules.ts';
 
-describe('ruleCheck', () => {
+describe.each(SEEDS)('ruleCheck, seed %i', (seed) => {
+  const names = generatedNames(seed);
+  const { random } = names;
+  const column = names.column().name;
+  const quoted = `"${column}"`;
+  const bound = () => ({ value: random.decimal({ min: -100, max: 100 }), exclusive: random.bool() });
+
   it('turns each rule into one clause of the column check', () => {
-    expect(ruleCheck('description', { minLength: 1, maxLength: 200, trim: true })).toBe(
-      'char_length(btrim("description")) BETWEEN 1 AND 200',
+    const [minLength, maxLength] = [random.int(0, 5), random.int(6, 300)];
+    expect(ruleCheck(column, { minLength, maxLength, trim: true })).toBe(`char_length(btrim(${quoted})) BETWEEN ${minLength} AND ${maxLength}`);
+    expect(ruleCheck(column, { maxLength })).toBe(`char_length(${quoted}) <= ${maxLength}`);
+    expect(ruleCheck(column, { minLength, trim: true })).toBe(`char_length(btrim(${quoted})) >= ${minLength}`);
+    const [low, high] = [bound(), bound()];
+    expect(ruleCheck(column, { minValue: low })).toBe(`${quoted} ${low.exclusive ? '>' : '>='} ${low.value}`);
+    expect(ruleCheck(column, { maxValue: high })).toBe(`${quoted} ${high.exclusive ? '<' : '<='} ${high.value}`);
+    expect(ruleCheck(column, { minValue: low, maxValue: high })).toBe(
+      `${quoted} ${low.exclusive ? '>' : '>='} ${low.value} AND ${quoted} ${high.exclusive ? '<' : '<='} ${high.value}`,
     );
-    expect(ruleCheck('code', { maxLength: 8 })).toBe('char_length("code") <= 8');
-    expect(ruleCheck('amount', { minValue: { value: '0', exclusive: true } })).toBe('"amount" > 0');
-    expect(ruleCheck('amount', { minValue: { value: '-5.5', exclusive: false } })).toBe('"amount" >= -5.5');
-    expect(ruleCheck('amount', { maxValue: { value: '100', exclusive: true } })).toBe('"amount" < 100');
-    expect(ruleCheck('amount', { minValue: { value: '0', exclusive: false }, maxValue: { value: '9.99', exclusive: false } })).toBe(
-      '"amount" >= 0 AND "amount" <= 9.99',
-    );
-    expect(ruleCheck('code', { pattern: "^[a-z]+'$" })).toBe(`"code" ~ '^[a-z]+''$'`);
-    expect(ruleCheck('kind', { oneOf: ['person', 'system'] })).toBe(`"kind" IN ('person', 'system')`);
-    expect(ruleCheck('code', { minLength: 2, pattern: '^x' })).toBe(`char_length("code") >= 2 AND "code" ~ '^x'`);
+    // A quote in a pattern or a listed value is doubled, since DDL takes no parameters
+    const word = names.word();
+    expect(ruleCheck(column, { pattern: `^${word}'$` })).toBe(`${quoted} ~ '^${word}''$'`);
+    const listed = [names.word(), `${names.word()}'${names.word()}`];
+    expect(ruleCheck(column, { oneOf: listed })).toBe(`${quoted} IN (${listed.map((value) => `'${value.replaceAll("'", "''")}'`).join(', ')})`);
+    expect(ruleCheck(column, { minLength, pattern: `^${word}` })).toBe(`char_length(${quoted}) >= ${minLength} AND ${quoted} ~ '^${word}'`);
   });
 
-  it('gives no check without rules', () => {
-    expect(ruleCheck('id', undefined)).toBeUndefined();
-    expect(ruleCheck('id', {})).toBeUndefined();
+  it('gives no check without rules, or with trim alone', () => {
+    expect(ruleCheck(column, undefined)).toBeUndefined();
+    expect(ruleCheck(column, {})).toBeUndefined();
+    expect(ruleCheck(column, { trim: true })).toBeUndefined();
   });
 
   it('refuses a bound that is not a decimal, a fractional length, and an empty oneOf', () => {
-    expect(() => ruleCheck('amount', { minValue: { value: '0; DROP TABLE x', exclusive: true } })).toThrow(TypeError);
-    expect(() => ruleCheck('amount', { maxValue: { value: '1e3', exclusive: true } })).toThrow(TypeError);
-    expect(() => ruleCheck('code', { maxLength: 1.5 })).toThrow(TypeError);
-    expect(() => ruleCheck('kind', { oneOf: [] })).toThrow(TypeError);
+    expect(() => ruleCheck(column, { minValue: { value: `${random.int(0, 9)}; ${names.word()}`, exclusive: true } })).toThrow(TypeError);
+    expect(() => ruleCheck(column, { maxValue: { value: `${random.int(1, 9)}e${random.int(1, 9)}`, exclusive: true } })).toThrow(TypeError);
+    expect(() => ruleCheck(column, { maxLength: random.int(1, 9) + 0.5 })).toThrow(TypeError);
+    expect(() => ruleCheck(column, { oneOf: [] })).toThrow(TypeError);
   });
 });
 
-describe('numericPattern', () => {
-  it('follows precision and scale, signed only when the minimum allows negatives', () => {
-    expect(numericPattern(12, 2, { minValue: { value: '0', exclusive: true } })).toBe('^\\d{1,10}(\\.\\d{1,2})?$');
-    expect(numericPattern(12, 2, undefined)).toBe('^-?\\d{1,10}(\\.\\d{1,2})?$');
-    expect(numericPattern(5, 0, { minValue: { value: '-3', exclusive: false } })).toBe('^-?\\d{1,5}$');
-  });
-});
+describe.each(SEEDS)('numericPattern, seed %i', (seed) => {
+  const { random } = generatedNames(seed);
+  const precision = random.int(4, 14);
+  const scale = random.int(0, Math.min(4, precision - 1));
+  const whole = precision - scale;
+  const digits = (count: number) => Array.from({ length: count }, () => random.int(0, 9)).join('');
+  const matches = (pattern: string, value: string) => new RegExp(pattern).test(value);
 
-describe('compareDecimal', () => {
-  it.each([
-    ['0.10', '0.1', 0],
-    ['0', '0.00', 0],
-    ['-0', '0', 0],
-    ['007', '7', 0],
-    ['0.01', '0', 1],
-    ['0.09', '0.1', -1],
-    ['10', '9.99', 1],
-    ['-1', '0', -1],
-    ['-1.5', '-1.25', -1],
-    ['-2', '-10', 1],
-    ['9999999999.99', '10000000000', -1],
-  ])('compares %s with %s as %d', (a, b, expected) => {
-    expect(compareDecimal(a, b)).toBe(expected);
+  it('takes up to the whole and fraction digits of the column, and no more', () => {
+    const pattern = numericPattern(precision, scale, undefined);
+    expect(matches(pattern, digits(whole))).toBe(true);
+    expect(matches(pattern, digits(whole + 1))).toBe(false);
+    if (scale > 0) {
+      expect(matches(pattern, `${digits(whole)}.${digits(scale)}`)).toBe(true);
+      expect(matches(pattern, `${digits(1)}.${digits(scale + 1)}`)).toBe(false);
+    } else {
+      expect(matches(pattern, `${digits(1)}.${digits(1)}`)).toBe(false);
+    }
   });
 
-  it('refuses a value that is not a decimal string', () => {
-    expect(() => compareDecimal('1e3', '0')).toThrow(TypeError);
+  it('takes a sign only when the minimum allows negatives', () => {
+    const negative = `-${digits(1)}`;
+    expect(matches(numericPattern(precision, scale, undefined), negative)).toBe(true);
+    expect(matches(numericPattern(precision, scale, { minValue: { value: `-${random.int(1, 9)}`, exclusive: false } }), negative)).toBe(true);
+    expect(matches(numericPattern(precision, scale, { minValue: { value: String(random.int(0, 9)), exclusive: random.bool() } }), negative)).toBe(false);
   });
 });

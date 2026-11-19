@@ -1,10 +1,12 @@
 import { is } from 'drizzle-orm';
 import { PgTable } from 'drizzle-orm/pg-core';
+import { groupName, orchestratorBase } from 'platform-shared-postgres';
 import type { Domain } from './domain.ts';
+import { rolesWhere, type Privilege } from './grants.ts';
 import { helperObjects } from './helper-sql.ts';
 import { isChangeTable } from './history.ts';
 import { matchedColumns } from './matched-columns.ts';
-import { findRecord } from './records.ts';
+import { findRecord, tableRecord } from './records.ts';
 
 /** Everything the migration job, a test tenant, or a catalog check needs about a domain, derived from its schema module. */
 export interface DomainDescriptor {
@@ -12,8 +14,23 @@ export interface DomainDescriptor {
   readonly dependsOn: readonly string[];
   readonly migrations: string;
   readonly groups: readonly string[];
+  /** The groups granted `insert`, `update` or `soft-delete` on any of the domain's tables, sorted (ADR 0070). */
+  readonly writeGroups: readonly string[];
   readonly userDataTables: readonly string[];
   readonly matchedColumns: readonly { readonly table: string; readonly columns: readonly string[] }[];
+}
+
+/** One orchestrator group for a set of domains: its base, its name, and the write groups it may switch to. */
+export interface Orchestration {
+  readonly base: string;
+  readonly group: string;
+  readonly members: readonly string[];
+}
+
+const WRITES: ReadonlySet<Privilege> = new Set<Privilege>(['insert', 'update', 'soft-delete']);
+
+function writesAny(privileges: readonly Privilege[]): boolean {
+  return privileges.some((privilege) => WRITES.has(privilege));
 }
 
 /**
@@ -34,6 +51,7 @@ export function describeDomain(
       objects.flatMap(({ key }) => (key.kind === 'table-grant' || key.kind === 'column-grant' ? [key.role] : [])),
     ),
   ].sort();
+  const writeGroups = [...new Set(tables.flatMap((table) => rolesWhere(tableRecord(table).grants, writesAny)))].sort();
   const userDataTables = objects
     .flatMap(({ key }) => (key.kind === 'force-rls' ? [`${key.schema}.${key.table}`] : []))
     .sort();
@@ -43,6 +61,7 @@ export function describeDomain(
     dependsOn: domain.dependsOn,
     migrations,
     groups,
+    writeGroups,
     userDataTables,
     matchedColumns: matchedColumns(ownTables),
   };
@@ -51,6 +70,24 @@ export function describeDomain(
 /** Collects the unique group roles across `domains`, in alphabetical order. */
 export function groupsOf(domains: readonly DomainDescriptor[]): string[] {
   return [...new Set(domains.flatMap((domain) => domain.groups))].sort();
+}
+
+/**
+ * The orchestrator group for each set of domains (`[['chat', 'fin']]` gives `chat_fin_orc_grp`), whose members are the
+ * write groups of the domains in the set, derived from their grants, so no member list is written by hand (ADR 0070).
+ * Refuses a domain not in `domains`; `orchestratorBase` refuses a set of fewer than two.
+ */
+export function orchestrationsOf(domains: readonly DomainDescriptor[], domainSets: readonly (readonly string[])[]): Orchestration[] {
+  const byName = new Map(domains.map((domain) => [domain.name, domain]));
+  return domainSets.map((set) => {
+    const members = set.flatMap((name) => {
+      const domain = byName.get(name);
+      if (domain === undefined) throw new TypeError(`orchestration names unknown domain ${name}`);
+      return domain.writeGroups;
+    });
+    const base = orchestratorBase(set);
+    return { base, group: groupName(base), members: [...new Set(members)].sort() };
+  });
 }
 
 /**

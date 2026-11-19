@@ -1,6 +1,7 @@
-import { LOCAL_USER_ID } from 'platform-shared-iam-data';
-import type { Queryable } from 'platform-shared-postgres';
-import { addExpense, listDataset, NotFoundError, softDeleteExpense, updateExpense } from '../../src/index.ts';
+import { getTableName } from 'drizzle-orm';
+import { LOCAL_USER_ID, NotFoundError } from 'platform-shared-iam-data';
+import { sql, type Queryable } from 'platform-shared-postgres';
+import { addExpense, expenses, listDataset, softDeleteExpense, updateExpense } from '../../src/index.ts';
 import { as as asLogin, finTestTenant, type FinTestTenant } from './fin-test-tenant.ts';
 
 const options = { timeZone: 'America/New_York', now: new Date('2026-11-04T15:00:00Z') };
@@ -62,6 +63,18 @@ test('a soft-deleted expense leaves the list and cannot be updated or deleted ag
   expect(await listedRefs()).not.toContain(ref);
   await expect(as(LOCAL_USER_ID, (tx) => updateExpense(tx, ref, { amount: '1.00' }, options))).rejects.toThrow(NotFoundError);
   await expect(as(LOCAL_USER_ID, (tx) => softDeleteExpense(tx, ref))).rejects.toThrow(NotFoundError);
+});
+
+test('the database refuses a date after today past every command, naming the rule (T038)', async () => {
+  // The writer's context names no time zone, so today is UTC's, by the clock the trigger reads; the insert skips the
+  // commands and their checks, as any SQL straight to the table would
+  const refused = await as(LOCAL_USER_ID, (tx) =>
+    tx.execute(sql`INSERT INTO fin.expenses (spent_on, description, category_id, amount) VALUES ((now() AT TIME ZONE 'UTC')::date + 1, 'Tomorrow', 'food', 1)`),
+  ).then(
+    () => undefined,
+    (error: unknown) => error,
+  );
+  expect(refused).toMatchObject({ code: '23514', constraint: `${getTableName(expenses)}_${expenses.spentOn.name}_max_date` });
 });
 
 test('an unknown expense is not found', async () => {

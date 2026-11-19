@@ -53,6 +53,13 @@ describe('createPlatformAppGenerator', () => {
         '../../../../tsconfig.base.typecheck.json',
       );
     });
+
+    // The e2e starts dist/main.js with no install, so npm packages the libraries pull in must be in the bundle
+    // (spec 012 phase-1-plan E1: @opentelemetry/api through platform-shared-logging)
+    it('bundles npm dependencies into the build output', async () => {
+      await createPlatformAppGenerator(tree, { name: 'order-book', skipInstall: true });
+      expect(read('apps/platform/order-book/app/build.config.ts')).toContain('bundleDependencies: true');
+    });
   });
 
   describe('e2e (FR-012)', () => {

@@ -1,7 +1,8 @@
 # tools-infra
 
-Repo infrastructure (spec 013): the AWS CDK app for the demo (two stacks), the commands the deploy needs, the CI
-base, and tests that keep the pre-commit hook and the GitHub workflows safe. Like every tools project, none of its
+Repo infrastructure (spec 013, extended in spec 012): the AWS CDK app for the demo (two stacks), the commands the
+deploy needs, a check that AWS access works, the CI base, and tests that keep the pre-commit hook and the GitHub
+workflows safe. Like every tools project, none of its
 code ships in an app: the Lambda functions run the apps' own build output, which the stacks only point at.
 
 The tests read the files they check from the workspace root: `.githooks/pre-commit`, `.github/workflows/*.yml`,
@@ -19,7 +20,7 @@ flowchart LR
     ciTest["ci-workflow.unit.ts<br/>ci-comment-workflow.unit.ts"]
     deployTest["deploy-workflow.unit.ts"]
     stackTests["github-oidc-stack.unit.ts<br/>demo-stack.unit.ts<br/>(Template.fromStack)"]
-    cmdTests["ci-base, init-secrets,<br/>invoke-migrate,<br/>verify-guardrails .unit.ts"]
+    cmdTests["aws-check, ci-base, init-secrets,<br/>invoke-migrate,<br/>verify-guardrails .unit.ts"]
   end
   hookTest -->|"temp git repo,<br/>stub gitleaks and pnpm"| hook[".githooks/pre-commit<br/>.gitleaks.toml"]
   ciTest -->|"readWorkflow()<br/>(src/workflow.ts)"| ci[".github/workflows/ci.yml<br/>job verify"]
@@ -33,15 +34,18 @@ flowchart LR
   end
   subgraph app[tools-infra/src/cdk-app.ts]
     oidc["CapstoneGithubOidcStack<br/>OIDC provider, deploy role,<br/>stack policy"]
-    demo["CapstoneDemoStack<br/>VPC, RDS, migrate + chat Lambdas,<br/>S3 + CloudFront, Cognito"]
+    demo["CapstoneDemoStack<br/>VPC, RDS, migrate + chat + data-mcp Lambdas,<br/>Bedrock and X-Ray endpoints,<br/>S3 + CloudFront, Cognito"]
   end
   stackTests --> oidc
   stackTests --> demo
   cmdTests --> cmds["tools-infra/bin/*.js<br/>ci-base, init-secrets, invoke-migrate,<br/>stack-policy, verify-guardrails"]
-  demo -->|"code from"| builds["dist/apps/platform/db-migrate/app<br/>dist/apps/platform/chat/app"]
+  cmdTests -->|"fake probes"| awscheck["tools-infra/bin/aws-check.js<br/>(root: pnpm aws:check)"]
+  demo -->|"code from"| builds["dist/apps/platform/db-migrate/app<br/>dist/apps/platform/chat/app<br/>dist/apps/platform/data-mcp/app"]
   app -->|"tools-infra:synth"| out["dist/tools/infra/cdk.out"]
   out -->|"tools-infra:deploy<br/>tools-infra:deploy-oidc (owner)"| aws["AWS us-east-1"]
   cmds -->|"SSM, Budgets, Cost Explorer,<br/>Lambda invoke"| aws
+  awscheck -->|"sts get-caller-identity --profile<br/>(after aws and uvx --version)"| aws
+  awscheck -->|"uvx mcp-proxy-for-aws --read-only:<br/>connect, listTools"| awsmcp["aws-mcp server<br/>aws-mcp.us-east-1.api.aws"]
   djob -->|"normal path: verify-guardrails,<br/>tools-infra:deploy, invoke-migrate"| out
   djob -->|"normal: publish-s3, release-s3<br/>rollback: release-s3 --registry-override"| cdn["S3 + CloudFront<br/>(tools-deploy)"]
   djob -->|"host-e2e:smoke on CLOUDFRONT_URL;<br/>failed: release-s3 --restore"| cdn
@@ -64,11 +68,13 @@ warns W3010 "Avoid hardcoding availability zones" for this).
 - **`CapstoneDemoStack`** (`src/demo-stack.ts`): a dual-stack VPC with no NAT gateway and no internet gateway (the
   egress-only gateway is the only way out, over IPv6); RDS PostgreSQL 17 on one private `db.t4g.micro` (TLS forced,
   no password statement in logs or `pg_stat_statements`, retained, deletion protected, password from SSM); the
-  migration Lambda in the egress subnets (`lambda-handler.handler`, IPv6 outbound allowed, no traces endpoint
-  because X-Ray has no IPv6 address); the chat Lambda outside the VPC behind the web adapter (`run.sh`) with an
-  IAM-authenticated streaming URL; the CDN bucket and CloudFront (origin access control to S3 and to the function
-  URL; `/capstone*` rewritten to the host page; `/api/chat/*` never cached); two-year log groups and error alarms;
-  a Cognito pool for later. The Lambda code folders are props, so tests synth with a temporary folder.
+  migration Lambda in the egress subnets (`lambda-handler.handler`, IPv6 outbound allowed, no traces endpoint: the
+  endpoint security group below admits only chat and data-mcp); the chat Lambda and the data-mcp Lambda in the same
+  subnets behind the web adapter (`run.sh`), with interface endpoints for Bedrock Runtime and X-Ray (see
+  [Chat in the VPC](#chat-in-the-vpc)); the CDN bucket and CloudFront (origin access control to S3 and to the chat
+  function URL; `/capstone*` rewritten to the host page; `/api/chat/*` never cached); two-year log groups and error
+  alarms for all three functions; a Cognito pool for later. The three Lambda code folders are props
+  (`migrateCodeDir`, `chatCodeDir`, `dataMcpCodeDir`), so tests synth with a temporary folder.
 
 The CDK CLI's telemetry and usage reporting are off: `cdk.json` sets `"cli-telemetry": false`, and every `cdk`
 script passes `--no-version-reporting --no-notices` (AWS CDK guide, "Configure AWS CDK CLI telemetry"), so a synth
@@ -78,17 +84,177 @@ sends nothing and deployed templates carry no `AWS::CDK::Metadata`.
 only. `aws-cdk-lib`'s own classes (`Vpc`, `Bucket`) do not satisfy their interfaces (`IVpc`, `IBucket`) under that
 option, so every CDK use fails to compile; every other strict option stays on (spec 013 Phase 4, owner 2026-11-13).
 
+## Chat in the VPC
+
+**Status: synthesized and unit-tested, not deployed.** Spec 012 Phase 7 (#221, plan P5) changed
+`src/demo-stack.ts`; the stack running in AWS is still spec 013's, with the chat Lambda outside the VPC. The change
+deploys through `deploy.yml` after spec 012 merges to `main`. Decision and costs:
+[ADR 0068](../../docs/adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md), which supersedes ADR 0062 items
+6 and 7.
+
+[Edit in Mermaid Chart](https://mermaid.ai/app/projects/621f6f0c-5f3c-4c49-ad2a-10a22603c5f8/diagrams/0f0681f2-249e-4eb8-bff4-024e42c59102/version/v0.1/edit)
+
+```mermaid
+flowchart LR
+  cf["CloudFront /api/chat/* (OAC)"] -->|"SigV4, RESPONSE_STREAM URL"| chat
+  subgraph vpc["VPC: dual-stack, no NAT, IPv6 out through the egress-only gateway"]
+    subgraph egress["egress subnets"]
+      chat["capstone-demo-chat-api<br/>150 s, chat security group"]
+      mcp["capstone-demo-data-mcp<br/>30 s, data-mcp security group"]
+      subgraph az1["us-east-1a only"]
+        br["interface endpoint<br/>bedrock-runtime, private DNS<br/>443 from chat, data-mcp"]
+        xr["interface endpoint<br/>xray, private DNS<br/>443 from chat, data-mcp"]
+      end
+    end
+    db[("RDS PostgreSQL 17<br/>isolated subnets")]
+  end
+  chat -->|"SigV4, service lambda"| url["data-mcp Function URL<br/>AWS_IAM, BUFFERED<br/>only chat granted"]
+  url --> mcp
+  chat -->|"5432"| db
+  mcp -->|"5432"| db
+  chat -->|"443; InvokeModel granted only<br/>with -c bedrockEnabled=true"| br
+  chat -->|"443, OTLP traces"| xr
+  mcp -->|"443, OTLP traces"| xr
+  chat -->|"IPv6, GetParameters on its 4 names"| ssm["SSM Parameter Store<br/>dual-stack endpoint"]
+  mcp -->|"IPv6, GetParameters on its 3 names"| ssm
+  br --> bedrock["Amazon Bedrock<br/>us.anthropic.claude-haiku-5-5"]
+  xr --> xray["X-Ray, Transaction Search"]
+```
+
+What `src/demo-stack.ts` adds (names from `src/names.ts`):
+
+- **Chat Lambda in the VPC** (`capstone-demo-chat-api`): the egress subnets, IPv6 for dual-stack, its own security
+  group (IPv4 and IPv6 out). Timeout 150 s, past the turn's own deadline (`MODEL_TIMEOUT_MS=120000`), so the service
+  ends and records a slow turn, not Lambda. Real settings replace spec 013's placeholders: `DATABASE_URL` (database
+  `demo`, TLS `verify-full`, no login: each service puts its own in), the password files for `chat_wrtr_lgn`,
+  `fin_rdr_lgn` and `chat_fin_orc_lgn` (`CHAT_FIN_ORCHESTRATOR_PASSWORD_FILE`, the unit of work's login, through which
+  `POST /actions` writes a Form's action since #222 T041; the fin writer's file was dropped then),
+  `INTERNAL_CONTEXT_SECRET_FILE`, `DATA_MCP_URL` (the data-mcp URL plus `mcp`),
+  `DATA_MCP_AUTH=aws_iam`, `MODEL_PROVIDER=bedrock`, `BEDROCK_MODEL_ID=us.anthropic.claude-haiku-5-5`, the X-Ray
+  traces endpoint and `SSM_SECRET_FILES`. Its own Function URL stays `AWS_IAM` with `RESPONSE_STREAM`, behind
+  CloudFront's OAC.
+- **Data-mcp Lambda** (`capstone-demo-data-mcp`): `run.sh` under the same web adapter layer, Node.js 22 on arm64,
+  active tracing, in the egress subnets with its own security group, timeout 30 s (one MCP request is one database
+  read). Its Function URL is `BUFFERED` with `AWS_IAM` auth, and only chat is granted it (`grantInvokeUrl`, which
+  gives `lambda:InvokeFunctionUrl` and `lambda:InvokeFunction`); chat signs each call with SigV4 for service
+  `lambda`. Settings: `DATABASE_URL` as chat's, `FIN_READER_PASSWORD_FILE`, `INTERNAL_CONTEXT_SECRET_FILE`,
+  `INTERNAL_CONTEXT_PREVIOUS_SECRET_FILE`, the X-Ray traces endpoint and `SSM_SECRET_FILES`. Its log group and error
+  alarm come from the same helpers as the others. Output: `DataMcpFunctionName`.
+- **Two interface endpoints** (`bedrock-runtime` and `xray`): private DNS on, in the egress subnet of `us-east-1a`
+  only, behind an endpoint security group that takes 443 only from the chat and data-mcp groups (`open: false`).
+  Private DNS makes the usual host names resolve to the endpoints, so the code keeps its usual endpoints. A zone
+  outage in `us-east-1a` takes chat's model and trace calls with it, which the demo accepts.
+- **Database ingress:** 5432 from the chat and data-mcp security groups, beside the migration job's rule.
+- **Secrets by name:** each function's role may `ssm:GetParameters` on exactly the parameters it reads, and no
+  path. Chat: `/capstone/demo/secrets/demo/{chat_wrtr_lgn,fin_rdr_lgn,chat_fin_orc_lgn}` and
+  `/capstone/demo/context/current`. Data-mcp: `/capstone/demo/secrets/demo/fin_rdr_lgn` and
+  `/capstone/demo/context/{current,previous}`. Each login's parameter is named by the login without its tenant.
+  `SSM_SECRET_FILES` is a JSON map from each of those names to its file under `/tmp/secrets` (for example
+  `/capstone/demo/context/current` to `/tmp/secrets/context/current`); `materializeSsmFiles()` in
+  `platform-shared-postgres` fetches them in one call at cold start. A path grant is left out because
+  `GetParametersByPath` is not authorized against the parameters it returns, and the path also holds the admin and
+  migrator passwords. The migration job keeps its path grant.
+- **Bedrock behind a CDK context flag:** `bedrock:InvokeModel` on the inference profile
+  `us.anthropic.claude-haiku-5-5` and the foundation model `anthropic.claude-haiku-5-5` in `us-east-1`, `us-east-2`
+  and `us-west-2` is granted to chat only when the stack is synthesized with `-c bedrockEnabled=true`
+  (`BEDROCK_ENABLED_CONTEXT`). The default is off: the service still starts and `/health` passes, and a turn fails
+  as `model_error` at its first model call. Nothing passes the flag today (`package.json` scripts, `cdk.json` and
+  `deploy.yml` do not set it), so a deploy from `deploy.yml` has Bedrock off until the spend cap (#164) and login
+  (#93) land.
+
+The only way out of the VPC is IPv6 through the egress-only gateway, so chat's call to the data-mcp Function URL and
+both functions' SSM reads go out over IPv6, as the migration job's SSM reads do today. The X-Ray endpoint carrying
+OTLP traces (`/v1/traces`) is checked live after the deploy: the CloudWatch OTLP page documents private
+connectivity for metrics only (ADR 0068).
+
+### Budget ceiling: $50 a month
+
+`verify-guardrails` checks for a monthly COST budget of at most `BUDGET_CEILING_USD` (50, `src/verify-guardrails.ts`;
+spec 013 used 20); the account's monthly budget is $50. Fixed cost is about $28.42: $13.82 for the spec 013
+skeleton plus 2 x $7.30 for the two endpoints in one zone. That leaves about $21.58 for usage, mostly model tokens.
+With Bedrock on and no spend cap, the worst case is about $92.66 a day, which is why the flag above stays off.
+Arithmetic and sources: [ADR 0068](../../docs/adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) item 7
+and Consequences.
+
+### Owner steps before spec 012 merges
+
+None of these runs in Phase 7; the owner runs them by hand.
+
+1. Run `pnpm nx run tools-infra:init-secrets` to create `/capstone/demo/context/current` and
+   `/capstone/demo/context/previous`. Without them both functions fail at cold start, and the post-deploy smoke test
+   fails on `/api/chat/health`.
+2. Enable Bedrock model access for Claude Haiku 5.5 (the Anthropic first-use form) once AWS finishes verifying the
+   account, and make the first call, which also creates the Marketplace subscription.
+3. After the merge deploys, check one turn's trace in CloudWatch Transaction Search, which also shows whether the
+   X-Ray endpoint carries `/v1/traces`.
+
+The $50 monthly budget is already in place (owner, 2026-11-15).
+
+### Rotating the context secret
+
+The chat service signs each MCP call's context with `/capstone/demo/context/current`; the data-mcp service accepts
+a signature made with `current` or `previous`. Both read the files only at cold start, and a configuration update
+makes Lambda start new instances, which fetch them again. No command does this; the owner runs these steps:
+
+1. Put a new key into `previous`: 32 random bytes in base64url, as `init-secrets` makes them. Chat still signs with
+   the old `current`, so nothing changes yet.
+2. Update the data-mcp function's configuration (`capstone-demo-data-mcp`) and wait for the update to finish. Every
+   data-mcp instance now accepts the old key and the new one.
+3. Swap the slots: the new key into `current`, the old key into `previous`. A chat instance that starts cold from
+   here signs with the new key, which every data-mcp instance already accepts; a data-mcp instance that starts cold
+   accepts both.
+4. Update the chat function's configuration (`capstone-demo-chat-api`) and wait. Every chat instance now signs with
+   the new key; the old key stays accepted in `previous` until the next rotation.
+
+The order puts each key where data-mcp accepts it before any chat instance can sign with it, so no call is refused at
+any step.
+
+Example AWS CLI commands for these steps (examples only, not a tested script; no value is printed, the shell
+variables only pass it on):
+
+```bash
+p=/capstone/demo/context
+put() { aws ssm put-parameter --name "$p/$1" --type SecureString --key-id alias/aws/ssm --overwrite --value "$2" > /dev/null; }
+old="$(aws ssm get-parameter --name "$p/current" --with-decryption --query Parameter.Value --output text)"
+new="$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))")"
+# 1. The new key into previous
+put previous "$new"
+# 2. data-mcp accepts both: any configuration change starts new instances
+aws lambda update-function-configuration --function-name capstone-demo-data-mcp --description "context key rotated" > /dev/null
+aws lambda wait function-updated --function-name capstone-demo-data-mcp
+# 3. Swap the slots
+put current "$new"
+put previous "$old"
+unset old new
+# 4. chat signs with the new key
+aws lambda update-function-configuration --function-name capstone-demo-chat-api --description "context key rotated" > /dev/null
+aws lambda wait function-updated --function-name capstone-demo-chat-api
+```
+
+The stack sets no description on either function, so the one these commands set is harmless drift: CloudFormation
+compares against its own last template, and leaves it until a later deploy changes that function.
+
 ## Commands
 
 | Target | What it does | Who runs it |
 |---|---|---|
-| `synth` | builds both Lambda apps, then `cdk synth` (no AWS call) | anyone |
+| `synth` | builds the three Lambda apps (migration job, chat, data-mcp), then `cdk synth` (no AWS call) | anyone |
 | `bootstrap` | `cdk bootstrap aws://<aws-account-id>/us-east-1` | owner, once |
 | `deploy-oidc` | deploys `CapstoneGithubOidcStack`, then sets its stack policy | owner, once |
-| `init-secrets` | builds the migration job, runs its `secrets-init --tenant demo` into a mode-0700 temp folder, puts each file in SSM (`SecureString`, never overwriting), prints names and created/kept only | owner, once |
-| `verify-guardrails` | checks a monthly COST budget of at most $20 and an anomaly alert of at most $5 on a monitor exist; creates nothing | owner, deploy workflow |
-| `deploy` | builds both Lambda apps, then `cdk deploy CapstoneDemoStack`, outputs to `dist/tools/infra/cdk-outputs.json` | deploy workflow |
+| `init-secrets` | builds the migration job, runs its `secrets-init --tenant demo` into a mode-0700 temp folder, puts each file in SSM (`SecureString`, never overwriting), then puts the context secret's two slots `/capstone/demo/context/current` and `/previous` (32 random bytes each, base64url); prints names and created/kept only, never a value | owner, once (again before spec 012's deploy, for the context slots) |
+| `verify-guardrails` | checks a monthly COST budget of at most $50 and an anomaly alert of at most $5 on a monitor exist; creates nothing | owner, deploy workflow |
+| `deploy` | builds the three Lambda apps, then `cdk deploy CapstoneDemoStack`, outputs to `dist/tools/infra/cdk-outputs.json` | deploy workflow |
 | `invoke-migrate -- --command <c> --tenant <t>` | runs one migration command on the deployed Lambda; fails on a function error | deploy workflow |
+| `aws-check [--profile <p>]` (root: `pnpm aws:check`) | checks, one line each, that the AWS CLI and `uvx` are installed, that the profile (default `capstone-demo`) is signed in to account `<aws-account-id>`, and that the `aws-mcp` server answers through its proxy started `--read-only`; each failure names its fix (for example `aws login --profile <p>`); reads only | owner, agents, before AWS work |
+
+`aws-check` (`src/aws-check.ts`, wired in `src/cli.ts`, spec 012 Phase 7 P0) prints four lines in order and exits 0
+only when all four pass; the sign-in check is reported as skipped when the AWS CLI is missing, and the aws-mcp check
+when `uvx` is missing. The handshake waits up to 120 s, since the proxy's first run downloads it through `uvx`, and
+its line names the server, the tool count and the wait. A pass proves that an agent's `aws-mcp` tools and the CLI
+both work with that profile in the demo account. It runs the AWS CLI on purpose: the MCP proxy signs with the same profile and credential files as the CLI,
+so a CLI sign-in that works means the proxy's does too. It passes `--profile` to the proxy because the MCP SDK's stdio
+transport hands a child process only a few default variables, so a developer's `AWS_MCP_PROXY_PROFILES` does not reach
+it.
 
 `init-secrets` reports a failed put by the error's name only: AWS's message is dropped, since nothing documents that
 it never repeats the value sent.
@@ -164,10 +330,20 @@ Decisions: [ADR 0062](../../docs/adr/0062-aws-demo-hosting.md) (hosting),
   migration or an untracked `erd.md` fails it and is named; a staged one passes. One test runs the real `gitleaks`
   (skipped when it is not installed) on a staged fake AWS key, to prove `.gitleaks.toml` keeps the default rules.
 - **`github-oidc-stack.unit.ts`, `demo-stack.unit.ts`:** the synthesized templates (assertions, nothing deployed):
-  the role's trust and exact actions, no SSM action; no AWS lookup at synth; the VPC, database, both functions,
-  logs, alarms, CDN behaviors, Cognito, outputs and no em dash, as contract AWS 1.1 lists them.
+  the role's trust and exact actions, no SSM action; no AWS lookup at synth; the VPC, database, the three
+  functions, logs, alarms, CDN behaviors, Cognito, outputs and no em dash, as contract AWS 1.1 lists them. For spec
+  012 (expected values from `src/names.ts`): chat and data-mcp in the VPC with their timeouts (150 s, 30 s) and
+  settings key by key; none of spec 013's placeholder settings left; the data-mcp URL `AWS_IAM` and `BUFFERED`, with
+  chat its only caller; two interface endpoints in one zone with private DNS, reachable only from the two service
+  groups; three database ingress rules; each function's SSM grant exactly its own parameter names; the Bedrock
+  grant absent by default and, with `bedrockEnabled`, on chat only for the profile and model ARNs; the
+  `DataMcpFunctionName` output.
+- **`aws-check.unit.ts`:** with fake probes: all four pass; a profile that is not signed in gets the
+  `aws login --profile <p>` fix; another account names the expected one; a failed handshake shows its error and wait;
+  a missing tool skips its check without calling the probe.
 - **`init-secrets.unit.ts`, `verify-guardrails.unit.ts`, `invoke-migrate.unit.ts`, `ci-base.unit.ts`:** the
-  commands with their AWS, git and GitHub calls replaced by fakes.
+  commands with their AWS, git and GitHub calls replaced by fakes; `init-secrets` puts the two context slots last as
+  random base64url values and never prints one, and the budget amounts come from `BUDGET_CEILING_USD`.
 - **`ci-workflow.unit.ts`:** `ci.yml` runs only when dispatched; permissions are `contents: read`,
   `statuses: write` and `actions: read`; the read-only Nx Cloud token, never the read-write one; no expression inside a `run:` script;
   30-minute timeout; every action pinned to a 40-character SHA; full-history checkout; the base from `ci-base`, not
@@ -209,31 +385,93 @@ pnpm nx run tools-infra:synth
 
 ## Competencies
 
-Rows in [docs/competencies.md](../../docs/competencies.md); diagrams: the one above and the overview in that file;
-decisions: ADRs [0062](../../docs/adr/0062-aws-demo-hosting.md),
-[0064](../../docs/adr/0064-deploy-role-and-oidc-stack-protection.md) and
-[0065](../../docs/adr/0065-github-actions-ci-and-cd.md).
+Rows in [docs/competencies.md](../../docs/competencies.md) (each item below names its row and section; the register's overview diagram covers the
+whole system); diagrams in this README: the [overview diagram](#how-it-fits-together) and the [chat in the VPC diagram](#chat-in-the-vpc); decisions: ADRs
+[0062](../../docs/adr/0062-aws-demo-hosting.md), [0064](../../docs/adr/0064-deploy-role-and-oidc-stack-protection.md),
+[0065](../../docs/adr/0065-github-actions-ci-and-cd.md) and
+[0068](../../docs/adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md).
 
 - Implemented:
-  - Tests for the pre-commit hook (in a temporary git repo) and the CI workflows (parsed YAML): Built.
-  - Secret scanning before commit (gitleaks, staged changes) with an allowlist for content digests: Built.
+  - Tests for the pre-commit hook (in a temporary git repo) and the CI workflows (parsed YAML): Built
+    ([overview diagram](#how-it-fits-together); the row of the same name in
+    [10. Testing](../../docs/competencies.md#10-testing), Built).
+  - Secret scanning before commit (gitleaks, staged changes) with an allowlist for content digests: Built
+    ([overview diagram](#how-it-fits-together); the row of the same name in
+    [8. Security](../../docs/competencies.md#8-security), Built).
   - Infrastructure as code: the two CDK stacks in TypeScript, tested by synthesized-template assertions: Built
     (spec 013 Phase 4); deployed to `us-east-1` in T030 (2026-11-13), the OIDC stack with termination protection and
-    its `Deny Update:*` policy.
+    its `Deny Update:*` policy ([overview diagram](#how-it-fits-together); row "Infrastructure as code: AWS CDK stacks
+    in TypeScript, checked by synthesized-template assertions, synth with no AWS access" in
+    [5. Cloud, CI and CD](../../docs/competencies.md#5-cloud-ci-and-cd), Built).
   - CI base from the last passing run, and one recorded retry of a flaky task: Built (spec 013 Phase 4); the PR
-    gate's proving run 43370705839 passed.
+    gate's proving run 43370705839 passed ([overview diagram](#how-it-fits-together); rows "CI base from the branch's
+    last passing run, else the merge base with main" in
+    [5. Cloud, CI and CD](../../docs/competencies.md#5-cloud-ci-and-cd) and "A flaky task retried once on CI and
+    recorded (annotation, job summary, `verify` text, Vitest flaky list, browser traces)" in
+    [6. Reliability (SRE)](../../docs/competencies.md#6-reliability-sre), both Built).
   - The deploy workflow (`deploy.yml`) written, with its safety properties tested on the parsed YAML: Built (spec 013
-    Phase 5); every step it runs was run by hand against AWS in T030.
+    Phase 5); every step it runs was run by hand against AWS in T030 ([overview diagram](#how-it-fits-together); row
+    "Deploy the CDK stacks from GitHub Actions through OIDC" in
+    [5. Cloud, CI and CD](../../docs/competencies.md#5-cloud-ci-and-cd), Built).
   - PR gate on GitHub, started by hand, reported as a required `verify` commit status: Built (spec 013); required by
-    the `Require CI on main` ruleset since spec 013's merge.
+    the `Require CI on main` ruleset since spec 013's merge ([overview diagram](#how-it-fits-together); row "PR gate:
+    affected lint, typecheck, unit, functional, e2e and Lighthouse, started by hand, reported as a required `verify`
+    commit status" in [5. Cloud, CI and CD](../../docs/competencies.md#5-cloud-ci-and-cd), Built).
   - Least-privilege CI token, pinned actions (asserted by these tests): Built (spec 013); in use since deploy run
-    43466627004.
+    43466627004 ([overview diagram](#how-it-fits-together); row "Least-privilege CI token, pinned actions (asserted
+    by tests)" in [8. Security](../../docs/competencies.md#8-security), Built).
   - Deploy from GitHub Actions through OIDC (`deploy.yml`), with its smoke test and automatic restore: Built (spec
     013); runs 43466627004 (attempt 3) and 43477875504 passed, smoke test included; the restore has not had to run
-    yet.
+    yet ([overview diagram](#how-it-fits-together); row "Deploy the CDK stacks from GitHub Actions through OIDC" in
+    [5. Cloud, CI and CD](../../docs/competencies.md#5-cloud-ci-and-cd), Built).
+  - One command that shows whether an agent or the owner can work on AWS (`aws-check`: CLI, `uvx`, sign-in and
+    account, the `aws-mcp` handshake): Built (spec 012 Phase 7, #221) ([overview diagram](#how-it-fits-together); row
+    "One command shows whether a person or an agent can work on AWS (CLI, sign-in and account, the `aws-mcp`
+    handshake)" in [12. Leadership and process](../../docs/competencies.md#12-leadership-and-process), Built).
+  - The chat and data-mcp Lambdas in the VPC with Bedrock Runtime and X-Ray interface endpoints, the data-mcp
+    Function URL callable only by chat (SigV4), and database ingress for both: synthesized and unit-tested on the
+    spec 012 branch (Phase 7, #221), not deployed; deploys after spec 012 merges ([chat in the VPC diagram](#chat-in-the-vpc); rows
+    "Chat in the VPC with Bedrock and X-Ray interface endpoints, a data-mcp Lambda only chat may call, secrets by name
+    and a rotatable context key" in [5. Cloud, CI and CD](../../docs/competencies.md#5-cloud-ci-and-cd), "Agent host
+    with MCP tools over deterministic operations" in
+    [1. System design and architecture](../../docs/competencies.md#1-system-design-and-architecture), "OpenTelemetry
+    traces from browser to chat API to model and SQL, in X-Ray/CloudWatch" in
+    [7. Observability](../../docs/competencies.md#7-observability) and "Amazon Bedrock as a second model provider
+    behind ModelClient; Ollama stays for local runs" in [11. AI systems](../../docs/competencies.md#11-ai-systems), all
+    12-1).
+  - Each function reads only its own SSM parameters, by name (`SSM_SECRET_FILES`), and the context secret has two
+    slots with a written rotation procedure: synthesized and unit-tested, not deployed ([chat in the VPC diagram](#chat-in-the-vpc);
+    rows "SSM SecureStrings materialized as password files at cold start" (Built) and "Signed internal context;
+    prompt-injection threat model" (12-1), both in [8. Security](../../docs/competencies.md#8-security), and the
+    Chat in the VPC row above).
+  - The chat function's parameter and password file for the chat and fin orchestrator (`chat_fin_orc_lgn`):
+    synthesized and unit-tested, not deployed; `init-secrets` puts it with the others ([chat in the VPC diagram](#chat-in-the-vpc);
+    row "Atomic writes across domains, each under its own domain's writer group (unit of work)" in
+    [4. Data](../../docs/competencies.md#4-data), Built). Since #222 the chat function
+    gets no fin writer parameter or file: `POST /actions` writes only through the orchestrator.
+  - AWS cost ceiling of $50 a month checked by `verify-guardrails`, with the fixed-cost arithmetic in ADR 0068: Built
+    (spec 012 Phase 7, #221); the account's budget is already $50 ([overview diagram](#how-it-fits-together); row "AWS
+    cost ceiling (about $50 a month) with a Budgets alarm" in
+    [9. Performance and cost](../../docs/competencies.md#9-performance-and-cost), Built).
 - Planned:
-  - A `deploy-oidc` check that the role's trusted subject still matches what GitHub sends: Backlog (#186).
-  - Skip the deploy on documentation-only pushes: Backlog (#190).
+  - Deploy the spec 012 stack changes: after spec 012 merges, through `deploy.yml`, then the trace check in
+    Transaction Search: 12-1 ([chat in the VPC diagram](#chat-in-the-vpc); rows "Chat in the VPC with Bedrock and
+    X-Ray interface endpoints, a data-mcp Lambda only chat may call, secrets by name and a rotatable context key" in
+    [5. Cloud, CI and CD](../../docs/competencies.md#5-cloud-ci-and-cd) and "OpenTelemetry traces from browser to chat
+    API to model and SQL, in X-Ray/CloudWatch" in [7. Observability](../../docs/competencies.md#7-observability), both
+    12-1).
+  - Turn Bedrock on in the deployed demo (`-c bedrockEnabled=true`) once the model spend cap (#164) and login (#93)
+    land: 12-1 ([chat in the VPC diagram](#chat-in-the-vpc); rows "Model cost cap for the public demo" in
+    [9. Performance and cost](../../docs/competencies.md#9-performance-and-cost), "Login as a predefined demo user
+    (Amazon Cognito)" in [8. Security](../../docs/competencies.md#8-security) and "Amazon Bedrock as a second model
+    provider behind ModelClient; Ollama stays for local runs" in
+    [11. AI systems](../../docs/competencies.md#11-ai-systems), all 12-1).
+  - A `deploy-oidc` check that the role's trusted subject still matches what GitHub sends: Backlog (#186)
+    ([overview diagram](#how-it-fits-together); row "Deploy the CDK stacks from GitHub Actions through OIDC" in
+    [5. Cloud, CI and CD](../../docs/competencies.md#5-cloud-ci-and-cd)).
+  - Skip the deploy on documentation-only pushes: Backlog (#190) ([overview diagram](#how-it-fits-together); row
+    "Deploy the CDK stacks from GitHub Actions through OIDC" in
+    [5. Cloud, CI and CD](../../docs/competencies.md#5-cloud-ci-and-cd)).
 
 ## Terms
 
@@ -249,5 +487,39 @@ decisions: ADRs [0062](../../docs/adr/0062-aws-demo-hosting.md),
   repoints `registry.json`.
 - **Tools project, gitleaks, gitleaks allowlist, commit status, PR gate, required status check, ruleset, SHA pinning,
   `workflow_dispatch`, affected, CDK, OIDC, OAC, LWA, EGW, SSM Parameter Store, termination protection:** see [docs/glossary.md](../../docs/glossary.md).
+- **MCP server, MCP proxy, SigV4, `uvx`:** see [docs/glossary.md](../../docs/glossary.md).
+- **VPC, Lambda, Lambda Function URL, Lambda layer, RDS, Dual-stack, NAT gateway, Availability Zone, Cold start,
+  Interface VPC endpoint, SecureString, Amazon Bedrock, Inference profile, X-Ray, Transaction Search, OTLP, MCP
+  (Model Context Protocol), Signed internal context, CloudFormation:** see [docs/glossary.md](../../docs/glossary.md).
+- **Login, tenant login, tenant, orchestrator, unit of work:** see [docs/glossary.md](../../docs/glossary.md).
+- **Security group:** a firewall attached to a resource in a VPC, listing which traffic may come in and go out; a
+  rule can name another security group as the allowed source.
+- **Private DNS (on an interface endpoint):** the service's usual host name (`bedrock-runtime.us-east-1.amazonaws.com`)
+  resolves inside the VPC to the endpoint's private address, so code keeps its usual endpoint.
+- **`AWS_IAM` auth (Function URL):** every call must be SigV4-signed by a principal allowed `lambda:InvokeFunctionUrl`
+  and `lambda:InvokeFunction`; any other call is refused before the function runs.
+- **`BUFFERED` / `RESPONSE_STREAM`:** a Function URL returns the whole response at once, or streams it as it is
+  written (the chat turn's server-sent events).
+- **CDK context flag:** a value passed to `cdk synth` or `cdk deploy` (`-c name=value`) that the stack code reads.
+- **Context secret, key rotation:** the key the chat service signs each MCP call's context with (HMAC, a keyed
+  hash) and the data-mcp service checks; rotation replaces it without downtime while the old key is still accepted.
+- **Configuration update (Lambda):** any change to a function's settings; Lambda then serves new requests from new
+  instances, which run their cold start again.
+- **Fixed cost:** what the demo costs each month with no traffic (database, endpoints by the hour), before usage
+  such as model tokens.
 - **Deploy workflow, GitHub Environment, artifact attestation, SBOM, `nrwl/nx-set-shas`, stack outputs, smoke test,
   pre-release snapshot, pointer rollback:** see [docs/glossary.md](../../docs/glossary.md).
+- **Lighthouse CI, OpenTelemetry, Cognito (Amazon Cognito), writer group, indirect prompt injection:** see
+  [docs/glossary.md](../../docs/glossary.md).
+- **E2e (end-to-end) test:** a test that runs the built apps and services and drives them from outside, as a user
+  does. **Vitest:** the test runner the unit and functional tests use.
+- **Merge base:** the newest commit that a branch and `main` both contain.
+- **Budgets alarm:** an AWS Budgets email when spending passes a set amount. **CloudWatch:** AWS's logs, metrics and
+  alarms; Transaction Search is part of it.
+- **Agent host:** the service that runs the model's loop and calls its tools (`platform-chat-app`). **Deterministic
+  operation:** code whose result depends only on its input, never on the model.
+- **`ModelClient`:** the provider-neutral model interface the chat service calls, which the Bedrock and Ollama
+  adapters implement. **Ollama:** runs AI models on the developer's own machine.
+- **Prompt-injection threat model:** spec 012's list of ways text the model reads could try to steer it, with the
+  check for each.
+- **Model spend cap:** a limit on what the public demo's model calls may cost (#164).

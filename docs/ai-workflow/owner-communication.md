@@ -25,6 +25,8 @@ SessionStart card repeats the short form.
   Claude app push.
 - **SessionStart card:** what `.agents/hooks/session-handoff.sh` prints when a session starts, resumes or continues
   after a context reset: the hard rules, the reporting card, the open gates.
+- **Approval record:** the owner's `approve <code>` for one plan file, recorded by `.agents/hooks/approval.sh`
+  ([ADR 0072](../adr/0072-owner-approval-records.md)).
 - More terms: [glossary](../glossary.md).
 
 ## Gates: no work while one is open
@@ -35,6 +37,9 @@ SessionStart card repeats the short form.
   an open critique allows only files under `specs/`; an exchange waiting on a turn allows only turn files. The
   refusal names the gate and what clears it. Shell writes are matched by pattern, so a command the hook misses is
   still bound by this rule.
+- With no gate open, the same hook still refuses any repo edit or commit no approval record covers: the plan file
+  must be unchanged since the owner's `approve <code>`, list the path in its `files` block, and no commit may have
+  followed. Exchange turn files and `.agents/plans/` need no record ([ADR 0072](../adr/0072-owner-approval-records.md)).
 - An owner question has no file the hook can read: the agent that asked waits for the answer.
 - A context summary never names a next step that passes an open gate. After a reset, the SessionStart card lists
   the open gates.
@@ -58,7 +63,11 @@ Every message that asks the owner to decide (a plan, a triage, a consult or revi
 ## Plans
 
 - A plan opens with its Terms, then the goal in a few lines.
-- Each item has its own heading, a **Purpose:** line first, then its steps. No purpose list at the top.
+- Each item has its own heading, a **Purpose:** line first, then its steps.
+- **Overview, at the top and again at the end:** after the Terms, a plain-language recap of each phase or part of the
+  plan: what it is for, the goals it serves, and the competencies it shows or connects to. No technical or
+  implementation detail (no file names, settings, commands or codes); a reader who knows nothing of the code should
+  follow it (owner, 2026-11-15).
 - Real paths and file names; no invented prefixes. Task IDs and finding codes only next to a few words saying what
   they are.
 - A plan with moderately complex logic, tooling or workflow has a Mermaid diagram; every path in it names its

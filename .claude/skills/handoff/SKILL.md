@@ -69,12 +69,13 @@ in its own session.
 3. Show, then stop for approval:
    - the full draft in the chat, also written to a scratch file with its full path given (SendUserFile when the
      owner is on the phone);
-   - the paths to stage: the hand-off and every path in `git status --short`;
+   - the paths to stage: the hand-off and every path in `git status --short`, also listed in the `files` block of
+     the plan file `.agents/plans/<branch key>/handoff.md`, with its code (`.agents/hooks/approval.sh code`);
    - the commit message: `docs(spec): <NNN> hand-off, <state in a few words>` (an issue branch:
      `docs(spec): <NNN> issue <N> hand-off, …`, or `docs(handoff): issue <N> hand-off, …` when its parent is
      `main`); the body names the work in progress it includes, then `Refs #<open phase issue>` (or the `issue/…`
      branch's issue) and the Co-Authored-By line; no backticks or double quotes.
-4. After the owner's approval (one word is enough): write the hand-off, then `git add <paths>`,
+4. After the owner's `approve <code>` (ADR 0072): write the hand-off, then `git add <paths>`,
    `git commit`, `git push`. A failing git hook or push: stop and report (`AGENTS.md` §0.2).
 5. Report the commit, then tell the owner: type `/clear`, then any message (`go`). The SessionStart hook
    (`.agents/hooks/session-handoff.sh`, run by both agents) names this branch's hand-off and the commits since it; the session starts by reading it.

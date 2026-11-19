@@ -4,11 +4,12 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { LOCAL_USER_ID, SYSTEM_DB_MIGRATE_USER_ID } from 'platform-shared-iam-data';
 import { describeDomain, domainHelperObjects, helperObjects, type HelperObject } from 'platform-shared-iam-data/schema';
-import { sql, withSettings, type Database, type Queryable } from 'platform-shared-postgres';
+import { roleBase, sql, withSettings, type Database, type Queryable } from 'platform-shared-postgres';
 import { APP_ID } from '../../src/commands.ts';
 import * as fxt from './fixtures/src/schema/index.ts';
 import {
   APP_VERSION,
+  AUDITOR,
   cleanUp,
   INSTALLED_DOMAINS,
   login,
@@ -98,7 +99,7 @@ async function setupUpgradedTenant(): Promise<Installed> {
   const stagedV1 = await stageMigrations(FXT_MIGRATIONS, [V1_FILE]);
   firstApplied = await migrateFixtureDomain(current, FXT_DOMAIN.name, stagedV1);
 
-  const writer = open(login(current.tenant, 'fxt_writer'));
+  const writer = open(login(current.tenant, roleBase(FXT_DOMAIN.name, 'writer')));
   await asUser(writer, LOCAL_USER_ID, (tx) =>
     tx.execute(sql`INSERT INTO fxt.notes (body) VALUES ('before upgrade')`),
   );
@@ -118,7 +119,7 @@ async function setupUpgradedTenant(): Promise<Installed> {
     tx.query(sql`SELECT id::text AS id, body, topic FROM fxt.notes`, noteRow),
   );
 
-  const auditor = open(login(current.tenant, 'audit_reader'));
+  const auditor = open(login(current.tenant, AUDITOR));
   changes = await auditor.query(
     sql`SELECT kind, after ->> 'topic' AS topic FROM fxt.note_changes ORDER BY id`,
     changeRow,
@@ -160,7 +161,7 @@ describe('schema change on an installed tenant (T059)', () => {
     expect(firstApplied).toEqual([`fxt/${V1_FILE}`]);
     expect(secondApplied).toEqual([`fxt/${V2_FILE}`]);
     const current = await upgradedTenant();
-    const auditor = open(login(current.tenant, 'audit_reader'));
+    const auditor = open(login(current.tenant, AUDITOR));
     // version is an integer; padded like the file names' prefix
     const recorded = await auditor.query(
       sql`SELECT lpad(version::text, 4, '0') || ' ' || created_by_user_id::text || ' ' || created_by_app_id AS entry

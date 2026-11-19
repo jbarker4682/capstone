@@ -12,6 +12,7 @@ import {
   table,
   text,
 } from 'platform-shared-iam-data/schema';
+import { AUDIT_READER, groupName, roleBase } from 'platform-shared-postgres';
 
 export { domainHelperObjects, helperObjects, lookupRows, lookupSql, requiredTables };
 
@@ -22,10 +23,11 @@ export const notes = table(fxt, 'notes', {
   kind: 'user-data',
   owner: () => users.id,
   softDelete: true,
+  // The fixture domain's own groups, built as every group name is (ADR 0070)
   grants: {
-    fxt_reader: ['select'],
-    fxt_writer: ['select', 'insert', 'update', 'soft-delete'],
-    audit_reader: ['select'],
+    [groupName(roleBase(fxt.name, 'reader'))]: ['select'],
+    [groupName(roleBase(fxt.name, 'writer'))]: ['select', 'insert', 'update', 'soft-delete'],
+    [AUDIT_READER]: ['select'],
   },
   columns: {
     id: bigint('id', { mode: 'bigint' }).primaryKey().generatedAlwaysAsIdentity(),

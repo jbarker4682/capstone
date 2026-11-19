@@ -49,22 +49,27 @@ test('installs a tenant from the output alone', () => {
   expect(secrets.status, secrets.stderr).toBe(0);
   const install = job(['install']);
   expect(install.status, install.stderr).toBe(0);
-  expect(install.stdout.trim().split('\n')).toEqual(['created', ...shippedMigrations()]);
+  const [created, ...applied] = install.stdout.trim().split('\n');
+  expect(created).toBe('created');
+  // Sorted: the folders list by name, the job applies them in dependency order, which its functional tests check
+  expect(applied.sort()).toEqual(shippedMigrations().sort());
 });
 
-// What the output ships, read from it, so the expectation follows regenerated migrations (ADR 0046) instead of names
+// What the output ships, every domain folder in it, so the expectation follows new domains and regenerated
+// migrations (ADR 0046) instead of a list of names
 function shippedMigrations(): string[] {
-  return ['iam', 'fin'].flatMap((domain) =>
-    readdirSync(join(copy, 'migrations', domain))
+  const root = join(copy, 'migrations');
+  return readdirSync(root).flatMap((domain) =>
+    readdirSync(join(root, domain))
       .filter((file) => file.endsWith('.sql'))
-      .sort()
       .map((file) => `${domain}/${file}`),
   );
 }
 
 test('a second migrate applies nothing', () => {
   const migrator = new URL(adminUrl());
-  migrator.username = `${TENANT}_migrator`;
+  // The tenant's migrator login (ADR 0070), typed out: an e2e project cannot import platform-shared-postgres's loginName
+  migrator.username = `${TENANT}_db_mgrtr_lgn`;
   migrator.pathname = `/${TENANT}`;
   const migrate = job(['migrate'], { MIGRATOR_DATABASE_URL: migrator.href });
   expect(migrate.status, migrate.stderr).toBe(0);

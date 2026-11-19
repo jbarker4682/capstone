@@ -2,7 +2,7 @@ import { randomBytes } from 'node:crypto';
 import { LOCAL_USER_ID, SYSTEM_DB_MIGRATE_USER_ID, withDataContext } from 'platform-shared-iam-data';
 import { DatabaseQueryError, sql, withSettings, type Queryable, type SqlStatement } from 'platform-shared-postgres';
 import { z } from 'zod';
-import { addExpense, softDeleteExpense, updateExpense } from '../../src/index.ts';
+import { addExpense, FIN_WRITER, softDeleteExpense, updateExpense } from '../../src/index.ts';
 import { finTestTenant, traceId, type FinTestTenant } from './fin-test-tenant.ts';
 
 const APP = { appId: 'platform-chat-app', appVersion: '0.1.0' };
@@ -11,7 +11,8 @@ const lunch = { spentOn: '2026-11-03', description: 'Team lunch', categoryId: 'F
 const refusedLunch = { ...lunch, description: 'Refused lunch' };
 
 let fin: FinTestTenant;
-let writerRole: string;
+// The writer's sessions start as its group (ADR 0070), so every trigger records FIN_WRITER: the identity, update and
+// soft-delete triggers as current_user, the change trigger from the role setting
 
 /** Traces chosen here, so each change record can be matched to the event that wrote it. */
 const traces = { added: traceId(), spanned: traceId(), deleted: traceId(), updatedAdd: traceId(), updated: traceId(), refused: traceId() };
@@ -47,7 +48,7 @@ const storedRow = z.object({
   deleted_by_db_role: z.string().nullable(),
 });
 
-/** A row as stored, read through audit_reader, which sees every row, soft-deleted ones included. */
+/** A row as stored, read through audit_rdr_grp, which sees every row, soft-deleted ones included. */
 async function stored(id: string): Promise<z.infer<typeof storedRow> | undefined> {
   const [row] = await fin.auditor.query(
     sql`SELECT created_at::text AS created_at, created_by_user_id::text AS created_by_user_id, created_by_app_id,
@@ -105,7 +106,6 @@ let refusedCode: string | undefined;
 
 beforeAll(async () => {
   fin = await finTestTenant();
-  writerRole = `${fin.tenant.name}_fin_writer`;
   const deleted = await inContext(traces.added, (tx) => addExpense(tx, lunch, options));
   deletedId = idOf(deleted.ref);
   spannedId = idOf((await inContext(traces.spanned, (tx) => addExpense(tx, lunch, options), span)).ref);
@@ -126,13 +126,13 @@ beforeAll(async () => {
 
 afterAll(() => fin.close());
 
-test('1: an add fills every identity column from the context and the login, with no value from the code', async () => {
+test("1: an add fills every identity column from the context and the login's group, with no value from the code", async () => {
   expect(await stored(spannedId)).toEqual({
     created_at: expect.any(String),
     created_by_user_id: LOCAL_USER_ID,
     created_by_app_id: APP.appId,
     created_by_app_version: APP.appVersion,
-    created_by_db_role: writerRole,
+    created_by_db_role: FIN_WRITER,
     updated_at: null,
     updated_by_user_id: null,
     updated_by_app_id: null,
@@ -157,9 +157,10 @@ describe('2: an add writes one created change record with the stored values and 
       created_by_user_id: LOCAL_USER_ID,
       created_by_app_id: APP.appId,
       // The trigger is SECURITY DEFINER, owned by the migrator; the change row still names the writer login
-      created_by_db_role: writerRole,
+      created_by_db_role: FIN_WRITER,
     });
-    expect(created?.after).toMatchObject({ id: deletedId, description: 'Team lunch', amount: '12.50', created_by_db_role: writerRole });
+    // The image is the stored row, whose creator the identity trigger recorded as the group
+    expect(created?.after).toMatchObject({ id: deletedId, description: 'Team lunch', amount: '12.50', created_by_db_role: FIN_WRITER });
   });
 
   it('with a span id', async () => {
@@ -180,12 +181,12 @@ test('4: a soft delete fills the deleted columns, writes a soft_deleted change r
     deleted_by_user_id: LOCAL_USER_ID,
     deleted_by_app_id: APP.appId,
     deleted_by_app_version: APP.appVersion,
-    deleted_by_db_role: writerRole,
+    deleted_by_db_role: FIN_WRITER,
   });
   const records = await changes(deletedId);
   expect(records.map((record) => [record.kind, record.trace_id, record.created_by_db_role])).toEqual([
-    ['created', traces.added, writerRole],
-    ['soft_deleted', traces.deleted, writerRole],
+    ['created', traces.added, FIN_WRITER],
+    ['soft_deleted', traces.deleted, FIN_WRITER],
   ]);
 });
 
@@ -248,13 +249,13 @@ test('6: an update fills the updated columns and writes an updated change record
     updated_by_user_id: LOCAL_USER_ID,
     updated_by_app_id: APP.appId,
     updated_by_app_version: APP.appVersion,
-    updated_by_db_role: writerRole,
+    updated_by_db_role: FIN_WRITER,
   });
   const [, updated, ...more] = await changes(updatedId);
   expect(more).toEqual([]);
-  expect(updated).toMatchObject({ kind: 'updated', trace_id: traces.updated, created_by_db_role: writerRole });
+  expect(updated).toMatchObject({ kind: 'updated', trace_id: traces.updated, created_by_db_role: FIN_WRITER });
   expect(updated?.before).toMatchObject({ amount: '12.50', updated_at: null });
-  expect(updated?.after).toMatchObject({ amount: '20.00', updated_by_db_role: writerRole });
+  expect(updated?.after).toMatchObject({ amount: '20.00', updated_by_db_role: FIN_WRITER });
 });
 
 test('SC-004: every change wrote exactly one change record with its trace, and the refused one none', async () => {

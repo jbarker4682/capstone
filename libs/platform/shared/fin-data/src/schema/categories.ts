@@ -1,5 +1,6 @@
 import { changesOf, lookup, text } from 'platform-shared-iam-data/schema';
-import { fin } from './domain.ts';
+import { AUDIT_READER } from 'platform-shared-postgres';
+import { fin, FIN_READER, FIN_WRITER } from './domain.ts';
 
 /**
  * Expense categories, declared in code with their rows (data-model.md "fin.categories"): shared lookup data, no row
@@ -17,7 +18,7 @@ export const categories = lookup(fin, 'categories', {
     { key: 'health', value: 'Health' },
     { key: 'other', value: 'Other' },
   ],
-  grants: { fin_reader: ['select'], fin_writer: ['select'], audit_reader: ['select'] },
+  grants: { [FIN_READER]: ['select'], [FIN_WRITER]: ['select'], [AUDIT_READER]: ['select'] },
 });
 
 export const categoryChanges = changesOf(categories);

@@ -1,6 +1,7 @@
 import type { Server } from 'node:http';
 import { createFakeOllama, parseReplies } from 'tools-test-e2e/fake-ollama';
-import { createModelClient, type ChatMessage } from '../index.ts';
+import type { ChatMessage } from 'runtime-agnostic-shared-model-contracts';
+import { createModelClient } from '../index.ts';
 
 // The e2e runs point the app's client at fake-ollama, so the two must agree on the wire format (critique R2-C8)
 let server: Server;
@@ -25,7 +26,7 @@ test('a retry with the same first user message gets the next reply', async () =>
     { role: 'system', content: 'rules' },
     { role: 'user', content: 'list expenses' },
   ];
-  expect(await client.chat({ messages: prompt })).toBe('first');
+  expect(await client.chat({ messages: prompt })).toEqual({ content: 'first', toolCalls: [] });
   const retry: ChatMessage[] = [...prompt, { role: 'assistant', content: 'first' }, { role: 'user', content: 'fix it' }];
-  expect(await client.chat({ messages: retry })).toBe('second');
+  expect(await client.chat({ messages: retry })).toEqual({ content: 'second', toolCalls: [] });
 });

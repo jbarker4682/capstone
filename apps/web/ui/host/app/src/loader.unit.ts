@@ -1,5 +1,7 @@
 import type { RegistryEntry } from 'federation-core';
-import { createLoader } from './loader.ts';
+import * as Telemetry from 'web-shared-telemetry';
+import telemetryPackage from 'web-shared-telemetry/package.json' with { type: 'json' };
+import { createLoader, HOST_SHARED } from './loader.ts';
 
 const entry: RegistryEntry = { id: 'sample-app', name: 'Sample', path: '/capstone/sample', location: '/sample/1.0.0/' };
 const module = { mount: () => {}, unmount: () => {} };
@@ -20,6 +22,15 @@ function fakeFederation(...results: Array<Promise<unknown>>) {
     loadRemote: vi.spyOn(federation, 'loadRemote'),
   };
 }
+
+describe('HOST_SHARED', () => {
+  it('shares the telemetry module the host itself imports, once for the page, at its package version', () => {
+    const shared = HOST_SHARED['web-shared-telemetry'];
+    expect(shared.lib()).toBe(Telemetry);
+    expect(shared.version).toBe(telemetryPackage.version);
+    expect(shared.shareConfig.singleton).toBe(true);
+  });
+});
 
 describe('createLoader', () => {
   afterEach(() => {

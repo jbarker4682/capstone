@@ -1,31 +1,44 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { DOMAINS, loginUrl, migratorUrl, readAppVersion, TENANT_LOGINS } from '../commands.ts';
+import { FIN_WRITER } from 'platform-shared-fin-data';
+import { baseOfGroup, DB_MIGRATOR_BASE, loginName } from 'platform-shared-postgres';
+import { DOMAINS, loginUrl, migratorUrl, readAppVersion, REGISTERED_DOMAINS, TENANT_LOGINS, TENANT_ORCHESTRATIONS } from '../commands.ts';
 
 describe('migratorUrl', () => {
   it('keeps the host and port and names the tenant database and its migrator login, with no password', () => {
     expect(migratorUrl('postgres://postgres@db.example:5433/postgres?sslmode=require', 'acme')).toBe(
-      'postgres://acme_migrator@db.example:5433/acme?sslmode=require',
+      `postgres://${loginName('acme', DB_MIGRATOR_BASE)}@db.example:5433/acme?sslmode=require`,
     );
   });
 });
 
 describe('loginUrl', () => {
   it('names the tenant database and one of its logins, with no password, keeping the TLS query parameters', () => {
-    expect(loginUrl('postgres://admin:x@db.example:5432/postgres?sslmode=verify-full&sslrootcert=/var/runtime/ca-cert.pem', 'demo', 'fin_writer')).toBe(
-      'postgres://demo_fin_writer@db.example:5432/demo?sslmode=verify-full&sslrootcert=/var/runtime/ca-cert.pem',
+    const writer = baseOfGroup(FIN_WRITER);
+    expect(loginUrl('postgres://admin:x@db.example:5432/postgres?sslmode=verify-full&sslrootcert=/var/runtime/ca-cert.pem', 'demo', writer)).toBe(
+      `postgres://${loginName('demo', writer)}@db.example:5432/demo?sslmode=verify-full&sslrootcert=/var/runtime/ca-cert.pem`,
     );
   });
 });
 
 describe('DOMAINS and TENANT_LOGINS', () => {
   it('orders domains by dependsOn with iam first', () => {
-    expect(DOMAINS).toEqual(['iam', 'fin']);
+    expect(DOMAINS[0]).toBe('iam');
+    for (const domain of REGISTERED_DOMAINS) {
+      for (const dependency of domain.dependsOn) expect(DOMAINS.indexOf(dependency)).toBeLessThan(DOMAINS.indexOf(domain.name));
+    }
   });
 
-  it('is the migrator and every iam and fin group', () => {
-    expect([...TENANT_LOGINS].sort()).toEqual(['audit_reader', 'fin_reader', 'fin_writer', 'migrator']);
+  it("is the migrator's base, the base of every group any registered domain grants, and each orchestrator's, each once", () => {
+    expect(new Set(TENANT_LOGINS).size).toBe(TENANT_LOGINS.length);
+    expect(new Set(TENANT_LOGINS)).toEqual(
+      new Set([
+        DB_MIGRATOR_BASE,
+        ...REGISTERED_DOMAINS.flatMap((domain) => domain.groups).map(baseOfGroup),
+        ...TENANT_ORCHESTRATIONS.map(({ base }) => base),
+      ]),
+    );
   });
 });
 

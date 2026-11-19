@@ -5,7 +5,8 @@
       "id": "chat",
       "name": "Chat",
       "path": "/capstone/chat",
-      "location": "/chat-app/0.0.1/"
+      "location": "/chat-app/0.0.1/",
+      "config": { "apiUrl": "/api/chat" }
     }
   ]
 }

@@ -1,30 +1,43 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, mkdtemp, rm, symlink } from 'node:fs/promises';
+import { mkdir, mkdtemp, readdir, rm, symlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
-import { dirname, join } from 'node:path';
-import { finDomain } from 'platform-shared-fin-data';
-import {
-  groupsOf,
-  iamDomain,
-  orderDomains,
-  REQUIRED_EXTENSIONS,
-  SYSTEM_DB_MIGRATE_USER_ID,
-  type DomainDescriptor,
-} from 'platform-shared-iam-data';
-import { bootstrapTenant, createDatabase, migrate, type Database } from 'platform-shared-postgres';
+import { join } from 'node:path';
+import { groupsOf, REQUIRED_EXTENSIONS, SYSTEM_DB_MIGRATE_USER_ID, type DomainDescriptor } from 'platform-shared-iam-data';
+import { AUDIT_READER, baseOfGroup, bootstrapTenant, createDatabase, DB_MIGRATOR_BASE, migrate, tenantRoleNames, type Database } from 'platform-shared-postgres';
 import { createTestTenant, type TenantLogin, type TestTenant } from 'tools-test-isolated/postgres';
-import { APP_ID, runMigrate } from '../../src/commands.ts';
+import { APP_ID, REGISTERED_DOMAINS, runMigrate, TENANT_ORCHESTRATIONS } from '../../src/commands.ts';
+import { loginPasswordFile } from '../../src/secrets.ts';
 
 // Tenants get random names so test files can run in parallel; bootstrap is bootstrapTenant with the injected domains' groups.
 
 export const APP_VERSION = '2026.11.3+abc1234';
+
+/** The audit reader's login base (ADR 0070): the login these tests read the catalog and every row through. */
+export const AUDITOR = baseOfGroup(AUDIT_READER);
 
 /** A W3C trace id for a migrate step run outside the job (the job takes its run's from its root span). */
 export function newTraceId(): string {
   return randomBytes(16).toString('hex');
 }
 
-export const INSTALLED_DOMAINS: readonly DomainDescriptor[] = orderDomains([iamDomain, finDomain]);
+// The domains the job registers, so these tests install exactly what the job installs
+export const INSTALLED_DOMAINS: readonly DomainDescriptor[] = REGISTERED_DOMAINS;
+
+// The files migrate() applies from a domain's folder: `<version>_<name>.sql` (platform-shared-postgres migration-files.ts)
+const MIGRATION_FILE = /^\d+_.+\.sql$/;
+
+/**
+ * Every migration a fresh install applies, as `<domain>/<file>`: each installed domain's own folder, in domain order,
+ * its files in version order, read from the folders the job applies, so a new migration or domain needs no test edit.
+ */
+export async function expectedMigrations(): Promise<string[]> {
+  const applied: string[] = [];
+  for (const domain of INSTALLED_DOMAINS) {
+    const files = (await readdir(domain.migrations)).filter((name) => MIGRATION_FILE.test(name)).sort();
+    applied.push(...files.map((file) => `${domain.name}/${file}`));
+  }
+  return applied;
+}
 
 export interface Installed {
   readonly tenant: TestTenant;
@@ -36,9 +49,10 @@ const installed: Installed[] = [];
 const databases: Database[] = [];
 const tempDirs: string[] = [];
 
-export function login(tenant: TestTenant, suffix: string): TenantLogin {
-  const found = tenant.logins[suffix];
-  if (found === undefined) throw new Error(`the test tenant has no ${suffix} login`);
+/** The tenant's login for a base (`DB_MIGRATOR_BASE`, `baseOfGroup(FIN_WRITER)`). */
+export function login(tenant: TestTenant, base: string): TenantLogin {
+  const found = tenant.logins[base];
+  if (found === undefined) throw new Error(`the test tenant has no ${base} login`);
   return found;
 }
 
@@ -64,11 +78,21 @@ function migrations(): Promise<string> {
   return migrationsDir;
 }
 
-// The job reads <SECRETS_DIR>/<tenant>/<login>; the test tenant keeps its password files in one folder of its own
+// The job reads <SECRETS_DIR>/<tenant>/<base>_lgn; the test tenant names its password files by base alone, so each is
+// linked in under the job's name. Every caller installs the registered domains or more, so each tenant gets the
+// job's orchestrators, as an install does
 export async function newTenant(domains: readonly DomainDescriptor[] = INSTALLED_DOMAINS): Promise<Installed> {
-  const tenant = await createTestTenant({ groups: groupsOf(domains), bootstrap: bootstrapTenant });
+  const tenant = await createTestTenant({
+    groups: groupsOf(domains),
+    orchestrations: TENANT_ORCHESTRATIONS,
+    bootstrap: bootstrapTenant,
+    names: tenantRoleNames,
+  });
   const secretsDir = await mkdtemp(join(tmpdir(), 'db-migrate-install-'));
-  await symlink(dirname(login(tenant, 'migrator').passwordFile), join(secretsDir, tenant.name));
+  await mkdir(join(secretsDir, tenant.name));
+  for (const [base, { passwordFile }] of Object.entries(tenant.logins)) {
+    await symlink(passwordFile, loginPasswordFile(secretsDir, tenant.name, base));
+  }
   const entry = { tenant, secretsDir };
   installed.push(entry);
   return entry;
@@ -77,7 +101,7 @@ export async function newTenant(domains: readonly DomainDescriptor[] = INSTALLED
 /** Runs the job's migrate step for the tenant; returns the files it applied. */
 export async function migrateTenant({ tenant, secretsDir }: Installed, traceId = newTraceId()): Promise<string[]> {
   return runMigrate({
-    migratorUrl: login(tenant, 'migrator').url,
+    migratorUrl: login(tenant, DB_MIGRATOR_BASE).url,
     tenant: tenant.name,
     secretsDir,
     migrationsDir: await migrations(),
@@ -110,7 +134,7 @@ export async function migrateFixtureDomain(
   folder: string,
   traceId = newTraceId(),
 ): Promise<string[]> {
-  const database = open(login(tenant, 'migrator'));
+  const database = open(login(tenant, DB_MIGRATOR_BASE));
   const report = await migrate(database, {
     folder,
     domain,

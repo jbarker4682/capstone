@@ -15,9 +15,3 @@ INSERT INTO "iam"."apps" ("id", "description") VALUES
   ('platform-db-migrate-app', 'Bootstraps tenants and applies every domain''s migrations'),
   ('platform-chat-app', 'The agent chat service'),
   ('platform-audit-app', 'Exports audit trails');
---> statement-breakpoint
--- sys is created by the bootstrap and sys.schema_migrations by migrate(), so no schema module defines them; the
--- auditor reads the migration history too (contracts/roles.md)
-GRANT USAGE ON SCHEMA "sys" TO "audit_reader";
---> statement-breakpoint
-GRANT SELECT ON "sys"."schema_migrations" TO "audit_reader";

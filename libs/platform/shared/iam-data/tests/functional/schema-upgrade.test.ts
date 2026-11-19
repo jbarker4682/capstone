@@ -4,46 +4,79 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promis
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { bootstrapTenant, createDatabase, migrate, sql, withSettings, type Database, type Queryable } from 'platform-shared-postgres';
+import { sql as drizzleSql } from 'drizzle-orm';
+import {
+  AUDIT_READER,
+  baseOfGroup,
+  bootstrapTenant,
+  createDatabase,
+  DB_MIGRATOR_BASE,
+  groupName,
+  migrate,
+  roleBase,
+  run,
+  tenantRoleNames,
+  withSettings,
+  type Database,
+  type Queryable,
+} from 'platform-shared-postgres';
 import { createTestTenant, type TestTenant } from 'tools-test-isolated/postgres';
 import { z } from 'zod';
 import { REQUIRED_EXTENSIONS } from '../../src/index.ts';
+import { generatedNames } from './support/generated-domain.ts';
 
 // T059's proof (issue #140): a column added to a table that has rows, through schema sync and migrate(), keeps the
-// rows, grants the new column, and records changes to it.
+// rows, grants the new column, and records changes to it. The domain, tables and columns are generated.
 
 const LIBRARY = fileURLToPath(new URL('../..', import.meta.url));
 const SCHEMA_BIN = join(LIBRARY, 'node_modules/.bin/schema');
 const HELPERS = join(LIBRARY, 'src/helpers/index.ts');
 
-/** A domain library's schema entry for the fxt domain; v2 adds `topic` to the notes, which have rows by then. */
+const SEED = 1;
+const names = generatedNames(SEED);
+const schemaName = names.domain();
+const READER = groupName(roleBase(schemaName, 'reader'));
+const WRITER = groupName(roleBase(schemaName, 'writer'));
+const [usersName, recordsName] = [names.table(), names.table()];
+const [body, added] = [names.column(), names.column()];
+const recordName = recordsName.slice(0, -1);
+
+/** A domain library's schema entry for the generated domain; v2 adds a column to the records, which have rows by then. */
 function schemaModule(version: 1 | 2): string {
+  // Names enter the module text as quoted strings, so the generated grants name the groups the tenant has
+  const quoted = (name: string) => JSON.stringify(name);
   return [
-    `import { bigint, changesOf, domain, domainHelperObjects, helperObjects, requiredTables, table, text, uuid } from ${JSON.stringify(HELPERS)};`,
-    "const fxt = domain('fxt');",
-    'export const fxtSchema = fxt.schema;',
-    "export const users = table(fxt, 'users', { kind: 'system', users: true, grants: { fxt_writer: ['select'] }, columns: { id: uuid('id').primaryKey() } });",
-    "export const notes = table(fxt, 'notes', {",
+    `import { bigint, changesOf, domain, domainHelperObjects, helperObjects, requiredTables, table, text, uuid } from ${quoted(HELPERS)};`,
+    `const owner = domain(${quoted(schemaName)});`,
+    'export const ownerSchema = owner.schema;',
+    `export const users = table(owner, ${quoted(usersName)}, { kind: 'system', users: true, grants: { ${quoted(WRITER)}: ['select'] }, columns: { id: uuid('id').primaryKey() } });`,
+    `export const records = table(owner, ${quoted(recordsName)}, {`,
     "  kind: 'user-data',",
     '  owner: () => users.id,',
-    "  grants: { fxt_reader: ['select'], fxt_writer: ['select', 'insert', 'update'], audit_reader: ['select'] },",
+    `  grants: { ${quoted(READER)}: ['select'], ${quoted(WRITER)}: ['select', 'insert', 'update'], ${quoted(AUDIT_READER)}: ['select'] },`,
     '  columns: {',
     "    id: bigint('id', { mode: 'bigint' }).primaryKey().generatedAlwaysAsIdentity(),",
-    "    body: text('body').notNull(),",
-    ...(version === 2 ? ["    topic: text('topic'),"] : []),
+    `    ${body.key}: text(${quoted(body.name)}).notNull(),`,
+    ...(version === 2 ? [`    ${added.key}: text(${quoted(added.name)}),`] : []),
     '  },',
     '});',
     'export const userChanges = changesOf(users);',
-    'export const noteChanges = changesOf(notes);',
+    'export const recordChanges = changesOf(records);',
     'export { domainHelperObjects, helperObjects, requiredTables };',
     '',
   ].join('\n');
 }
 
-const MIGRATION = { userId: randomUUID(), appId: 'platform-db-migrate-app', appVersion: '0.1.0' };
-const WRITER = randomUUID();
+const MIGRATION = { userId: randomUUID(), appId: `${names.word()}-${names.word()}`, appVersion: '0.1.0' };
+const WRITER_USER = randomUUID();
 const traceId = () => randomBytes(16).toString('hex');
-const context = (userId: string) => ({ 'ctx.user_id': userId, 'ctx.app_id': 'platform-chat-app', 'ctx.app_version': '1.0.0', 'ctx.trace_id': traceId() });
+const app = { appId: `${names.word()}-${names.word()}`, appVersion: '1.0.0' };
+const context = (userId: string) => ({ 'ctx.user_id': userId, 'ctx.app_id': app.appId, 'ctx.app_version': app.appVersion, 'ctx.trace_id': traceId() });
+// A table of the generated schema, quoted as identifiers
+const qualified = (name: string) => drizzleSql`${drizzleSql.identifier(schemaName)}.${drizzleSql.identifier(name)}`;
+const table = qualified(recordsName);
+const changes = qualified(`${recordName}_changes`);
+const [bodyColumn, addedColumn] = [drizzleSql.identifier(body.name), drizzleSql.identifier(added.name)];
 
 let library: string;
 let tenant: TestTenant;
@@ -62,7 +95,7 @@ function sync(): Promise<{ code: number; output: string }> {
 async function migrateAll(): Promise<readonly string[]> {
   const report = await migrate(migrator, {
     folder: join(library, 'migrations'),
-    domain: 'fxt',
+    domain: schemaName,
     identity: { ...MIGRATION, traceId: traceId() },
     extensions: REQUIRED_EXTENSIONS,
   });
@@ -74,8 +107,10 @@ const as = <T>(db: Database, userId: string, work: (tx: Queryable) => Promise<T>
 beforeAll(async () => {
   library = await mkdtemp(join(tmpdir(), 'schema-upgrade-'));
   await mkdir(join(library, 'src/schema'), { recursive: true });
-  tenant = await createTestTenant({ groups: ['fxt_reader', 'fxt_writer', 'audit_reader'], bootstrap: bootstrapTenant });
-  const { migrator: migratorLogin, fxt_writer: writerLogin, audit_reader: auditLogin } = tenant.logins;
+  tenant = await createTestTenant({ groups: [READER, WRITER, AUDIT_READER], bootstrap: bootstrapTenant, names: tenantRoleNames });
+  const migratorLogin = tenant.logins[DB_MIGRATOR_BASE];
+  const writerLogin = tenant.logins[baseOfGroup(WRITER)];
+  const auditLogin = tenant.logins[baseOfGroup(AUDIT_READER)];
   if (migratorLogin === undefined || writerLogin === undefined || auditLogin === undefined) throw new Error('the test tenant lacks a login');
   migrator = createDatabase(migratorLogin);
   writer = createDatabase(writerLogin);
@@ -90,43 +125,54 @@ afterAll(async () => {
   await rm(library, { recursive: true, force: true });
 });
 
-test('a column added to a table with rows keeps the rows, grants the column, and records its changes', { timeout: 120_000 }, async () => {
+test(`a column added to a table with rows keeps the rows, grants the column, and records its changes (seed ${SEED})`, { timeout: 120_000 }, async () => {
+  // The first file names every table it creates, in name order (ADR 0046)
+  const [firstTable, secondTable] = [recordsName, usersName].sort();
+  const created = `0000_create_${schemaName}_${firstTable}_and_${secondTable}_tables.sql`;
+  const [first, later] = [names.word(), names.word()];
   await writeFile(join(library, 'src/schema/index.ts'), schemaModule(1));
   expect((await sync()).code).toBe(0);
-  expect(await migrateAll()).toEqual(['0000_create_fxt_notes_and_users_tables.sql']);
+  expect(await migrateAll()).toEqual([created]);
   // One statement, so the migration user's row can name itself as its creator
-  await as(migrator, MIGRATION.userId, (tx) => tx.execute(sql`INSERT INTO fxt.users (id) VALUES (${MIGRATION.userId}::uuid), (${WRITER}::uuid)`));
-  await as(writer, WRITER, (tx) => tx.execute(sql`INSERT INTO fxt.notes (body) VALUES ('first note')`));
+  await as(migrator, MIGRATION.userId, (tx) =>
+    run(tx, drizzleSql`INSERT INTO ${qualified(usersName)} (id) VALUES (${MIGRATION.userId}::uuid), (${WRITER_USER}::uuid)`, (row) => row),
+  );
+  await as(writer, WRITER_USER, (tx) => run(tx, drizzleSql`INSERT INTO ${table} (${bodyColumn}) VALUES (${first})`, (row) => row));
 
   await writeFile(join(library, 'src/schema/index.ts'), schemaModule(2));
   const synced = await sync();
   expect(synced.code, synced.output).toBe(0);
   // The column and its search index: a changed column list and a changed table, so the name says both (ADR 0046)
-  const file = '0001_add_topic_column_to_fxt_notes_table_and_alter_fxt_notes_table.sql';
-  expect((await readdir(join(library, 'migrations'))).filter((name) => name.endsWith('.sql'))).toEqual(['0000_create_fxt_notes_and_users_tables.sql', file]);
+  const file = `0001_add_${added.name}_column_to_${schemaName}_${recordsName}_table_and_alter_${schemaName}_${recordsName}_table.sql`;
+  expect((await readdir(join(library, 'migrations'))).filter((name) => name.endsWith('.sql'))).toEqual([created, file]);
   const text = await readFile(join(library, 'migrations', file), 'utf8');
-  expect(text).toContain('ALTER TABLE "fxt"."notes" ADD COLUMN "topic" text;');
-  expect(text).toContain('CREATE INDEX "notes_topic_trgm" ON "fxt"."notes" USING gin ("topic" sys.gin_trgm_ops);');
-  // Only what topic changes: the update and change-record functions, which list the columns, and the writer's grants
+  const quotedTable = `"${schemaName}"."${recordsName}"`;
+  expect(text).toContain(`ALTER TABLE ${quotedTable} ADD COLUMN "${added.name}" text;`);
+  expect(text).toContain(`CREATE INDEX "${recordsName}_${added.name}_trgm" ON ${quotedTable} USING gin ("${added.name}" sys.gin_trgm_ops);`);
+  // Only what the column changes: the update and change-record functions, which list the columns, and the writer's grants
   const helpers = text.slice(text.indexOf('-- Helper objects'));
   const statementStarts = ['CREATE', 'GRANT', 'REVOKE', 'DROP', 'ALTER'];
   expect(helpers.split('\n').filter((line) => statementStarts.some((start) => line.startsWith(start)))).toEqual([
-    'CREATE OR REPLACE FUNCTION "fxt"."notes_set_updated"() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$',
-    'CREATE OR REPLACE FUNCTION "fxt"."note_record_change"() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$',
-    'GRANT INSERT ("topic") ON "fxt"."notes" TO "fxt_writer";',
-    'GRANT UPDATE ("topic") ON "fxt"."notes" TO "fxt_writer";',
+    `CREATE OR REPLACE FUNCTION "${schemaName}"."${recordsName}_set_updated"() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$`,
+    `CREATE OR REPLACE FUNCTION "${schemaName}"."${recordName}_record_change"() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$`,
+    `GRANT INSERT ("${added.name}") ON ${quotedTable} TO "${WRITER}";`,
+    `GRANT UPDATE ("${added.name}") ON ${quotedTable} TO "${WRITER}";`,
   ]);
 
   expect(await migrateAll()).toEqual([file]);
-  const notes = await as(writer, WRITER, (tx) => tx.query(sql`SELECT id::text, body, topic FROM fxt.notes`, (row) => z.object({ id: z.string(), body: z.string(), topic: z.null() }).parse(row)));
-  expect(notes.map((note) => note.body)).toEqual(['first note']);
-  const [note] = notes;
-  await as(writer, WRITER, (tx) => tx.execute(sql`UPDATE fxt.notes SET topic = 'travel' WHERE id = ${note?.id ?? ''}::bigint`));
-  const changes = await as(auditor, WRITER, (tx) =>
-    tx.query(sql`SELECT kind, after->>'topic' AS topic FROM fxt.note_changes ORDER BY id`, (row) => z.object({ kind: z.string(), topic: z.string().nullable() }).parse(row)),
+  const stored = z.object({ id: z.string(), body: z.string(), added: z.null() });
+  const rows = await as(writer, WRITER_USER, (tx) =>
+    run(tx, drizzleSql`SELECT id::text AS id, ${bodyColumn} AS body, ${addedColumn} AS added FROM ${table}`, (row) => stored.parse(row)),
   );
-  expect(changes).toEqual([
-    { kind: 'created', topic: null },
-    { kind: 'updated', topic: 'travel' },
+  expect(rows.map((row) => row.body)).toEqual([first]);
+  const [row] = rows;
+  await as(writer, WRITER_USER, (tx) => run(tx, drizzleSql`UPDATE ${table} SET ${addedColumn} = ${later} WHERE id = ${row?.id ?? ''}::bigint`, (found) => found));
+  const changed = z.object({ kind: z.string(), added: z.string().nullable() });
+  const recorded = await as(auditor, WRITER_USER, (tx) =>
+    run(tx, drizzleSql`SELECT kind, after->>${added.name} AS added FROM ${changes} ORDER BY id`, (found) => changed.parse(found)),
+  );
+  expect(recorded).toEqual([
+    { kind: 'created', added: null },
+    { kind: 'updated', added: later },
   ]);
 });

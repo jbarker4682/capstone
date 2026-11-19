@@ -1,6 +1,7 @@
 import { PgDialect } from 'drizzle-orm/pg-core';
+import { QueryRefusedError } from 'platform-shared-iam-data';
 import type { Queryable } from 'platform-shared-postgres';
-import { listDataset, QueryRefusedError, summarizeDataset } from '../../index.ts';
+import { listDataset, summarizeDataset } from '../../index.ts';
 import { datasetPlan } from '../datasets.ts';
 import { whereClause } from '../filters.ts';
 

@@ -7,8 +7,29 @@ import { ChatPage } from 'chat-page';
 // The app only mounts its page in the host; its UI and features live in chat-page
 const roots = new Map<Element, Root>();
 
+/**
+ * The chat API's address from the registry entry's `config` (spec 012 contracts/federation-config.md): a same-origin
+ * path, or an http(s) URL. A `//` path names another host, so it is refused like any other value.
+ */
+export function apiUrlOf(config: Readonly<Record<string, string>>): string | undefined {
+  const value = config['apiUrl'];
+  if (value === undefined) return undefined;
+  if (value.startsWith('/')) return value.startsWith('//') ? undefined : value;
+  try {
+    const url = new URL(value);
+    return url.protocol === 'http:' || url.protocol === 'https:' ? value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 // Mounting an already mounted container re-renders it in place (e.g. a new path)
 export const mount: MicroFrontendModule['mount'] = (container, props) => {
+  const apiUrl = apiUrlOf(props.config);
+  if (apiUrl === undefined) {
+    props.onError(new Error('chat-app: config.apiUrl must be a path or an http(s) URL'));
+    return;
+  }
   let root = roots.get(container);
   if (!root) {
     root = createRoot(container);
@@ -17,7 +38,7 @@ export const mount: MicroFrontendModule['mount'] = (container, props) => {
   root.render(
     <StrictMode>
       <DesignSystemRoot>
-        <ChatPage basePath={props.basePath} />
+        <ChatPage basePath={props.basePath} path={props.path} apiUrl={apiUrl} />
       </DesignSystemRoot>
     </StrictMode>,
   );

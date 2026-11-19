@@ -1,0 +1,31 @@
+{
+  "name": "platform-data-mcp-e2e",
+  "version": "0.0.1",
+  "private": true,
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck-e2e": "tsc -p tsconfig.json --pretty false",
+    "e2e": "with-postgres --url-env ADMIN_DATABASE_URL --secrets-dir-env SECRETS_DIR --secret e2e/internal_context --setup 'node ../../../../dist/apps/platform/db-migrate/app/main.js secrets-init --tenant e2e' --setup 'env TENANT=e2e node ../../../../dist/apps/platform/db-migrate/app/main.js install' --setup 'env TENANT=e2e node ../../../../dist/apps/platform/db-migrate/app/main.js seed' -- playwright test"
+  },
+  "nx": {
+    "tags": ["scope:data-mcp", "type:e2e", "runtime:node"],
+    "implicitDependencies": ["platform-data-mcp-app", "platform-db-migrate-app"],
+    "targets": {
+      "e2e": {
+        "dependsOn": [
+          "typecheck-e2e",
+          {
+            "projects": ["platform-data-mcp-app", "platform-db-migrate-app"],
+            "target": "build"
+          }
+        ]
+      }
+    }
+  },
+  "devDependencies": {
+    "tools-lint": "workspace:*",
+    "tools-test-e2e": "workspace:*"
+  }
+}

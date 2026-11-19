@@ -122,6 +122,18 @@ test('a password file connects with a url that holds no password, and errors nev
   }
 });
 
+test('a read-only pool reads but refuses a write, inside a transaction too', async () => {
+  await observer.execute(sql`CREATE TABLE IF NOT EXISTS read_only_probe (id int)`);
+  const db = createDatabase({ url: testDatabase.url, readOnly: true });
+  expect(await db.query(sql`SELECT count(*)::int AS value FROM read_only_probe`, parseValue)).toEqual([0]);
+  // 25006 is PostgreSQL's read_only_sql_transaction
+  expect(await rejectionOf(db.execute(sql`INSERT INTO read_only_probe VALUES (1)`))).toMatchObject({ code: '25006' });
+  const inTransaction = db.transaction((tx) => tx.execute(sql`INSERT INTO read_only_probe VALUES (2)`));
+  expect(await rejectionOf(inTransaction)).toMatchObject({ code: '25006' });
+  expect(await observer.query(sql`SELECT count(*)::int AS value FROM read_only_probe`, parseValue)).toEqual([0]);
+  await db.close();
+});
+
 test('a connection dropped mid-query rejects, and the next query succeeds', async () => {
   const db = createDatabase({ url: urlFor('pool_drop'), maxConnections: 1 });
   const sleeping = rejectionOf(db.execute(sql`SELECT pg_sleep(30)`));

@@ -1,11 +1,10 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { relative, resolve, sep } from 'node:path';
-import { isTenantName, TENANT_NAME_RULE } from 'platform-shared-postgres';
+import { isTenantName, loginSuffix, TENANT_NAME_RULE } from 'platform-shared-postgres';
 
 /** The admin login's password file, directly in SECRETS_DIR (contracts/cli.md). */
 export const ADMIN_FILE = 'admin';
-export const MIGRATOR = 'migrator';
 
 const SECRETS_DIR_LABEL = 'SECRETS_DIR';
 
@@ -26,14 +25,15 @@ function isAlreadyThere(error: unknown): boolean {
 }
 
 /**
- * Writes a random password (32 bytes, base64url) for the admin and for each of the tenant's logins that has none,
- * mode 0600. An existing file is never overwritten: `wx` fails instead, which also holds when two runs race. Returns
- * the files written, relative to `dir`; never a value.
+ * Writes a random password (32 bytes, base64url) for the admin and for each of the tenant's logins, by login base, that
+ * has none, mode 0600. An existing file is never overwritten: `wx` fails instead, which also holds when two runs race.
+ * Returns the files written, relative to `dir`; never a value.
  */
-export async function secretsInit(dir: string, tenant: string, logins: readonly string[]): Promise<string[]> {
+export async function secretsInit(dir: string, tenant: string, bases: readonly string[]): Promise<string[]> {
   checkTenant(tenant);
+  // Every file is named before the folder is made, so a base that is not one leaves nothing behind
+  const files = [inside(dir, ADMIN_FILE), ...bases.map((base) => loginPasswordFile(dir, tenant, base))];
   await mkdir(inside(dir, tenant), { recursive: true, mode: 0o700 });
-  const files = [inside(dir, ADMIN_FILE), ...logins.map((login) => inside(dir, tenant, login))];
   const written: string[] = [];
   for (const file of files) {
     try {
@@ -51,16 +51,17 @@ export function adminPasswordFile(dir: string): string {
   return inside(dir, ADMIN_FILE);
 }
 
-export function loginPasswordFile(dir: string, tenant: string, login: string): string {
+/** `<tenant>/<base>_lgn`: named like the login without its tenant, as the SSM parameter holding it is (ADR 0070). */
+export function loginPasswordFile(dir: string, tenant: string, base: string): string {
   checkTenant(tenant);
-  return inside(dir, tenant, login);
+  return inside(dir, tenant, loginSuffix(base));
 }
 
-/** Each login's password, by login suffix, for `bootstrapTenant`; one trailing newline is removed, as for `passwordFile`. */
-export async function readLoginPasswords(dir: string, tenant: string, logins: readonly string[]): Promise<Record<string, string>> {
+/** Each login's password, by login base, for `bootstrapTenant`; one trailing newline is removed, as for `passwordFile`. */
+export async function readLoginPasswords(dir: string, tenant: string, bases: readonly string[]): Promise<Record<string, string>> {
   const passwords: Record<string, string> = {};
-  for (const login of logins) {
-    const file = loginPasswordFile(dir, tenant, login);
+  for (const base of bases) {
+    const file = loginPasswordFile(dir, tenant, base);
     let text: string;
     try {
       text = await readFile(file, 'utf8');
@@ -68,7 +69,7 @@ export async function readLoginPasswords(dir: string, tenant: string, logins: re
       // The path is safe to name; the contents never are
       throw new Error(`the password file ${relative(resolve(dir), file)} in ${SECRETS_DIR_LABEL} could not be read; run secrets-init`);
     }
-    passwords[login] = text.endsWith('\n') ? text.slice(0, -1) : text;
+    passwords[base] = text.endsWith('\n') ? text.slice(0, -1) : text;
   }
   return passwords;
 }

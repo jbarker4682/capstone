@@ -1,5 +1,6 @@
+import { QueryRefusedError } from 'platform-shared-iam-data';
 import type { Queryable } from 'platform-shared-postgres';
-import { changesSince, QueryRefusedError, recordHistory } from '../../index.ts';
+import { changesSince, recordHistory } from '../../index.ts';
 
 // Every refusal happens before SQL, so a transaction that refuses every statement proves none ran
 const tx: Queryable = {

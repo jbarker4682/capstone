@@ -1,16 +1,27 @@
-import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
-import { column, date, domain, integer, numeric, recordInfo, table, text, uuid } from '../index.ts';
+import { getTableConfig, type PgColumnBuilderBase, type PgTable } from 'drizzle-orm/pg-core';
+import type { ActionRule } from 'runtime-agnostic-shared-data-contracts';
+import {
+  builderOf,
+  buildersOf,
+  columnOf,
+  columnSpec,
+  columnSpecs,
+  generatedDomain,
+  generatedNames,
+  SEEDS,
+  type ColumnSpec,
+} from '../../../tests/functional/support/generated-domain.ts';
+import { date, domain, recordInfo, table, text, uuid, type ActionDeclaration, type ColumnRules, type Grants } from '../index.ts';
+import { actionEntry } from '../records.ts';
 
-const fxt = domain('fxt');
-const users = table(fxt, 'users', { kind: 'system', users: true, grants: {}, columns: { id: uuid('id').primaryKey() } });
+// The helper-added columns are the helpers' published contract (data-model.md), so their names are stated here
+const IDENTITY = ['created_at', 'created_by_user_id', 'created_by_app_id', 'created_by_app_version', 'created_by_db_role'];
+const UPDATED = ['updated_at', 'updated_by_user_id', 'updated_by_app_id', 'updated_by_app_version', 'updated_by_db_role'];
+const DELETED = ['deleted_at', 'deleted_by_user_id', 'deleted_by_app_id', 'deleted_by_app_version', 'deleted_by_db_role'];
 
-function config(softDelete: boolean) {
-  const columns = { id: text('id').primaryKey(), note: column(text('note').notNull(), { rules: { maxLength: 20 } }) };
-  const defined = softDelete
-    ? table(fxt, 'items', { kind: 'system', softDelete: true, grants: {}, columns })
-    : table(fxt, 'items', { kind: 'system', grants: {}, columns });
-  return getTableConfig(defined);
-}
+// Each of these rules is a clause of the column's CHECK; trim only changes how a length is counted
+const CLAUSE_RULES: readonly (keyof ColumnRules)[] = ['minLength', 'maxLength', 'minValue', 'maxValue', 'pattern', 'oneOf'];
+const checked = (spec: ColumnSpec) => CLAUSE_RULES.some((rule) => spec.rules[rule] !== undefined);
 
 /** Each foreign key as `column → table`. */
 function references(defined: PgTable): string[] {
@@ -20,177 +31,244 @@ function references(defined: PgTable): string[] {
   });
 }
 
-describe('domain', () => {
-  it.each([['fx'], ['finance'], ['Fin'], ['f1n']])('refuses the name %j', (name) => {
-    expect(() => domain(name)).toThrow(TypeError);
+const idColumn = () => ({ id: uuid('id').primaryKey() });
+
+describe.each(SEEDS)('domain, seed %i', (seed) => {
+  const names = generatedNames(seed);
+  const { random } = names;
+
+  it('takes a name of three or four lower-case letters, and refuses one too short, too long, capitalized, or with a digit', () => {
+    expect(domain(random.word(3, 4)).schema.schemaName).toMatch(/^[a-z]{3,4}$/);
+    for (const name of [random.word(1, 2), random.word(5, 9), random.word(3, 4).toUpperCase(), `${random.word(2, 3)}${random.int(0, 9)}`]) {
+      expect(() => domain(name)).toThrow(TypeError);
+    }
   });
 
-  it('refuses a bad dependency name and creates the schema', () => {
-    expect(() => domain('fin', { dependsOn: ['IAM'] })).toThrow(TypeError);
-    expect(domain('fin', { dependsOn: ['iam'] }).schema.schemaName).toBe('fin');
+  it('refuses a dependency name that breaks the same rule, and creates the schema', () => {
+    const name = random.word(3, 4);
+    expect(() => domain(name, { dependsOn: [random.word(3, 4).toUpperCase()] })).toThrow(TypeError);
+    expect(domain(name, { dependsOn: [random.word(3, 4)] }).schema.schemaName).toBe(name);
   });
 });
 
-describe('table', () => {
-  it('adds the identity columns, required and filled by default, and indexes created_at and the text dimension', () => {
-    const { columns, indexes, schema } = config(false);
-    expect(schema).toBe('fxt');
-    const identity = columns.filter((item) => item.name.startsWith('created_'));
-    expect(identity.map((item) => item.name)).toEqual([
-      'created_at',
-      'created_by_user_id',
-      'created_by_app_id',
-      'created_by_app_version',
-      'created_by_db_role',
-    ]);
+describe.each(SEEDS)('table, seed %i', (seed) => {
+  const names = generatedNames(seed);
+  const { random } = names;
+  const owner = generatedDomain(names);
+  const usersName = getTableConfig(owner.users).name;
+
+  function defined(softDelete: boolean) {
+    // Text without a value list, so each text column is one the matcher indexes
+    const specs = columnSpecs(names, 2, { listed: false });
+    const columns: Record<string, PgColumnBuilderBase> = { ...idColumn(), ...buildersOf(specs) };
+    const name = names.table();
+    const built = softDelete
+      ? table(owner.domain, name, { kind: 'system', softDelete: true, grants: {}, columns })
+      : table(owner.domain, name, { kind: 'system', grants: {}, columns });
+    return { specs, name, built, config: getTableConfig(built) };
+  }
+
+  it('adds the identity columns, required and filled by default, and indexes created_at and each text dimension', () => {
+    const { specs, name, config } = defined(false);
+    expect(config.schema).toBe(owner.domain.name);
+    const identity = config.columns.filter((item) => item.name.startsWith('created_'));
+    expect(identity.map((item) => item.name)).toEqual(IDENTITY);
     expect(identity.every((item) => item.notNull && item.hasDefault)).toBe(true);
-    // note is a text dimension, so the matcher indexes it (issue #140)
-    expect(indexes.map((item) => item.config.name)).toEqual(['items_created_at_idx', 'items_note_trgm']);
-    expect(columns.some((item) => item.name.startsWith('deleted_'))).toBe(false);
+    // A text column is a dimension, so the matcher indexes it (issue #140)
+    const matched = specs.filter((spec) => spec.type === 'text').map((spec) => `${name}_${spec.name}_trgm`);
+    expect(config.indexes.map((item) => item.config.name)).toEqual([`${name}_created_at_idx`, ...matched]);
+    expect(config.columns.some((item) => item.name.startsWith('deleted_'))).toBe(false);
   });
 
-  it('adds the update columns to every table, nullable, with their all-or-none check', () => {
-    const { columns, checks } = config(false);
-    const updated = columns.filter((item) => item.name.startsWith('updated_'));
-    expect(updated.map((item) => item.name)).toEqual([
-      'updated_at',
-      'updated_by_user_id',
-      'updated_by_app_id',
-      'updated_by_app_version',
-      'updated_by_db_role',
-    ]);
+  it('adds the update columns, nullable, with their all-or-none check, and one check per ruled column', () => {
+    const { specs, name, config } = defined(false);
+    const updated = config.columns.filter((item) => item.name.startsWith('updated_'));
+    expect(updated.map((item) => item.name)).toEqual(UPDATED);
     expect(updated.some((item) => item.notNull)).toBe(false);
-    expect(checks.map((item) => item.name).sort()).toEqual(['items_note_check', 'items_updated_all_or_none']);
+    const ruled = specs.filter(checked).map((spec) => `${name}_${spec.name}_check`);
+    expect(config.checks.map((item) => item.name).sort()).toEqual([...ruled, `${name}_updated_all_or_none`].sort());
   });
 
   it('adds the deleted columns, nullable, with their all-or-none check, only with softDelete', () => {
-    const { columns, checks } = config(true);
-    const deleted = columns.filter((item) => item.name.startsWith('deleted_'));
-    expect(deleted.map((item) => item.name)).toEqual([
-      'deleted_at',
-      'deleted_by_user_id',
-      'deleted_by_app_id',
-      'deleted_by_app_version',
-      'deleted_by_db_role',
-    ]);
+    const { specs, name, config } = defined(true);
+    const deleted = config.columns.filter((item) => item.name.startsWith('deleted_'));
+    expect(deleted.map((item) => item.name)).toEqual(DELETED);
     expect(deleted.some((item) => item.notNull)).toBe(false);
-    expect(checks.map((item) => item.name).sort()).toEqual(['items_deleted_all_or_none', 'items_note_check', 'items_updated_all_or_none']);
+    const ruled = specs.filter(checked).map((spec) => `${name}_${spec.name}_check`);
+    expect(config.checks.map((item) => item.name).sort()).toEqual([...ruled, `${name}_deleted_all_or_none`, `${name}_updated_all_or_none`].sort());
   });
 
   it("points every user column at the domain's users table", () => {
-    const items = table(fxt, 'items', { kind: 'system', softDelete: true, grants: {}, columns: { id: text('id').primaryKey() } });
-    expect(references(items).sort()).toEqual([
-      'created_by_user_id → users',
-      'deleted_by_user_id → users',
-      'updated_by_user_id → users',
-    ]);
+    expect(references(defined(true).built).sort()).toEqual(['created_by_user_id', 'deleted_by_user_id', 'updated_by_user_id'].map((item) => `${item} → ${usersName}`));
   });
 
   it('finds the users table in a domain this one depends on', () => {
-    const fxu = domain('fxu', { dependsOn: ['fxt'] });
-    const notes = table(fxu, 'notes', { kind: 'system', grants: {}, columns: { id: text('id').primaryKey() } });
-    expect(references(notes).sort()).toEqual(['created_by_user_id → users', 'updated_by_user_id → users']);
+    const dependent = domain(names.domain(), { dependsOn: [owner.domain.name] });
+    const built = table(dependent, names.table(), { kind: 'system', grants: {}, columns: idColumn() });
+    expect(references(built).sort()).toEqual([`created_by_user_id → ${usersName}`, `updated_by_user_id → ${usersName}`]);
   });
 
   it('refuses a user column in a domain with no users table, and a second users table', () => {
-    const fxn = domain('fxn');
-    const orphans = table(fxn, 'orphans', { kind: 'system', grants: {}, columns: { id: text('id').primaryKey() } });
+    const orphans = table(domain(names.domain()), names.table(), { kind: 'system', grants: {}, columns: idColumn() });
     expect(() => references(orphans)).toThrow(TypeError);
-    expect(() => table(fxt, 'people', { kind: 'system', users: true, grants: {}, columns: { id: uuid('id').primaryKey() } })).toThrow(TypeError);
+    expect(() => table(owner.domain, names.table(), { kind: 'system', users: true, grants: {}, columns: idColumn() })).toThrow(TypeError);
   });
 
-  it('refuses a column the helpers add, a bad role, and soft-delete without softDelete', () => {
-    const columns = { id: text('id').primaryKey() };
-    expect(() => table(fxt, 'items', { kind: 'system', grants: {}, columns: { createdAt: text('x') } })).toThrow(TypeError);
-    expect(() => table(fxt, 'items', { kind: 'system', grants: {}, columns: { updatedAt: text('x') } })).toThrow(TypeError);
-    expect(() => table(fxt, 'items', { kind: 'system', grants: { 'Fx-Reader': ['select'] }, columns })).toThrow(TypeError);
-    expect(() => table(fxt, 'items', { kind: 'system', grants: { fxt_writer: ['soft-delete'] }, columns })).toThrow(TypeError);
-    expect(() => table(fxt, 'Items', { kind: 'system', grants: {}, columns })).toThrow(TypeError);
+  it('refuses a column the helpers add, a role name off the rule, soft-delete without softDelete, and a capitalized table name', () => {
+    const extra = names.column();
+    expect(() => table(owner.domain, names.table(), { kind: 'system', grants: {}, columns: { ...idColumn(), createdAt: text(extra.name) } })).toThrow(TypeError);
+    expect(() => table(owner.domain, names.table(), { kind: 'system', grants: {}, columns: { ...idColumn(), updatedAt: text(extra.name) } })).toThrow(TypeError);
+    const offRule = `${random.word(3, 5).toUpperCase()}-${random.word(3, 5)}`;
+    expect(() => table(owner.domain, names.table(), { kind: 'system', grants: { [offRule]: ['select'] }, columns: idColumn() })).toThrow(TypeError);
+    expect(() => table(owner.domain, names.table(), { kind: 'system', grants: { [owner.writer]: ['soft-delete'] }, columns: idColumn() })).toThrow(TypeError);
+    expect(() => table(owner.domain, names.table().toUpperCase(), { kind: 'system', grants: {}, columns: idColumn() })).toThrow(TypeError);
   });
 
   it('takes value bounds on number columns only', () => {
-    const bound = { value: '0', exclusive: false };
-    const id = text('id').primaryKey();
-    const note = column(text('note'), { rules: { minValue: bound } });
-    expect(() => table(fxt, 'items', { kind: 'system', grants: {}, columns: { id, note } })).toThrow(/number columns/);
-    const total = column(numeric('total', { precision: 6, scale: 2 }), { rules: { minValue: bound, maxValue: bound } });
-    const count = column(integer('count'), { rules: { maxValue: bound } });
-    expect(() => table(fxt, 'items', { kind: 'system', grants: {}, columns: { id: text('id').primaryKey(), total, count } })).not.toThrow();
+    const bound = { value: String(random.int(0, 50)), exclusive: random.bool() };
+    const unbounded: readonly ColumnSpec['type'][] = ['text', 'date', 'timestamp'];
+    for (const type of unbounded) {
+      const spec = columnSpec(names, { type, ruled: false });
+      const columns: Record<string, PgColumnBuilderBase> = { ...idColumn(), [spec.key]: builderOf({ ...spec, rules: { minValue: bound } }) };
+      expect(() => table(owner.domain, names.table(), { kind: 'system', grants: {}, columns })).toThrow(/number columns/);
+    }
+    const numbers = [columnSpec(names, { type: 'decimal', ruled: true }), columnSpec(names, { type: 'integer', ruled: true })];
+    expect(() => table(owner.domain, names.table(), { kind: 'system', grants: {}, columns: { ...idColumn(), ...buildersOf(numbers) } })).not.toThrow();
   });
 
   it('gives a user-data table its row owner, indexed and referencing the users table', () => {
-    const entries = table(fxt, 'entries', {
-      kind: 'user-data',
-      owner: () => users.id,
-      grants: {},
-      columns: { id: text('id').primaryKey() },
-    });
-    const { columns, indexes } = getTableConfig(entries);
-    const owner = columns.find((item) => item.name === 'owner_user_id');
-    expect(owner).toMatchObject({ notNull: true, hasDefault: true });
-    expect(indexes.map((item) => item.config.name)).toContain('entries_owner_user_id_idx');
-    expect(references(entries)).toContain('owner_user_id → users');
-    expect(getTableConfig(users).columns.some((item) => item.name === 'owner_user_id')).toBe(false);
+    const name = names.table();
+    const built = table(owner.domain, name, { kind: 'user-data', owner: () => owner.users.id, grants: {}, columns: idColumn() });
+    const config = getTableConfig(built);
+    expect(config.columns.find((item) => item.name === 'owner_user_id')).toMatchObject({ notNull: true, hasDefault: true });
+    expect(config.indexes.map((item) => item.config.name)).toContain(`${name}_owner_user_id_idx`);
+    expect(references(built)).toContain(`owner_user_id → ${usersName}`);
+    expect(getTableConfig(owner.users).columns.some((item) => item.name === 'owner_user_id')).toBe(false);
   });
 
   it('adds the listed indexes, named after their columns, a helper-added row owner included', () => {
-    const entries = table(fxt, 'entries', {
-      kind: 'user-data',
-      owner: () => users.id,
-      grants: {},
-      indexes: [['ownerUserId', 'spentOn']],
-      columns: { id: text('id').primaryKey(), spentOn: date('spent_on').notNull() },
-    });
-    const items = table(fxt, 'items', {
-      kind: 'system',
-      grants: {},
-      indexes: [['note', 'createdAt']],
-      columns: { id: text('id').primaryKey(), note: text('note') },
-    });
-    const columnsOf = (defined: typeof entries | typeof items, name: string) =>
-      getTableConfig(defined)
+    const [first, second] = [columnSpec(names, { ruled: false }), columnSpec(names, { ruled: false })];
+    const ownedColumns: Record<string, PgColumnBuilderBase> = { ...idColumn(), ...buildersOf([first]) };
+    const sharedColumns: Record<string, PgColumnBuilderBase> = { ...idColumn(), ...buildersOf([second]) };
+    const owned = names.table();
+    const shared = names.table();
+    const ownedTable = table(owner.domain, owned, { kind: 'user-data', owner: () => owner.users.id, grants: {}, indexes: [['ownerUserId', first.key]], columns: ownedColumns });
+    const sharedTable = table(owner.domain, shared, { kind: 'system', grants: {}, indexes: [[second.key, 'createdAt']], columns: sharedColumns });
+    const columnsOf = (built: PgTable, name: string) =>
+      getTableConfig(built)
         .indexes.find((item) => item.config.name === name)
         ?.config.columns.map((item) => ('name' in item ? item.name : undefined));
-    expect(columnsOf(entries, 'entries_owner_user_id_spent_on_idx')).toEqual(['owner_user_id', 'spent_on']);
-    expect(columnsOf(items, 'items_note_created_at_idx')).toEqual(['note', 'created_at']);
+    expect(columnsOf(ownedTable, `${owned}_owner_user_id_${first.name}_idx`)).toEqual(['owner_user_id', first.name]);
+    expect(columnsOf(sharedTable, `${shared}_${second.name}_created_at_idx`)).toEqual([second.name, 'created_at']);
   });
 
   it('refuses an index on a key that is not a column of the table', () => {
-    const items = table(fxt, 'items', {
+    const built = table(owner.domain, names.table(), {
       kind: 'system',
       grants: {},
       // @ts-expect-error index keys are the table's column keys
-      indexes: [['missing']],
-      columns: { id: text('id').primaryKey() },
+      indexes: [[names.word()]],
+      columns: idColumn(),
     });
-    expect(() => getTableConfig(items)).toThrow(TypeError);
+    expect(() => getTableConfig(built)).toThrow(TypeError);
   });
 
-  it('refuses a table name that is not plural or a primary key of more than one column', () => {
-    expect(() => table(fxt, 'history', { kind: 'system', grants: {}, columns: { id: text('id').primaryKey() } })).toThrow(TypeError);
-    expect(() => table(fxt, 'notes', { kind: 'system', grants: {}, columns: { note: text('note') } })).toThrow(TypeError);
+  it('refuses a table name that is not plural, and a table without a single primary-key column', () => {
+    expect(() => table(owner.domain, `${names.word()}x`, { kind: 'system', grants: {}, columns: idColumn() })).toThrow(TypeError);
+    const spec = columnSpec(names, { ruled: false });
+    expect(() => table(owner.domain, names.table(), { kind: 'system', grants: {}, columns: buildersOf([spec]) })).toThrow(TypeError);
   });
 
-  it('requires a row owner on a user-data table', () => {
-    // Never called: the assertion is that this does not compile (typecheck-unit)
+  it('requires a row owner on a user-data table, and a kind on every table', () => {
+    // Never called: the assertion is that these do not compile (typecheck-unit)
     const withoutOwner = () =>
       // @ts-expect-error a user-data table names the users table its rows belong to
-      table(fxt, 'entries', { kind: 'user-data', grants: {}, columns: { id: text('id').primaryKey() } });
-    expect(typeof withoutOwner).toBe('function');
-  });
-
-  it('requires a kind', () => {
-    // Never called: the assertion is that this does not compile (typecheck-unit)
+      table(owner.domain, names.table(), { kind: 'user-data', grants: {}, columns: idColumn() });
     const withoutKind = () =>
       // @ts-expect-error kind is required, so every table states whether it holds user data
-      table(fxt, 'items', { grants: {}, columns: { id: text('id').primaryKey() } });
-    expect(typeof withoutKind).toBe('function');
+      table(owner.domain, names.table(), { grants: {}, columns: idColumn() });
+    expect([typeof withoutOwner, typeof withoutKind]).toEqual(['function', 'function']);
+  });
+
+  it('gives recordInfo the primary-key column and whether rows are soft-deleted', () => {
+    const built = defined(true).built;
+    expect(recordInfo(built)).toEqual({ primaryKey: columnOf(built, 'id'), softDelete: true });
   });
 });
 
-describe('recordInfo', () => {
-  it('gives the primary-key column and whether rows are soft-deleted', () => {
-    const items = table(fxt, 'items', { kind: 'system', softDelete: true, grants: {}, columns: { id: text('id').primaryKey() } });
-    expect(recordInfo(items)).toEqual({ primaryKey: items.id, softDelete: true });
+describe.each(SEEDS)('actions, seed %i', (seed) => {
+  const names = generatedNames(seed);
+  const owner = generatedDomain(names);
+
+  it('registers each action with its table, its kind, and the one group granted insert', () => {
+    const grants: Grants = { [owner.reader]: ['select'], [owner.writer]: ['select', 'insert'] };
+    const declared: readonly ActionDeclaration[] = [
+      { name: names.action(), kind: 'create' },
+      { name: names.action(), kind: 'system-create' },
+    ];
+    const built = table(owner.domain, names.table(), { kind: 'system', grants, columns: idColumn(), actions: declared });
+    const [inserting] = Object.entries(grants).flatMap(([role, privileges]) => (privileges.includes('insert') ? [role] : []));
+    for (const action of declared) {
+      const entry = actionEntry(action.name);
+      expect(entry?.table).toBe(built);
+      expect({ name: entry?.name, kind: entry?.kind, group: entry?.group }).toEqual({ ...action, group: inserting });
+    }
+    expect(actionEntry(names.action())).toBeUndefined();
+  });
+
+  it('refuses an action on a table where no group, or more than one, is granted insert', () => {
+    const actions: readonly ActionDeclaration[] = [{ name: names.action(), kind: 'create' }];
+    expect(() => table(owner.domain, names.table(), { kind: 'system', grants: { [owner.writer]: ['select'] }, columns: idColumn(), actions })).toThrow(
+      /exactly one group granted insert, found 0/,
+    );
+    const both: Grants = { [owner.reader]: ['insert'], [owner.writer]: ['insert'] };
+    expect(() => table(owner.domain, names.table(), { kind: 'system', grants: both, columns: idColumn(), actions })).toThrow(/exactly one group granted insert, found 2/);
+  });
+
+  it('refuses an action name another table already declared', () => {
+    const grants: Grants = { [owner.writer]: ['insert'] };
+    const name = names.action();
+    table(owner.domain, names.table(), { kind: 'system', grants, columns: idColumn(), actions: [{ name, kind: 'create' }] });
+    expect(() => table(owner.domain, names.table(), { kind: 'system', grants, columns: idColumn(), actions: [{ name, kind: 'system-create' }] })).toThrow(
+      new RegExp(`action ${name} is declared twice`),
+    );
+  });
+
+  describe('rules', () => {
+    const grants: Grants = { [owner.writer]: ['select', 'insert'] };
+    const day = columnSpec(names, { type: 'date', notNull: true, ruled: false });
+    const others = columnSpecs(names, 0, { ruled: false }).filter((spec) => spec.type !== 'date');
+    const columns = (): Record<string, PgColumnBuilderBase> => ({ ...idColumn(), [day.key]: date(day.name).notNull(), ...buildersOf(others) });
+    const maxDate = (field: string): ActionRule[] => [{ field, kind: 'maxDate', bound: 'today' }];
+
+    it("keeps a create action's rules on its entry, and none for an action that declares none", () => {
+      const [ruled, plain] = [names.action(), names.action()];
+      const rules = maxDate(day.key);
+      table(owner.domain, names.table(), {
+        kind: 'system',
+        grants,
+        columns: columns(),
+        actions: [
+          { name: ruled, kind: 'create', rules },
+          { name: plain, kind: 'system-create' },
+        ],
+      });
+      expect(actionEntry(ruled)?.rules).toEqual(rules);
+      expect(actionEntry(plain)?.rules).toEqual([]);
+    });
+
+    it('refuses a rule on a system-create action', () => {
+      const actions: readonly ActionDeclaration[] = [{ name: names.action(), kind: 'system-create', rules: maxDate(day.key) }];
+      expect(() => table(owner.domain, names.table(), { kind: 'system', grants, columns: columns(), actions })).toThrow(/system-create action, which takes no rules/);
+    });
+
+    it('refuses a rule naming a column of any other type, the primary key, or no column', () => {
+      for (const field of [...others.map((spec) => spec.key), 'id', names.column().key]) {
+        const actions: readonly ActionDeclaration[] = [{ name: names.action(), kind: 'create', rules: maxDate(field) }];
+        expect(() => table(owner.domain, names.table(), { kind: 'system', grants, columns: columns(), actions })).toThrow(
+          new RegExp(`names ${field}, which is not a writable date column`),
+        );
+      }
+    });
   });
 });

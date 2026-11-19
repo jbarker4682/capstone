@@ -115,14 +115,14 @@ CREATE INDEX "expenses_created_at_idx" ON "fin"."expenses" USING btree ("created
 CREATE INDEX "expenses_owner_user_id_idx" ON "fin"."expenses" USING btree ("owner_user_id");--> statement-breakpoint
 CREATE INDEX "expenses_owner_user_id_spent_on_idx" ON "fin"."expenses" USING btree ("owner_user_id","spent_on");--> statement-breakpoint
 CREATE INDEX "expenses_description_trgm" ON "fin"."expenses" USING gin ("description" sys.gin_trgm_ops);--> statement-breakpoint
-CREATE POLICY "audit_read_every_user" ON "fin"."expense_changes" AS PERMISSIVE FOR SELECT TO "audit_reader" USING (true);--> statement-breakpoint
-CREATE POLICY "history_insert" ON "fin"."expense_changes" AS PERMISSIVE FOR INSERT TO "db_migrator" WITH CHECK (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
-CREATE POLICY "read_accessible_changes" ON "fin"."expense_changes" AS PERMISSIVE FOR SELECT TO "fin_reader" USING (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
-CREATE POLICY "read_accessible_non_deleted" ON "fin"."expenses" AS PERMISSIVE FOR SELECT TO "fin_reader" USING (owner_user_id = current_setting('ctx.user_id')::uuid AND deleted_at IS NULL);--> statement-breakpoint
-CREATE POLICY "read_accessible_all" ON "fin"."expenses" AS PERMISSIVE FOR SELECT TO "fin_writer" USING (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
-CREATE POLICY "insert_own" ON "fin"."expenses" AS PERMISSIVE FOR INSERT TO "fin_writer" WITH CHECK (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
-CREATE POLICY "update_accessible" ON "fin"."expenses" AS PERMISSIVE FOR UPDATE TO "fin_writer" USING (owner_user_id = current_setting('ctx.user_id')::uuid) WITH CHECK (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
-CREATE POLICY "audit_read_every_user" ON "fin"."expenses" AS PERMISSIVE FOR SELECT TO "audit_reader" USING (true);
+CREATE POLICY "audit_read_every_user" ON "fin"."expense_changes" AS PERMISSIVE FOR SELECT TO "audit_rdr_grp" USING (true);--> statement-breakpoint
+CREATE POLICY "history_insert" ON "fin"."expense_changes" AS PERMISSIVE FOR INSERT TO "db_mgrtr_grp" WITH CHECK (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
+CREATE POLICY "read_accessible_changes" ON "fin"."expense_changes" AS PERMISSIVE FOR SELECT TO "fin_rdr_grp" USING (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
+CREATE POLICY "read_accessible_non_deleted" ON "fin"."expenses" AS PERMISSIVE FOR SELECT TO "fin_rdr_grp" USING (owner_user_id = current_setting('ctx.user_id')::uuid AND deleted_at IS NULL);--> statement-breakpoint
+CREATE POLICY "read_accessible_all" ON "fin"."expenses" AS PERMISSIVE FOR SELECT TO "fin_wrtr_grp" USING (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
+CREATE POLICY "insert_own" ON "fin"."expenses" AS PERMISSIVE FOR INSERT TO "fin_wrtr_grp" WITH CHECK (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
+CREATE POLICY "update_accessible" ON "fin"."expenses" AS PERMISSIVE FOR UPDATE TO "fin_wrtr_grp" USING (owner_user_id = current_setting('ctx.user_id')::uuid) WITH CHECK (owner_user_id = current_setting('ctx.user_id')::uuid);--> statement-breakpoint
+CREATE POLICY "audit_read_every_user" ON "fin"."expenses" AS PERMISSIVE FOR SELECT TO "audit_rdr_grp" USING (true);
 
 -- Helper objects, added by tools-schema (schema sync)
 CREATE OR REPLACE FUNCTION "fin"."categories_set_identity"() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
@@ -301,32 +301,48 @@ CREATE OR REPLACE TRIGGER soft_delete BEFORE UPDATE ON "fin"."expenses" FOR EACH
 CREATE OR REPLACE TRIGGER refuse_delete BEFORE DELETE ON "fin"."expenses" FOR EACH ROW EXECUTE FUNCTION sys.refuse_change();
 CREATE OR REPLACE TRIGGER refuse_truncate BEFORE TRUNCATE ON "fin"."expenses" FOR EACH STATEMENT EXECUTE FUNCTION sys.refuse_change();
 CREATE OR REPLACE TRIGGER record_change AFTER INSERT OR UPDATE ON "fin"."expenses" FOR EACH ROW EXECUTE FUNCTION "fin"."expense_record_change"();
-GRANT SELECT ON "fin"."categories" TO "fin_reader";
-GRANT SELECT ON "fin"."categories" TO "fin_writer";
-GRANT SELECT ON "fin"."categories" TO "audit_reader";
-GRANT SELECT ON "fin"."category_changes" TO "audit_reader";
+GRANT SELECT ON "fin"."categories" TO "fin_rdr_grp";
+GRANT SELECT ON "fin"."categories" TO "fin_wrtr_grp";
+GRANT SELECT ON "fin"."categories" TO "audit_rdr_grp";
+GRANT SELECT ON "fin"."category_changes" TO "audit_rdr_grp";
 ALTER TABLE "fin"."expense_changes" FORCE ROW LEVEL SECURITY;
-GRANT SELECT ON "fin"."expense_changes" TO "audit_reader";
-GRANT SELECT ON "fin"."expense_changes" TO "fin_reader";
+GRANT SELECT ON "fin"."expense_changes" TO "audit_rdr_grp";
+GRANT SELECT ON "fin"."expense_changes" TO "fin_rdr_grp";
 ALTER TABLE "fin"."expenses" FORCE ROW LEVEL SECURITY;
-GRANT SELECT ON "fin"."expenses" TO "fin_reader";
-GRANT SELECT ON "fin"."expenses" TO "fin_writer";
-GRANT INSERT ("spent_on") ON "fin"."expenses" TO "fin_writer";
-GRANT INSERT ("description") ON "fin"."expenses" TO "fin_writer";
-GRANT INSERT ("category_id") ON "fin"."expenses" TO "fin_writer";
-GRANT INSERT ("amount") ON "fin"."expenses" TO "fin_writer";
-GRANT UPDATE ("spent_on") ON "fin"."expenses" TO "fin_writer";
-GRANT UPDATE ("description") ON "fin"."expenses" TO "fin_writer";
-GRANT UPDATE ("category_id") ON "fin"."expenses" TO "fin_writer";
-GRANT UPDATE ("amount") ON "fin"."expenses" TO "fin_writer";
-GRANT UPDATE ("deleted_at") ON "fin"."expenses" TO "fin_writer";
-GRANT SELECT ON "fin"."expenses" TO "audit_reader";
-GRANT USAGE ON SCHEMA "fin" TO "audit_reader";
-GRANT USAGE ON SCHEMA "fin" TO "fin_reader";
-GRANT USAGE ON SCHEMA "fin" TO "fin_writer";
-GRANT USAGE ON SCHEMA "sys" TO "audit_reader";
-GRANT USAGE ON SCHEMA "sys" TO "fin_reader";
-GRANT USAGE ON SCHEMA "sys" TO "fin_writer";
+GRANT SELECT ON "fin"."expenses" TO "fin_rdr_grp";
+GRANT SELECT ON "fin"."expenses" TO "fin_wrtr_grp";
+GRANT INSERT ("spent_on") ON "fin"."expenses" TO "fin_wrtr_grp";
+GRANT INSERT ("description") ON "fin"."expenses" TO "fin_wrtr_grp";
+GRANT INSERT ("category_id") ON "fin"."expenses" TO "fin_wrtr_grp";
+GRANT INSERT ("amount") ON "fin"."expenses" TO "fin_wrtr_grp";
+GRANT UPDATE ("spent_on") ON "fin"."expenses" TO "fin_wrtr_grp";
+GRANT UPDATE ("description") ON "fin"."expenses" TO "fin_wrtr_grp";
+GRANT UPDATE ("category_id") ON "fin"."expenses" TO "fin_wrtr_grp";
+GRANT UPDATE ("amount") ON "fin"."expenses" TO "fin_wrtr_grp";
+GRANT UPDATE ("deleted_at") ON "fin"."expenses" TO "fin_wrtr_grp";
+GRANT SELECT ON "fin"."expenses" TO "audit_rdr_grp";
+GRANT SELECT ("deleted_at") ON "iam"."apps" TO "fin_rdr_grp";
+GRANT SELECT ("id") ON "iam"."apps" TO "fin_rdr_grp";
+GRANT SELECT ("deleted_at") ON "iam"."apps" TO "fin_wrtr_grp";
+GRANT SELECT ("id") ON "iam"."apps" TO "fin_wrtr_grp";
+GRANT SELECT ("display_name") ON "iam"."user_profiles" TO "fin_rdr_grp";
+GRANT SELECT ("user_id") ON "iam"."user_profiles" TO "fin_rdr_grp";
+GRANT SELECT ("display_name") ON "iam"."user_profiles" TO "fin_wrtr_grp";
+GRANT SELECT ("user_id") ON "iam"."user_profiles" TO "fin_wrtr_grp";
+GRANT SELECT ("deleted_at") ON "iam"."users" TO "fin_rdr_grp";
+GRANT SELECT ("id") ON "iam"."users" TO "fin_rdr_grp";
+GRANT SELECT ("kind") ON "iam"."users" TO "fin_rdr_grp";
+GRANT SELECT ("deleted_at") ON "iam"."users" TO "fin_wrtr_grp";
+GRANT SELECT ("id") ON "iam"."users" TO "fin_wrtr_grp";
+GRANT SELECT ("kind") ON "iam"."users" TO "fin_wrtr_grp";
+GRANT USAGE ON SCHEMA "fin" TO "audit_rdr_grp";
+GRANT USAGE ON SCHEMA "fin" TO "fin_rdr_grp";
+GRANT USAGE ON SCHEMA "fin" TO "fin_wrtr_grp";
+GRANT USAGE ON SCHEMA "iam" TO "fin_rdr_grp";
+GRANT USAGE ON SCHEMA "iam" TO "fin_wrtr_grp";
+GRANT USAGE ON SCHEMA "sys" TO "audit_rdr_grp";
+GRANT USAGE ON SCHEMA "sys" TO "fin_rdr_grp";
+GRANT USAGE ON SCHEMA "sys" TO "fin_wrtr_grp";
 
 
 -- Lookup rows for fin.categories, added by tools-schema (schema sync)

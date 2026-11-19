@@ -2,7 +2,9 @@
 
 Decisions: [ADR 0043](../adr/0043-secrets-injected-as-files.md), [ADR 0057](../adr/0057-migration-job-history-and-secrets-layout.md).
 Requirement: spec 011 FR-059. No password is ever committed, written into an image, or put in a URL setting. Files
-live under `SECRETS_DIR`: `<SECRETS_DIR>/admin` and `<SECRETS_DIR>/<tenant>/<login>`.
+live under `SECRETS_DIR`: `<SECRETS_DIR>/admin` and `<SECRETS_DIR>/<tenant>/<base>_lgn`, each tenant login's file
+named by the login without its tenant (`fin_wrtr_lgn` for `local_fin_wrtr_lgn`;
+[ADR 0070](../adr/0070-unit-of-work-orchestrator.md)).
 
 ## Who owns what
 
@@ -23,10 +25,10 @@ live under `SECRETS_DIR`: `<SECRETS_DIR>/admin` and `<SECRETS_DIR>/<tenant>/<log
 flowchart LR
   subgraph store["mock secrets store: .local/secrets/ (gitignored, 0600)"]
     A["admin"]
-    M["local/migrator"]
-    W["local/fin_writer"]
-    R["local/fin_reader"]
-    U["local/audit_reader"]
+    M["local/db_mgrtr_lgn"]
+    W["local/fin_wrtr_lgn"]
+    R["local/fin_rdr_lgn"]
+    U["local/audit_rdr_lgn"]
   end
   INIT["secrets-init (random values, only if missing)"] --> store
   C["Compose postgres (POSTGRES_PASSWORD_FILE)"] -- reads --> A
@@ -38,7 +40,7 @@ flowchart LR
 
 - `secrets-init` (a `platform-db-migrate-app` command, run by `db-up`) writes random values only for missing files,
   with mode `0600`, and never prints one; the folder is gitignored and survives restarts.
-- The layout (`<dir>/admin`, `<dir>/<tenant>/<login>`) is the one a real store would mount.
+- The layout (`<dir>/admin`, `<dir>/<tenant>/<base>_lgn`) is the one a real store would mount.
 - Tests generate random passwords per run: the shared test container keeps its admin password in memory, and
   `createTestTenant` writes each tenant login's password to a mode `0600` file in a temporary folder (removed by
   `drop()`) so tests exercise `passwordFile` too (ADR 0057).
@@ -58,6 +60,29 @@ flowchart LR
 
 - Injection by files is the common pattern (Kubernetes External Secrets or the Secrets Store CSI driver, Vault Agent,
   Docker `secrets:`), so moving to a real store changes only the writer.
-- End state: the store creates short-lived logins per service lease as members of our group roles (`fin_writer`,
-  `fin_reader`, …), so no long-lived password exists. The deployment spec chooses the product.
+- End state: the store creates short-lived logins per service lease as members of our group roles (`fin_wrtr_grp`,
+  `fin_rdr_grp`, …), so no long-lived password exists. The deployment spec chooses the product.
 - Keeping secrets out of code also needs secret scanning before commit and in CI (backlog with #18).
+
+## Terms
+
+- **Tenant, tenant login, group role, login, role base, migration job, ADR, gitleaks:** see
+  [docs/glossary.md](../glossary.md).
+- **`SECRETS_DIR`:** the setting naming the folder that holds every password file.
+- **Password file (`*_PASSWORD_FILE`):** a file holding one login's password; a service's setting names the file,
+  never the value.
+- **Secrets store:** a service that keeps secret values encrypted and controls and logs who reads them (Vault,
+  OpenBao, or a cloud secret manager); the local folder stands in for one (the mock store).
+- **Automation identity:** the account a program, not a person, acts as.
+- **Bootstrap:** creating a tenant's database and logins (`bootstrapTenant`).
+- **Compose:** Docker Compose, which starts the local PostgreSQL container from `compose.yaml`.
+- **Mode `0600`:** file permissions that let only the file's owner read or write it.
+- **Gitignored:** listed in `.gitignore`, so git never tracks or commits it.
+- **Rotation:** replacing a secret's value with a new one.
+- **Kubernetes External Secrets, Secrets Store CSI driver, Vault Agent, Docker `secrets:`:** common tools that copy
+  values from a secrets store into files a running program reads.
+- **Dynamic, short-lived login (lease):** a login the store creates for one service for a limited time and then
+  removes.
+- **Secret scanning:** a check that looks for passwords and keys in files before they are committed or merged.
+- **CI:** continuous integration, the checks that run on every pull request.
+- **FR:** a numbered functional requirement in a spec (`FR-059`).

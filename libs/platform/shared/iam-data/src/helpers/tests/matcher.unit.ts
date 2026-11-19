@@ -1,59 +1,56 @@
-import { getTableConfig, PgDialect, type PgTable } from 'drizzle-orm/pg-core';
-import { bigint, changesOf, column, domain, lookup, numeric, table, text, uuid } from '../index.ts';
+import { getTableConfig, PgDialect, type PgColumnBuilderBase, type PgTable } from 'drizzle-orm/pg-core';
+import { buildersOf, columnOf, columnSpec, generatedDomain, generatedNames, SEEDS } from '../../../tests/functional/support/generated-domain.ts';
+import { bigint, changesOf, column, lookup, table, text, uuid } from '../index.ts';
 import { matchedColumns } from '../matched-columns.ts';
 import { matchColumns, matcher, pgTrgmMatcher, REQUIRED_EXTENSIONS } from '../matcher.ts';
 
-const fxt = domain('fxt');
-const users = table(fxt, 'users', { kind: 'system', users: true, grants: {}, columns: { id: uuid('id').primaryKey() } });
-const labels = lookup(fxt, 'labels', {
-  columns: { id: text('id').primaryKey(), label: column(text('label').notNull(), { rules: { maxLength: 30 } }) },
-  value: 'label',
-  values: [{ key: 'food', value: 'Food' }],
-  grants: {},
-});
-const entries = table(fxt, 'entries', {
-  kind: 'user-data',
-  owner: () => users.id,
-  grants: {},
-  columns: {
-    id: bigint('id', { mode: 'bigint' }).primaryKey().generatedAlwaysAsIdentity(),
-    description: text('description').notNull(),
-    note: text('note'),
-    labelId: text('label_id')
-      .notNull()
-      .references(() => labels.id),
-    tag: column(uuid('tag'), { meta: { role: 'dimension' } }),
-    amount: numeric('amount', { precision: 12, scale: 2 }).notNull(),
-  },
-});
-
 describe('pgTrgmMatcher', () => {
-  it('is the selected matcher', () => {
+  it('is the selected matcher, and needs pg_trgm, which every migration run installs', () => {
     expect(matcher).toBe(pgTrgmMatcher);
-  });
-
-  it('needs pg_trgm, which every migration run installs', () => {
     expect(REQUIRED_EXTENSIONS).toEqual(['pg_trgm']);
   });
-
-  it("puts a GIN trigram index, named after its table and column, among the table's own indexes", () => {
-    const trigram = getTableConfig(entries).indexes.filter((item) => item.config.name?.endsWith('_trgm'));
-    expect(trigram.map((item) => [item.config.name, item.config.method])).toEqual([
-      ['entries_description_trgm', 'gin'],
-      ['entries_note_trgm', 'gin'],
-    ]);
-  });
-
-  it('matches by the similarity operator with the term as a parameter', () => {
-    const query = new PgDialect().sqlToQuery(pgTrgmMatcher.condition(entries.description, '50%_off'));
-    expect(query.sql).toContain('OPERATOR(sys.%) $1');
-    expect(query.params).toEqual(['50%_off']);
-  });
 });
 
-describe('matchColumns', () => {
+describe.each(SEEDS)('a generated table, seed %i', (seed) => {
+  const names = generatedNames(seed);
+  const owner = generatedDomain(names);
+  const schema = owner.domain.name;
+  const label = names.column();
+  const lookupName = names.table();
+  const lookupColumns: Record<string, PgColumnBuilderBase> = { id: text('id').primaryKey(), [label.key]: column(text(label.name).notNull(), { rules: { maxLength: 30 } }) };
+  const lookupTable = lookup(owner.domain, lookupName, { columns: lookupColumns, value: label.key, values: [{ key: names.word(), value: names.word() }], grants: {} });
+
+  // Two own text columns, which the matcher takes; a reference, a uuid dimension, and a measure, which it does not
+  const texts = [columnSpec(names, { type: 'text', notNull: true, listed: false }), columnSpec(names, { type: 'text', notNull: false, listed: false })];
+  const [reference, tag] = [names.column(), names.column()];
+  const measure = columnSpec(names, { type: 'decimal', notNull: true });
+  const ownedName = names.table();
+  const ownedColumns: Record<string, PgColumnBuilderBase> = {
+    id: bigint('id', { mode: 'bigint' }).primaryKey().generatedAlwaysAsIdentity(),
+    ...buildersOf(texts),
+    [reference.key]: text(reference.name)
+      .notNull()
+      .references(() => columnOf(lookupTable, 'id')),
+    [tag.key]: column(uuid(tag.name), { meta: { role: 'dimension' } }),
+    ...buildersOf([measure]),
+  };
+  const owned = table(owner.domain, ownedName, { kind: 'user-data', owner: () => owner.users.id, grants: {}, columns: ownedColumns });
+  const textNames = texts.map((spec) => spec.name);
+
+  it("puts a GIN trigram index, named after its table and column, among the table's own indexes", () => {
+    const trigram = getTableConfig(owned).indexes.filter((item) => item.config.name?.endsWith('_trgm'));
+    expect(trigram.map((item) => [item.config.name, item.config.method])).toEqual(textNames.map((name) => [`${ownedName}_${name}_trgm`, 'gin']));
+  });
+
+  it('matches by the similarity operator with the term as a parameter, its wildcards plain characters', () => {
+    const term = `${names.word()}%_${names.word()}`;
+    const query = new PgDialect().sqlToQuery(pgTrgmMatcher.condition(columnOf(owned, texts[0]?.key ?? ''), term));
+    expect(query.sql).toContain('OPERATOR(sys.%) $1');
+    expect(query.params).toEqual([term]);
+  });
+
   it("keeps the table's own text dimensions only", () => {
-    expect(matchColumns(entries).map((item) => item.name)).toEqual(['description', 'note']);
+    expect(matchColumns(owned).map((item) => item.name)).toEqual(textNames);
   });
 
   it('chooses the columns the table indexes, so a filter and its index never differ', () => {
@@ -61,20 +58,19 @@ describe('matchColumns', () => {
       getTableConfig(defined)
         .indexes.map((item) => item.config.name ?? '')
         .filter((name) => name.endsWith('_trgm'));
-    for (const defined of [users, labels, entries]) {
+    for (const defined of [owner.users, lookupTable, owned]) {
       const { name } = getTableConfig(defined);
       expect(indexed(defined)).toEqual(matchColumns(defined).map((item) => `${name}_${item.name}_trgm`));
     }
   });
-});
 
-describe('matchedColumns', () => {
   it('lists each exported record table with its matched columns, skipping change tables and other values', () => {
-    const exported = { users, labels, entries, entryChanges: changesOf(entries), fxtGroups: ['fxt_reader'] };
+    const usersName = getTableConfig(owner.users).name;
+    const exported = { users: owner.users, lookupTable, owned, ownedChanges: changesOf(owned), groups: [owner.reader] };
     expect(matchedColumns(exported)).toEqual([
-      { table: 'fxt.users', columns: [] },
-      { table: 'fxt.labels', columns: ['label'] },
-      { table: 'fxt.entries', columns: ['description', 'note'] },
+      { table: `${schema}.${usersName}`, columns: [] },
+      { table: `${schema}.${lookupName}`, columns: [label.name] },
+      { table: `${schema}.${ownedName}`, columns: textNames },
     ]);
   });
 });

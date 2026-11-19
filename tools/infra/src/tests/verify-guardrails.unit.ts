@@ -1,6 +1,10 @@
 import type { Budget } from '@aws-sdk/client-budgets';
 import type { AnomalyMonitor, AnomalySubscription } from '@aws-sdk/client-cost-explorer';
-import { verifyGuardrails } from '../verify-guardrails.ts';
+import { BUDGET_CEILING_USD, verifyGuardrails } from '../verify-guardrails.ts';
+
+// The ceiling as the budget API writes amounts, and an amount just over it
+const CEILING = `${BUDGET_CEILING_USD}.0`;
+const OVER = String(BUDGET_CEILING_USD + 5);
 
 // The hand-made guardrails are found or named as missing; nothing is created (contract AWS 1.2, R3-C12, R4-C8)
 const MONITOR_ARN = 'arn:aws:ce::<aws-account-id>:anomalymonitor/abc';
@@ -33,11 +37,11 @@ function reads(budgets: Budget[], monitors: AnomalyMonitor[], subscriptions: Ano
 }
 
 describe('verifyGuardrails', () => {
-  it('passes with a $20 monthly cost budget and a $5 alert on a monitor, naming both', async () => {
-    const result = await verifyGuardrails(reads([budget('20.0')], [monitor], [subscription('5')]));
+  it('passes with a monthly cost budget at the ceiling and a $5 alert on a monitor, naming both', async () => {
+    const result = await verifyGuardrails(reads([budget(CEILING)], [monitor], [subscription('5')]));
     expect(result).toEqual({
       ok: true,
-      lines: ['budget: capstone-monthly (20.0 USD a month)', `anomaly alert: capstone-alerts on ${MONITOR_ARN}`],
+      lines: [`budget: capstone-monthly (${CEILING} USD a month)`, `anomaly alert: capstone-alerts on ${MONITOR_ARN}`],
     });
   });
 
@@ -54,14 +58,14 @@ describe('verifyGuardrails', () => {
   });
 
   it.each<[string, Budget]>([
-    ['over the ceiling', budget('25')],
-    ['not monthly', budget('20', { TimeUnit: 'ANNUALLY' })],
-    ['not a cost budget', budget('20', { BudgetType: 'USAGE' })],
-    ['not in dollars', budget('20', { BudgetLimit: { Amount: '20', Unit: 'GBP' } })],
+    ['over the ceiling', budget(OVER)],
+    ['not monthly', budget(CEILING, { TimeUnit: 'ANNUALLY' })],
+    ['not a cost budget', budget(CEILING, { BudgetType: 'USAGE' })],
+    ['not in dollars', budget(CEILING, { BudgetLimit: { Amount: CEILING, Unit: 'GBP' } })],
   ])('names the budget as missing when the only one is %s', async (_case, only) => {
     const result = await verifyGuardrails(reads([only], [monitor], [subscription('5')]));
     expect(result.ok).toBe(false);
-    expect(result.lines).toContain('missing: a monthly COST budget of at most 20 USD');
+    expect(result.lines).toContain(`missing: a monthly COST budget of at most ${BUDGET_CEILING_USD} USD`);
   });
 
   it.each<[string, AnomalyMonitor[], AnomalySubscription[]]>([
@@ -71,7 +75,7 @@ describe('verifyGuardrails', () => {
     ['an alert on another monitor', [monitor], [subscription('5', { MonitorArnList: ['arn:aws:ce::<aws-account-id>:anomalymonitor/other'] })]],
     ['only a percentage alert', [monitor], [subscription('5', { ThresholdExpression: { Dimensions: { Key: 'ANOMALY_TOTAL_IMPACT_PERCENTAGE', Values: ['5'] } } })]],
   ])('names the anomaly alert as missing with %s', async (_case, monitors, subscriptions) => {
-    const result = await verifyGuardrails(reads([budget('20')], monitors, subscriptions));
+    const result = await verifyGuardrails(reads([budget(CEILING)], monitors, subscriptions));
     expect(result.ok).toBe(false);
     expect(result.lines).toContain('missing: an anomaly alert subscription on a monitor at 5 USD or less');
   });

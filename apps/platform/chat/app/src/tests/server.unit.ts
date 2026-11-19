@@ -2,13 +2,18 @@ import type { Server } from 'node:http';
 import { connect } from 'node:net';
 import { Writable } from 'node:stream';
 import { setTimeout as delay } from 'node:timers/promises';
+import { RequestContextError } from 'platform-shared-iam-data';
 import { createLogger } from 'platform-shared-logging';
+import { DatabaseQueryError } from 'platform-shared-postgres';
 import { captureSpans, type SpanCapture } from 'tools-observability';
 import { ownerFromSetting } from '../api/owner.ts';
 import type { Route } from '../api/router.ts';
 import { createAppServer, DEFAULT_ROUTES, shutdown } from '../server.ts';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+// W3C trace context ids
+const TRACE_ID = /^[0-9a-f]{32}$/;
+const SPAN_ID = /^[0-9a-f]{16}$/;
 
 function captured(): { stream: Writable; lines: () => Record<string, unknown>[] } {
   const chunks: string[] = [];
@@ -70,7 +75,7 @@ describe('app server', () => {
     expect(await response.json()).toEqual({ error: 'invalid_input' });
   });
 
-  it('gives a handler the path parameters and the owner, and sends no CORS headers', async () => {
+  it('gives a handler the path parameters, the owner and the trace ids, and sends no CORS headers', async () => {
     await start([
       {
         method: 'POST',
@@ -82,8 +87,52 @@ describe('app server', () => {
       },
     ]);
     const response = await fetch(`${base}/turns/t%201/refresh`, { method: 'POST', headers: { origin: 'http://other' } });
-    expect(await response.json()).toEqual({ params: { id: 't 1' }, ownerId: 'ada' });
+    expect(await response.json()).toEqual({
+      params: { id: 't 1' },
+      ownerId: 'ada',
+      ids: { traceId: expect.stringMatching(TRACE_ID), spanId: expect.stringMatching(SPAN_ID) },
+    });
     expect(response.headers.get('access-control-allow-origin')).toBeNull();
+  });
+
+  // FR-020: a data error no route handled is logged with the request's trace and its failure fields, never its message
+  describe('a failed data command', () => {
+    const VALUE = 'Lunch with Ada';
+
+    async function failWith(error: Error): Promise<{ status: number; traceId: string | undefined }> {
+      let traceId: string | undefined;
+      await start([
+        {
+          method: 'GET',
+          path: '/failing',
+          handler: (_request, _response, context) => {
+            traceId = context.ids.traceId;
+            throw error;
+          },
+        },
+      ]);
+      const response = await fetch(`${base}/failing`);
+      await response.text();
+      return { status: response.status, traceId };
+    }
+
+    it('logs a failed query with its trace, code and constraint, and answers 500', async () => {
+      const error = new DatabaseQueryError(`invalid input syntax for type uuid: "${VALUE}"`, 'postgres://app@db:5432/demo', { code: '22P02' });
+
+      const { status, traceId } = await failWith(error);
+
+      expect(status).toBe(500);
+      expect(lines()).toContainEqual(
+        expect.objectContaining({ message: 'request failed', traceId, errorName: error.name, errorCode: error.code, constraintName: null }),
+      );
+      expect(JSON.stringify(lines())).not.toContain(VALUE);
+    });
+
+    it('logs a request context error by its class', async () => {
+      const { traceId } = await failWith(new RequestContextError('userId', 'names no current user'));
+
+      expect(lines()).toContainEqual(expect.objectContaining({ message: 'request failed', traceId, errorName: 'RequestContextError', errorCode: null }));
+    });
   });
 
   it('answers an error thrown by a handler with 500 internal and no detail', async () => {

@@ -2,57 +2,235 @@
   "migrations": [
     {
       "file": "0000_create_fin_categories_and_expenses_tables.sql",
-      "sha256": "6d81014d0c2e9b43c4e7dc37f477d74323c3caa374c37dc17dc38928eb665d1c"
+      "sha256": "2324aece25e749fc2680ef14e57f4171114669c7e1ee5fbc8537298e7cb607f8"
+    },
+    {
+      "file": "0001_update_fin_categories_and_expenses_tables_helpers.sql",
+      "sha256": "f45dc4a5b3d51f5f4851a914867fb0a40e53dd71aaa5d60dc3c8dd9ab2184b49"
+    },
+    {
+      "file": "0002_update_fin_expenses_table_helpers.sql",
+      "sha256": "fd43e2119a2eccd55b8eda450c369909a2bbec55a5392635de1076ca77be35a3"
     }
   ],
   "helpers": [
     {
       "key": {
-        "kind": "schema-usage",
-        "schema": "fin",
-        "role": "audit_reader"
+        "kind": "column-grant",
+        "schema": "iam",
+        "table": "apps",
+        "role": "fin_rdr_grp",
+        "privilege": "select",
+        "column": "deleted_at"
       },
-      "sha256": "2035cb375d0a25a0143417d7f9a7e1d74c58ed75f4fddd5ba0446b2fc1a013c0"
+      "sha256": "d2ee68673692d80a0c8a93dcd860c2f8b152e38cceb179f16351ebccb1b4e2b1"
+    },
+    {
+      "key": {
+        "kind": "column-grant",
+        "schema": "iam",
+        "table": "apps",
+        "role": "fin_rdr_grp",
+        "privilege": "select",
+        "column": "id"
+      },
+      "sha256": "79b91fc4e9a7e6ce7d8cacdd939d699384de461160b18481840e9092f270fbf7"
+    },
+    {
+      "key": {
+        "kind": "column-grant",
+        "schema": "iam",
+        "table": "apps",
+        "role": "fin_wrtr_grp",
+        "privilege": "select",
+        "column": "deleted_at"
+      },
+      "sha256": "f1dd0e0f9d76c85d98f4924ca4746beb297b5c2e71533707aff31f8d965ffaa1"
+    },
+    {
+      "key": {
+        "kind": "column-grant",
+        "schema": "iam",
+        "table": "apps",
+        "role": "fin_wrtr_grp",
+        "privilege": "select",
+        "column": "id"
+      },
+      "sha256": "dd279b8d78b7bfa587dc792c63e28903f0e46e66c2d6f66bb79f0ae5bc50bab0"
+    },
+    {
+      "key": {
+        "kind": "column-grant",
+        "schema": "iam",
+        "table": "user_profiles",
+        "role": "fin_rdr_grp",
+        "privilege": "select",
+        "column": "display_name"
+      },
+      "sha256": "105258d8dbd4d0cd6318e7614048e414938fc03d05707c39929d5da9731fcc95"
+    },
+    {
+      "key": {
+        "kind": "column-grant",
+        "schema": "iam",
+        "table": "user_profiles",
+        "role": "fin_rdr_grp",
+        "privilege": "select",
+        "column": "user_id"
+      },
+      "sha256": "e7a38a4091f128489fabe0e56de4b6102332e96bbdf52110a8a6bfb1826975ef"
+    },
+    {
+      "key": {
+        "kind": "column-grant",
+        "schema": "iam",
+        "table": "user_profiles",
+        "role": "fin_wrtr_grp",
+        "privilege": "select",
+        "column": "display_name"
+      },
+      "sha256": "b6d44492a02a24c85df7ff10a2ca67bb72635ce474b1695876946fe28f7f03fb"
+    },
+    {
+      "key": {
+        "kind": "column-grant",
+        "schema": "iam",
+        "table": "user_profiles",
+        "role": "fin_wrtr_grp",
+        "privilege": "select",
+        "column": "user_id"
+      },
+      "sha256": "2db79be0c7ca3809c2fe88ffeadb401b8c28331b8e2d493180d36edd773a6f62"
+    },
+    {
+      "key": {
+        "kind": "column-grant",
+        "schema": "iam",
+        "table": "users",
+        "role": "fin_rdr_grp",
+        "privilege": "select",
+        "column": "deleted_at"
+      },
+      "sha256": "f727bfaea8725f17e117a22a9353e40f63a2a7ba9d9455fd5bec2c608d281be3"
+    },
+    {
+      "key": {
+        "kind": "column-grant",
+        "schema": "iam",
+        "table": "users",
+        "role": "fin_rdr_grp",
+        "privilege": "select",
+        "column": "id"
+      },
+      "sha256": "f55a3d5986026f5988155422f326695cd39a140948e8856bc8aa174361755096"
+    },
+    {
+      "key": {
+        "kind": "column-grant",
+        "schema": "iam",
+        "table": "users",
+        "role": "fin_rdr_grp",
+        "privilege": "select",
+        "column": "kind"
+      },
+      "sha256": "558b87f95ccf5852ff93f428db17c52e3e8bdb7091ed540f24757ea259928ea6"
+    },
+    {
+      "key": {
+        "kind": "column-grant",
+        "schema": "iam",
+        "table": "users",
+        "role": "fin_wrtr_grp",
+        "privilege": "select",
+        "column": "deleted_at"
+      },
+      "sha256": "4f4253206eb310ecf17e249eeb5692a4f2b96fb3203ceece903a08058cd5625d"
+    },
+    {
+      "key": {
+        "kind": "column-grant",
+        "schema": "iam",
+        "table": "users",
+        "role": "fin_wrtr_grp",
+        "privilege": "select",
+        "column": "id"
+      },
+      "sha256": "c75cd0cd392e67d4b22684384bb419a05fbcf415eed67d59039d5fa1b7f6404a"
+    },
+    {
+      "key": {
+        "kind": "column-grant",
+        "schema": "iam",
+        "table": "users",
+        "role": "fin_wrtr_grp",
+        "privilege": "select",
+        "column": "kind"
+      },
+      "sha256": "3a1b879b74d3b269776e9f53d082fdd726d7640b377db7017cc541d04c33a6d3"
     },
     {
       "key": {
         "kind": "schema-usage",
         "schema": "fin",
-        "role": "fin_reader"
+        "role": "audit_rdr_grp"
       },
-      "sha256": "d9bd5988a8c1773f56b9db2f933360ece5b5b33d6f3f6029ddf90148988da9f3"
+      "sha256": "49adb8193240968f39aec82cd4401d9234a6b0375ecd961c2e7c4481cf7a0106"
     },
     {
       "key": {
         "kind": "schema-usage",
         "schema": "fin",
-        "role": "fin_writer"
+        "role": "fin_rdr_grp"
       },
-      "sha256": "6b016846244d02014a66785612f025f47ecafcfa6339f359edc9b8d9f23f2746"
+      "sha256": "32c48cc3b1e9bf772810b5c3a7c61c37d1949daa0dc4b3b8dbd384ebfbd256a2"
+    },
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "fin",
+        "role": "fin_wrtr_grp"
+      },
+      "sha256": "5a80e64b2cfbcded72f5f7e184b75804dc6badd1b7329783708bba3c3f75ebbb"
+    },
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "iam",
+        "role": "fin_rdr_grp"
+      },
+      "sha256": "e8832d276ef09957bd7a96ea39638a72c1f8ce621c8a29138c5bc07faefb7b27"
+    },
+    {
+      "key": {
+        "kind": "schema-usage",
+        "schema": "iam",
+        "role": "fin_wrtr_grp"
+      },
+      "sha256": "58ce15948f2f5712486593a27a1ed1e2f4c155d121c328c5b4bd014ab244f5ad"
     },
     {
       "key": {
         "kind": "schema-usage",
         "schema": "sys",
-        "role": "audit_reader"
+        "role": "audit_rdr_grp"
       },
-      "sha256": "3187da012ebe41852ed8a7b6568ea1e579e85c52a89b8995e84109497bb858a3"
+      "sha256": "a18444bd90d48aab5de379f9771d613f0ecb0c30d933efaa05780161f9641e18"
     },
     {
       "key": {
         "kind": "schema-usage",
         "schema": "sys",
-        "role": "fin_reader"
+        "role": "fin_rdr_grp"
       },
-      "sha256": "825f61d8716cbe7450276e7d463738a591bf6e1d0e02376337c3e5133774f0cf"
+      "sha256": "97d9d3088282808407428f8e75654df804b90bab37ce80e9520accc2842e6544"
     },
     {
       "key": {
         "kind": "schema-usage",
         "schema": "sys",
-        "role": "fin_writer"
+        "role": "fin_wrtr_grp"
       },
-      "sha256": "c44cde391f94e7a6feb35a58bc2899af75002df8021b59cecd18a9f124958602"
+      "sha256": "56af934b1885c5026e8ea55084f6c5b9b44761273ed03af29ef6f1560c406247"
     }
   ],
   "tables": [
@@ -371,7 +549,7 @@
             "schema": "fin",
             "name": "categories_set_updated"
           },
-          "sha256": "5bd318652c5a480a84fe67252013612ca89f6c61361ff322df8999ec9aa4dbc6"
+          "sha256": "bdb60d686df028f9ee8b54ebe772046f1c4d5e594a860f8f4dc907747fc3f14c"
         },
         {
           "key": {
@@ -388,7 +566,7 @@
             "schema": "fin",
             "name": "categories_soft_delete"
           },
-          "sha256": "623d7186e72059bd4b734560604421f400778563de86c4698c9dbccc97ee4260"
+          "sha256": "5c225cc3e05245d5c4949c74e4e85869a2e81c3ebc06cd64ad1d714529a57195"
         },
         {
           "key": {
@@ -422,30 +600,30 @@
             "kind": "table-grant",
             "schema": "fin",
             "table": "categories",
-            "role": "fin_reader",
+            "role": "fin_rdr_grp",
             "privilege": "select"
           },
-          "sha256": "381300616ffc954934b6c2fa2f9e8b59b79ba62a5fddec70410220d33adeb5e4"
+          "sha256": "2905230e5cabb341f866be15ed67deca00788ba86f3edfafd44a41e0d91208a6"
         },
         {
           "key": {
             "kind": "table-grant",
             "schema": "fin",
             "table": "categories",
-            "role": "fin_writer",
+            "role": "fin_wrtr_grp",
             "privilege": "select"
           },
-          "sha256": "9f73c288fd756b1dce3ffdf1d5f81ac1e368f4ee1efb5ad1cc3b6617289e9633"
+          "sha256": "939b52224a753d0091f3064b71cd85bdc8ab5531a04d69d606d9d460d7811617"
         },
         {
           "key": {
             "kind": "table-grant",
             "schema": "fin",
             "table": "categories",
-            "role": "audit_reader",
+            "role": "audit_rdr_grp",
             "privilege": "select"
           },
-          "sha256": "9956ed399aca81012c526af81efdd7efdb9ab0c7bd076a4b6fa277d35dc4889c"
+          "sha256": "81dad01e2a46dde4163af97182bc07190f0e82c82ff71adf812a7b5f0e9c57f2"
         },
         {
           "key": {
@@ -453,7 +631,7 @@
             "schema": "fin",
             "name": "category_record_change"
           },
-          "sha256": "399f6ac45e11dc6c08feb9cc5cf228a0b817c85a0fb0f38531830165a30564bc"
+          "sha256": "59f0095b245a917509d7ada5161b794650499ae8f3679b04f455729fdfb18693"
         },
         {
           "key": {
@@ -744,10 +922,10 @@
             "kind": "table-grant",
             "schema": "fin",
             "table": "category_changes",
-            "role": "audit_reader",
+            "role": "audit_rdr_grp",
             "privilege": "select"
           },
-          "sha256": "cf4ed26e60cad0ab92ce6a5db26660d2c4f6c27509f09be195e67769630e6b83"
+          "sha256": "43f8f262ee6c3fa240fc94f5798a0c23d31d88e2fef29e2e1acb9e9dac1ffcbc"
         }
       ]
     },
@@ -1002,7 +1180,7 @@
             "as": "permissive",
             "for": "select",
             "to": [
-              "audit_reader"
+              "audit_rdr_grp"
             ],
             "using": "true",
             "withCheck": null
@@ -1012,7 +1190,7 @@
             "as": "permissive",
             "for": "insert",
             "to": [
-              "db_migrator"
+              "db_mgrtr_grp"
             ],
             "using": null,
             "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
@@ -1022,7 +1200,7 @@
             "as": "permissive",
             "for": "select",
             "to": [
-              "fin_reader"
+              "fin_rdr_grp"
             ],
             "using": "owner_user_id = current_setting('ctx.user_id')::uuid",
             "withCheck": null
@@ -1062,20 +1240,20 @@
             "kind": "table-grant",
             "schema": "fin",
             "table": "expense_changes",
-            "role": "audit_reader",
+            "role": "audit_rdr_grp",
             "privilege": "select"
           },
-          "sha256": "17e0859bab1854dbd8b9292ed22f0760b663b36b764eaf9cd8ac1645e25e3169"
+          "sha256": "a616cbbeb572f3d86c873a842b7d6c2262dbc8e5e0510859f184c1069f967940"
         },
         {
           "key": {
             "kind": "table-grant",
             "schema": "fin",
             "table": "expense_changes",
-            "role": "fin_reader",
+            "role": "fin_rdr_grp",
             "privilege": "select"
           },
-          "sha256": "744217f465b66e4ee79bd09b0a1d0ddb297029809c7b0072dcedd85b3f21ed03"
+          "sha256": "99a13b5ab90bd519832de3cd81e2017f85db4b095547206540bc45d52bbd39fd"
         }
       ]
     },
@@ -1464,7 +1642,7 @@
             "as": "permissive",
             "for": "select",
             "to": [
-              "audit_reader"
+              "audit_rdr_grp"
             ],
             "using": "true",
             "withCheck": null
@@ -1474,7 +1652,7 @@
             "as": "permissive",
             "for": "insert",
             "to": [
-              "fin_writer"
+              "fin_wrtr_grp"
             ],
             "using": null,
             "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
@@ -1484,7 +1662,7 @@
             "as": "permissive",
             "for": "select",
             "to": [
-              "fin_writer"
+              "fin_wrtr_grp"
             ],
             "using": "owner_user_id = current_setting('ctx.user_id')::uuid",
             "withCheck": null
@@ -1494,7 +1672,7 @@
             "as": "permissive",
             "for": "select",
             "to": [
-              "fin_reader"
+              "fin_rdr_grp"
             ],
             "using": "owner_user_id = current_setting('ctx.user_id')::uuid AND deleted_at IS NULL",
             "withCheck": null
@@ -1504,7 +1682,7 @@
             "as": "permissive",
             "for": "update",
             "to": [
-              "fin_writer"
+              "fin_wrtr_grp"
             ],
             "using": "owner_user_id = current_setting('ctx.user_id')::uuid",
             "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
@@ -1534,9 +1712,26 @@
           "key": {
             "kind": "function",
             "schema": "fin",
+            "name": "expenses_validate"
+          },
+          "sha256": "a4e7273dd83372f146f2a3484e86d69dcdc262781d642697f66c0f7725accbaf"
+        },
+        {
+          "key": {
+            "kind": "trigger",
+            "schema": "fin",
+            "table": "expenses",
+            "name": "validate"
+          },
+          "sha256": "fbf85865b4680091dbc05b442292cd5052d686e733b262e3902dfd43017926c9"
+        },
+        {
+          "key": {
+            "kind": "function",
+            "schema": "fin",
             "name": "expenses_set_updated"
           },
-          "sha256": "21beff91169a435617f6bdf753287e65098841db279b8f94e72f42bcfd199ddd"
+          "sha256": "3b09e46c5d7f3acfa8dfe86cc8fe8ee8a0b99d3c7d6a8052084b4e2ded37d6dd"
         },
         {
           "key": {
@@ -1553,7 +1748,7 @@
             "schema": "fin",
             "name": "expenses_soft_delete"
           },
-          "sha256": "62676e1eba3c3af61cc85eb75cda94d2f6f8a8b1f790b2189a87c338f77d30cc"
+          "sha256": "83c4b4b88fd0fa10fe9bf509eae2cd264b0a6efa9c8a9570a3e18831ef672dde"
         },
         {
           "key": {
@@ -1595,129 +1790,129 @@
             "kind": "table-grant",
             "schema": "fin",
             "table": "expenses",
-            "role": "fin_reader",
+            "role": "fin_rdr_grp",
             "privilege": "select"
           },
-          "sha256": "eec1fbdf4abc01554d445ea0ae3ed6d8d368c5f3be75f52139a8c07e24558dfa"
+          "sha256": "8851fbdb0b98d461d653d4bc16718b77ec624ef6a0fc465ee3adccbf67a70fad"
         },
         {
           "key": {
             "kind": "table-grant",
             "schema": "fin",
             "table": "expenses",
-            "role": "fin_writer",
+            "role": "fin_wrtr_grp",
             "privilege": "select"
           },
-          "sha256": "345a8d09e5134d31ef1e6e2ef813e36f322ed36e63caf153402795e77f5bcc85"
+          "sha256": "c772990516dc365b3de69d74239223f8030908ce22ce5d3032bf0f814314102b"
         },
         {
           "key": {
             "kind": "column-grant",
             "schema": "fin",
             "table": "expenses",
-            "role": "fin_writer",
+            "role": "fin_wrtr_grp",
             "privilege": "insert",
             "column": "spent_on"
           },
-          "sha256": "55848f425d7294ad64ecbfe224a367bfc275943caaf9923c1907e21b852fac3b"
+          "sha256": "34128c6280ccee363600397b4644a6cd4d5462fdcaa164a6d244053fb0dc3b90"
         },
         {
           "key": {
             "kind": "column-grant",
             "schema": "fin",
             "table": "expenses",
-            "role": "fin_writer",
+            "role": "fin_wrtr_grp",
             "privilege": "insert",
             "column": "description"
           },
-          "sha256": "a14d3d97eced8eac31c15231428154897b2684e3ddf9e04bfd94aa6f81575382"
+          "sha256": "5ef969c7b0a114137f1371721b015e7da3ba0547d820c1f620c2a750e3f20aca"
         },
         {
           "key": {
             "kind": "column-grant",
             "schema": "fin",
             "table": "expenses",
-            "role": "fin_writer",
+            "role": "fin_wrtr_grp",
             "privilege": "insert",
             "column": "category_id"
           },
-          "sha256": "ae6dd0b83b0f80e1fe677fbd74b784ec36495eab4e0afb0d4d0ff3736fd99568"
+          "sha256": "38738f8ba71404db7c89a7f1dc2d4243d0b1d7bd31ca80588171de6bcad4a6ea"
         },
         {
           "key": {
             "kind": "column-grant",
             "schema": "fin",
             "table": "expenses",
-            "role": "fin_writer",
+            "role": "fin_wrtr_grp",
             "privilege": "insert",
             "column": "amount"
           },
-          "sha256": "4608af5e59832c958be4cac2b9ce2e6bed9519dc1d58d4a8180e39cc0c4670c7"
+          "sha256": "96cbb615873f37566b61389a2d50d928e71ad19e500b2e64662f5462f666813b"
         },
         {
           "key": {
             "kind": "column-grant",
             "schema": "fin",
             "table": "expenses",
-            "role": "fin_writer",
+            "role": "fin_wrtr_grp",
             "privilege": "update",
             "column": "spent_on"
           },
-          "sha256": "4a27e9b36f08c21cccab0256271d7c3f8fe72230cc43fcbbe2a13445be6594f3"
+          "sha256": "e18286fe295cc72b77f30643630e513e346492bd5a07f1a61f93d1c4544bf5ff"
         },
         {
           "key": {
             "kind": "column-grant",
             "schema": "fin",
             "table": "expenses",
-            "role": "fin_writer",
+            "role": "fin_wrtr_grp",
             "privilege": "update",
             "column": "description"
           },
-          "sha256": "a91426ef2c48e02503ae373e3c455ccb228a6162a66420e0c9eb650ba9c73106"
+          "sha256": "d12cca60ab57ebf657581254b1c1d8bd795986221d4d15cbbd17ee594b7b87a6"
         },
         {
           "key": {
             "kind": "column-grant",
             "schema": "fin",
             "table": "expenses",
-            "role": "fin_writer",
+            "role": "fin_wrtr_grp",
             "privilege": "update",
             "column": "category_id"
           },
-          "sha256": "2aaf1480a1d4e708866cfc0b19cfa3462678aed5647caf4902f49eeaa019fa87"
+          "sha256": "1a2207c31fac92d6c951be369df359980f1779b078597d5642ff74f558b90a29"
         },
         {
           "key": {
             "kind": "column-grant",
             "schema": "fin",
             "table": "expenses",
-            "role": "fin_writer",
+            "role": "fin_wrtr_grp",
             "privilege": "update",
             "column": "amount"
           },
-          "sha256": "c16b47511d1f1d59d04c9b2fca12ba9f14bd779d322e72ef31c97ebc6139c9ab"
+          "sha256": "515aaf37a8d534fe3caa34edc132db283d8ecb79dec1d66f7a9c22f5fd02298d"
         },
         {
           "key": {
             "kind": "column-grant",
             "schema": "fin",
             "table": "expenses",
-            "role": "fin_writer",
+            "role": "fin_wrtr_grp",
             "privilege": "update",
             "column": "deleted_at"
           },
-          "sha256": "bec6724bc94596ee3fa3509376de3063439fa9bedad5cea23bf8586053c4db96"
+          "sha256": "81eb8ec2bd8f1a19cc162f29d132afa3544c26e2e12e5b02aa3a9d7c18af24ac"
         },
         {
           "key": {
             "kind": "table-grant",
             "schema": "fin",
             "table": "expenses",
-            "role": "audit_reader",
+            "role": "audit_rdr_grp",
             "privilege": "select"
           },
-          "sha256": "8537c47f72b80bfc2dfb5f9615313747fe6414502554cdb7cef20cc3329ea461"
+          "sha256": "b9d24311a1b79c195a68ea63de58d9a258f7221d33090eef280345adc5a48bea"
         },
         {
           "key": {
@@ -1725,7 +1920,7 @@
             "schema": "fin",
             "name": "expense_record_change"
           },
-          "sha256": "8173ade0b3000dc2ed6fa94dcabb9d70fdb503bb6531f152afa037d2e320a133"
+          "sha256": "75401b8f866f6fa8e457e13f32c0e7ca2ad5144206bae6225d26da52c27e9ed9"
         },
         {
           "key": {

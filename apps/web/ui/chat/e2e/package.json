@@ -8,11 +8,12 @@
     "lint": "eslint .",
     "typecheck-e2e": "tsc -p tsconfig.json --pretty false",
     "e2e-deploy": "e2e-deploy",
-    "e2e": "playwright test"
+    "e2e": "with-postgres --url-env ADMIN_DATABASE_URL --secrets-dir-env SECRETS_DIR --secret e2e/internal_context --setup 'node ../../../../../dist/apps/platform/db-migrate/app/main.js secrets-init --tenant e2e' --setup 'env TENANT=e2e node ../../../../../dist/apps/platform/db-migrate/app/main.js install' --setup 'env TENANT=e2e node ../../../../../dist/apps/platform/db-migrate/app/main.js seed' -- playwright test",
+    "e2e-real": "with-postgres --url-env ADMIN_DATABASE_URL --secrets-dir-env SECRETS_DIR --secret e2e/internal_context --setup 'node ../../../../../dist/apps/platform/db-migrate/app/main.js secrets-init --tenant e2e' --setup 'env TENANT=e2e node ../../../../../dist/apps/platform/db-migrate/app/main.js install' --setup 'env TENANT=e2e node ../../../../../dist/apps/platform/db-migrate/app/main.js seed' -- playwright test --config playwright.real.config.ts"
   },
   "nx": {
     "tags": ["scope:chat", "type:e2e", "runtime:node"],
-    "implicitDependencies": ["chat-app", "host-app", "platform-chat-app"],
+    "implicitDependencies": ["chat-app", "host-app", "platform-chat-app", "platform-data-mcp-app", "platform-db-migrate-app"],
     "targets": {
       "e2e-deploy": {
         "cache": false,
@@ -24,7 +25,25 @@
         ]
       },
       "e2e": {
-        "dependsOn": ["typecheck-e2e", "e2e-deploy"]
+        "dependsOn": [
+          "typecheck-e2e",
+          "e2e-deploy",
+          {
+            "projects": ["platform-chat-app", "platform-data-mcp-app", "platform-db-migrate-app"],
+            "target": "build"
+          }
+        ]
+      },
+      "e2e-real": {
+        "cache": false,
+        "dependsOn": [
+          "typecheck-e2e",
+          "e2e-deploy",
+          {
+            "projects": ["platform-chat-app", "platform-data-mcp-app", "platform-db-migrate-app"],
+            "target": "build"
+          }
+        ]
       }
     }
   },

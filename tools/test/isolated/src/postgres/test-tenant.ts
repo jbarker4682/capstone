@@ -1,4 +1,4 @@
-import { randomBytes } from 'node:crypto';
+import { randomBytes, randomInt } from 'node:crypto';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -14,28 +14,75 @@ export interface TenantLogin {
 }
 
 /**
+ * An orchestrator the tenant gets (ADR 0070), as `platform-shared-iam-data`'s `orchestrationsOf` gives it: its login
+ * base, its group, and the groups it may switch to.
+ */
+export interface TenantOrchestration {
+  readonly base: string;
+  readonly group: string;
+  readonly members: readonly string[];
+}
+
+/**
  * The caller's bootstrap, e.g. `platform-shared-postgres`'s `bootstrapTenant`: passed in, because a tool project
  * cannot import a platform library.
  */
 export type TenantBootstrap = (
   admin: { url: string },
-  options: { tenant: string; groups: readonly string[]; logins: Record<string, string> },
+  options: {
+    tenant: string;
+    groups: readonly string[];
+    orchestrations: readonly TenantOrchestration[];
+    logins: Record<string, string>;
+  },
 ) => Promise<unknown>;
+
+/**
+ * The caller's role names, e.g. `platform-shared-postgres`'s `tenantRoleNames` (ADR 0070): passed in for the same
+ * reason, so every login name still comes from that one builder.
+ */
+export interface TenantRoleNames {
+  /** The bases of the logins a tenant with these groups gets: the migrator's, then one per group. */
+  loginBases(groups: readonly string[]): readonly string[];
+  /** The tenant's login for a base. */
+  loginName(tenant: string, base: string): string;
+}
 
 export interface TestTenant {
   /** The tenant's database name, also its logins' prefix. */
   readonly name: string;
-  /** `migrator` and one per group; tests connect as these, never as the superuser (spec 011 FR-034). */
+  /**
+   * By login base: the migrator's, one per group, and one per orchestrator; tests connect as these, never as the
+   * superuser (spec 011 FR-034).
+   */
   readonly logins: Readonly<Record<string, TenantLogin>>;
   /** Removes the tenant's database, its logins, and their password files; group roles stay, as on a real server. */
   drop(): Promise<void>;
 }
 
-const MIGRATOR = 'migrator';
+const BASE36 = 36;
+const NAME_DIGITS = 4;
+const NAME_ATTEMPTS = 5;
 
-/** A name no other test file or run uses; only [a-z0-9_], so it needs no quoting in SQL. */
+/** `t` and four base-36 characters: within the tenant rule (ADR 0070), and only [a-z0-9], so no quoting in SQL. */
 export function testTenantName(): string {
-  return `t_${randomBytes(5).toString('hex')}`;
+  return `t${randomInt(BASE36 ** NAME_DIGITS).toString(BASE36).padStart(NAME_DIGITS, '0')}`;
+}
+
+// Bootstrapping skips a database that exists, so a name another test file already holds would be shared silently
+async function unusedTenantName(adminUrl: string): Promise<string> {
+  const client = new Client({ connectionString: adminUrl });
+  await client.connect();
+  try {
+    for (let attempt = 0; attempt < NAME_ATTEMPTS; attempt += 1) {
+      const name = testTenantName();
+      const found = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [name]);
+      if (found.rowCount === 0) return name;
+    }
+  } finally {
+    await client.end();
+  }
+  throw new Error(`no unused test tenant name after ${NAME_ATTEMPTS} attempts`);
 }
 
 /** The admin URL with `login` as its user, `database` as its database, and no password. */
@@ -59,16 +106,22 @@ async function dropAsAdmin(adminUrl: string, tenant: string, logins: readonly st
   }
 }
 
-/** Bootstraps a new tenant in the run's PostgreSQL container, with random passwords kept in files (FR-035). */
+/**
+ * Bootstraps a new tenant in the run's PostgreSQL container, with random passwords kept in files (FR-035), and a login
+ * for each orchestrator given.
+ */
 export async function createTestTenant(options: {
   groups: readonly string[];
+  orchestrations?: readonly TenantOrchestration[];
   bootstrap: TenantBootstrap;
+  names: TenantRoleNames;
 }): Promise<TestTenant> {
   const adminUrl = inject(ADMIN_URL_KEY);
   if (!adminUrl) throw new Error(MISSING_DATABASE_OPTION);
-  const name = testTenantName();
-  const suffixes = [MIGRATOR, ...options.groups];
-  const loginNames = suffixes.map((suffix) => `${name}_${suffix}`);
+  const name = await unusedTenantName(adminUrl);
+  const orchestrations = options.orchestrations ?? [];
+  const bases = options.names.loginBases([...options.groups, ...orchestrations.map(({ group }) => group)]);
+  const loginNames = bases.map((base) => options.names.loginName(name, base));
   const folder = await mkdtemp(join(tmpdir(), `${name}-`));
   const drop = async () => {
     try {
@@ -80,14 +133,14 @@ export async function createTestTenant(options: {
   try {
     const passwords: Record<string, string> = {};
     const logins: Record<string, TenantLogin> = {};
-    for (const suffix of suffixes) {
+    for (const [index, base] of bases.entries()) {
       const password = randomBytes(18).toString('base64url');
-      const passwordFile = join(folder, suffix);
+      const passwordFile = join(folder, base);
       await writeFile(passwordFile, password, { mode: 0o600 });
-      passwords[suffix] = password;
-      logins[suffix] = { url: loginUrl(adminUrl, name, `${name}_${suffix}`), passwordFile };
+      passwords[base] = password;
+      logins[base] = { url: loginUrl(adminUrl, name, loginNames[index] ?? ''), passwordFile };
     }
-    await options.bootstrap({ url: adminUrl }, { tenant: name, groups: options.groups, logins: passwords });
+    await options.bootstrap({ url: adminUrl }, { tenant: name, groups: options.groups, orchestrations, logins: passwords });
     return { name, logins, drop };
   } catch (error) {
     await drop();

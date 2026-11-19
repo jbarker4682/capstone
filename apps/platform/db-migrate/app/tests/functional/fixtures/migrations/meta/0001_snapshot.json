@@ -1,6 +1,6 @@
 {
-  "id": "1e05e712-69c9-439c-8a97-eaac302e4dfd",
-  "prevId": "8850991b-d78c-45b3-ba72-68b331959244",
+  "id": "e8e3911b-ebdd-4be1-942c-ff0d4c2af21b",
+  "prevId": "717d4261-4a5d-46c8-84b9-bf90e4589cfd",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -202,7 +202,7 @@
           "as": "PERMISSIVE",
           "for": "SELECT",
           "to": [
-            "audit_reader"
+            "audit_rdr_grp"
           ],
           "using": "true"
         },
@@ -211,7 +211,7 @@
           "as": "PERMISSIVE",
           "for": "INSERT",
           "to": [
-            "db_migrator"
+            "db_mgrtr_grp"
           ],
           "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
         },
@@ -220,7 +220,7 @@
           "as": "PERMISSIVE",
           "for": "SELECT",
           "to": [
-            "fxt_reader"
+            "fxt_rdr_grp"
           ],
           "using": "owner_user_id = current_setting('ctx.user_id')::uuid"
         }
@@ -507,7 +507,7 @@
           "as": "PERMISSIVE",
           "for": "SELECT",
           "to": [
-            "fxt_reader"
+            "fxt_rdr_grp"
           ],
           "using": "owner_user_id = current_setting('ctx.user_id')::uuid AND deleted_at IS NULL"
         },
@@ -516,7 +516,7 @@
           "as": "PERMISSIVE",
           "for": "SELECT",
           "to": [
-            "fxt_writer"
+            "fxt_wrtr_grp"
           ],
           "using": "owner_user_id = current_setting('ctx.user_id')::uuid"
         },
@@ -525,7 +525,7 @@
           "as": "PERMISSIVE",
           "for": "INSERT",
           "to": [
-            "fxt_writer"
+            "fxt_wrtr_grp"
           ],
           "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
         },
@@ -534,7 +534,7 @@
           "as": "PERMISSIVE",
           "for": "UPDATE",
           "to": [
-            "fxt_writer"
+            "fxt_wrtr_grp"
           ],
           "using": "owner_user_id = current_setting('ctx.user_id')::uuid",
           "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
@@ -544,7 +544,7 @@
           "as": "PERMISSIVE",
           "for": "SELECT",
           "to": [
-            "audit_reader"
+            "audit_rdr_grp"
           ],
           "using": "true"
         }

@@ -5,15 +5,29 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1794341619237,
+      "when": 1794971830664,
       "tag": "0000_create_iam_apps_and_user_profiles_and_users_tables",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1794341634730,
+      "when": 1794971842313,
       "tag": "0001_seed_users_profiles_and_apps",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1794971855136,
+      "tag": "0002_seed_data_mcp_app",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1795003796679,
+      "tag": "0003_update_iam_apps_and_user_profiles_and_users_tables_helpers",
       "breakpoints": true
     }
   ]

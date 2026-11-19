@@ -1,9 +1,8 @@
 import { and, sql, type SQL } from 'drizzle-orm';
+import { QueryRefusedError, type DatasetColumn, type DatasetPlan } from 'platform-shared-iam-data';
 import { matcher } from 'platform-shared-iam-data/schema';
 import type { ColumnType, Filter } from 'runtime-agnostic-shared-data-contracts';
 import { z } from 'zod';
-import type { DatasetColumn, DatasetPlan } from './datasets.ts';
-import { QueryRefusedError } from './errors.ts';
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const DECIMAL = /^-?\d+(\.\d+)?$/;

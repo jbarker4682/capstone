@@ -1,0 +1,27 @@
+{
+  "version": "7",
+  "dialect": "postgresql",
+  "entries": [
+    {
+      "idx": 0,
+      "version": "7",
+      "when": 1794971858386,
+      "tag": "0000_update_chat_5_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1795003796750,
+      "tag": "0001_update_chat_conversations_table_helpers",
+      "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1795043816474,
+      "tag": "0002_create_chat_turn_events_table",
+      "breakpoints": true
+    }
+  ]
+}

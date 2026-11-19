@@ -1,11 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { createServer, type IncomingMessage, type Server } from 'node:http';
 import { finished } from 'node:stream/promises';
+import { failureFields } from 'platform-shared-iam-data';
 import { withRequestContext, type Logger } from 'platform-shared-logging';
 import { inSpan } from 'platform-shared-tracing';
 import { sendJson } from './api/body.ts';
 import type { OwnerOf } from './api/owner.ts';
 import { matchRoute, type Route, type RouteHandler } from './api/router.ts';
+import { traceIds } from './api/trace-ids.ts';
 
 export interface AppServerOptions {
   logger: Logger;
@@ -54,6 +56,9 @@ export function createAppServer({ logger, ownerOf, routes = DEFAULT_ROUTES, flus
     const attributes = { 'http.request.method': method, ...(path !== undefined && { 'url.path': path }) };
     const handled = inSpan(name, { kind: 'server', attributes, parent: request.headers }, (span) => {
       if (span.traceparent !== undefined) response.setHeader(TRACEPARENT_HEADER, span.traceparent);
+      // Inside the span, so they are its ids when tracing runs; made here once, so the catch below names the trace the
+      // route wrote its rows with, tracing off too
+      const ids = traceIds();
       // Everything logged while handling this request carries its ID (research R8)
       return withRequestContext(id, async () => {
         try {
@@ -62,9 +67,10 @@ export function createAppServer({ logger, ownerOf, routes = DEFAULT_ROUTES, flus
           else if (match.kind === 'method-not-allowed') {
             response.setHeader('allow', match.allow.join(', '));
             sendJson(response, 405, { error: 'invalid_input' });
-          } else await match.handler(request, response, { params: match.params, ownerId: ownerOf(request) });
+          } else await match.handler(request, response, { params: match.params, ownerId: ownerOf(request), ids });
         } catch (error) {
-          logger.error('request failed', { error: error instanceof Error ? error.message : String(error) });
+          // A data error no route handled: the failure fields only, since its message may quote a value (FR-020)
+          logger.error('request failed', { traceId: ids.traceId, ...failureFields(error) });
           if (!response.headersSent) sendJson(response, 500, { error: 'internal' });
           // A response that already started cannot carry the error; end it so the client is not left waiting
           else if (!response.writableEnded) response.destroy();

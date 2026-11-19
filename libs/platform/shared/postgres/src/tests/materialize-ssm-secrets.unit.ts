@@ -4,8 +4,11 @@ import { join } from 'node:path';
 import type { GetParametersByPathCommandInput, GetParametersByPathCommandOutput } from '@aws-sdk/client-ssm';
 import { SsmSecretsError } from '../errors.ts';
 import { materializeSsmSecrets, type SendPage } from '../materialize-ssm-secrets.ts';
+import { DB_MIGRATOR_BASE, loginSuffix, roleBase } from '../role-names.ts';
 
 const PREFIX = '/capstone/demo/secrets';
+const MIGRATOR = loginSuffix(DB_MIGRATOR_BASE);
+const WRITER = loginSuffix(roleBase('fin', 'writer'));
 
 function pagesOf(...pages: GetParametersByPathCommandOutput[]) {
   return vi.fn<SendPage>(async (input: GetParametersByPathCommandInput) => {
@@ -41,8 +44,8 @@ describe('materializeSsmSecrets', () => {
     const send = pagesOf(
       page([{ Name: `${PREFIX}/admin`, Value: 'admin-pw' }], '1'),
       page([
-        { Name: `${PREFIX}/demo/migrator`, Value: 'migrator-pw' },
-        { Name: `${PREFIX}/demo/fin_writer`, Value: 'writer-pw' },
+        { Name: `${PREFIX}/demo/${MIGRATOR}`, Value: 'migrator-pw' },
+        { Name: `${PREFIX}/demo/${WRITER}`, Value: 'writer-pw' },
       ]),
     );
 
@@ -52,12 +55,12 @@ describe('materializeSsmSecrets', () => {
     expect(send).toHaveBeenCalledWith({ Path: PREFIX, Recursive: true, WithDecryption: true });
     expect(send).toHaveBeenCalledWith({ Path: PREFIX, Recursive: true, WithDecryption: true, NextToken: '1' });
     expect(readFileSync(join(dir, 'admin'), 'utf8')).toBe('admin-pw\n');
-    expect(readFileSync(join(dir, 'demo', 'migrator'), 'utf8')).toBe('migrator-pw\n');
-    expect(readFileSync(join(dir, 'demo', 'fin_writer'), 'utf8')).toBe('writer-pw\n');
+    expect(readFileSync(join(dir, 'demo', MIGRATOR), 'utf8')).toBe('migrator-pw\n');
+    expect(readFileSync(join(dir, 'demo', WRITER), 'utf8')).toBe('writer-pw\n');
     expect(mode(dir)).toBe(0o700);
     expect(mode(join(dir, 'demo'))).toBe(0o700);
     expect(mode(join(dir, 'admin'))).toBe(0o600);
-    expect(mode(join(dir, 'demo', 'migrator'))).toBe(0o600);
+    expect(mode(join(dir, 'demo', MIGRATOR))).toBe(0o600);
   });
 
   it('overwrites a file left by an earlier run', async () => {
@@ -78,7 +81,14 @@ describe('materializeSsmSecrets', () => {
     expect(send).toHaveBeenCalledWith(expect.objectContaining({ Path: PREFIX }));
   });
 
-  it.each([`${PREFIX}/../escape`, `${PREFIX}/demo/BAD`, `${PREFIX}/demo/a/b`, `${PREFIX}/pg_demo/migrator`, '/elsewhere/admin'])(
+  it.each([
+    `${PREFIX}/../escape`,
+    `${PREFIX}/demo/BAD`,
+    `${PREFIX}/demo/a/b`,
+    `${PREFIX}/pg/${MIGRATOR}`,
+    `${PREFIX}/demo_x/${MIGRATOR}`,
+    '/elsewhere/admin',
+  ])(
     'refuses %s, naming the parameter but never its value',
     async (name) => {
       const send = pagesOf(page([{ Name: name, Value: 'the-secret-value' }]));

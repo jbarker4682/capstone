@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createTestDatabase, type TestDatabase } from 'tools-test-isolated/postgres';
 import {
+  AUDIT_READER,
   createDatabase,
   DatabaseQueryError,
   migrate,
@@ -13,6 +14,7 @@ import {
   type Database,
   type MigrationIdentity,
 } from '../../src/index.ts';
+import { createGroupRoles } from '../../src/bootstrap.ts';
 import { parseValue } from './support/sample-table.ts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/migrations/', import.meta.url));
@@ -35,13 +37,17 @@ let current: Case | undefined;
 let second: Database | undefined;
 
 // Each case gets its own folder and database, so no case sees another's files or history (critique R1-C1). The
-// sys schema is made here as the tenant bootstrap would make it (spec 011 contracts/roles.md step 4).
+// sys schema and the audit group, which migrate() grants to, are made here as the tenant bootstrap would make them
+// (spec 011 contracts/roles.md step 4, ADR 0073). The group is server-wide and test files run in parallel, so it is
+// created through the bootstrap's own helper, which counts a group another file creates at the same moment, in any
+// database, as existing (#231).
 async function newCase(): Promise<Case> {
   const folder = await mkdtemp(join(tmpdir(), 'migrations-'));
   await cp(FIXTURES, folder, { recursive: true });
   testDatabase = await createTestDatabase();
   current = { folder, url: testDatabase.url, db: createDatabase({ url: testDatabase.url }) };
   await current.db.execute(sql`CREATE SCHEMA sys`);
+  await current.db.transaction((tx) => createGroupRoles(tx, [AUDIT_READER]));
   return current;
 }
 
@@ -204,6 +210,17 @@ test('the history row and the rows a migration writes record the identity (spec 
   expect(await db.query(sql`SELECT created_by_user_id::text AS value FROM seeded`, parseValue)).toEqual([
     IDENTITY.userId,
   ]);
+});
+
+test('a first run grants the audit group its reads of the history (ADR 0073)', async () => {
+  const { folder, db } = await newCase();
+  await migrate(db, finIn(folder));
+  const privileges = await db.query(
+    sql`SELECT json_build_object('usage', has_schema_privilege(${AUDIT_READER}, 'sys', 'USAGE'),
+          'select', has_table_privilege(${AUDIT_READER}, 'sys.schema_migrations', 'SELECT')) AS value`,
+    parseValue,
+  );
+  expect(privileges).toEqual([{ usage: true, select: true }]);
 });
 
 test('the extensions are installed into sys before the files run, and a second run keeps them (issue #140)', async () => {

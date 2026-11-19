@@ -1,0 +1,3 @@
+# Raw critique round logs: tens of MB of one-line JSON, tracked in git but skipped by ripgrep and the agents' Grep
+# tools; .agents/hooks/no-raw-runs.sh guards the tools that do not read this file.
+specs/*/critique-runs/

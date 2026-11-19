@@ -1,107 +1,132 @@
-import { changesOf, column, describeDomain, domain, groupsOf, lookup, orderDomains, table, text, uuid } from '../index.ts';
+import type { PgColumnBuilderBase } from 'drizzle-orm/pg-core';
+import { AUDIT_READER, groupName, orchestratorBase, roleBase } from 'platform-shared-postgres';
+import { generatedNames, SEEDS } from '../../../tests/functional/support/generated-domain.ts';
+import { changesOf, column, describeDomain, domain, groupsOf, lookup, orchestrationsOf, orderDomains, table, text, uuid } from '../index.ts';
 
-const idm = domain('idm');
-const users = table(idm, 'users', {
-  kind: 'system',
-  users: true,
-  softDelete: true,
-  grants: {
-    audit_reader: ['select'],
-    pay_reader: [{ select: ['id', 'deletedAt'] }],
-  },
-  columns: { id: uuid('id').primaryKey() },
-});
-const userChanges = changesOf(users);
+describe.each(SEEDS)('generated domains, seed %i', (seed) => {
+  const names = generatedNames(seed);
+  const folder = (name: string) => `/${names.word()}/${name}`;
 
-const pay = domain('pay', { dependsOn: ['idm'] });
-const kinds = lookup(pay, 'kinds', {
-  columns: { id: text('id').primaryKey(), label: text('label').notNull() },
-  value: 'label',
-  values: [{ key: 'card', value: 'Card' }],
-  grants: { pay_reader: ['select'], audit_reader: ['select'] },
-});
-const kindChanges = changesOf(kinds);
-const charges = table(pay, 'charges', {
-  kind: 'user-data',
-  owner: () => users.id,
-  softDelete: true,
-  grants: {
-    pay_reader: ['select'],
-    pay_writer: ['select', 'insert', 'update', 'soft-delete'],
-    audit_reader: ['select'],
-  },
-  columns: {
-    id: text('id').primaryKey(),
-    memo: column(text('memo').notNull(), { meta: { pii: 'possible' } }),
-  },
-});
-const chargeChanges = changesOf(charges);
+  const base = domain(names.domain());
+  const usersName = names.table();
+  const users = table(base, usersName, {
+    kind: 'system',
+    users: true,
+    softDelete: true,
+    grants: { [AUDIT_READER]: ['select'] },
+    columns: { id: uuid('id').primaryKey() },
+  });
+  const userChanges = changesOf(users);
 
-const idmDescriptor = describeDomain(idm, '/migrations/idm', { users, userChanges });
-const payDescriptor = describeDomain(pay, '/migrations/pay', {
-  // Includes users from idm and non-table values to prove describeDomain picks only pay's own record tables
-  users,
-  kinds,
-  kindChanges,
-  charges,
-  chargeChanges,
-  extraConstant: 42,
-});
+  // The dependent domain grants its own group the base columns it reads; the base names no group of a domain that
+  // depends on it (ADR 0073)
+  const dependentName = names.domain();
+  const [reader, writer] = [groupName(roleBase(dependentName, 'reader')), groupName(roleBase(dependentName, 'writer'))];
+  const dependent = domain(dependentName, { dependsOn: [base.name], reads: { [reader]: [{ table: users, select: ['id', 'deletedAt'] }] } });
+  const label = names.column();
+  const lookupName = names.table();
+  const lookupColumns: Record<string, PgColumnBuilderBase> = { id: text('id').primaryKey(), [label.key]: text(label.name).notNull() };
+  const lookupTable = lookup(dependent, lookupName, {
+    columns: lookupColumns,
+    value: label.key,
+    values: [{ key: names.word(), value: names.word() }],
+    grants: { [reader]: ['select'], [AUDIT_READER]: ['select'] },
+  });
+  const dimension = names.column();
+  const ownedName = names.table();
+  const ownedColumns: Record<string, PgColumnBuilderBase> = { id: text('id').primaryKey(), [dimension.key]: column(text(dimension.name).notNull(), { meta: { pii: 'possible' } }) };
+  const owned = table(dependent, ownedName, {
+    kind: 'user-data',
+    owner: () => users.id,
+    softDelete: true,
+    grants: { [reader]: ['select'], [writer]: ['select', 'insert', 'update', 'soft-delete'], [AUDIT_READER]: ['select'] },
+    columns: ownedColumns,
+  });
 
-describe('describeDomain', () => {
-  it('derives name, dependsOn, migrations, sorted groups, user-data tables, and matched columns from exported record tables', () => {
-    expect(idmDescriptor).toEqual({
-      name: 'idm',
-      dependsOn: [],
-      migrations: '/migrations/idm',
-      groups: ['audit_reader', 'pay_reader'],
-      userDataTables: [],
-      matchedColumns: [{ table: 'idm.users', columns: [] }],
+  const [baseFolder, dependentFolder] = [folder(base.name), folder(dependentName)];
+  const baseDescriptor = describeDomain(base, baseFolder, { users, userChanges });
+  const dependentDescriptor = describeDomain(dependent, dependentFolder, {
+    // The base's users and a value that is no table, to show describeDomain picks only the domain's own record tables
+    users,
+    lookupTable,
+    lookupChanges: changesOf(lookupTable),
+    owned,
+    ownedChanges: changesOf(owned),
+    extraConstant: names.random.int(0, 99),
+  });
+
+  describe('describeDomain', () => {
+    it('derives name, dependsOn, migrations, sorted groups, user-data tables, and matched columns from exported record tables', () => {
+      expect(baseDescriptor).toEqual({
+        name: base.name,
+        dependsOn: [],
+        migrations: baseFolder,
+        groups: [AUDIT_READER],
+        writeGroups: [],
+        userDataTables: [],
+        matchedColumns: [{ table: `${base.name}.${usersName}`, columns: [] }],
+      });
+      expect(dependentDescriptor).toEqual({
+        name: dependentName,
+        dependsOn: [base.name],
+        migrations: dependentFolder,
+        groups: [AUDIT_READER, reader, writer].sort(),
+        writeGroups: [writer],
+        userDataTables: [`${dependentName}.${ownedName}`],
+        matchedColumns: [
+          { table: `${dependentName}.${lookupName}`, columns: [label.name] },
+          { table: `${dependentName}.${ownedName}`, columns: [dimension.name] },
+        ],
+      });
     });
-    expect(payDescriptor).toEqual({
-      name: 'pay',
-      dependsOn: ['idm'],
-      migrations: '/migrations/pay',
-      groups: ['audit_reader', 'pay_reader', 'pay_writer'],
-      userDataTables: ['pay.charges'],
-      matchedColumns: [
-        { table: 'pay.kinds', columns: ['label'] },
-        { table: 'pay.charges', columns: ['memo'] },
-      ],
+  });
+
+  describe('groupsOf', () => {
+    it('returns the sorted deduplicated union of group roles across descriptors', () => {
+      expect(groupsOf([dependentDescriptor, baseDescriptor])).toEqual([AUDIT_READER, reader, writer].sort());
     });
   });
-});
 
-describe('groupsOf', () => {
-  it('returns the sorted deduplicated union of group roles across descriptors', () => {
-    expect(groupsOf([payDescriptor, idmDescriptor])).toEqual(['audit_reader', 'pay_reader', 'pay_writer']);
-  });
-});
+  describe('orchestrationsOf', () => {
+    it('names the group for a set of domains, whose members are the write groups of those domains', () => {
+      const orchestrator = orchestratorBase([dependentName, base.name]);
+      expect(orchestrationsOf([baseDescriptor, dependentDescriptor], [[dependentName, base.name]])).toEqual([
+        { base: orchestrator, group: groupName(orchestrator), members: [...baseDescriptor.writeGroups, ...dependentDescriptor.writeGroups].sort() },
+      ]);
+    });
 
-describe('orderDomains', () => {
-  const rpt = describeDomain(domain('rpt', { dependsOn: ['idm', 'pay'] }), '/migrations/rpt', {});
-
-  it('orders domains so every dependency precedes the domain that depends on it regardless of input order', () => {
-    expect(orderDomains([rpt, payDescriptor, idmDescriptor]).map((item) => item.name)).toEqual(['idm', 'pay', 'rpt']);
-    expect(orderDomains([idmDescriptor, payDescriptor, rpt]).map((item) => item.name)).toEqual(['idm', 'pay', 'rpt']);
-  });
-
-  it('refuses an unknown dependency', () => {
-    expect(() => orderDomains([payDescriptor])).toThrow(
-      new TypeError('domain pay depends on unknown domain idm'),
-    );
+    it('refuses a domain it was not given, and a set of fewer than two domains', () => {
+      expect(() => orchestrationsOf([dependentDescriptor], [[dependentName, base.name]])).toThrow(new TypeError(`orchestration names unknown domain ${base.name}`));
+      expect(() => orchestrationsOf([dependentDescriptor], [[dependentName]])).toThrow(TypeError);
+    });
   });
 
-  it('refuses a self-dependency cycle and a multi-domain cycle', () => {
-    const self = describeDomain(domain('slf', { dependsOn: ['slf'] }), '/migrations/slf', {});
-    expect(() => orderDomains([self])).toThrow(new TypeError('domain dependency cycle involving slf'));
+  describe('orderDomains', () => {
+    const topName = names.domain();
+    const top = describeDomain(domain(topName, { dependsOn: [base.name, dependentName] }), folder(topName), {});
 
-    const one = describeDomain(domain('one', { dependsOn: ['two'] }), '/migrations/one', {});
-    const two = describeDomain(domain('two', { dependsOn: ['one'] }), '/migrations/two', {});
-    expect(() => orderDomains([one, two])).toThrow(new TypeError('domain dependency cycle involving one'));
-  });
+    it('orders domains so every dependency precedes the domain that depends on it regardless of input order', () => {
+      const expected = [base.name, dependentName, topName];
+      expect(orderDomains([top, dependentDescriptor, baseDescriptor]).map((item) => item.name)).toEqual(expected);
+      expect(orderDomains([baseDescriptor, dependentDescriptor, top]).map((item) => item.name)).toEqual(expected);
+    });
 
-  it('refuses duplicate domain names', () => {
-    expect(() => orderDomains([idmDescriptor, idmDescriptor])).toThrow(new TypeError('duplicate domain idm'));
+    it('refuses an unknown dependency', () => {
+      expect(() => orderDomains([dependentDescriptor])).toThrow(new TypeError(`domain ${dependentName} depends on unknown domain ${base.name}`));
+    });
+
+    it('refuses a self-dependency cycle and a multi-domain cycle', () => {
+      const selfName = names.domain();
+      const self = describeDomain(domain(selfName, { dependsOn: [selfName] }), folder(selfName), {});
+      expect(() => orderDomains([self])).toThrow(new TypeError(`domain dependency cycle involving ${selfName}`));
+      const [oneName, twoName] = [names.domain(), names.domain()];
+      const one = describeDomain(domain(oneName, { dependsOn: [twoName] }), folder(oneName), {});
+      const two = describeDomain(domain(twoName, { dependsOn: [oneName] }), folder(twoName), {});
+      expect(() => orderDomains([one, two])).toThrow(new TypeError(`domain dependency cycle involving ${oneName}`));
+    });
+
+    it('refuses duplicate domain names', () => {
+      expect(() => orderDomains([baseDescriptor, baseDescriptor])).toThrow(new TypeError(`duplicate domain ${base.name}`));
+    });
   });
 });

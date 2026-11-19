@@ -3,6 +3,6 @@
   "compilerOptions": {
     "tsBuildInfoFile": ".out-tsc/tsconfig.functional.tsbuildinfo"
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx", "tests/functional/**/*.ts", "tests/functional/**/*.tsx"],
+  "include": ["src/**/*.ts", "src/**/*.tsx", "tests/functional/**/*.ts", "tests/functional/**/*.tsx", "tests/support/**/*.ts"],
   "exclude": ["src/**/*.unit.ts", "src/**/*.unit.tsx"]
 }

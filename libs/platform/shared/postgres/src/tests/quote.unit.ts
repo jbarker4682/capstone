@@ -18,7 +18,7 @@ describe('quoteLiteral', () => {
 
 describe('quoteIdent', () => {
   it.each([
-    ['plain', 'acme_fin_reader', '"acme_fin_reader"'],
+    ['plain', 'acme_fin_rdr_lgn', '"acme_fin_rdr_lgn"'],
     ['a double quote', 'a"b', '"a""b"'],
   ])('quotes %s', (_label, name, quoted) => {
     expect(quoteIdent(name)).toBe(quoted);

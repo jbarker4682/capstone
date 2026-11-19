@@ -5,6 +5,11 @@ export interface RequestContext {
   params: Readonly<Record<string, string>>;
   /** Whose data the request may touch (FR-016). */
   ownerId: string;
+  /**
+   * The request's trace ids, made once by the server: every row the request writes, and every line it logs, a failure
+   * included, carries the same trace (FR-020).
+   */
+  ids: { readonly traceId: string; readonly spanId: string };
 }
 
 export type RouteHandler = (

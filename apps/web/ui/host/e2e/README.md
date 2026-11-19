@@ -40,8 +40,9 @@ the same id can be looked up in CloudWatch Logs and Transaction Search afterward
   ```
 
 - **Local:** without it, it serves the test CDN on port 4350 with `/api/chat` forwarded to the chat API, started
-  from its build on port 4372 (its own port, so it never meets a chat API `lhci` left running). The API's database
-  and model addresses point nowhere: health and the trace relay need neither.
+  from its build on port 4372 (its own port, so it never meets a chat API `lhci` left running). The API's settings
+  point nowhere, as `lhci` passes them: database, data service and model addresses nothing listens on, and password
+  and signing key files that do not exist. Health and the trace relay need none of them.
 
   ```bash
   pnpm nx run host-e2e:smoke-local
@@ -74,14 +75,20 @@ Rows in [docs/competencies.md](../../../../../docs/competencies.md); diagrams: t
 its own yet, #14).
 
 - Implemented:
-  - E2e through the deployed host, with test micro-frontends: Built.
-  - Lighthouse CI lab gate (accessibility 1.0, layout shift) on the host and chat pages: Built.
+  - E2e through the deployed host, with test micro-frontends: Built. Diagram: the host app's "How it works". Row:
+    "E2e through the deployed host" in [10. Testing](../../../../../docs/competencies.md#10-testing).
+  - Lighthouse CI lab gate (accessibility 1.0, layout shift) on the host and chat pages: Built. Diagram: the
+    overview. Row: the same name in [9. Performance and cost](../../../../../docs/competencies.md#9-performance-and-cost).
   - Smoke test of the host, the chat micro-frontend, the registry and the chat API, runnable against the local test
-    CDN (`smoke-local`): Built (spec 013 Phase 5).
+    CDN (`smoke-local`): Built (spec 013 Phase 5). Diagram: the overview. Row: "Post-deploy smoke test against the
+    live environment" in [6. Reliability (SRE)](../../../../../docs/competencies.md#6-reliability-sre).
   - Post-deploy smoke test against the live environment: Built; 5 of 5 on the live site in T030 (2026-11-13).
+    Diagram: the overview. Row: the same name in
+    [6. Reliability (SRE)](../../../../../docs/competencies.md#6-reliability-sre).
   - The smoke test run by `deploy.yml` after every deploy, with the snapshot restored when it fails: Built (spec 013);
     first passes in deploy runs 43466627004 (attempt 3) and 43477875504; the restore has not had to run yet
-    ([ADR 0065](../../../../../docs/adr/0065-github-actions-ci-and-cd.md)).
+    ([ADR 0065](../../../../../docs/adr/0065-github-actions-ci-and-cd.md)). Diagram: the overview. Row: "Deploy the
+    CDK stacks from GitHub Actions through OIDC" in [5. Cloud, CI and CD](../../../../../docs/competencies.md#5-cloud-ci-and-cd).
 - Planned: nothing open for this project.
 
 ## Terms
@@ -95,5 +102,5 @@ its own yet, #14).
   sign a POST to the chat Lambda's URL.
 - **WCAG 2.2 AA:** the web accessibility standard level the tests check with axe.
 - **Smoke test, pre-release snapshot, stack outputs, deploy workflow, micro-frontend, registry, host app, Lighthouse
-  CI (LHCI), trace ID, `traceparent`, Transaction Search, CloudFront, OAC:** see
+  CI (LHCI), trace ID, `traceparent`, Transaction Search, CloudFront, OAC, CDK, OIDC:** see
   [docs/glossary.md](../../../../../docs/glossary.md).

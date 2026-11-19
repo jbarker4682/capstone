@@ -1,14 +1,13 @@
 import { randomUUID } from 'node:crypto';
 import { sql, type SQL } from 'drizzle-orm';
 import { QueryBuilder } from 'drizzle-orm/pg-core';
+import { asText, QueryRefusedError, rawRow, rowFields, toRow, type DatasetPlan } from 'platform-shared-iam-data';
 import { run, type Queryable } from 'platform-shared-postgres';
 import { datasetQuery, type RowsResult } from 'runtime-agnostic-shared-data-contracts';
 import { z, type ZodType } from 'zod';
-import { datasetNames, datasetPlan, type DatasetPlan } from './datasets.ts';
-import { QueryRefusedError } from './errors.ts';
+import { datasetNames, datasetPlan } from './datasets.ts';
 import { columnFor, whereClause } from './filters.ts';
 import { checkPageSize, decodeCursor, encodeCursor, keysetCondition, MAX_PAGE_SIZE, orderBy, queryHash, type OrderTerm } from './paging.ts';
-import { asText, rawRow, rowFields, toRow } from './row-by-key.ts';
 
 export interface ReadOptions {
   /** Caps `page.size`; default 200 (contracts/data-access.md). */

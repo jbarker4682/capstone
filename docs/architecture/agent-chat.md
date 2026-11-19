@@ -19,20 +19,25 @@ flowchart LR
   subgraph host["platform-chat-app (agent host)"]
     API["HTTP API"]
     LOOP["agent loop"]
+    MC["ModelClient, adapter chosen by MODEL_PROVIDER"]
   end
-  O["Ollama + Qwen (model)"]
+  O["Ollama + Qwen (local runs, e2e)"]
+  B["Amazon Bedrock + Claude Haiku 5.5 (AWS)"]
   MCP["platform-data-mcp-app (read-only MCP tools, spec 012)"]
-  CTX["platform-shared-iam-data: withDataContext"]
+  CTX["platform-shared-iam-data: withDataContext, withUnitOfWork"]
   FIN["platform-shared-fin-data"]
   PG[("tenant database (PostgreSQL)")]
 
   P -- "question" --> API
   API --> LOOP
-  LOOP <-- "phase 1: tool calls / phase 2: presentation plan" --> O
+  LOOP <-- "phase 1: tool calls / phase 2: presentation plan" --> MC
+  MC -- "ollama-lib" --> O
+  MC -- "platform-shared-bedrock: Converse API" --> B
   LOOP -- "MCP call + user, trace headers" --> MCP
-  MCP -- "model path, fin_reader login" --> CTX
-  P -- "add expense (user command)" --> API
-  API -- "user path, fin_writer login" --> CTX
+  MCP -- "model path, fin_rdr_lgn login" --> CTX
+  MCP -- "full result to the host, its shape only to the model" --> LOOP
+  P -- "a Form's submit or cancel (user command)" --> API
+  API -- "user path, chat_fin_orc_lgn login:<br/>one unit of work, the action and its turn event" --> CTX
   CTX --> FIN
   FIN -- "Drizzle query objects only" --> PG
   LOOP -- "result envelope + plan" --> API
@@ -41,12 +46,22 @@ flowchart LR
 
 - **Model path** (read only): the agent host offers the model the tools that `platform-data-mcp-app` generates from
   the schema metadata. The model chooses tools and arguments; the MCP server validates them against the metadata and
-  runs them through the `fin` library with a read-only login. Then one final call, with no tools, returns the
-  presentation plan (which components show which result ids).
-- **User path** (writes): commands such as "add expense" go from the page to `platform-chat-app` and straight to the
-  `fin` library with the writer login. The model has no route to a write.
+  runs them through the `fin` library with a read-only login. The model reads each result's shape only (its id,
+  kind, columns and row count), never a row value; the host renders the rows from the full result (#222). Then one
+  final call, with no tools, returns the presentation plan (which components show which result ids, and which
+  published action a `Form` offers).
+- **User path** (writes): a Form's submit goes from the page to `platform-chat-app`, which runs the published action
+  and a turn event recording it in one unit of work on the chat and fin orchestrator's login, each write under its
+  own domain's writer group ([0070](../adr/0070-unit-of-work-orchestrator.md),
+  [0069](../adr/0069-action-driven-forms-and-turn-events.md)). A cancel records the turn event alone. The model has
+  no route to a write.
 - Both paths open a request context first (`withDataContext`: user, app, app version, trace), so the database
   fills identity columns, applies row-level security, and writes change records with the trace.
+- **Model:** the agent loop calls the model through `ModelClient` (`runtime-agnostic-shared-model-contracts`), and
+  the chat service picks the adapter by `MODEL_PROVIDER`: `ollama-lib` for local runs and the e2e suites (`fake` is
+  the same adapter against `tools-test-e2e`'s fake-ollama), `platform-shared-bedrock` on AWS, where the stack grants
+  Bedrock only when `bedrockEnabled` is set ([0068](../adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md),
+  [0076](../adr/0076-one-model-client-with-ollama-and-bedrock-adapters.md)).
 
 ## Tables in a tenant database
 
@@ -66,6 +81,13 @@ erDiagram
   iam_apps ||..o{ fin_expenses : "created_by_app_id (value, no FK)"
   fin_categories ||--o{ fin_expenses : "category_id (FK)"
   fin_expenses ||--o{ fin_expense_changes : "expense_id (FK)"
+  iam_users ||--o{ chat_conversations : "owner_user_id (FK)"
+  chat_conversations ||--o{ chat_turns : "conversation_id (FK)"
+  chat_turns ||--o{ chat_agent_steps : "turn_id (FK)"
+  chat_agent_steps ||--o{ chat_tool_calls : "agent_step_id (FK)"
+  chat_turns ||--o{ chat_tool_calls : "turn_id (FK)"
+  chat_turns ||--o{ chat_turn_results : "turn_id (FK)"
+  chat_turns ||--o{ chat_turn_events : "turn_id (FK)"
   sys_schema_migrations["sys.schema_migrations"] {
     text domain PK
     integer version PK
@@ -121,17 +143,94 @@ erDiagram
     text span_id "16 hex, when set"
     timestamptz created_at "plus identity"
   }
+  chat_conversations["chat.conversations"] {
+    uuid id PK
+    uuid owner_user_id FK
+    text title "pii possible"
+    text title_source "agent or prompt"
+    timestamptz created_at "plus identity, update, soft delete"
+  }
+  chat_turns["chat.turns"] {
+    uuid id PK "also the A2UI surface id"
+    uuid conversation_id FK
+    text prompt "pii possible"
+    text status "answered, refused, failed, timed_out, aborted"
+    text reason
+    text section_title "pii possible"
+    jsonb presentation_plan
+    jsonb messages "the A2UI messages"
+    text trace_id
+    timestamptz created_at "plus identity, append-only"
+  }
+  chat_agent_steps["chat.agent_steps"] {
+    uuid id PK
+    uuid turn_id FK
+    integer step_number
+    text provider "ollama, bedrock or fake"
+    text model
+    jsonb messages_sent
+    text raw_reply "pii possible"
+    jsonb tool_calls_requested
+    text validation_outcome "valid, invalid, error, timeout"
+    jsonb validation_errors
+    integer duration_ms
+    text trace_id
+    text span_id
+    timestamptz created_at "plus identity, append-only"
+  }
+  chat_tool_calls["chat.tool_calls"] {
+    uuid id PK
+    uuid agent_step_id FK
+    uuid turn_id FK
+    text tool_name
+    jsonb arguments
+    text outcome "ok, refused, error"
+    text result_id
+    text error_code
+    integer duration_ms
+    text trace_id
+    text span_id
+    timestamptz created_at "plus identity, append-only"
+  }
+  chat_turn_results["chat.turn_results"] {
+    uuid id PK
+    uuid turn_id FK "unique with result_id"
+    text result_id
+    text reason "answer"
+    jsonb tool_result "the snapshot shown"
+    text fingerprint "64 hex"
+    timestamptz as_of
+    text trace_id
+    text span_id
+    timestamptz created_at "plus identity, append-only"
+  }
+  chat_turn_events["chat.turn_events"] {
+    uuid id PK
+    uuid turn_id FK "unique with component_id"
+    text component_id
+    text kind "submitted or cancelled"
+    text action_name
+    jsonb payload "values sent, pii possible"
+    text trace_id
+    text span_id
+    timestamptz created_at "plus identity, append-only"
+  }
 ```
 
 - Business tables hold only opaque user ids. A user's display name lives in `iam.user_profiles`, marked personal in
   the metadata ([0048](../adr/0048-column-roles-and-value-resolution.md)).
-- Not drawn: every table except change and `sys` tables also has a generated `<record>_changes` table (here only
-  `fin.expense_changes` is shown); each change row carries its event's `trace_id` and `span_id`, the link to the log
+- Not drawn: every table except change, `sys` and append-only tables also has a generated `<record>_changes` table
+  (here only `fin.expense_changes` is shown; `chat.conversations` has `chat.conversation_changes`); each change row
+  carries its event's `trace_id` and `span_id`, the link to the log
   store, and `sys.schema_migrations` rows carry the run's `trace_id`
   ([0039](../adr/0039-identity-history-and-log-links.md)).
 - Nothing is trimmed or hard-deleted: removal is a soft delete, and change tables are append-only, written only by
   triggers in the same transaction ([0039](../adr/0039-identity-history-and-log-links.md)).
-- Spec 012 adds the `chat` schema, which refers only to `iam`, never to `fin`.
+- The `chat` schema (spec 012, `platform-shared-chat-data`) refers only to `iam`, never to `fin`. Every chat table
+  also has `owner_user_id` and `created_by_user_id`, foreign keys to `iam.users`, drawn here for conversations only.
+  The turn tables are append-only ([0067](../adr/0067-append-only-user-data-tables.md)): a turn is inserted once at
+  its final status with its steps, tool calls and results in one transaction, and a turn event later, when the user
+  submits or cancels its Form ([0069](../adr/0069-action-driven-forms-and-turn-events.md)).
 
 ## Project dependencies
 
@@ -140,38 +239,63 @@ erDiagram
 ```mermaid
 flowchart TD
   chat["platform-chat-app"]
-  mcp["platform-data-mcp-app (spec 012)"]
+  mcp["platform-data-mcp-app"]
   migrate["platform-db-migrate-app"]
   audit["platform-audit-app"]
+  chatdata["platform-shared-chat-data"]
   fin["platform-shared-fin-data"]
   iam["platform-shared-iam-data"]
   pg["platform-shared-postgres"]
   dc["runtime-agnostic-shared-data-contracts"]
+  ollama["ollama-lib"]
+  bedrock["platform-shared-bedrock"]
+  mc["runtime-agnostic-shared-model-contracts"]
   schema["tools-schema"]
 
-  chat -- "(spec 012)" --> fin
-  chat -- "(spec 012)" --> iam
+  chat --> chatdata
+  chat --> fin
+  chat --> iam
+  chat --> pg
+  chat --> dc
+  chat --> ollama
+  chat --> bedrock
+  chat --> mc
   mcp --> fin
   mcp --> iam
+  mcp --> pg
+  mcp --> dc
+  migrate --> chatdata
   migrate --> fin
   migrate --> iam
   migrate --> pg
+  audit --> chatdata
   audit --> fin
   audit --> iam
   audit --> pg
+  chatdata --> iam
+  chatdata --> pg
+  chatdata --> dc
   fin --> iam
   fin --> pg
   fin --> dc
   iam --> pg
   iam --> dc
+  ollama --> mc
+  bedrock --> mc
   schema -. "generates migrations + ERD (schema sync)" .-> fin
   schema -. "generates migrations + ERD" .-> iam
+  schema -. "generates migrations + ERD" .-> chatdata
 ```
+
+Every dependency between the projects drawn, as `pnpm nx graph` lists it; logging, tracing, telemetry, the chat and
+telemetry contracts and the tools projects other than `tools-schema` are left out. The two model adapters,
+`ollama-lib` and `platform-shared-bedrock`, implement `ModelClient` from `runtime-agnostic-shared-model-contracts`.
 
 Each service holds only the logins it needs: the migration job the migrator ([0040](../adr/0040-migration-job.md)),
 the audit app the audit reader ([0038](../adr/0038-roles-and-row-level-security.md)), and, from spec 012, the chat app
-the `fin` writer and the MCP server the `fin` reader. `tools-schema` is tooling: it runs from the domain libraries'
-scripts and is never imported by them.
+the `chat` writer, the `fin` reader (read-only) and the chat and fin orchestrator, through which alone it writes
+`fin` rows (#222, [0070](../adr/0070-unit-of-work-orchestrator.md)), and the MCP server the `fin` reader.
+`tools-schema` is tooling: it runs from the domain libraries' scripts and is never imported by them.
 
 ## Superseded design
 
@@ -269,3 +393,31 @@ erDiagram
   `expense_changes.before` and `after` hold whole expenses, so history is never recomputed.
 - `expense_changes` has no foreign keys, so its records outlive any later removal; a trigger refuses updates and
   deletes.
+
+## Terms
+
+- **Agent loop, MCP (Model Context Protocol), A2UI, presentation plan, tool call, signed internal context, tenant,
+  login, group role, change table and change event, soft delete, RLS, migration, migration job,
+  schema-sync, trace, trace ID, span, ADR, unit of work, orchestrator, published action, turn event, shape-only
+  reply, `ModelClient`, Converse API, Amazon Bedrock, fake-ollama, append-only table:** see
+  [docs/glossary.md](../glossary.md).
+- **`MODEL_PROVIDER`:** the chat service setting that picks the model adapter: `ollama` (the default), `fake` (the
+  Ollama adapter against a stand-in) or `bedrock`.
+- **Claude Haiku 5.5:** the Anthropic model the chat service calls on Bedrock.
+- **`bedrockEnabled`:** the CDK context flag (`-c bedrockEnabled=true`) that grants the chat function Bedrock; off by
+  default.
+- **Agent host:** the service that runs the agent loop and offers the model its tools (`platform-chat-app`).
+- **Model path, user path:** the two ways a request reaches the data: the model's read-only tool calls, and the
+  user's own commands, the only writes.
+- **Request context (`withDataContext`):** who acts, from which app and version, and under which trace, set for one
+  transaction so the database records it on every row it writes.
+- **Ollama, Qwen:** a program that runs AI models locally, and the model it runs here.
+- **Drizzle query object:** a query built with the Drizzle library's TypeScript builder instead of SQL text, so every
+  value is sent as a parameter.
+- **ERD (entity relationship diagram):** a drawing of the tables, their columns, and the links between them.
+- **Identity columns:** the `created_*`, `updated_*` and `deleted_*` columns recording who made a change, from which
+  app and version, and as which database role.
+- **PK, FK:** primary key (the column that names a row) and foreign key (a column that must match another table's
+  key).
+- **Third normal form:** a table design where each fact is stored once, in the table it describes.
+- **W3C:** the web standards body; its Trace Context standard sets the 32-hex trace id and 16-hex span id.

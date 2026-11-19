@@ -1,7 +1,7 @@
 import { getTableName, sql as drizzleSql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
-import { appChanges, apps, LOCAL_USER_ID, userChanges, userProfileChanges, userProfiles, users } from 'platform-shared-iam-data';
-import { DatabaseQueryError, run, sql, type Database, type SqlStatement } from 'platform-shared-postgres';
+import { appChanges, apps, LOCAL_USER_ID, NotFoundError, userChanges, userProfileChanges, userProfiles, users } from 'platform-shared-iam-data';
+import { AUDIT_READER, DatabaseQueryError, run, sql, type Database, type SqlStatement } from 'platform-shared-postgres';
 import { z } from 'zod';
 import {
   addExpense,
@@ -9,8 +9,9 @@ import {
   categoryChanges,
   expenseChanges,
   expenses,
+  FIN_READER,
+  FIN_WRITER,
   listDataset,
-  NotFoundError,
   recordHistory,
   softDeleteExpense,
   updateExpense,
@@ -55,7 +56,7 @@ const storedRow = z.object({
   deleted_by: z.string().nullable(),
 });
 
-/** A row as stored, read through audit_reader, which sees every user's rows, soft-deleted ones included. */
+/** A row as stored, read through audit_rdr_grp, which sees every user's rows, soft-deleted ones included. */
 async function stored(id: string): Promise<z.infer<typeof storedRow> | undefined> {
   const [row] = await fin.auditor.query(
     sql`SELECT owner_user_id::text AS owner, category_id AS category, amount::text AS amount,
@@ -92,14 +93,14 @@ beforeAll(async () => {
 afterAll(() => fin.close());
 
 const serviceLogins = (): [string, Database][] => [
-  ['fin_reader', fin.reader],
-  ['fin_writer', fin.writer],
-  ['audit_reader', fin.auditor],
+  [FIN_READER, fin.reader],
+  [FIN_WRITER, fin.writer],
+  [AUDIT_READER, fin.auditor],
 ];
 
 describe('1: a query with no owner filter returns only the context user rows', () => {
-  it.each([['fin_reader'], ['fin_writer']])('as %s', async (login) => {
-    const db = login === 'fin_reader' ? fin.reader : fin.writer;
+  it.each([[FIN_READER], [FIN_WRITER]])('as %s', async (login) => {
+    const db = login === FIN_READER ? fin.reader : fin.writer;
     const owners = await as(db, LOCAL_USER_ID, (tx) => tx.query(sql`SELECT owner_user_id::text AS owner FROM fin.expenses`, (raw) => ownerRow.parse(raw)));
     expect(owners.length).toBeGreaterThan(0);
     expect(new Set(owners.map((row) => row.owner))).toEqual(new Set([LOCAL_USER_ID]));
@@ -122,16 +123,16 @@ test('2: an expense owned by another user is refused in the context of A, and no
 describe('3: writes beyond the grants of a login are refused', () => {
   const insert = sql`INSERT INTO fin.expenses (spent_on, description, category_id, amount) VALUES ('2026-11-03', 'x', 'food', '1.00')`;
 
-  it('fin_reader insert', async () => {
+  it(`${FIN_READER} insert`, async () => {
     expect(await refusalCode(as(fin.reader, LOCAL_USER_ID, (tx) => tx.execute(insert)))).toBe('42501');
   });
 
-  it('fin_reader update', async () => {
+  it(`${FIN_READER} update`, async () => {
     const update = sql`UPDATE fin.expenses SET amount = '1.00' WHERE id = ${aLive.id}::bigint`;
     expect(await refusalCode(as(fin.reader, LOCAL_USER_ID, (tx) => tx.execute(update)))).toBe('42501');
   });
 
-  it('fin_writer insert naming deleted_at (critique R6-C3)', async () => {
+  it(`${FIN_WRITER} insert naming deleted_at (critique R6-C3)`, async () => {
     const named = sql`INSERT INTO fin.expenses (spent_on, description, category_id, amount, deleted_at)
       VALUES ('2026-11-03', 'x', 'food', '1.00', now())`;
     expect(await refusalCode(as(fin.writer, LOCAL_USER_ID, (tx) => tx.execute(named)))).toBe('42501');
@@ -141,7 +142,7 @@ describe('3: writes beyond the grants of a login are refused', () => {
 describe('4: no service login deletes from any table or changes a change record', () => {
   const tables: PgTable[] = [apps, appChanges, users, userChanges, userProfiles, userProfileChanges, categories, categoryChanges, expenses, expenseChanges];
 
-  it.each(['fin_reader', 'fin_writer', 'audit_reader'])('DELETE on every fin and iam table as %s', async (login) => {
+  it.each([FIN_READER, FIN_WRITER, AUDIT_READER])('DELETE on every fin and iam table as %s', async (login) => {
     const db = serviceLogins().find(([each]) => each === login)?.[1];
     if (db === undefined) throw new Error(`no login ${login}`);
     for (const table of tables) {
@@ -150,7 +151,7 @@ describe('4: no service login deletes from any table or changes a change record'
     }
   });
 
-  it.each(['fin_reader', 'fin_writer', 'audit_reader'])('UPDATE of a change record as %s', async (login) => {
+  it.each([FIN_READER, FIN_WRITER, AUDIT_READER])('UPDATE of a change record as %s', async (login) => {
     const db = serviceLogins().find(([each]) => each === login)?.[1];
     if (db === undefined) throw new Error(`no login ${login}`);
     const update = sql`UPDATE fin.expense_changes SET kind = 'created'`;
@@ -164,12 +165,12 @@ describe('5: a soft-deleted expense is gone for users and kept for audit', () =>
     expect(result.rows.map((row) => row.ref)).not.toContain(aDeleted.ref);
   });
 
-  it('is not visible to a direct SELECT as fin_reader', async () => {
+  it(`is not visible to a direct SELECT as ${FIN_READER}`, async () => {
     const select = sql`SELECT id::text AS id FROM fin.expenses WHERE id = ${aDeleted.id}::bigint`;
     expect(await as(fin.reader, LOCAL_USER_ID, (tx) => tx.query(select, (raw) => idRow.parse(raw)))).toEqual([]);
   });
 
-  it('is read by audit_reader with its deleted fields', async () => {
+  it(`is read by ${AUDIT_READER} with its deleted fields`, async () => {
     const row = await stored(aDeleted.id);
     expect(row?.deleted_at).not.toBeNull();
     expect(row?.deleted_by).toBe(LOCAL_USER_ID);
@@ -177,11 +178,11 @@ describe('5: a soft-deleted expense is gone for users and kept for audit', () =>
 });
 
 describe('6: reads and writes with no request context are refused', () => {
-  it('a read as fin_reader', async () => {
+  it(`a read as ${FIN_READER}`, async () => {
     await expect(fin.reader.transaction((tx) => listDataset(tx, listQuery))).rejects.toThrow(DatabaseQueryError);
   });
 
-  it('an insert as fin_writer, and nothing is saved', async () => {
+  it(`an insert as ${FIN_WRITER}, and nothing is saved`, async () => {
     const before = await expensesOf(LOCAL_USER_ID);
     const insert = sql`INSERT INTO fin.expenses (spent_on, description, category_id, amount) VALUES ('2026-11-03', 'x', 'food', '1.00')`;
     await expect(fin.writer.transaction((tx) => tx.execute(insert))).rejects.toThrow(DatabaseQueryError);
@@ -247,7 +248,7 @@ describe('9: changes A may not make are refused, and nothing changes', () => {
   });
 });
 
-test('fin_reader reads only the change records of A', async () => {
+test(`${FIN_READER} reads only the change records of A`, async () => {
   const select = sql`SELECT expense_id::text AS id FROM fin.expense_changes`;
   const ids = new Set((await as(fin.reader, LOCAL_USER_ID, (tx) => tx.query(select, (raw) => idRow.parse(raw)))).map((row) => row.id));
   expect(ids.has(aLive.id)).toBe(true);
@@ -261,7 +262,7 @@ describe('SC-007: no service login changes the schema', () => {
     ['DROP TABLE', sql`DROP TABLE fin.expenses`],
   ];
 
-  it.each(['fin_reader', 'fin_writer', 'audit_reader'])('as %s', async (login) => {
+  it.each([FIN_READER, FIN_WRITER, AUDIT_READER])('as %s', async (login) => {
     const db = serviceLogins().find(([each]) => each === login)?.[1];
     if (db === undefined) throw new Error(`no login ${login}`);
     for (const [what, statement] of statements()) {

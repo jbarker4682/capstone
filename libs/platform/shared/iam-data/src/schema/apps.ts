@@ -1,3 +1,4 @@
+import { AUDIT_READER } from 'platform-shared-postgres';
 import { changesOf, table, text } from '../helpers/index.ts';
 import { iam } from './domain.ts';
 
@@ -6,9 +7,7 @@ export const apps = table(iam, 'apps', {
   kind: 'system',
   softDelete: true,
   grants: {
-    fin_reader: [{ select: ['id', 'deletedAt'] }],
-    fin_writer: [{ select: ['id', 'deletedAt'] }],
-    audit_reader: ['select'],
+    [AUDIT_READER]: ['select'],
   },
   columns: {
     id: text('id').primaryKey(),

@@ -5,6 +5,8 @@ import { toHaveNoViolations } from 'tools-test-common/a11y';
 
 export {
   test,
+  type APIRequestContext,
+  type APIResponse,
   type BrowserContext,
   type Locator,
   type Page,

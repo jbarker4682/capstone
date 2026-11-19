@@ -2,7 +2,7 @@ import type { Budget } from '@aws-sdk/client-budgets';
 import type { AnomalyMonitor, AnomalySubscription, Expression } from '@aws-sdk/client-cost-explorer';
 
 /** The account's monthly cost ceiling and the anomaly alert threshold, both set up by hand (FR-012). */
-export const BUDGET_CEILING_USD = 20;
+export const BUDGET_CEILING_USD = 50;
 export const ANOMALY_THRESHOLD_USD = 5;
 
 /** The account's cost settings, read through the injected AWS calls (tests pass fakes). */
@@ -48,7 +48,7 @@ function alertsAtThreshold(subscription: AnomalySubscription, monitorArns: Reado
 }
 
 /**
- * Checks the hand-made guardrails exist (contract AWS 1.2): a monthly COST budget of at most $20 and an anomaly
+ * Checks the hand-made guardrails exist (contract AWS 1.2): a monthly COST budget of at most $50 and an anomaly
  * monitor with an alert subscription at $5 or less (critique R3-C12, R4-C8). Reads only; never creates either.
  */
 export async function verifyGuardrails(reads: GuardrailReads): Promise<GuardrailResult> {
