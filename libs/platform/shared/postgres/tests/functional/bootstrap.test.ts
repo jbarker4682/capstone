@@ -1,4 +1,5 @@
 import { randomBytes, randomInt } from 'node:crypto';
+import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Client } from 'pg';
 import { createRdsLikeAdmin, createTestDatabase, type TestDatabase } from 'tools-test-isolated/postgres';
@@ -8,6 +9,7 @@ import {
   createDatabase,
   DatabaseQueryError,
   DB_MIGRATOR_BASE,
+  dropTenant,
   groupName,
   loginBases,
   loginName,
@@ -17,6 +19,7 @@ import {
   type BootstrapOptions,
   type Database,
   type OrchestratorRoles,
+  type SqlStatement,
 } from '../../src/index.ts';
 import { parseValue } from './support/sample-table.ts';
 
@@ -171,6 +174,59 @@ function expectedLogins(tenant: string): { base: string; login: string; group: s
     .map((base) => ({ base, login: loginName(tenant, base), group: groupName(base) }))
     .sort((a, b) => (a.login < b.login ? -1 : 1));
 }
+
+/** Each row's `value`, read as the container's admin. */
+async function valuesOf(statement: SqlStatement): Promise<unknown[]> {
+  return admin.query(statement, parseValue);
+}
+
+/**
+ * A login named the pre-spec-012 way, `<tenant>_migrator`, with CONNECT on the tenant's database, made by `admin` as
+ * the RDS master user made the old ones (#254). Plain driver calls: role DDL takes no parameters.
+ */
+async function addOldStyleLogin(admin: { url: string; passwordFile: string }, tenant: string): Promise<string> {
+  const name = `${tenant}_migrator`;
+  const url = new URL(admin.url);
+  url.password = encodeURIComponent((await readFile(admin.passwordFile, 'utf8')).trimEnd());
+  const client = new Client({ connectionString: url.href });
+  await client.connect();
+  try {
+    await client.query(`CREATE ROLE ${client.escapeIdentifier(name)} LOGIN`);
+    await client.query(`GRANT CONNECT ON DATABASE ${client.escapeIdentifier(tenant)} TO ${client.escapeIdentifier(name)}`);
+  } finally {
+    await client.end();
+  }
+  return name;
+}
+
+test("dropTenant, as an admin that is not a superuser, drops the tenant's database and logins only, and again drops nothing (#254)", async () => {
+  // As in the bootstrap test above: the group roles exist before the RDS-like admin is given ADMIN on them
+  await bootstrapTenant(adminConfig(), tenantOptions());
+  const rdsAdmin = await createRdsLikeAdmin({ groups: [...GROUPS, ORCHESTRATOR_GROUP] });
+  const config = { url: rdsAdmin.url, passwordFile: rdsAdmin.passwordFile };
+  const [dropped, kept] = [tenantOptions(), tenantOptions()];
+  try {
+    await bootstrapTenant(config, dropped);
+    await bootstrapTenant(config, kept);
+    const oldLogin = await addOldStyleLogin(config, dropped.tenant);
+    // In name order, as the catalog returns them (a role name sorts in "C" order); the old-style login included
+    expect(await dropTenant(config, dropped.tenant)).toEqual({
+      database: true,
+      logins: [...expectedLogins(dropped.tenant).map(({ login }) => login), oldLogin].sort(),
+    });
+    expect(await valuesOf(sql`SELECT count(*)::int AS value FROM pg_database WHERE datname = ${dropped.tenant}`)).toEqual([0]);
+    // Every login named after the tenant, the old-style one included
+    expect(await valuesOf(sql`SELECT count(*)::int AS value FROM pg_roles WHERE rolname LIKE ${`${dropped.tenant}\\_%`}`)).toEqual([0]);
+    for (const group of [...GROUPS, ORCHESTRATOR_GROUP]) {
+      expect(await valuesOf(sql`SELECT count(*)::int AS value FROM pg_roles WHERE rolname = ${group}`)).toEqual([1]);
+    }
+    expect(await asLogin(kept, FIN_READER, kept.tenant, (db) => db.query(sql`SELECT 1 AS value`, parseValue))).toEqual([1]);
+    expect(await dropTenant(config, dropped.tenant)).toEqual({ database: false, logins: [] });
+  } finally {
+    // The kept tenant's database and logins, then the admin that owns and granted them
+    await rdsAdmin.drop();
+  }
+});
 
 test('logins have no special powers and belong to their group', async () => {
   const options = tenantOptions();

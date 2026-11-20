@@ -27,6 +27,8 @@ flowchart LR
   run -->|"Drizzle query compiled by PgDialect"| ops
   caller --> bootstrap["bootstrapTenant<br/>(bootstrap.ts)"]
   bootstrap -->|"admin login"| tenant[("tenant database, logins, sys schema")]
+  caller --> drop["dropTenant<br/>(bootstrap.ts)"]
+  drop -->|"admin login: database, then its CONNECT logins"| tenant
   caller --> migrate["migrate<br/>(migrate.ts)"]
   migrate --> files["readMigrations / compareHistory<br/>(migration-files.ts)"]
   migrate --> locked["locked: withSettings + pg_advisory_xact_lock"]
@@ -70,6 +72,7 @@ The two SSM loaders each read one environment variable (their `env` option repla
 | `run(tx, query, parse)` | runs a Drizzle `SQL`, select, insert, or update query; rows through `parse` |
 | `migrate(database, { folder, domain, identity, extensions })` | applies one domain's pending migrations; returns `{ applied }` (file names, empty when nothing was pending) |
 | `bootstrapTenant(admin, { tenant, groups, orchestrations?, logins })`, `OrchestratorRoles` | creates a tenant's database, logins, and `sys` schema, and each orchestrator's group, memberships and login (`{ base, members }`); returns `{ created }` |
+| `dropTenant(admin, tenant)` | drops a tenant's database and every login granted `CONNECT` on it; group roles stay; returns `{ database, logins }` (see [Dropping a tenant](#dropping-a-tenant)) |
 | `materializeSsmSecrets({ prefix?, secretsDir?, env?, send? })` | writes each SSM SecureString under the prefix to a password file; returns the folder, or undefined when there is no prefix |
 | `materializeSsmFiles({ env?, secretsDir?, send? })`, `SSM_SECRET_FILES` | writes each SSM parameter that `SSM_SECRET_FILES` names to the file it names, with one `GetParameters` call; does nothing when the setting is unset |
 | `isTenantName(name)`, `TENANT_NAME_RULE` | the tenant name check and its rule in words (`^[a-z][a-z0-9]{1,4}$`, not `pg`) |
@@ -245,6 +248,28 @@ Runs with an admin login and follows spec 011 `contracts/roles.md` "Bootstrap", 
   Statement logging is turned off for that transaction where the admin may do so, and a failure keeps only the
   SQLSTATE code: neither the statement nor the server's message leaves the library.
 
+### Dropping a tenant
+
+```ts
+import { dropTenant } from 'platform-shared-postgres';
+
+const { database, logins } = await dropTenant({ url: adminUrl, passwordFile: adminPasswordFile }, 'demo');
+```
+
+The inverse of `bootstrapTenant`, run by the same admin, for a tenant whose data may be lost (the migration job's
+`recreate`, before go-live only, #254):
+
+1. Reads the tenant's logins: the roles granted `CONNECT` on its database other than its owner. Bootstrap grants
+   `CONNECT` to the tenant's own logins only, so this finds them whatever scheme named them, and never another
+   tenant's logins (a name prefix would: `demo_` also matches a tenant `demo_x`).
+2. `DROP DATABASE <tenant> WITH (FORCE)`, which first ends any session still open on it. The RDS master user may do
+   this: `rds_superuser` "can stop any connections by using `pg_terminate_backend`" (RDS User Guide, "Understanding
+   the rds_superuser role").
+3. Drops those logins in one transaction. A failure names the tenant and the logins and keeps only the SQLSTATE code.
+
+Group roles stay, since they are server-wide and another tenant may use them. With no database there is nothing
+to find, so it returns `{ database: false, logins: [] }`; otherwise `{ database: true, logins }`, in name order.
+
 ## Migrations
 
 The library holds the runner only; each domain library owns the folder for its own tables and passes it in.
@@ -325,8 +350,9 @@ file; decisions: [ADR 0043](../../../../docs/adr/0043-secrets-injected-as-files.
     group's reads of the migration history granted by `migrate()` (#231). Diagram: the one above (`bootstrapTenant`,
     `migrate`). Row: "Roles and row-level security per user" in [4. Data](../../../../docs/competencies.md#4-data)
     (Built).
-  - Tenant bootstrap without a superuser (the RDS master user), TLS settings from the URL. Diagram: the one above
-    (`checkConfig`, `bootstrapTenant`). Row: "Tenant bootstrap and install without a superuser (the RDS master user);
+  - Tenant bootstrap without a superuser (the RDS master user), TLS settings from the URL, and its inverse,
+    `dropTenant`, which drops a tenant's database and logins as the same admin (#254). Diagram: the one above
+    (`checkConfig`, `bootstrapTenant`, `dropTenant`). Row: "Tenant bootstrap and install without a superuser (the RDS master user);
     TLS settings from the URL" in [4. Data](../../../../docs/competencies.md#4-data) (Built).
   - Each orchestrator's group, switch-only memberships and login, created by the bootstrap (#231, ADR 0070).
     Diagram: the one above (`bootstrapTenant`). Row: "Atomic writes across domains, each under its own domain's
@@ -387,3 +413,5 @@ file; decisions: [ADR 0043](../../../../docs/adr/0043-secrets-injected-as-files.
 - **`GetParameters`, `GetParametersByPath`:** the SSM calls that read parameters by their names, or every parameter
   under a folder.
 - **Grant (IAM):** a permission in a role's policy; here, which SSM parameters a Lambda may read.
+- **CONNECT grant, go-live:** see the glossary; `dropTenant` finds a tenant's logins by their CONNECT grant.
+- **`WITH (FORCE)` (on `DROP DATABASE`):** ends every other session on the database first, then drops it.

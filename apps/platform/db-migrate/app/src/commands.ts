@@ -12,7 +12,7 @@ import {
   type DomainDescriptor,
   type Orchestration,
 } from 'platform-shared-iam-data';
-import { bootstrapTenant, createDatabase, DB_MIGRATOR_BASE, loginBases, loginName, migrate } from 'platform-shared-postgres';
+import { bootstrapTenant, createDatabase, DB_MIGRATOR_BASE, dropTenant, loginBases, loginName, migrate } from 'platform-shared-postgres';
 import { adminPasswordFile, loginPasswordFile, readLoginPasswords } from './secrets.ts';
 
 /** The app id every row this job writes records (iam.apps). */
@@ -78,6 +78,46 @@ export async function runBootstrap({ adminUrl, tenant, secretsDir }: BootstrapIn
     { tenant, groups: TENANT_GROUPS, orchestrations: TENANT_ORCHESTRATIONS, logins },
   );
   return created ? 'created' : 'exists';
+}
+
+/**
+ * The demo's go-live, a UTC date (docs/glossary.md "Go-live"): from this day `recreate` is refused, since a live
+ * tenant's data is never destroyed, and a schema change is a new migration (tools-schema README). If go-live moves,
+ * this constant moves with it (#254).
+ */
+export const GO_LIVE_DATE = '2026-12-01';
+
+export const GO_LIVE_REFUSAL = `recreate is refused from go-live (${GO_LIVE_DATE}): a live tenant's data is never destroyed; change the schema with a new migration`;
+
+/** Whether `now`'s UTC date is before go-live. */
+export function beforeGoLive(now: Date): boolean {
+  return now.toISOString().slice(0, 10) < GO_LIVE_DATE;
+}
+
+export interface DropInput {
+  adminUrl: string;
+  tenant: string;
+  secretsDir: string;
+  now: Date;
+}
+
+export interface Dropped {
+  /** Whether there was a database to drop. */
+  database: boolean;
+  /** Every login dropped, in name order. */
+  logins: string[];
+}
+
+/** `recreate`'s first step: refused from go-live; else drops the tenant's database and its logins as the admin. */
+export async function runDrop({ adminUrl, tenant, secretsDir, now }: DropInput): Promise<Dropped> {
+  if (!beforeGoLive(now)) throw new Error(GO_LIVE_REFUSAL);
+  return dropTenant({ url: adminUrl, passwordFile: adminPasswordFile(secretsDir) }, tenant);
+}
+
+/** The line `recreate` prints for its drop. */
+export function droppedMessage(tenant: string, { database, logins }: Dropped): string {
+  if (!database) return `no database ${tenant} to drop`;
+  return `dropped database ${tenant} and ${logins.length} logins${logins.length > 0 ? `: ${logins.join(', ')}` : ''}`;
 }
 
 export interface MigrateInput {

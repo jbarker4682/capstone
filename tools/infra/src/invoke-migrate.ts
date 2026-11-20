@@ -1,7 +1,11 @@
 import { z } from 'zod';
 
-// The commands the migration Lambda accepts; its own handler checks the tenant name
-const migrateEvent = z.object({ command: z.enum(['bootstrap', 'migrate', 'install', 'seed', 'reset']), tenant: z.string().min(1) });
+// The commands the migration Lambda accepts; its own handler checks the tenant name. reset and recreate are the
+// owner's; deploy.yml runs only install and seed (ADR 0064 item 6, deploy-workflow.unit.ts)
+const migrateEvent = z.object({
+  command: z.enum(['bootstrap', 'migrate', 'install', 'seed', 'reset', 'recreate']),
+  tenant: z.string().min(1),
+});
 
 export const MIGRATE_COMMANDS: readonly string[] = migrateEvent.shape.command.options;
 

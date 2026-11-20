@@ -79,7 +79,7 @@ export const LOG_LEVEL: Setting<LogLevel> = {
   expected: 'debug, info, warn, or error',
 };
 
-export type Command = 'secrets-init' | 'bootstrap' | 'migrate' | 'install' | 'seed' | 'reset';
+export type Command = 'secrets-init' | 'bootstrap' | 'migrate' | 'install' | 'seed' | 'reset' | 'recreate';
 
 export interface JobConfig {
   logLevel: LogLevel;
@@ -110,6 +110,8 @@ const USES: Record<Command, readonly Key[]> = {
   // The sample data's writer login is found from the admin URL, as install finds the migrator's
   seed: ['adminUrl', 'tenant', 'secretsDir'],
   reset: ['adminUrl', 'tenant', 'secretsDir'],
+  // Drops as the admin, then installs as install does
+  recreate: ['adminUrl', 'tenant', 'secretsDir'],
 };
 
 // Every missing or invalid value is reported at once, so one run fixes them all

@@ -151,6 +151,11 @@ describe('deploy.yml deploy job', () => {
     expect(named(deploy, 'Seed the demo tenant').run).toContain('--command seed --tenant demo');
   });
 
+  it('calls invoke-migrate only to install and seed: reset and recreate stay the owner\'s (ADR 0064 item 6, #254)', () => {
+    const callers = allSteps.filter((step) => step.run?.includes('tools-infra:invoke-migrate')).map((step) => step.name);
+    expect(callers).toEqual(["Install the demo tenant's database", 'Seed the demo tenant']);
+  });
+
   it('reads the stack outputs on both paths, after cdk deploy and before any release (P1)', () => {
     const outputs = deploy.steps.findIndex((step) => step.id === 'stack-outputs');
     expect(deploy.steps[outputs]?.if).toBeUndefined();

@@ -3,7 +3,20 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { FIN_WRITER } from 'platform-shared-fin-data';
 import { baseOfGroup, DB_MIGRATOR_BASE, loginName } from 'platform-shared-postgres';
-import { DOMAINS, loginUrl, migratorUrl, readAppVersion, REGISTERED_DOMAINS, TENANT_LOGINS, TENANT_ORCHESTRATIONS } from '../commands.ts';
+import {
+  beforeGoLive,
+  DOMAINS,
+  droppedMessage,
+  GO_LIVE_DATE,
+  GO_LIVE_REFUSAL,
+  loginUrl,
+  migratorUrl,
+  readAppVersion,
+  REGISTERED_DOMAINS,
+  runDrop,
+  TENANT_LOGINS,
+  TENANT_ORCHESTRATIONS,
+} from '../commands.ts';
 
 describe('migratorUrl', () => {
   it('keeps the host and port and names the tenant database and its migrator login, with no password', () => {
@@ -39,6 +52,32 @@ describe('DOMAINS and TENANT_LOGINS', () => {
         ...TENANT_ORCHESTRATIONS.map(({ base }) => base),
       ]),
     );
+  });
+});
+
+describe('go-live', () => {
+  const DAY_MS = 86_400_000;
+  const goLive = new Date(`${GO_LIVE_DATE}T00:00:00Z`);
+
+  it('is before go-live up to the last millisecond of the day before, and not from go-live on', () => {
+    expect(beforeGoLive(new Date(goLive.getTime() - DAY_MS))).toBe(true);
+    expect(beforeGoLive(new Date(goLive.getTime() - 1))).toBe(true);
+    expect(beforeGoLive(goLive)).toBe(false);
+    expect(beforeGoLive(new Date(goLive.getTime() + DAY_MS))).toBe(false);
+  });
+
+  it('refuses the drop from go-live, before it reads a password or reaches a database', async () => {
+    const input = { adminUrl: 'postgres://postgres@db.example:5432/postgres', tenant: 'demo', secretsDir: '/nowhere' };
+    await expect(runDrop({ ...input, now: goLive })).rejects.toThrow(GO_LIVE_REFUSAL);
+  });
+});
+
+describe('droppedMessage', () => {
+  it('names the database and every login dropped, or that there was no database', () => {
+    const logins = [loginName('demo', DB_MIGRATOR_BASE), loginName('demo', baseOfGroup(FIN_WRITER))];
+    expect(droppedMessage('demo', { database: true, logins })).toBe(`dropped database demo and 2 logins: ${logins.join(', ')}`);
+    expect(droppedMessage('demo', { database: true, logins: [] })).toBe('dropped database demo and 0 logins');
+    expect(droppedMessage('demo', { database: false, logins: [] })).toBe('no database demo to drop');
   });
 });
 

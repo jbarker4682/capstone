@@ -17,6 +17,10 @@ describe('parseMigrateEvent', () => {
     expect(parseMigrateEvent({ command: 'install', tenant: 'demo' })).toEqual({ command: 'install', tenant: 'demo' });
   });
 
+  it("accepts recreate, the owner's pre-go-live reset of a tenant's database (#254)", () => {
+    expect(parseMigrateEvent({ command: 'recreate', tenant: 'demo' })).toEqual({ command: 'recreate', tenant: 'demo' });
+  });
+
   it.each([
     [{ command: 'secrets-init', tenant: 'demo' }],
     [{ command: 'drop', tenant: 'demo' }],
@@ -24,7 +28,9 @@ describe('parseMigrateEvent', () => {
     [{ command: 'install', tenant: undefined }],
     [{ command: 'install', tenant: '' }],
   ])('refuses %j before anything is invoked', (input) => {
-    expect(() => parseMigrateEvent(input)).toThrow('invoke-migrate: --command must be one of bootstrap, migrate, install, seed, reset and --tenant must be set');
+    expect(() => parseMigrateEvent(input)).toThrow(
+      'invoke-migrate: --command must be one of bootstrap, migrate, install, seed, reset, recreate and --tenant must be set',
+    );
   });
 });
 

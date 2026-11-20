@@ -7,10 +7,11 @@ describe('parseJobArgs', () => {
     expect(parseJobArgs(['install'])).toEqual({ command: 'install' });
     expect(parseJobArgs(['seed'])).toEqual({ command: 'seed' });
     expect(parseJobArgs(['reset'])).toEqual({ command: 'reset' });
+    expect(parseJobArgs(['recreate'])).toEqual({ command: 'recreate' });
     expect(parseJobArgs(['secrets-init', '--tenant', 'local'])).toEqual({ command: 'secrets-init', tenant: 'local' });
   });
 
-  it.each([[[]], [['serve']], [['migrate', '--tenant', 'acme']], [['install', 'extra']], [['seed', '--tenant', 'acme']], [['secrets-init']]])(
+  it.each([[[]], [['serve']], [['migrate', '--tenant', 'acme']], [['install', 'extra']], [['seed', '--tenant', 'acme']], [['recreate', '--tenant', 'demo']], [['secrets-init']]])(
     'refuses %j with the usage line',
     (argv) => {
       expect(() => parseJobArgs(argv)).toThrow(USAGE);

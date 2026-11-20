@@ -24,8 +24,11 @@ flowchart LR
   seed -->|"addExpense, softDeleteExpense<br/>as fin_wrtr_lgn"| finData["platform-shared-fin-data"]
   finData --> db
   runCommand -->|"secrets-init"| secretsInit["secretsInit<br/>(secrets.ts)"]
-  runCommand -->|"bootstrap, install"| runBootstrap["runBootstrap<br/>(commands.ts)"]
-  runCommand -->|"migrate, install"| runMigrate["runMigrate<br/>(commands.ts)"]
+  runCommand -->|"recreate, first, before go-live only"| runDrop["runDrop<br/>(commands.ts)"]
+  runDrop --> dropTenant["dropTenant<br/>(platform-shared-postgres)"]
+  dropTenant -->|"database and its CONNECT logins"| db
+  runCommand -->|"bootstrap, install, recreate"| runBootstrap["runBootstrap<br/>(commands.ts)"]
+  runCommand -->|"migrate, install, recreate"| runMigrate["runMigrate<br/>(commands.ts)"]
   registered["REGISTERED_DOMAINS<br/>orderDomains([iamDomain, finDomain, chatDomain])<br/>(commands.ts)"]
   registered --> groups["TENANT_GROUPS = groupsOf(...)<br/>TENANT_ORCHESTRATIONS = orchestrationsOf(..., [[chat, fin]])<br/>TENANT_LOGINS = db_mgrtr + each group's base + each orchestrator's"]
   registered --> domains["DOMAINS: iam, then fin and chat"]
@@ -43,7 +46,7 @@ flowchart LR
 
 The build has two entries (`build.config.ts` `entries`): `main.js`, the command line, and `lambda-handler.js`, the
 handler of `capstone-demo-db-migrate` (spec 013 contract AWS 1.1 and 3.2). Loading `lambda-handler.js` never runs the
-command line. The handler takes `{ "command": "bootstrap|migrate|install|seed|reset", "tenant": "<name>" }`, refuses
+command line. The handler takes `{ "command": "bootstrap|migrate|install|seed|reset|recreate", "tenant": "<name>" }`, refuses
 anything else before reading a secret, writes the SSM passwords under `SSM_PARAMETER_PREFIX` to files
 (`materializeSsmSecrets()` from `platform-shared-postgres`), and runs the same `runJob` with `SECRETS_DIR` set to that
 folder and `TENANT` from the event. It returns `{ status: 'ok', command, tenant, traceId, output }` (`output` is the
@@ -63,9 +66,10 @@ Run from the build output: `node dist/apps/platform/db-migrate/app/main.js <comm
 | `install` | `bootstrap`, then `migrate`. The migrator URL comes from the admin URL (`migratorUrl`): same host, port, and query, the tenant's database, the login `<tenant>_db_mgrtr_lgn`, no password. | both outputs |
 | `seed` | As `<tenant>_fin_wrtr_lgn`, for the local user, adds 60 sample expenses within the last 90 days through `platform-shared-fin-data`, unless that user already has live expenses. Every row and change row carries the run's trace id. | `seeded 60` or `already seeded (<n> active rows)` |
 | `reset` | Soft-deletes every live expense of the local user (all pages), then adds the 60 samples again. Nothing is removed. | `reset 60 (soft-deleted <n>)` |
+| `recreate` | Before go-live only (`GO_LIVE_DATE`, 2026-12-01; refused from that day): `dropTenant` as the admin drops the tenant's database and every login granted CONNECT on it, whatever its name (so logins of an earlier naming scheme go too), and logs `dropped` with the tenant and the logins; then `install`. Group roles stay. The tenant's data is lost; the password files stay. On AWS it is the owner's `invoke-migrate` call, never the deploy workflow's (ADR 0064 item 6, #254). | `dropped database <tenant> and <n> logins: <logins>` or `no database <tenant> to drop`, then `install`'s output |
 
 Any other argument list is refused with the usage line on stderr and exit code 1:
-`usage: node main.js <secrets-init --tenant <name> | bootstrap | migrate | install | seed | reset>`.
+`usage: node main.js <secrets-init --tenant <name> | bootstrap | migrate | install | seed | reset | recreate>`.
 
 Domains and logins come from the domain descriptors, not from lists in this app:
 
@@ -100,8 +104,8 @@ Each command reads only the settings it uses. Every missing or invalid one is re
 | Variable | Commands | Rule |
 |---|---|---|
 | `SECRETS_DIR` | all | Required. The folder holding the password files; a relative path is taken from the working directory |
-| `TENANT` | `bootstrap`, `migrate`, `install`, `seed`, `reset` | Required. Lowercase, `^[a-z][a-z0-9]{1,4}$`, not `pg` |
-| `ADMIN_DATABASE_URL` | `bootstrap`, `install`, `seed`, `reset` | Required. A `postgres://` or `postgresql://` URL with a host and a database, and no password. Its query (e.g. `sslmode`) carries over to every login's URL. `seed` and `reset` take only its host, port and query, and connect as `<tenant>_fin_wrtr_lgn` |
+| `TENANT` | `bootstrap`, `migrate`, `install`, `seed`, `reset`, `recreate` | Required. Lowercase, `^[a-z][a-z0-9]{1,4}$`, not `pg` |
+| `ADMIN_DATABASE_URL` | `bootstrap`, `install`, `seed`, `reset`, `recreate` | Required. A `postgres://` or `postgresql://` URL with a host and a database, and no password. Its query (e.g. `sslmode`) carries over to every login's URL. `seed` and `reset` take only its host, port and query, and connect as `<tenant>_fin_wrtr_lgn` |
 | `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT`, `AWS_REGION` | all | Optional; see `platform-shared-telemetry`. An endpoint without a region stops the run before anything runs |
 | `MIGRATOR_DATABASE_URL` | `migrate` | Required. Same rule |
 | `LOG_LEVEL` | all | `debug`, `info`, `warn`, or `error`; default `info` |
@@ -112,9 +116,9 @@ There is no `*_PASSWORD_FILE` variable: every password comes from a file under `
 
 | File | Login | Read by |
 |---|---|---|
-| `<SECRETS_DIR>/admin` | the server's admin login (the one in `ADMIN_DATABASE_URL`) | `bootstrap`, `install` |
-| `<SECRETS_DIR>/<tenant>/db_mgrtr_lgn` | `<tenant>_db_mgrtr_lgn` | `bootstrap`, `install` (to create it); `migrate` (to connect) |
-| `<SECRETS_DIR>/<tenant>/<base>_lgn` | `<tenant>_<base>_lgn`, one per `TENANT_GROUPS` entry `<base>_grp` and one per orchestrator (`chat_fin_orc_lgn`) | `bootstrap`, `install` (to create them); `seed`, `reset` (`fin_wrtr_lgn`, to connect) |
+| `<SECRETS_DIR>/admin` | the server's admin login (the one in `ADMIN_DATABASE_URL`) | `bootstrap`, `install`, `recreate` |
+| `<SECRETS_DIR>/<tenant>/db_mgrtr_lgn` | `<tenant>_db_mgrtr_lgn` | `bootstrap`, `install`, `recreate` (to create it); `migrate` (to connect) |
+| `<SECRETS_DIR>/<tenant>/<base>_lgn` | `<tenant>_<base>_lgn`, one per `TENANT_GROUPS` entry `<base>_grp` and one per orchestrator (`chat_fin_orc_lgn`) | `bootstrap`, `install`, `recreate` (to create them); `seed`, `reset` (`fin_wrtr_lgn`, to connect) |
 
 One trailing newline in a password file is ignored. A missing file stops the run with the file's path and the hint
 to run `secrets-init`.
@@ -197,8 +201,11 @@ Each item below names its row and that row's section; "How it fits together" abo
     [4. Data](../../../../docs/competencies.md#4-data).
   - Repeatable demo seed and reset, soft-deleting only: Built. Row: "Repeatable demo seed and reset, soft-deleting
     only" in [4. Data](../../../../docs/competencies.md#4-data).
-  - Install as a non-superuser admin (the RDS master user): Built. Row: "Tenant bootstrap and install without a
-    superuser (the RDS master user); TLS settings from the URL" in [4. Data](../../../../docs/competencies.md#4-data).
+  - Install as a non-superuser admin (the RDS master user): Built. `recreate` (#254) drops a tenant's database and
+    logins as the same admin, then installs it again, before go-live only; it brings the demo tenant to spec 012's
+    login names. Diagram: "How it fits together" above (`runDrop`, `dropTenant`). Row: "Tenant bootstrap and install
+    without a superuser (the RDS master user); TLS settings from the URL" in
+    [4. Data](../../../../docs/competencies.md#4-data).
   - One trace per run, its id on every log line, row and change row: Built. Rows: "Manual OpenTelemetry spans (HTTP
     server, SQL, model) and a SigV4-signed OTLP exporter for X-Ray, no collector" and "Trace ID on every log line" in
     [7. Observability](../../../../docs/competencies.md#7-observability).
@@ -227,6 +234,8 @@ Each item below names its row and that row's section; "How it fits together" abo
 - **Domain, group role, login, role base, login default role, tenant:** see the glossary; a domain is one business
   area with its own schema (`iam`, `fin`, `chat`).
 - **Orchestrator, writer group, unit of work:** see the glossary.
+- **Go-live, CONNECT grant:** see the glossary; `recreate` runs only before go-live and finds a tenant's logins by
+  their CONNECT grant.
 - **Switch-only membership (`WITH INHERIT FALSE, SET TRUE`):** the member gets a group's rights only after switching
   to it with `SET ROLE`.
 - **OpenTelemetry, OTLP, SigV4, X-Ray, RDS, SSM Parameter Store, Lambda:** see the glossary.

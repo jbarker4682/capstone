@@ -5,7 +5,7 @@ import { DatabaseQueryError } from 'platform-shared-postgres';
 import { startTracing, type Tracing } from 'platform-shared-telemetry';
 import { inSpan } from 'platform-shared-tracing';
 import { parseJobArgs, type JobArgs } from './args.ts';
-import { APP_ID, migratorUrl, readAppVersion, runBootstrap, runMigrate, TENANT_LOGINS } from './commands.ts';
+import { APP_ID, droppedMessage, migratorUrl, readAppVersion, runBootstrap, runDrop, runMigrate, TENANT_LOGINS } from './commands.ts';
 import { readConfig, type Env, type JobConfig } from './config.ts';
 import { secretsInit } from './secrets.ts';
 import { runReset, runSeed } from './seed.ts';
@@ -16,6 +16,8 @@ export interface JobIo {
   readonly folder: string;
   readonly stdout: Writable;
   readonly stderr: Writable;
+  /** The clock `recreate` checks go-live against; the real one when left out, so only tests set it. */
+  readonly now?: () => Date;
 }
 
 function errorMessage(error: unknown): string {
@@ -44,14 +46,22 @@ async function runCommand(args: JobArgs, config: JobConfig, traceId: string, log
     print(await (args.command === 'seed' ? runSeed(input) : runReset(input)));
     return;
   }
-  if (args.command === 'bootstrap' || args.command === 'install') {
+  if (args.command === 'recreate') {
+    const now = io.now?.() ?? new Date();
+    const dropped = await runDrop({ adminUrl: needed(config.adminUrl, 'ADMIN_DATABASE_URL'), tenant, secretsDir, now });
+    // The drop's own record: the database is gone, so no row can hold it (#254)
+    logger.info('dropped', { tenant, ...dropped });
+    print(droppedMessage(tenant, dropped));
+  }
+  // recreate goes on as install does
+  const installs = args.command === 'install' || args.command === 'recreate';
+  if (args.command === 'bootstrap' || installs) {
     print(await runBootstrap({ adminUrl: needed(config.adminUrl, 'ADMIN_DATABASE_URL'), tenant, secretsDir }));
   }
-  if (args.command === 'migrate' || args.command === 'install') {
-    const url =
-      args.command === 'install'
-        ? migratorUrl(needed(config.adminUrl, 'ADMIN_DATABASE_URL'), tenant)
-        : needed(config.migratorUrl, 'MIGRATOR_DATABASE_URL');
+  if (args.command === 'migrate' || installs) {
+    const url = installs
+      ? migratorUrl(needed(config.adminUrl, 'ADMIN_DATABASE_URL'), tenant)
+      : needed(config.migratorUrl, 'MIGRATOR_DATABASE_URL');
     const appVersion = await readAppVersion(io.folder);
     logger.info('migrating', { tenant, appVersion });
     const applied = await runMigrate({ migratorUrl: url, tenant, secretsDir, migrationsDir: join(io.folder, 'migrations'), appVersion, traceId });

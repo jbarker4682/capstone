@@ -17,6 +17,7 @@
 - **Bootstrap template version:** the version of the `CDKToolkit` stack `cdk bootstrap` installed, which fixes what the
   bootstrap roles may do; this account runs version 33 (bootstrapped 2026-11-13).
 - **`josh-admin`:** the owner's own AWS user, for local human use only; CI never uses it.
+- **Go-live, CONNECT grant, migration job:** see the [glossary](../glossary.md).
 
 ## Context
 
@@ -63,6 +64,10 @@ CI must not be able to read or write the database passwords.
   subject, so it needs the same owner update of the OIDC stack; #186 tracks a check that refuses a deploy whose
   subject differs from GitHub's.
 - A new secret means the owner runs `init-secrets` again before the deploy that needs it.
+- 2026-11-19, #254: a reset of the demo database's structure (its logins and migrations, not only its rows) is the
+  owner's `invoke-migrate --command recreate --tenant demo`. It drops the tenant's database and every login granted
+  CONNECT on it, then installs it again. The migration job refuses it from go-live (`GO_LIVE_DATE`, 2026-12-01), and
+  `deploy-workflow.unit.ts` checks that `deploy.yml` calls `invoke-migrate` only to install and seed.
 - Re-bootstrapping with a newer CDK changes the bootstrap roles; the version and the deploy role's actions are
   checked again then.
 

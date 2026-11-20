@@ -8,7 +8,7 @@ import { runJob, type JobIo, type JobResult } from './job.ts';
 /** The commands the Lambda runs; `secrets-init` stays local, since the passwords live in SSM (spec 013 AWS 1.3). */
 export type LambdaCommand = Exclude<Command, 'secrets-init'>;
 
-const COMMANDS: readonly LambdaCommand[] = ['bootstrap', 'migrate', 'install', 'seed', 'reset'];
+const COMMANDS: readonly LambdaCommand[] = ['bootstrap', 'migrate', 'install', 'seed', 'reset', 'recreate'];
 
 /** The invoke payload (spec 013 contract AWS 3.2). */
 export interface MigrateEvent {

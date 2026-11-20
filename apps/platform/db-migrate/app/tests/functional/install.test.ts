@@ -16,7 +16,7 @@ import {
 } from 'platform-shared-postgres';
 import { captureLogLines } from 'tools-observability';
 import { createRdsLikeAdmin, type RdsLikeAdmin } from 'tools-test-isolated/postgres';
-import { APP_ID, TENANT_GROUPS, TENANT_LOGINS, TENANT_ORCHESTRATIONS } from '../../src/commands.ts';
+import { APP_ID, droppedMessage, GO_LIVE_DATE, TENANT_GROUPS, TENANT_LOGINS, TENANT_ORCHESTRATIONS } from '../../src/commands.ts';
 import { runJob } from '../../src/job.ts';
 import {
   APP_VERSION,
@@ -202,10 +202,20 @@ describe('install as an admin that is not a superuser', () => {
   const tenant = `r${randomBytes(2).toString('hex')}`;
   let env: Record<string, string>;
 
+  // The last millisecond before go-live, so recreate runs whatever the date of the test run
+  const beforeGoLive = new Date(Date.parse(`${GO_LIVE_DATE}T00:00:00Z`) - 1);
+
+  async function job(command: string): Promise<{ code: number; stdout: string[]; logged: unknown[] }> {
+    const [stdout, stderr] = [captureLogLines(), captureLogLines()];
+    const io = { folder: build, stdout: stdout.stream, stderr: stderr.stream, now: () => beforeGoLive };
+    const { exitCode: code } = await runJob([command], env, io);
+    const lines = (text: string) => text.split('\n').filter((line) => line !== '');
+    return { code, stdout: lines(stdout.text()), logged: lines(stderr.text()).map((line): unknown => JSON.parse(line)) };
+  }
+
   async function install(): Promise<{ code: number; stdout: string[] }> {
-    const stdout = captureLogLines();
-    const { exitCode: code } = await runJob(['install'], env, { folder: build, stdout: stdout.stream, stderr: captureLogLines().stream });
-    return { code, stdout: stdout.text().split('\n').filter((line) => line !== '') };
+    const { code, stdout } = await job('install');
+    return { code, stdout };
   }
 
   beforeAll(async () => {
@@ -234,6 +244,19 @@ describe('install as an admin that is not a superuser', () => {
 
   it('creates the tenant and applies every migration, and a second run changes nothing', async () => {
     expect(await install()).toEqual({ code: 0, stdout: ['created', ...(await expectedMigrations())] });
+    expect(await install()).toEqual({ code: 0, stdout: ['exists', 'nothing to apply'] });
+  });
+
+  it('recreate drops the database and every login, logs them, then installs the tenant afresh (#254)', async () => {
+    await install();
+    // Name order, as the catalog returns them (a role name sorts in "C" order)
+    const logins = TENANT_LOGINS.map((base) => loginName(tenant, base)).sort();
+    const { code, stdout, logged } = await job('recreate');
+    expect({ code, stdout }).toEqual({
+      code: 0,
+      stdout: [droppedMessage(tenant, { database: true, logins }), 'created', ...(await expectedMigrations())],
+    });
+    expect(logged).toContainEqual(expect.objectContaining({ message: 'dropped', tenant, database: true, logins }));
     expect(await install()).toEqual({ code: 0, stdout: ['exists', 'nothing to apply'] });
   });
 });

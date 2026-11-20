@@ -259,3 +259,53 @@ export async function bootstrapTenant(admin: DatabaseConfig, options: BootstrapO
     await adminDb.close();
   }
 }
+
+function parseRoleName(row: unknown): string {
+  if (typeof row === 'object' && row !== null && 'rolname' in row && typeof row.rolname === 'string') return row.rolname;
+  throw new TypeError('pg_roles row has an unexpected shape');
+}
+
+/**
+ * The roles granted CONNECT on the tenant's database, other than its owner: the tenant's logins, whatever scheme named
+ * them, since bootstrap grants CONNECT to the tenant's own logins only. A `name` sorts in "C" order.
+ */
+async function connectGrantees(db: Queryable, tenant: string): Promise<string[]> {
+  return db.query(
+    sql`SELECT DISTINCT r.rolname FROM pg_database d CROSS JOIN LATERAL aclexplode(d.datacl) a
+        JOIN pg_roles r ON r.oid = a.grantee
+        WHERE d.datname = ${tenant} AND a.privilege_type = 'CONNECT' AND a.grantee <> d.datdba
+        ORDER BY r.rolname`,
+    parseRoleName,
+  );
+}
+
+/**
+ * Drops a tenant's database and every login that may connect to it, as the admin that created them: the inverse of
+ * `bootstrapTenant`, for a tenant whose data may be lost (#254). Logins are found by their CONNECT grant, so logins an
+ * earlier naming scheme made go too, and never another tenant's. Group roles stay: they are server-wide, and another
+ * tenant may use them. With no database there is nothing to find, so a second run drops nothing.
+ */
+export async function dropTenant(admin: DatabaseConfig, tenant: string): Promise<{ database: boolean; logins: string[] }> {
+  if (!isTenantName(tenant)) throw new TypeError(`tenant must be ${TENANT_NAME_RULE}`);
+  const adminDb = createDatabase({ ...admin, maxConnections: 1 });
+  try {
+    if (!(await exists(adminDb, sql`SELECT 1 FROM pg_database WHERE datname = ${tenant}`))) return { database: false, logins: [] };
+    const logins = await connectGrantees(adminDb, tenant);
+    // PostgreSQL refuses DROP DATABASE inside a transaction. FORCE first ends the sessions services still hold, which
+    // RDS's master user may do: rds_superuser "can stop any connections by using pg_terminate_backend" (RDS User Guide,
+    // "Understanding the rds_superuser role")
+    await adminDb.execute(ddl(`DROP DATABASE ${quoteIdent(tenant)} WITH (FORCE)`));
+    try {
+      // Names read from the catalog, quoted here; all or none, so the error below names every login still there
+      await adminDb.transaction(async (tx) => {
+        for (const login of logins) await tx.execute(ddl(`DROP ROLE ${quoteIdent(login)}`));
+      });
+    } catch (error) {
+      const reason = error instanceof DatabaseQueryError && error.code !== undefined ? { code: error.code } : {};
+      throw new DatabaseQueryError(`dropping the logins of ${tenant} failed: ${logins.join(', ')}`, '', reason);
+    }
+    return { database: true, logins };
+  } finally {
+    await adminDb.close();
+  }
+}

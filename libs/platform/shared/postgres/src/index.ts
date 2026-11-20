@@ -1,4 +1,4 @@
-export { bootstrapTenant, type BootstrapOptions, type OrchestratorRoles } from './bootstrap.ts';
+export { bootstrapTenant, dropTenant, type BootstrapOptions, type OrchestratorRoles } from './bootstrap.ts';
 export type { DatabaseConfig } from './config.ts';
 export { createDatabase, type Database, type Queryable } from './database.ts';
 export { DatabaseConfigError, DatabaseConnectionError, DatabaseQueryError, MigrationError, SsmSecretsError } from './errors.ts';

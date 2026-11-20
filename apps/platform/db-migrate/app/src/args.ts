@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util';
 import type { Command } from './config.ts';
 
-export const USAGE = 'usage: node main.js <secrets-init --tenant <name> | bootstrap | migrate | install | seed | reset>';
+export const USAGE = 'usage: node main.js <secrets-init --tenant <name> | bootstrap | migrate | install | seed | reset | recreate>';
 
 export type JobArgs = { command: 'secrets-init'; tenant: string } | { command: Exclude<Command, 'secrets-init'> };
 
@@ -12,7 +12,8 @@ function isCommand(value: string | undefined): value is Command {
     value === 'migrate' ||
     value === 'install' ||
     value === 'seed' ||
-    value === 'reset'
+    value === 'reset' ||
+    value === 'recreate'
   );
 }
 

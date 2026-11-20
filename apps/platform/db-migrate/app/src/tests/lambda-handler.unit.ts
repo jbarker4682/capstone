@@ -73,6 +73,12 @@ describe('the migration Lambda handler', () => {
     ]);
   });
 
+  it('accepts recreate, the owner-only command, and runs it as any other (#254)', async () => {
+    const { handler, calls } = setup({ exitCode: 0 });
+    await expect(handler({ command: 'recreate', tenant: 'demo' })).resolves.toMatchObject({ status: 'ok', command: 'recreate' });
+    expect(calls.map(({ argv }) => argv)).toEqual([['recreate']]);
+  });
+
   it('returns the job stdout lines and the trace id', async () => {
     const traceId = 'b'.repeat(32);
     const { handler } = setup({ exitCode: 0, traceId }, { secretsDir: '/tmp/secrets', write: (io) => {

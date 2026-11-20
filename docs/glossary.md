@@ -399,6 +399,9 @@ it.
 - **Change table, change event:** a record table's `<record>_changes` table, written by a trigger in the same
   transaction as the change: one row (a change event) per create, update or soft delete, with who made it, when, and
   the request's trace. A record's edit history is its change events, oldest first.
+- **CONNECT grant:** the PostgreSQL right to open a session on a database. `bootstrapTenant` grants it on a tenant's
+  database to that tenant's own logins only, so its holders are the tenant's logins, whatever their names;
+  `dropTenant` finds them that way (#254).
 - **Dataset plan:** what reads and writes need about one record table (its columns, the joins to the tables its
   references show, its writable columns, its value checks and its change table), built from schema metadata alone by
   `datasetPlanOf` in [platform-shared-iam-data](../libs/platform/shared/iam-data/README.md).
@@ -406,6 +409,9 @@ it.
   table through its dataset plan, plus `insertRow` for an append-only table; in
   [platform-shared-iam-data](../libs/platform/shared/iam-data/README.md), so any domain, and the unit of work, uses one
   copy.
+- **Go-live:** the day the public demo opens, 2026-12-01 (`GO_LIVE_DATE` in `platform-db-migrate-app`). Before it,
+  migrations may be regenerated and the demo database recreated (`recreate`); from it, stored data is never
+  destroyed, and a schema change is a new migration.
 - **Group role, login:** PostgreSQL roles per tenant database: a group role (`<base>_grp`, such as `fin_rdr_grp`)
   holds a set of grants and cannot sign in; a login (the admin, the migrator `<tenant>_db_mgrtr_lgn`, one
   `<tenant>_<base>_lgn` per group role) signs in with its own password. See

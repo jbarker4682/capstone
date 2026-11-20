@@ -183,9 +183,22 @@ None of these runs in Phase 7; the owner runs them by hand.
 1. Run `pnpm nx run tools-infra:init-secrets` to create `/capstone/demo/context/current` and
    `/capstone/demo/context/previous`. Without them both functions fail at cold start, and the post-deploy smoke test
    fails on `/api/chat/health`.
-2. Enable Bedrock model access for Claude Haiku 5.5 (the Anthropic first-use form) once AWS finishes verifying the
+2. Recreate the demo tenant's database with spec 012's login names and migrations (#254). The first deploy after
+   the merge deploys the migration Lambda, then stops at "Install the demo tenant's database": the database still
+   holds the old logins and the old migration history. Then, before go-live (2026-12-01) only:
+   1. `pnpm aws:check`
+   2. `pnpm nx run tools-infra:invoke-migrate -- --command recreate --tenant demo`: drops the `demo` database and
+      every login allowed to connect to it, then installs it again; it prints each login dropped, each migration
+      applied and the run's trace id, and logs the drop to CloudWatch.
+   3. `gh run rerun <that deploy run's id> --failed`: install finds `exists`, then seed, publish, release and the
+      smoke test run. Re-running an earlier run would deploy its own Lambda code, which has no `recreate`.
+
+   The job refuses `recreate` from go-live (`GO_LIVE_DATE`), and `deploy.yml` never calls it (ADR 0064 item 6). The
+   four pre-012 group roles (`db_migrator`, `audit_reader`, `fin_reader`, `fin_writer`) stay on the server, holding
+   no rights, until #256.
+3. Enable Bedrock model access for Claude Haiku 5.5 (the Anthropic first-use form) once AWS finishes verifying the
    account, and make the first call, which also creates the Marketplace subscription.
-3. After the merge deploys, check one turn's trace in CloudWatch Transaction Search, which also shows whether the
+4. After the merge deploys, check one turn's trace in CloudWatch Transaction Search, which also shows whether the
    X-Ray endpoint carries `/v1/traces`.
 
 The $50 monthly budget is already in place (owner, 2026-11-15).
@@ -244,7 +257,7 @@ compares against its own last template, and leaves it until a later deploy chang
 | `init-secrets` | builds the migration job, runs its `secrets-init --tenant demo` into a mode-0700 temp folder, puts each file in SSM (`SecureString`, never overwriting), then puts the context secret's two slots `/capstone/demo/context/current` and `/previous` (32 random bytes each, base64url); prints names and created/kept only, never a value | owner, once (again before spec 012's deploy, for the context slots) |
 | `verify-guardrails` | checks a monthly COST budget of at most $50 and an anomaly alert of at most $5 on a monitor exist; creates nothing | owner, deploy workflow |
 | `deploy` | builds the three Lambda apps, then `cdk deploy CapstoneDemoStack`, outputs to `dist/tools/infra/cdk-outputs.json` | deploy workflow |
-| `invoke-migrate -- --command <c> --tenant <t>` | runs one migration command on the deployed Lambda; fails on a function error | deploy workflow |
+| `invoke-migrate -- --command <c> --tenant <t>` | runs one migration command on the deployed Lambda; fails on a function error | deploy workflow (`install`, `seed`); owner (`reset`, and `recreate` before go-live) |
 | `aws-check [--profile <p>]` (root: `pnpm aws:check`) | checks, one line each, that the AWS CLI and `uvx` are installed, that the profile (default `capstone-demo`) is signed in to account `<aws-account-id>`, and that the `aws-mcp` server answers through its proxy started `--read-only`; each failure names its fix (for example `aws login --profile <p>`); reads only | owner, agents, before AWS work |
 
 `aws-check` (`src/aws-check.ts`, wired in `src/cli.ts`, spec 012 Phase 7 P0) prints four lines in order and exits 0
@@ -523,3 +536,4 @@ whole system); diagrams in this README: the [overview diagram](#how-it-fits-toge
 - **Prompt-injection threat model:** spec 012's list of ways text the model reads could try to steer it, with the
   check for each.
 - **Model spend cap:** a limit on what the public demo's model calls may cost (#164).
+- **Go-live, CONNECT grant, group role, migration job, trace ID:** see [docs/glossary.md](../../docs/glossary.md).
