@@ -75,6 +75,13 @@ jobs:
           pnpm nx affected -t schema-sync lint typecheck typecheck-unit unit typecheck-functional functional typecheck-e2e e2e --base="$NX_BASE" --head="$NX_HEAD"
           test -z "$(git status --porcelain -- ':(glob)**/migrations/**' ':(glob)**/erd.md')"
 
+      # Every project's LCOV for the main analysis, not only the affected ones; this job writes Nx Cloud, so most come
+      # back from the cache. A failure here only thins the coverage Sonar sees (ADR 0080)
+      - name: Every project's unit and functional coverage (SonarQube Cloud)
+        id: sonar-coverage
+        continue-on-error: true
+        run: pnpm nx run-many -t unit functional
+
       - name: Upload verify reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -239,3 +246,73 @@ jobs:
           name: deploy-reports-${{ github.run_id }}
           path: dist/reports
           if-no-files-found: warn
+
+  # SonarQube Cloud's main branch analysis, signed in through GitHub's OIDC token (secretless analysis, ADR 0080).
+  # Parallel to deploy: nothing needs it, so a Sonar failure never blocks a deploy. Its id-token is for Sonar only (no
+  # AWS role, no environment), and it runs no project code (no nx, tests or repo scripts; the install skips every
+  # install script). Skipped on a rollback dispatch, which skips verify
+  sonar:
+    needs: verify
+    if: needs.verify.result == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install pnpm (version from package.json packageManager)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Install Node.js 22 with the pnpm store cache
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # Sonar resolves each tsconfig's extends through node_modules; --ignore-scripts runs no install script
+      - name: Install workspace dependencies without running any script
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Download verify's reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deploy-verify-reports-${{ github.run_id }}
+          path: dist/reports
+
+      # An explicit list: Sonar's coverage page allows wildcards here, its parameters page does not
+      - name: List the LCOV reports
+        id: lcov
+        run: echo "paths=$(find dist/reports -name lcov.info -size +0 | sort | paste -sd, -)" >> "$GITHUB_OUTPUT"
+
+      # export-env false: the token, valid 30 minutes, reaches the scan step only
+      - name: Sign in to SonarQube Cloud (GitHub OIDC)
+        id: auth
+        continue-on-error: true
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2
+        with:
+          export-env: 'false'
+
+      # No branch or pull request parameter: a push to main is the main branch analysis, the only branch the Free plan
+      # analyses
+      - name: Scan main
+        id: scan
+        if: steps.auth.outcome == 'success'
+        continue-on-error: true
+        uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0
+        env:
+          SONAR_TOKEN: ${{ steps.auth.outputs.sonar-token }}
+        with:
+          args: >
+            -Dsonar.javascript.lcov.reportPaths=${{ steps.lcov.outputs.paths }}
+
+      - name: Report a SonarQube Cloud failure
+        if: steps.auth.outcome == 'failure' || steps.scan.outcome == 'failure'
+        run: |
+          message="SonarQube Cloud did not analyse main (sign-in or scan failed); the deploy is unaffected. Check that secretless analysis is on in the organization's settings"
+          echo "::warning title=SonarQube Cloud::$message"
+          printf '## SonarQube Cloud\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"

@@ -148,7 +148,9 @@ phase).
 - Edit lockfiles by hand
 - Touch `.env*`, secrets, credentials, `~/.ssh`, or anything outside the repo
 - Run `rm -rf`, `git clean -fdx`, `git reset --hard`, global installs, `sudo`
-- Disable/skip tests, add `eslint-disable`, `@ts-ignore`, `any`, or `--no-verify` to make checks pass
+- Disable/skip tests, add `eslint-disable`, `@ts-ignore`, `any`, or `--no-verify` to make checks pass (ESLint's
+  suppressions files, recorded by the owner's decision with a Backlog issue to fix them, are the one exception: ADR
+  0080, #258)
 - Fabricate output, test results, or file contents you didn't read
 
 **Milestone workflow** (`.claude/skills/milestone/SKILL.md`): one GitHub issue and one commit per spec phase, in
@@ -245,8 +247,12 @@ If e2e specs or the e2e tool changed, also run `pnpm nx affected -t typecheck-e2
 - Repo-specific agent settings are tracked in git (ADR 0058); use only the MCP servers they list, plus the AWS MCP
   server (`aws-mcp`), which each developer installs in their own tool settings with `aws configure agent-toolkit`.
   - Claude Code: MCP servers in `.mcp.json`; hooks, permissions and plugins in `.claude/settings.json`.
-  - Antigravity: MCP servers in the workspace plugin `.agents/plugins/capstone/mcp_config.json`; hooks in
-    `.agents/hooks.json`; skills through `.agents/skills.json`, which points at `.claude/skills`.
+  - Antigravity: MCP servers in the workspace plugin `.agents/plugins/capstone/mcp_config.json`, and Sonar's in its own
+    plugin `.agents/plugins/capstone-sonar/` (off until its token is filled in, so it never takes `nx-mcp` down);
+    hooks in `.agents/hooks.json`; skills through `.agents/skills.json`, which points at `.claude/skills`.
+  - SonarQube Cloud's MCP server, read-only for both agents (owner, 2026-11-20; ADR 0080): Claude Code's `sonarqube`
+    signs in with OAuth (`/mcp`) and passes `organization: capstone-consulting` on calls that take one; Antigravity's
+    `capstone-sonar_sonarqube` takes a Sonar user token in its setup dialog, never in a file.
   - Both agents run the same hook scripts from `.agents/hooks/` (deny list, no piped filters, graphify first, no raw
     critique runs, open gates, session hand-off and rules card); `bash .agents/hooks/tests/run.sh` checks them in both
     input formats.
@@ -304,7 +310,7 @@ item recapped in plain words, the four-test triage rule, contention records with
 | Exclusions | `.cursorignore`, `.cursorindexingignore` | Hide files from agent / indexing |
 | Claude Code | `CLAUDE.md` → `@AGENTS.md` | Shared contract |
 | Claude Code settings | `.claude/settings.json`, `.mcp.json`, `.claude/skills/` | Hooks, permissions, plugins, MCP servers, repo workflow skills |
-| Antigravity settings | `.agents/hooks.json`, `.agents/skills.json`, `.agents/plugins/capstone/`, `.agents/skills/` | Hooks, skills manifest, MCP servers, Nx skills |
+| Antigravity settings | `.agents/hooks.json`, `.agents/skills.json`, `.agents/plugins/capstone/`, `.agents/plugins/capstone-sonar/`, `.agents/skills/` | Hooks, skills manifest, MCP servers, Nx skills |
 | Shared hook scripts | `.agents/hooks/*.sh`, tests in `.agents/hooks/tests/run.sh` | One script per guard for both agents (ADR 0058) |
 
 Rules are advisory; the model can ignore them. Anything in "Never" that matters should also be enforced by a hook (`.agents/hooks/`, shared by Claude Code and Antigravity), the terminal allow/deny list in Cursor settings, or CI.

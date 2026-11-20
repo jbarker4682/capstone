@@ -71,6 +71,12 @@ Both app generators give the e2e project `nx.implicitDependencies` on what it te
 `host-app`; `create-platform-app`: the app), so `nx affected` reaches the e2e project when those apps change; the
 `dependsOn` build tasks alone add no project-graph edge (spec 013 research Q4).
 
+Every generated project with a `typecheck` target (all but e2e projects) runs
+`tsc -p tsconfig.json --pretty false && eslint-typed`: the TypeScript check, then `tools-lint`'s type-aware rules on
+its production and tooling code ([ADR 0080](../../../docs/adr/0080-code-analysis-next-to-greptile.md)). A new
+project needs no suppressions file: until it has a recorded finding, `eslint-typed` reads `tools-lint`'s shared
+empty one.
+
 ## Layout of this project
 
 One folder per generator under `src/<generator>/`: `generator.ts`, `schema.json`, `schema.d.ts`, templates under
@@ -95,6 +101,10 @@ no diagram of its own yet, #14).
     bundles its npm packages, so `main.js` runs with no install: Built (spec 012 Phase 1, with a unit test). Row:
     "Node HTTP service with health check and typed config" in
     [3. Backend and API](../../../docs/competencies.md#3-backend-and-api).
+  - Complexity limits in lint and type-aware rules in typecheck (every generated project's `typecheck` runs
+    `eslint-typed`): Built (#255 commit 1). Row: "Complexity limits in lint and type-aware rules in typecheck, on
+    production and tooling code" in
+    [1. System design and architecture](../../../docs/competencies.md#1-system-design-and-architecture).
 - Planned: nothing open for this project.
 
 ## Terms
@@ -103,4 +113,5 @@ no diagram of its own yet, #14).
 - **Implicit dependency:** a project-graph edge declared in `package.json` `nx.implicitDependencies`, for a link no
   import shows.
 - **Affected:** Nx running tasks only for projects changed between two commits, and the projects that depend on them.
+- **Type-aware rules, suppressions file:** see the [glossary](../../../docs/glossary.md).
 - More terms: [docs/glossary.md](../../../docs/glossary.md).

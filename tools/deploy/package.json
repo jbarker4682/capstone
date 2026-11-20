@@ -14,7 +14,7 @@
   },
   "scripts": {
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json --pretty false",
+    "typecheck": "tsc -p tsconfig.json --pretty false && eslint-typed",
     "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
     "unit": "vitest run --passWithNoTests",
     "publish-s3": "node bin/publish-s3.js --project apps/web/ui/host/app --project apps/web/ui/chat/app --project apps/web/ui/design-system-sample/app",

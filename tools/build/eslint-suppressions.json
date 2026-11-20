@@ -1,0 +1,15 @@
+{
+  "src/config.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/plugins/deps.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 2
+    }
+  }
+}

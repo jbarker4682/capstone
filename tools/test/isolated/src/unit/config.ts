@@ -3,6 +3,7 @@ import { fileURLToPath } from 'node:url';
 import { isCI, reportDir } from 'tools-test-common/reports';
 import { defineConfig, mergeConfig, type ViteUserConfig } from 'vitest/config';
 import { ciTestSettings } from '../shared/ci-test-settings.ts';
+import { coverageSettings } from '../shared/coverage-settings.ts';
 
 export interface UnitTestConfigOptions {
   environment?: 'node' | 'dom';
@@ -21,6 +22,7 @@ export function createUnitTestConfig(options: UnitTestConfigOptions = {}): ViteU
       // Attachments (context.annotate) belong in the reports folder, not the project
       attachmentsDir: join(reportDir('unit'), 'attachments'),
       setupFiles: [fileURLToPath(new URL('../shared/setup.ts', import.meta.url))],
+      coverage: coverageSettings('unit'),
       ...(isCI() && ciTestSettings('unit')),
     },
   });

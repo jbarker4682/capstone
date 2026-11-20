@@ -1,0 +1,7 @@
+{
+  "src/data-tools.ts": {
+    "@typescript-eslint/require-await": {
+      "count": 1
+    }
+  }
+}

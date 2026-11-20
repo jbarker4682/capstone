@@ -26,12 +26,17 @@ flowchart LR
   ciTest -->|"readWorkflow()<br/>(src/workflow.ts)"| ci[".github/workflows/ci.yml<br/>job verify"]
   ci -->|"node tools/infra/bin/ci-base.js"| base["CI base: last passing<br/>commit in history,<br/>else merge base"]
   ci -->|"affected, then one<br/>retry of failed tasks"| status["commit status verify<br/>+ Flaky task warning"]
+  ci -->|"open PR into main:<br/>every project's LCOV"| csonar["ci.yml job sonar<br/>id-token, no project code"]
+  csonar -->|"OIDC sign-in, PR scan<br/>(soft failure)"| sq["SonarQube Cloud"]
   deployTest -->|"readWorkflow()"| dverify
   subgraph deployYml[".github/workflows/deploy.yml (push to main, dispatch)"]
     dverify["job verify<br/>no id-token<br/>affected schema-sync to e2e"]
     djob["job deploy<br/>OIDC sign-in, deploy role"]
+    dsonar["job sonar<br/>id-token for Sonar only"]
     dverify -->|"needs"| djob
+    dverify -->|"needs"| dsonar
   end
+  dsonar -->|"OIDC sign-in, main scan<br/>(soft failure)"| sq
   subgraph app[tools-infra/src/cdk-app.ts]
     oidc["CapstoneGithubOidcStack<br/>OIDC provider, deploy role,<br/>stack policy"]
     demo["CapstoneDemoStack<br/>VPC, RDS, migrate + chat + data-mcp Lambdas,<br/>Bedrock and X-Ray endpoints,<br/>S3 + CloudFront, Cognito"]
@@ -358,12 +363,17 @@ Decisions: [ADR 0062](../../docs/adr/0062-aws-demo-hosting.md) (hosting),
   commands with their AWS, git and GitHub calls replaced by fakes; `init-secrets` puts the two context slots last as
   random base64url values and never prints one, and the budget amounts come from `BUDGET_CEILING_USD`.
 - **`ci-workflow.unit.ts`:** `ci.yml` runs only when dispatched; permissions are `contents: read`,
-  `statuses: write` and `actions: read`; the read-only Nx Cloud token, never the read-write one; no expression inside a `run:` script;
+  `statuses: write`, `actions: read` and `pull-requests: read`; the read-only Nx Cloud token, never the read-write one; no expression inside a `run:` script;
   30-minute timeout; every action pinned to a 40-character SHA; full-history checkout; the base from `ci-base`, not
   `nrwl/nx-set-shas` (it only knows `pull_request` and `push` runs); the one recorded retry; no `actions/cache` on `.nx/cache`; a gitleaks pin of 8.25.0 or later
   with its SHA-256; `verify` reported pending first and its result last; lint to functional, e2e and Lighthouse
-  through `nx affected`; the Docker-missing check after every Docker-dependent step, only when its projects are
-  affected.
+  through `nx affected`; knip over the whole workspace after them (`tools-lint:knip`,
+  [ADR 0080](../../docs/adr/0080-code-analysis-next-to-greptile.md)); the Docker-missing check after every
+  Docker-dependent step, only when its projects are affected. SonarQube Cloud (ADR 0080): `verify` looks for the
+  branch's open pull request into `main` and only then gathers every project's coverage; the `sonar` job, the only
+  one with `id-token` (and `contents: read`), runs after it, runs no project code (its one `pnpm` command is
+  `pnpm install --frozen-lockfile --ignore-scripts`), signs in right before the scan, hands the token to the scan step
+  alone, passes the pull request parameters and `sonar.scm.revision`, and fails softly with a warning.
 - **`ci-comment-workflow.unit.ts`:** only the owner's exact `/verify` comment on a pull request dispatches `ci.yml`,
   with `actions: write` and `pull-requests: read` only, and the pull request number passed through `env:`.
 - **`deploy-workflow.unit.ts`:** `deploy.yml` runs on a push to `main` and by hand with only `rollback_registry` and
@@ -374,8 +384,11 @@ Decisions: [ADR 0062](../../docs/adr/0062-aws-demo-hosting.md) (hosting),
   only on a normal deploy of a public repository; deploy, install and seed only on the normal path; the stack outputs
   read on both paths, after `cdk deploy` and before any release; publish and release on the normal path,
   `--registry-override` pairs on the rollback path; the smoke test on both paths; the restore only after a failed smoke
-  test on a normal deploy that saved a snapshot. `src/workflow.ts` reads each job's `needs` and `environment` and the
-  workflow's `concurrency` for these checks.
+  test on a normal deploy that saved a snapshot. `verify` gathers every project's coverage after the gate, softly;
+  the `sonar` job runs after a passing `verify`, beside `deploy` (which never waits for it), with `id-token` for Sonar
+  only (no AWS role, no environment), no project code, the token for the scan alone, no branch or pull request
+  parameter, and soft failures. `src/workflow.ts` reads each job's `needs` and `environment` and the workflow's
+  `concurrency` for these checks.
 
 They check structure, read with a YAML parser; whether the shell steps work is shown by a real run.
 
@@ -466,6 +479,11 @@ whole system); diagrams in this README: the [overview diagram](#how-it-fits-toge
     (spec 012 Phase 7, #221); the account's budget is already $50 ([overview diagram](#how-it-fits-together); row "AWS
     cost ceiling (about $50 a month) with a Budgets alarm" in
     [9. Performance and cost](../../docs/competencies.md#9-performance-and-cost), Built).
+  - SonarQube Cloud on every pull request into `main` and every push to `main`, signed in through GitHub's OIDC
+    token in a job that runs no project code, never blocking `verify` or a deploy: Built (#255 commit 4); its first
+    real runs come with #255's pull request and merge ([overview diagram](#how-it-fits-together); row "SonarQube
+    Cloud analysis with every project's coverage, secretless (GitHub OIDC)" in
+    [5. Cloud, CI and CD](../../docs/competencies.md#5-cloud-ci-and-cd), Built).
 - Planned:
   - Deploy the spec 012 stack changes: after spec 012 merges, through `deploy.yml`, then the trace check in
     Transaction Search: 12-1 ([chat in the VPC diagram](#chat-in-the-vpc); rows "Chat in the VPC with Bedrock and
@@ -524,6 +542,7 @@ whole system); diagrams in this README: the [overview diagram](#how-it-fits-toge
   pre-release snapshot, pointer rollback:** see [docs/glossary.md](../../docs/glossary.md).
 - **Lighthouse CI, OpenTelemetry, Cognito (Amazon Cognito), writer group, indirect prompt injection:** see
   [docs/glossary.md](../../docs/glossary.md).
+- **SonarQube Cloud, quality gate, secretless analysis, LCOV, knip:** see [docs/glossary.md](../../docs/glossary.md).
 - **E2e (end-to-end) test:** a test that runs the built apps and services and drives them from outside, as a user
   does. **Vitest:** the test runner the unit and functional tests use.
 - **Merge base:** the newest commit that a branch and `main` both contain.

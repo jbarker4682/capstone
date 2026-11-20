@@ -1,0 +1,22 @@
+{
+  "src/cli.ts": {
+    "@typescript-eslint/require-await": {
+      "count": 1
+    }
+  },
+  "src/consult-schema.ts": {
+    "@typescript-eslint/no-unsafe-assignment": {
+      "count": 1
+    }
+  },
+  "src/pr.ts": {
+    "@typescript-eslint/no-base-to-string": {
+      "count": 1
+    }
+  },
+  "src/reviewers.ts": {
+    "@typescript-eslint/no-duplicate-type-constituents": {
+      "count": 1
+    }
+  }
+}

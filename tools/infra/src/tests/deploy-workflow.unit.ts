@@ -5,7 +5,8 @@ import { jobOf, readWorkflow, stringValues, type WorkflowJob, type WorkflowStep 
 const workflow = readWorkflow('deploy.yml');
 const verify = jobOf(workflow, 'verify');
 const deploy = jobOf(workflow, 'deploy');
-const allSteps = [...verify.steps, ...deploy.steps];
+const sonar = jobOf(workflow, 'sonar');
+const allSteps = [...verify.steps, ...deploy.steps, ...sonar.steps];
 const ROLE = 'arn:aws:iam::<aws-account-id>:role/capstone-demo-github-deploy';
 const NORMAL_PATH = "env.ROLLBACK_REGISTRY == ''";
 
@@ -107,6 +108,53 @@ describe('deploy.yml verify job', () => {
       'pnpm nx affected -t schema-sync lint typecheck typecheck-unit unit typecheck-functional functional typecheck-e2e e2e --base="$NX_BASE" --head="$NX_HEAD"',
     );
     expect(run).toContain("git status --porcelain -- ':(glob)**/migrations/**' ':(glob)**/erd.md'");
+  });
+
+  it('gathers every project coverage after the gate, softly, before uploading its reports (ADR 0080)', () => {
+    const coverage = verify.steps.findIndex((step) => step.id === 'sonar-coverage');
+    expect(verify.steps[coverage]?.run).toBe('pnpm nx run-many -t unit functional');
+    expect(verify.steps[coverage]?.continueOnError).toBe(true);
+    expect(coverage).toBeGreaterThan(verify.steps.findIndex((step) => step.id === 'gate'));
+    expect(coverage).toBeLessThan(indexOf(verify, 'Upload verify reports'));
+  });
+});
+
+// SonarQube Cloud's main branch analysis (ADR 0080, #255 plan 09-claude.md S3)
+describe('deploy.yml sonar job', () => {
+  const runs = sonar.steps.flatMap((step) => (step.run === undefined ? [] : [step.run]));
+
+  it('runs after a passing verify, beside deploy, which never waits for it', () => {
+    expect([...workflow.jobs.keys()]).toEqual(['verify', 'deploy', 'sonar']);
+    expect(sonar.needs).toBe('verify');
+    expect(sonar.if).toBe("needs.verify.result == 'success'");
+    expect(deploy.needs).toBe('verify');
+  });
+
+  it('holds id-token for Sonar only: no AWS role, no environment', () => {
+    expect(sonar.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
+    expect(sonar.environment).toBeUndefined();
+    expect(sonar.steps.filter((step) => step.uses?.startsWith('aws-actions/'))).toEqual([]);
+  });
+
+  it('runs no project code: only an install that skips every script', () => {
+    expect(runs.filter((run) => run.includes('pnpm'))).toEqual(['pnpm install --frozen-lockfile --ignore-scripts']);
+    expect(runs.filter((run) => /\b(nx|node|npx|vitest|playwright)\b/.test(run))).toEqual([]);
+  });
+
+  it('hands the token to the scan alone, and scans main with no branch or pull request parameter', () => {
+    const auth = sonar.steps.find((step) => step.id === 'auth');
+    const scan = sonar.steps.find((step) => step.id === 'scan');
+    expect(auth?.with['export-env']).toBe('false');
+    expect(scan?.env).toEqual({ SONAR_TOKEN: '${{ steps.auth.outputs.sonar-token }}' });
+    const args = String(scan?.with['args']);
+    expect(args).toContain('-Dsonar.javascript.lcov.reportPaths=${{ steps.lcov.outputs.paths }}');
+    expect(args).not.toMatch(/sonar\.(pullrequest|branch)\./);
+  });
+
+  it('never fails on Sonar: sign-in and scan fail softly, with a warning', () => {
+    expect(sonar.steps.find((step) => step.id === 'auth')?.continueOnError).toBe(true);
+    expect(sonar.steps.find((step) => step.id === 'scan')?.continueOnError).toBe(true);
+    expect(sonar.steps.at(-1)?.run).toContain('::warning title=SonarQube Cloud::');
   });
 });
 

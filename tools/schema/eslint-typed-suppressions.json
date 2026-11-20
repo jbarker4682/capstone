@@ -1,0 +1,7 @@
+{
+  "src/load-schema.ts": {
+    "@typescript-eslint/no-unsafe-return": {
+      "count": 1
+    }
+  }
+}

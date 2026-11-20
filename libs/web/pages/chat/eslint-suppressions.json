@@ -1,0 +1,12 @@
+{
+  "src/ChatPage.tsx": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/features/a2ui/read-surface.ts": {
+    "complexity": {
+      "count": 1
+    }
+  }
+}

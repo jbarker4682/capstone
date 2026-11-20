@@ -1,0 +1,7 @@
+{
+  "src/configs/create-config.ts": {
+    "@typescript-eslint/no-unnecessary-type-assertion": {
+      "count": 1
+    }
+  }
+}

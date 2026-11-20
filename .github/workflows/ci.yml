@@ -18,16 +18,20 @@ concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# actions: read lets ci-base list this workflow's passing runs (GitHub REST "List workflow runs for a workflow")
+# actions: read lets ci-base list this workflow's passing runs (GitHub REST "List workflow runs for a workflow");
+# pull-requests: read lets verify find this branch's open pull request into main for SonarQube Cloud (ADR 0080)
 permissions:
   contents: read
   statuses: write
   actions: read
+  pull-requests: read
 
 jobs:
   verify:
     runs-on: ubuntu-latest
     timeout-minutes: 30
+    outputs:
+      sonar-pr: ${{ steps.sonar-pr.outputs.number }}
     env:
       CI: 'true'
       NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_ACCESS_TOKEN_READ_ONLY }}
@@ -115,6 +119,31 @@ jobs:
           echo "::warning title=Flaky task::$message"
           printf '## Flaky tasks\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
 
+      # Unused files, exports and dependencies across the whole workspace, not only affected projects: a change in
+      # one project can leave another's export unused. The target is never cached (ADR 0080, #255)
+      - name: Unused files, exports and dependencies (knip)
+        id: knip
+        run: pnpm nx run tools-lint:knip
+
+      # SonarQube Cloud's Free plan analyses pull requests into main only, so the sonar job runs only when this
+      # branch has an open one (ADR 0080)
+      - name: Find this branch's open pull request into main (SonarQube Cloud)
+        id: sonar-pr
+        env:
+          BRANCH: ${{ github.ref_name }}
+        run: |
+          number=$(gh pr list --head "$BRANCH" --base main --state open --json number --jq '.[0].number // empty')
+          echo "number=$number" >> "$GITHUB_OUTPUT"
+
+      # Sonar takes the whole pull request as new code, while the affected base is the branch's last passing commit,
+      # so every project's LCOV goes into the reports: cached projects bring theirs back, the rest run. A failure
+      # here only thins the coverage Sonar sees; it never fails verify
+      - name: Every project's unit and functional coverage (SonarQube Cloud)
+        id: sonar-coverage
+        if: steps.sonar-pr.outputs.number != ''
+        continue-on-error: true
+        run: pnpm nx run-many -t unit functional
+
       - name: End-to-end tests
         id: e2e
         run: pnpm nx affected -t typecheck-e2e e2e --base="$NX_BASE" --head="$NX_HEAD"
@@ -188,3 +217,81 @@ jobs:
           if [ "$state" = success ] && [ "$RETRIED" = true ]; then description='CI success after a retry'; fi
           gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
             -f state="$state" -f context=verify -f target_url="$RUN_URL" -f description="$description"
+
+  # SonarQube Cloud's pull request analysis, signed in through GitHub's OIDC token (secretless analysis, ADR 0080).
+  # The only job here that holds id-token: it runs no project code (no nx, tests or repo scripts; the install skips
+  # every install script), so nothing from the repo or its dependencies can ask for a token. It never decides the
+  # verify status: auth and scan fail softly with a warning
+  sonar:
+    needs: verify
+    if: needs.verify.outputs.sonar-pr != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      # The full history, so main, the pull request's base, is present
+      - name: Check out the full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install pnpm (version from package.json packageManager)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Install Node.js 22 with the pnpm store cache
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # Sonar resolves each tsconfig's extends (tools-test-isolated/tsconfig.unit.json and the like) through
+      # node_modules; --ignore-scripts runs no package's or the root's install script
+      - name: Install workspace dependencies without running any script
+        run: pnpm install --frozen-lockfile --ignore-scripts
+
+      - name: Download verify's reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ci-reports-${{ github.run_id }}
+          path: dist/reports
+
+      # An explicit list: Sonar's coverage page allows wildcards here, its parameters page does not
+      - name: List the LCOV reports
+        id: lcov
+        run: echo "paths=$(find dist/reports -name lcov.info -size +0 | sort | paste -sd, -)" >> "$GITHUB_OUTPUT"
+
+      # export-env false: the token, valid 30 minutes, reaches the scan step only
+      - name: Sign in to SonarQube Cloud (GitHub OIDC)
+        id: auth
+        continue-on-error: true
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2
+        with:
+          export-env: 'false'
+
+      # Unquoted args: Sonar's GitHub Actions page says not to quote values that reference expressions.
+      # sonar.scm.revision is what ties the analysis to the pull request's check and decoration
+      - name: Scan the pull request
+        id: scan
+        if: steps.auth.outcome == 'success'
+        continue-on-error: true
+        uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0
+        env:
+          SONAR_TOKEN: ${{ steps.auth.outputs.sonar-token }}
+        with:
+          args: >
+            -Dsonar.pullrequest.key=${{ needs.verify.outputs.sonar-pr }}
+            -Dsonar.pullrequest.branch=${{ github.ref_name }}
+            -Dsonar.pullrequest.base=main
+            -Dsonar.pullrequest.provider=github
+            -Dsonar.pullrequest.github.repository=${{ github.repository }}
+            -Dsonar.scm.revision=${{ github.sha }}
+            -Dsonar.javascript.lcov.reportPaths=${{ steps.lcov.outputs.paths }}
+
+      - name: Report a SonarQube Cloud failure
+        if: steps.auth.outcome == 'failure' || steps.scan.outcome == 'failure'
+        run: |
+          message="SonarQube Cloud did not analyse this pull request (sign-in or scan failed); verify is unaffected. Check that secretless analysis is on in the organization's settings"
+          echo "::warning title=SonarQube Cloud::$message"
+          printf '## SonarQube Cloud\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"

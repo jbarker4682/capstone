@@ -32,9 +32,9 @@
   },
   "scripts": {
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json --pretty false",
+    "typecheck": "tsc -p tsconfig.json --pretty false && eslint-typed",
     "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
-    "unit": "node --test \"src/**/*.unit.ts\"",
+    "unit": "mkdir -p ../../../dist/reports/tools/test/common/unit/coverage && cd ../../.. && node --test --experimental-test-coverage --test-coverage-include=\"tools/test/common/src/**\" --test-coverage-exclude=\"**/*.unit.ts\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=dist/reports/tools/test/common/unit/coverage/lcov.info \"tools/test/common/src/**/*.unit.ts\"",
     "install-browsers": "playwright install chromium"
   },
   "nx": {

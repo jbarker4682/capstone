@@ -18,6 +18,9 @@ it.
   SHAs).
 - **Catalog (pnpm):** the `catalog:` list in `pnpm-workspace.yaml` holding the one version of a package that projects
   refer to as `catalog:`.
+- **Code coverage:** the share of a project's code its tests execute, counted per line, branch and function. Every
+  unit and functional run writes it as LCOV to `dist/reports/<project>/<kind>/coverage/`
+  ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
 - **Competency:** a skill area the capstone demonstrates, tracked in [competencies.md](competencies.md) and in each
   project README's `## Competencies` section.
 - **Consult:** a design question put to three AI seats (Grok, Gemini, a blind Claude) who answer and cross-examine;
@@ -26,10 +29,18 @@ it.
   verbatim proof (URL and quote, code, or run data) and the outcome; kept in `specs/<spec>/reviews/`.
 - **Critique:** the plan review that Grok, Gemini and Claude run over a spec's artifacts before its phases start;
   see [ADR 0044](adr/0044-critique-covers-design-documents.md).
+- **Cyclomatic complexity:** the number of independent paths through one function; each `if`, `else if`, loop,
+  `case`, `&&`, `||` and `?:` adds one. `lint` holds production and tooling code to 15, with blocks nested at most 3
+  deep, at most 4 parameters and at most 3 nested callbacks; see
+  [ADR 0080](adr/0080-code-analysis-next-to-greptile.md).
+- **Dead code:** a file, export or dependency nothing in the repo uses; knip reports it.
 - **E2e (end-to-end) test:** a test that drives the running services, and for a web app a real browser through
   Playwright, as a user would; each app's `<name>-e2e` project holds its suites.
 - **Entry-point library:** an internal shared library that wraps a third-party framework's common uses, so it is the
   only project that imports that framework; `platform-shared-tracing` is the one for the OpenTelemetry API.
+- **ESLint, lint:** ESLint is the JavaScript and TypeScript linter: rules that report suspect or disallowed code
+  without running it. Each project's `lint` target runs it through `tools-lint`'s `eslint` bin; the type-aware rules
+  run in `typecheck` instead, through `eslint-typed` ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
 - **Exact pin:** a dependency declared as one version (`1.16.0`) rather than a range (`^1.16.0`); updates cannot move
   it, only a newer parent release or an override.
 - **Generated fixture:** test data drawn at random from a contract's own schema with a seeded source
@@ -47,6 +58,13 @@ it.
   [process.md](ai-workflow/process.md#changes-during-a-phase).
 - **Implicit dependency:** a project-graph edge declared in `package.json` `nx.implicitDependencies`, for a link no
   import shows (an e2e project and the apps it deploys), so affected runs reach it.
+- **knip:** a tool that follows imports from every workspace's entry files (its plugins know Nx, Vitest, ESLint and
+  Playwright) and reports files, exports and dependencies nothing reaches. `tools-lint:knip` runs it over the whole
+  workspace on every CI run; today's findings are recorded in `tools/lint/knip.json` and fixed under #258
+  ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
+- **LCOV:** a plain-text coverage report format: per source file (an `SF:` line with its path), which lines and
+  branches a test run executed. Ours name each file from the repo root, so SonarQube Cloud can read every project's
+  report as one ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
 - **Lighthouse CI (LHCI):** Google's runner that audits pages with Lighthouse several times and fails on score
   budgets; run here by `tools-test-e2e`'s `e2e-lhci`.
 - **Lockfile (`pnpm-lock.yaml`):** the file recording the exact version pnpm installed for every package; written by
@@ -76,11 +94,23 @@ it.
   lockfile, `--fix` writes overrides.
 - **Port (ports and adapters):** the interface the application depends on, such as `ModelClient`, with one adapter
   per vendor behind it; the application imports the port, never a vendor's SDK.
+- **Project service (typescript-eslint):** typescript-eslint's way of getting type information: each file is
+  type-checked with its nearest `tsconfig.json`, so a file no tsconfig includes is an error; `eslint-typed` uses it
+  ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
+- **Quality gate (SonarQube Cloud):** Sonar's pass or fail verdict on a change's new code (issues, coverage,
+  duplication), shown on the pull request as Sonar's own check; not a required check here
+  ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
 - **Scope tag (`scope:*`):** the tag on each project that says which projects may import it, beside its `type:*` and
   `runtime:*` tags; `tools-lint` enforces the rules. See [ADR 0026](adr/0026-module-boundaries.md).
 - **SDK (software development kit):** a vendor's client library for its service, such as `@modelcontextprotocol/sdk`
   for MCP or `@aws-sdk/client-bedrock-runtime` for Bedrock.
+- **Secretless analysis (SonarQube Cloud):** a CI job signs in to Sonar with GitHub's OIDC token, traded for a Sonar
+  token that lasts 30 minutes, so no Sonar token is stored in GitHub; the organization setting "Enable secretless
+  analysis for GitHub Actions" allows it ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
 - **SHA:** a commit's ID in git.
+- **SonarQube Cloud:** Sonar's hosted code analysis (bugs, code smells, security hotspots, duplication, coverage);
+  this repo is one project, `jbarker4682_capstone`, on the Free plan, analysed on pull requests into `main` and on
+  pushes to `main` ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
 - **Spec Kit:** the spec-driven workflow (spec, plan, tasks) behind `specs/`; see
   [ADR 0006](adr/0006-spec-driven-workflow.md).
 - **Spike:** a short experiment that answers one design question and is then thrown away, such as the 2026-10-30
@@ -88,11 +118,20 @@ it.
 - **Stand-in server:** a local server that answers as a real service would, so a test needs no network or account:
   `fake-ollama` for Ollama, or a `node:http2` (Node's HTTP/2 module) server for Bedrock in
   `platform-shared-bedrock`'s unit tests.
+- **Suppressions file (ESLint bulk suppressions):** ESLint's JSON record of existing violations, by file path and
+  rule, with a count, so a rule is an error for new code while the recorded ones wait to be fixed; one more than the
+  count is reported, and a fixed one fails the run until it is pruned (`--prune-suppressions`). A project keeps
+  `eslint-suppressions.json` for `lint` and `eslint-typed-suppressions.json` for `typecheck` while it has findings;
+  #258 fixes them ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
 - **Testcontainers:** the library that starts a real, throwaway PostgreSQL in a Docker container for one test run;
   the functional tests and the red-team suites use it. See [ADR 0033](adr/0033-test-database-testcontainers.md).
 - **Tools project:** a `tools/*` project, holding what is used to develop, test, publish and deploy apps; its code
   never ships in an app's runtime output, and other projects take it as a devDependency.
 - **Transitive dependency:** a package pulled in by another package, not listed in a project's own `package.json`.
+- **Type-aware rules:** typescript-eslint's rules that use TypeScript's type information, such as a promise nobody
+  awaits or a value typed `any` used as if checked; the type-aware rules of `recommendedTypeCheckedOnly` run in each
+  project's `typecheck` target on production and tooling code only
+  ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
 
 ## CI and GitHub
 
@@ -509,7 +548,7 @@ it.
   a role trusted for the old one. The default for repositories created after July 15, 2026.
 - **KMS (Key Management Service):** the AWS service holding the encryption keys behind SecureStrings.
 - **OIDC (OpenID Connect):** how GitHub Actions proves its repo and branch to AWS to assume a role with no stored
-  keys.
+  keys, and to SonarQube Cloud for secretless analysis; a job can ask for the token only with `id-token: write`.
 - **SecureString:** an SSM Parameter Store value encrypted at rest with KMS.
 - **SigV4 (Signature Version 4):** how a request to an AWS API is signed with the caller's credentials, so AWS knows
   who sent it and that it was not changed on the way.
@@ -652,15 +691,24 @@ it.
 - **MCP proxy (`mcp-proxy-for-aws`):** the local program that connects an agent to the AWS MCP server (`aws-mcp`): it
   speaks MCP to the agent over standard input and output and signs each request to AWS with SigV4, using an AWS CLI
   profile's credentials. `pnpm aws:check` starts it to check that the connection works.
+- **OAuth sign-in, OAuth scope (MCP):** the agent opens the service's sign-in page in the browser and keeps the token
+  it gets back, so no token is typed or stored by hand; the scope says what that token may do. Claude Code signs in to
+  Sonar's MCP server this way with only `mcp:tools:read`, the read tools
+  ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md) item 9).
 - **`uvx`:** the command from the Python tool `uv` that downloads a tool on first use and runs it; it starts the MCP
   proxy.
 - **Per-developer setting:** something each person sets up on their own machine (installed tools, personal services,
   secrets); never tracked in git.
+- **Plugin variable (Antigravity):** a `${NAME}` placeholder a workspace plugin declares in its `mcp_config.json`;
+  Antigravity asks for its value in a setup dialog, and the plugin stays off until it is filled in. The
+  `capstone-sonar` plugin's `SONAR_USER_TOKEN` is one.
 - **Plan file:** a plan written as a file (an exchange turn file, or `.agents/plans/<branch>/<name>.md`) ending in one
   fenced `files` block that lists the paths or globs it may change; the owner approves it by its approval code.
 - **Prompt hook:** a hook that runs on the owner's submitted message before the model sees it: Claude Code's
   `UserPromptSubmit`, Antigravity's `PreInvocation` (which repeats before every model call).
 - **Skill:** a folder with a `SKILL.md` instruction file that an agent loads when a task matches its description.
+- **User token (Sonar):** a token made under SonarQube Cloud's **My account > Access Tokens** that acts as its user;
+  the only kind Sonar's MCP server accepts (not project, global or organization tokens).
 - **Workspace plugin:** an Antigravity plugin folder inside the repo (`.agents/plugins/<name>/`), the only in-repo
   place Antigravity reads MCP servers from.
 - **Worktree:** a second checkout of the same repo in its own folder, on its own branch, so two branches can be

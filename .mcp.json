@@ -9,6 +9,13 @@
         "mcp"
       ],
       "env": {}
+    },
+    "sonarqube": {
+      "type": "http",
+      "url": "https://api.sonarcloud.io/mcp",
+      "oauth": {
+        "scopes": "mcp:tools:read"
+      }
     }
   }
 }

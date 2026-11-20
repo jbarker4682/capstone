@@ -21,6 +21,8 @@ import nxPlugin from '@nx/eslint-plugin';
 import importX, { createNodeResolver } from 'eslint-plugin-import-x';
 import type { ESLint, Linter } from 'eslint';
 import { assertTags, depConstraints, type FileSet, type TaggedProject } from '../boundaries/constraints.ts';
+import { complexityRules } from './complexity-limits.ts';
+import { TEST_FILES } from './test-files.ts';
 
 // The runtime:* tag is the one declaration of where a project runs (ADR 0030); agnostic code may use only
 // what Node and browsers both provide
@@ -132,6 +134,8 @@ export function createESLintConfig(opts: LintOptions = {}): LintConfig[] {
       },
     },
     { languageOptions: { globals: env } },
+    // Production and tooling code only: tests keep today's rules (owner, 2026-11-19, #255)
+    { ignores: TEST_FILES, rules: complexityRules() },
     // Only runtime source: configs and tests run in Node whatever the project's runtime
     { ...RUNTIME_SOURCE, rules: { 'no-restricted-globals': ['error', ...foreignGlobals(runtime)] } },
     ...boundaries(workspaceProjects()),

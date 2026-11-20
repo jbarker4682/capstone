@@ -1,0 +1,7 @@
+{
+  "src/deploy.ts": {
+    "max-params": {
+      "count": 1
+    }
+  }
+}

@@ -69,7 +69,7 @@ describe('createPackageGenerator', () => {
       const pkg = manifest();
       expect(pkg.scripts).toEqual({
         lint: 'eslint .',
-        typecheck: 'tsc -p tsconfig.json --pretty false',
+        typecheck: 'tsc -p tsconfig.json --pretty false && eslint-typed',
         'typecheck-unit': 'tsc -p tsconfig.unit.json --pretty false',
         unit: 'vitest run --passWithNoTests',
         build: 'build package',

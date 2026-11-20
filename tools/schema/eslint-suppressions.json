@@ -1,0 +1,15 @@
+{
+  "src/sql-check.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-depth": {
+      "count": 2
+    }
+  },
+  "src/sync.ts": {
+    "complexity": {
+      "count": 1
+    }
+  }
+}

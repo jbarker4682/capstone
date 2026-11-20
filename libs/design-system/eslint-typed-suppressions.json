@@ -1,0 +1,22 @@
+{
+  "src/Alert.tsx": {
+    "@typescript-eslint/unbound-method": {
+      "count": 1
+    }
+  },
+  "src/ConfirmDialog.tsx": {
+    "@typescript-eslint/unbound-method": {
+      "count": 1
+    }
+  },
+  "src/NavList.tsx": {
+    "@typescript-eslint/unbound-method": {
+      "count": 2
+    }
+  },
+  "src/Table.tsx": {
+    "@typescript-eslint/unbound-method": {
+      "count": 5
+    }
+  }
+}

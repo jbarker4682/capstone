@@ -57,6 +57,8 @@ catalog:
   '@types/react-dom': 19.3.0
   '@types/react': 19.3.0
   '@vitest/browser-playwright': 5.0.5
+  # Vitest's own V8 coverage provider; its peer is exactly vitest 5.0.5 (#255)
+  '@vitest/coverage-v8': 5.0.5
   # Infrastructure as code for the AWS demo (spec 013 Phase 4 P11): the library, its peer and the cdk CLI
   aws-cdk: 2.1148.1
   aws-cdk-lib: 2.276.0
@@ -67,6 +69,8 @@ catalog:
   drizzle-orm: 0.45.4
   drizzle-zod: 0.8.3
   eslint-plugin-import-x: 4.17.1
+  # Unused files, exports and dependencies across the workspace, only through tools-lint's knip script (#255)
+  knip: 6.46.1
   # PostgreSQL 17's parser for schema add-sql's checks; the pg17 line matches the server version (issue #140)
   libpg-query: 17.8.2
   nx: 23.2.1

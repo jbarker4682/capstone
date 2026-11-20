@@ -1,0 +1,7 @@
+{
+  "src/catalog.ts": {
+    "@typescript-eslint/no-redundant-type-constituents": {
+      "count": 1
+    }
+  }
+}

@@ -76,6 +76,10 @@ no diagram of its own yet, #14).
     and no import of any project of ours: Built (spec 012 Phase 4a, #222). The agnostic layers' tests use it through
     `tools-test-isolated/generate`: data-contracts, chat-contracts, iam-data, the chat service and the chat page. Row:
     the same name in [10. Testing](../../../docs/competencies.md#10-testing).
+  - Code coverage from its own unit run: the `unit` script runs `node --test` from the repo root with Node's coverage
+    and writes `dist/reports/tools/test/common/unit/coverage/lcov.info`; `reportDir` and `findWorkspaceRoot` also
+    place and name every Vitest project's report: Built (#255 commit 2). Row: "Code coverage from every unit and
+    functional run (LCOV)" in [10. Testing](../../../docs/competencies.md#10-testing).
 - Planned:
   - Nx's unit-test inputs miss the test support folders that hold generated data, and `tools/test/isolated/src/generate.ts`,
     so a change there alone may not rerun a cached unit run: Later, #244 (Batch H). No row of its own.
@@ -105,4 +109,5 @@ no diagram of its own yet, #14).
   murmur3 hash that `randomSource` runs on the seed first, so nearby seeds give different draws.
 - **Override:** a value a test hands `generate` for a property, used where the generator would draw one.
 - **Generated fixture, contract gap:** see [docs/glossary.md](../../../docs/glossary.md) ("Generated fixture").
+- **Code coverage, LCOV:** see [docs/glossary.md](../../../docs/glossary.md).
 - More terms: [docs/glossary.md](../../../docs/glossary.md).

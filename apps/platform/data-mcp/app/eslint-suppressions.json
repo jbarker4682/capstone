@@ -1,0 +1,7 @@
+{
+  "src/server.ts": {
+    "max-nested-callbacks": {
+      "count": 1
+    }
+  }
+}

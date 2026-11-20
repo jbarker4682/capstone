@@ -30,7 +30,9 @@ through when it lacked a session id. When the #155 worktree was created, none of
 - Every agent setting that only makes sense in this repo is tracked in git:
   - Claude Code: `.claude/settings.json` (hooks, permissions, plugins) and `.mcp.json` (MCP servers).
   - Antigravity: `.agents/hooks.json`, `.agents/skills.json` (pointing at `.claude/skills`), and the workspace plugin
-    `.agents/plugins/capstone/` for its MCP servers.
+    `.agents/plugins/capstone/` for its MCP servers. Since #255, Sonar's MCP server has its own plugin,
+    `.agents/plugins/capstone-sonar/`, since a plugin whose variables are not filled in stays off
+    ([0080](0080-code-analysis-next-to-greptile.md) item 9).
 - One script per guard in `.agents/hooks/` serves both agents. A shared `lib.sh` reads either agent's input format
   and answers in the matching output format. `bash .agents/hooks/tests/run.sh` runs a table of sample cases in both
   formats.

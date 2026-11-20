@@ -55,7 +55,7 @@
   },
   "scripts": {
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json --pretty false",
+    "typecheck": "tsc -p tsconfig.json --pretty false && eslint-typed",
     "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
     "unit": "vitest run --passWithNoTests",
     "typecheck-functional": "tsc -p tsconfig.functional.json --pretty false",
@@ -68,6 +68,7 @@
     "@testcontainers/postgresql": "catalog:",
     "@vitejs/plugin-react": "6.1.2",
     "@vitest/browser-playwright": "catalog:",
+    "@vitest/coverage-v8": "catalog:",
     "axe-core": "catalog:",
     "css-tree": "catalog:",
     "jsdom": "^30",

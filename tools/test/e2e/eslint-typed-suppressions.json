@@ -1,0 +1,7 @@
+{
+  "src/fake-ollama.ts": {
+    "@typescript-eslint/prefer-promise-reject-errors": {
+      "count": 1
+    }
+  }
+}

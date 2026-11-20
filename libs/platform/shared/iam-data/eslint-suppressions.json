@@ -1,0 +1,20 @@
+{
+  "src/helpers/helper-sql.ts": {
+    "max-depth": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/helpers/table.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/operations/errors.ts": {
+    "max-params": {
+      "count": 1
+    }
+  }
+}

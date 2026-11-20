@@ -46,7 +46,7 @@ describe('createToolingProjectGenerator', () => {
       await createToolingProjectGenerator(tree, { name: 'lint2', skipInstall: true });
       expect(readJson<Manifest>(tree, 'tools/lint2/package.json').scripts).toEqual({
         lint: 'eslint .',
-        typecheck: 'tsc -p tsconfig.json --pretty false',
+        typecheck: 'tsc -p tsconfig.json --pretty false && eslint-typed',
         'typecheck-unit': 'tsc -p tsconfig.unit.json --pretty false',
         unit: 'vitest run --passWithNoTests',
       });

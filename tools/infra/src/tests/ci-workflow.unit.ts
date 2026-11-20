@@ -4,7 +4,15 @@ import { jobOf, readWorkflow, stringValues } from '../workflow.ts';
 // workflow; whether the shell steps work is shown by a real run, not by matching their text.
 const workflow = readWorkflow('ci.yml');
 const verify = jobOf(workflow, 'verify');
+const sonar = jobOf(workflow, 'sonar');
 const stepIds = verify.steps.map((step) => step.id);
+const allSteps = [...workflow.jobs.values()].flatMap((job) => job.steps);
+
+function sonarStep(id: string) {
+  const found = sonar.steps.find((candidate) => candidate.id === id);
+  if (!found) throw new Error(`ci.yml's sonar job has no step with id ${id}`);
+  return found;
+}
 
 function step(id: string) {
   const found = verify.steps.find((candidate) => candidate.id === id);
@@ -22,9 +30,14 @@ describe('ci.yml triggers', () => {
 });
 
 describe('ci.yml permissions and secrets', () => {
-  it('reads the repository and its workflow runs, and writes only commit statuses', () => {
-    expect(workflow.permissions).toEqual({ contents: 'read', statuses: 'write', actions: 'read' });
-    for (const job of workflow.jobs.values()) expect(job.permissions).toBeUndefined();
+  it('reads the repository, its workflow runs and pull requests, and writes only commit statuses', () => {
+    expect(workflow.permissions).toEqual({ contents: 'read', statuses: 'write', actions: 'read', 'pull-requests': 'read' });
+    expect(verify.permissions).toBeUndefined();
+  });
+
+  it('gives id-token only to the sonar job, which reads the repository and nothing else (ADR 0080)', () => {
+    expect([...workflow.jobs.keys()]).toEqual(['verify', 'sonar']);
+    expect(sonar.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
   });
 
   it('uses the read-only Nx Cloud token and never names the read-write one', () => {
@@ -33,7 +46,7 @@ describe('ci.yml permissions and secrets', () => {
   });
 
   it('binds every expression through env:, never inside a run: script', () => {
-    const runs = verify.steps.flatMap((candidate) => (candidate.run === undefined ? [] : [candidate.run]));
+    const runs = allSteps.flatMap((candidate) => (candidate.run === undefined ? [] : [candidate.run]));
     expect(runs.filter((run) => run.includes('${{'))).toEqual([]);
   });
 });
@@ -47,9 +60,10 @@ describe('ci.yml job limits', () => {
 describe('ci.yml actions', () => {
   const uses = verify.steps.flatMap((candidate) => (candidate.uses === undefined ? [] : [candidate.uses]));
 
-  it('pins every action to a full commit SHA', () => {
-    expect(uses.length).toBeGreaterThan(0);
-    for (const action of uses) expect(action).toMatch(/^[\w.-]+\/[\w.-]+(\/[\w./-]+)?@[0-9a-f]{40}$/);
+  it('pins every action in every job to a full commit SHA', () => {
+    const everyUse = allSteps.flatMap((candidate) => (candidate.uses === undefined ? [] : [candidate.uses]));
+    expect(everyUse.length).toBeGreaterThan(uses.length);
+    for (const action of everyUse) expect(action).toMatch(/^[\w.-]+\/[\w.-]+(\/[\w./-]+)?@[0-9a-f]{40}$/);
   });
 
   it('checks out the full history for nx affected and gitleaks', () => {
@@ -96,10 +110,72 @@ describe('ci.yml step order', () => {
     expect(step('lhci').run).toBe('pnpm nx affected -t lhci --base="$NX_BASE" --head="$NX_HEAD"');
   });
 
+  it('runs knip over the whole workspace after the lint-to-functional steps (ADR 0080)', () => {
+    expect(step('knip').run).toBe('pnpm nx run tools-lint:knip');
+    expect(step('knip').if).toBeUndefined();
+    expect(stepIds.indexOf('knip')).toBeGreaterThan(stepIds.indexOf('affected-retry'));
+    expect(stepIds.indexOf('knip')).toBeLessThan(stepIds.indexOf('docker-missing'));
+  });
+
   it('stops Docker only after every Docker-dependent step, and only when its projects are affected', () => {
     const dockerMissing = stepIds.indexOf('docker-missing');
-    for (const id of ['affected', 'e2e', 'lhci', 'docker-scope']) expect(stepIds.indexOf(id)).toBeLessThan(dockerMissing);
+    for (const id of ['affected', 'sonar-coverage', 'e2e', 'lhci', 'docker-scope']) expect(stepIds.indexOf(id)).toBeLessThan(dockerMissing);
     expect(step('docker-missing').if).toBe("steps.docker-scope.outputs.run == 'true'");
+  });
+});
+
+// SonarQube Cloud's pull request analysis (ADR 0080, #255 plan 09-claude.md S2)
+describe('ci.yml SonarQube Cloud', () => {
+  it('looks for an open pull request into main and gathers every project coverage only when there is one', () => {
+    expect(step('sonar-pr').env['BRANCH']).toBe('${{ github.ref_name }}');
+    expect(step('sonar-pr').run).toContain('gh pr list --head "$BRANCH" --base main --state open');
+    expect(step('sonar-coverage').if).toBe("steps.sonar-pr.outputs.number != ''");
+    expect(step('sonar-coverage').run).toBe('pnpm nx run-many -t unit functional');
+    expect(step('sonar-coverage').continueOnError).toBe(true);
+  });
+
+  it('scans only after verify found such a pull request', () => {
+    expect(sonar.needs).toBe('verify');
+    expect(sonar.if).toBe("needs.verify.outputs.sonar-pr != ''");
+  });
+
+  it('runs no project code in the job that holds id-token: only an install that skips every script', () => {
+    const runs = sonar.steps.flatMap((candidate) => (candidate.run === undefined ? [] : [candidate.run]));
+    expect(runs.filter((run) => run.includes('pnpm'))).toEqual(['pnpm install --frozen-lockfile --ignore-scripts']);
+    expect(runs.filter((run) => /\b(nx|node|npx|vitest|playwright)\b/.test(run))).toEqual([]);
+  });
+
+  it('signs in right before the scan and hands the token to the scan step alone', () => {
+    const auth = sonarStep('auth');
+    const scan = sonarStep('scan');
+    expect(auth.uses).toMatch(/^SonarSource\/sonarqube-auth-action@/);
+    expect(auth.with['export-env']).toBe('false');
+    expect(sonar.steps.indexOf(scan)).toBe(sonar.steps.indexOf(auth) + 1);
+    expect(scan.uses).toMatch(/^SonarSource\/sonarqube-scan-action@/);
+    expect(scan.env).toEqual({ SONAR_TOKEN: '${{ steps.auth.outputs.sonar-token }}' });
+    const tokenHolders = sonar.steps.filter((candidate) => stringValues(candidate.env).some((value) => value.includes('sonar-token')));
+    expect(tokenHolders).toEqual([scan]);
+  });
+
+  it('ties the scan to the pull request, with the explicit LCOV list', () => {
+    const args = String(sonarStep('scan').with['args']);
+    for (const parameter of [
+      '-Dsonar.pullrequest.key=${{ needs.verify.outputs.sonar-pr }}',
+      '-Dsonar.pullrequest.base=main',
+      '-Dsonar.pullrequest.provider=github',
+      '-Dsonar.scm.revision=${{ github.sha }}',
+      '-Dsonar.javascript.lcov.reportPaths=${{ steps.lcov.outputs.paths }}',
+    ]) {
+      expect(args).toContain(parameter);
+    }
+  });
+
+  it('never fails on Sonar: sign-in and scan fail softly, with a warning', () => {
+    expect(sonarStep('auth').continueOnError).toBe(true);
+    expect(sonarStep('scan').continueOnError).toBe(true);
+    const report = sonar.steps.at(-1);
+    expect(report?.if).toBe("steps.auth.outcome == 'failure' || steps.scan.outcome == 'failure'");
+    expect(report?.run).toContain('::warning title=SonarQube Cloud::');
   });
 });
 

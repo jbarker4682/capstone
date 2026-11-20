@@ -1,0 +1,27 @@
+{
+  "src/create-library/generator.ts": {
+    "@typescript-eslint/require-await": {
+      "count": 1
+    }
+  },
+  "src/create-package/generator.ts": {
+    "@typescript-eslint/require-await": {
+      "count": 1
+    }
+  },
+  "src/create-platform-app/generator.ts": {
+    "@typescript-eslint/require-await": {
+      "count": 1
+    }
+  },
+  "src/create-tooling-project/generator.ts": {
+    "@typescript-eslint/require-await": {
+      "count": 1
+    }
+  },
+  "src/create-web-app/generator.ts": {
+    "@typescript-eslint/require-await": {
+      "count": 1
+    }
+  }
+}

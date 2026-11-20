@@ -43,6 +43,13 @@ flowchart LR
 Every config turns on Vitest globals, registers the `toHaveNoViolations` matcher, and accepts `overrides`, merged
 last.
 
+Every config also turns on coverage, in CI and locally (`coverageSettings`, `src/shared/coverage-settings.ts`;
+[ADR 0080](../../../docs/adr/0080-code-analysis-next-to-greptile.md)): `@vitest/coverage-v8` writes LCOV for
+`src/**/*.{ts,tsx}`, test files left out, to `dist/reports/<project>/<unit|functional>/coverage/lcov.info`, each file
+named from the repo root. A config that runs a second time in the same target sets its own folder
+(`coverageDir(kind, folder)`), since Vitest empties a coverage folder before each run and refuses one another run is
+using; this tool's own PostgreSQL fixture run uses `coverage-node`.
+
 ## Which files are tests
 
 - Unit: `src/**/*.unit.{ts,tsx}` and `tests/unit/**/*.{ts,tsx}`.
@@ -186,6 +193,9 @@ overview in that file.
     reach `tools-test-common` only through this tool: Built (spec 012 Phase 4a, #222). Details:
     [tools-test-common](../common/README.md#exports). No diagram of its own. Row: "Generated test data from a
     contract's own schema" in [10. Testing](../../../docs/competencies.md#10-testing).
+  - Code coverage on every unit and functional run, as LCOV named from the repo root, for SonarQube Cloud:
+    Built (#255 commit 2). No diagram of its own. Row: "Code coverage from every unit and functional run (LCOV)" in
+    [10. Testing](../../../docs/competencies.md#10-testing).
 - Planned:
   - A real proof of the Docker-missing check, locally and as a CI step that stops Docker: Later, #80. Diagram: "How it
     fits together" above (Docker unreachable). Row: "Real PostgreSQL in tests (Testcontainers)" in
@@ -209,4 +219,6 @@ overview in that file.
   fixture: see the glossary.
 - **Entry point (of a package):** a path a package lets others import (`tools-test-isolated/generate`), listed in its
   `package.json` `exports`.
+- **Code coverage, LCOV:** see [docs/glossary.md](../../../docs/glossary.md). **V8 coverage:** coverage counted by
+  Node's and Chromium's JavaScript engine while the tests run, with no rewriting of the code.
 - More terms: [docs/glossary.md](../../../docs/glossary.md).

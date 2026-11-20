@@ -1,0 +1,64 @@
+import assert from 'node:assert/strict';
+import { matchesGlob } from 'node:path';
+import { describe, test } from 'node:test';
+import { ESLint, type Linter } from 'eslint';
+import tseslint from 'typescript-eslint';
+import { createESLintConfig } from '../create-config.ts';
+import { createTypedConfig, NOT_TYPED } from '../typed-config.ts';
+import { CONFIG_AND_BIN_SAMPLES, PROJECT_DIR, SOURCE_SAMPLES, TEST_FILE_SAMPLES, UNTYPED_SAMPLES } from './test-file-samples.unit.ts';
+
+// typescript-eslint's own list of its type-aware rules: the config that turns every one of them off
+const TYPE_AWARE = new Set(Object.keys(tseslint.configs.disableTypeChecked.rules ?? {}));
+
+// A TypeScript file's resolved config: Linter.Config types languageOptions generically (@eslint/core's
+// Record<string, unknown>); for the JavaScript language ESLint declares them as Linter.LanguageOptions, with parserOptions
+interface ScriptConfig extends Linter.Config {
+  languageOptions?: Linter.LanguageOptions;
+}
+
+const cwd = PROJECT_DIR;
+const typed = new ESLint({ cwd, overrideConfigFile: true, overrideConfig: createTypedConfig(cwd) });
+const lint = new ESLint({ cwd, overrideConfigFile: true, overrideConfig: createESLintConfig({ env: 'node' }) });
+
+function enabled(config: Linter.Config | undefined): string[] {
+  return Object.entries(config?.rules ?? {})
+    .filter(([, entry]) => {
+      const severity = Array.isArray(entry) ? entry[0] : entry;
+      return severity !== undefined && severity !== 0 && severity !== 'off';
+    })
+    .map(([rule]) => rule);
+}
+
+describe('type-aware rules inside typecheck (#255)', () => {
+  test('production and tooling source gets type information from its nearest tsconfig.json', async () => {
+    for (const file of SOURCE_SAMPLES) {
+      const config: ScriptConfig | undefined = await typed.calculateConfigForFile(file);
+      assert.equal(config?.languageOptions?.parserOptions?.projectService, true, file);
+      assert.equal(config?.languageOptions?.parserOptions?.tsconfigRootDir, cwd, file);
+    }
+  });
+
+  test('only type-aware rules run there', async () => {
+    for (const file of SOURCE_SAMPLES) {
+      const rules = enabled(await typed.calculateConfigForFile(file));
+      assert.ok(rules.length > 0, file);
+      assert.deepEqual(rules.filter((rule) => !TYPE_AWARE.has(rule)), [], file);
+    }
+  });
+
+  test('lint runs none of them, so it needs no type information', async () => {
+    for (const file of [...SOURCE_SAMPLES, ...CONFIG_AND_BIN_SAMPLES, ...TEST_FILE_SAMPLES]) {
+      assert.deepEqual(enabled(await lint.calculateConfigForFile(file)).filter((rule) => TYPE_AWARE.has(rule)), [], file);
+    }
+  });
+
+  test('every skipped-file pattern has a sample', () => {
+    for (const pattern of NOT_TYPED) {
+      assert.ok(UNTYPED_SAMPLES.some((file) => matchesGlob(file, pattern)), `${pattern} has no sample`);
+    }
+  });
+
+  test('test files, configs, declarations, bins and build output are never type-checked', async () => {
+    for (const file of [...TEST_FILE_SAMPLES, ...UNTYPED_SAMPLES]) assert.equal(await typed.isPathIgnored(file), true, file);
+  });
+});

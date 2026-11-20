@@ -1,0 +1,7 @@
+{
+  "src/start-span.ts": {
+    "max-params": {
+      "count": 1
+    }
+  }
+}

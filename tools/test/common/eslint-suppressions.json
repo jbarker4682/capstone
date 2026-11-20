@@ -1,0 +1,12 @@
+{
+  "src/generate.ts": {
+    "max-params": {
+      "count": 2
+    }
+  },
+  "src/pattern-string.ts": {
+    "complexity": {
+      "count": 1
+    }
+  }
+}

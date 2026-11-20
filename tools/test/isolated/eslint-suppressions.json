@@ -1,0 +1,7 @@
+{
+  "src/css.ts": {
+    "max-depth": {
+      "count": 1
+    }
+  }
+}

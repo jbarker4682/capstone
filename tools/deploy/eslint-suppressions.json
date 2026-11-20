@@ -1,0 +1,7 @@
+{
+  "src/serve.ts": {
+    "max-params": {
+      "count": 1
+    }
+  }
+}

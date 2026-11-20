@@ -1,0 +1,45 @@
+{
+  "src/a2ui/build-surface.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/a2ui/history-surface.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/agent/run-turn.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-depth": {
+      "count": 2
+    }
+  },
+  "src/api/actions.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/api/replay.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/api/turns.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/cli.ts": {
+    "max-params": {
+      "count": 2
+    }
+  },
+  "src/server.ts": {
+    "max-nested-callbacks": {
+      "count": 1
+    }
+  }
+}

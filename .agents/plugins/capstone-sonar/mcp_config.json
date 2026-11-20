@@ -1,0 +1,19 @@
+{
+  "mcpServers": {
+    "sonarqube": {
+      "serverUrl": "https://api.sonarcloud.io/mcp",
+      "headers": {
+        "Authorization": "Bearer ${SONAR_USER_TOKEN}",
+        "SONARQUBE_ORG": "capstone-consulting",
+        "SONARQUBE_READ_ONLY": "true"
+      },
+      "variables": [
+        {
+          "name": "SONAR_USER_TOKEN",
+          "title": "SonarQube Cloud user token",
+          "description": "A user token from SonarQube Cloud's My account > Access Tokens (not a project or organization token); Sonar's MCP server accepts only user tokens."
+        }
+      ]
+    }
+  }
+}

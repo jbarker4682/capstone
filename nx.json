@@ -85,6 +85,7 @@
         "packageJson",
         "^packageJson",
         "{projectRoot}/eslint.config.ts",
+        "{projectRoot}/eslint-suppressions.json",
         "source",
         "unitTests",
         "functionalTests",
@@ -156,10 +157,12 @@
       ],
       "inputs": [
         "workspace",
+        "tool-lint",
         "production",
         "packageJson",
         "{projectRoot}/tsconfig.json",
         "{workspaceRoot}/tsconfig.base.typecheck.json",
+        "{projectRoot}/eslint-typed-suppressions.json",
         {
           "dependentTasksOutputFiles": "**/*.d.ts",
           "transitive": true
@@ -210,6 +213,9 @@
         "{projectRoot}/vitest.config.ts",
         "^production",
         "^packageJson"
+      ],
+      "outputs": [
+        "{workspaceRoot}/dist/reports/{projectRoot}/unit"
       ]
     },
     "typecheck-functional": {
@@ -251,6 +257,9 @@
         "packageJson",
         "^production",
         "^packageJson"
+      ],
+      "outputs": [
+        "{workspaceRoot}/dist/reports/{projectRoot}/functional"
       ]
     },
     "typecheck-e2e": {

@@ -6,6 +6,7 @@ import { assertBrowserInstalled } from 'tools-test-common/browser';
 import { isCI, reportDir } from 'tools-test-common/reports';
 import { defineConfig, mergeConfig, type ViteUserConfig } from 'vitest/config';
 import { ciTestSettings } from '../shared/ci-test-settings.ts';
+import { coverageSettings } from '../shared/coverage-settings.ts';
 
 export interface FunctionalTestConfigOptions {
   environment?: 'browser' | 'node';
@@ -26,6 +27,7 @@ export function createFunctionalTestConfig(options: FunctionalTestConfigOptions 
       // Vitest stores failure screenshots as attachments; keep them in the reports folder, not the project
       attachmentsDir: join(reportDir('functional'), 'attachments'),
       setupFiles: [fileURLToPath(new URL('../shared/setup.ts', import.meta.url))],
+      coverage: coverageSettings('functional'),
       ...(options.database === 'postgres' && {
         globalSetup: [fileURLToPath(new URL('../postgres/global-setup.ts', import.meta.url))],
       }),

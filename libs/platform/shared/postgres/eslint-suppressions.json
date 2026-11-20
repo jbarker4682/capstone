@@ -1,0 +1,7 @@
+{
+  "src/materialize-ssm-secrets.ts": {
+    "max-depth": {
+      "count": 1
+    }
+  }
+}

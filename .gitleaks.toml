@@ -14,3 +14,12 @@ regexes = [
   # Document content hashes and commit SHAs keyed by a Markdown file name in consults and critiques
   '''\.md\\?"?:\s*\\?"?[0-9a-f]{40}(?:[0-9a-f]{24})?\b''',
 ]
+
+[[allowlists]]
+description = "The SonarQube Cloud project key, a public identifier, after its property name (#255)"
+targetRules = ["generic-api-key"]
+# The whole finding again: the same value under any other name is still reported
+regexTarget = "match"
+regexes = [
+  '''sonar\.projectKey\s*[=:]\s*jbarker4682_capstone\b''',
+]

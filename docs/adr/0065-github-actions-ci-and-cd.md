@@ -40,7 +40,10 @@ second reviewer, and a run must never hold AWS credentials while it runs code it
    `deploy` (OIDC sign-in, `verify-guardrails`, the CDK deploy, `install` and `seed`, publish and release, the live
    smoke test). A failed smoke test restores the pre-release snapshot (`release-s3 --restore`). A dispatch with
    `rollback_registry` (`app=version` pairs) skips `verify` and only repoints the registry. Runs never overlap
-   (`concurrency: deploy-demo`, no cancel).
+   (`concurrency: deploy-demo`, no cancel). Since #255, a third job, `sonar`, runs beside `deploy` after `verify`:
+   SonarQube Cloud's analysis of `main`, with `id-token` for Sonar only and no AWS role; nothing waits for it
+   ([0080](0080-code-analysis-next-to-greptile.md) item 8). `ci.yml` has a `sonar` job of the same kind for pull
+   requests into `main`.
 5. **Nx Cloud**: `ci.yml` reads the cache with the read-only token; only `deploy.yml`, in the `demo` environment on
    `main`, writes with the read-write token. `skip_nx_cloud` turns it off for a run. `.nx/cache` is never stored with
    `actions/cache` ([0023](0023-nx-cloud-remote-cache.md)).
