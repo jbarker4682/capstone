@@ -13,7 +13,8 @@
 - **ESLint, lint, cyclomatic complexity, type-aware rules, project service, suppressions file, Nx, affected,
   tools project, code coverage, LCOV, knip, dead code, Module Federation, Lambda:** see the
   [glossary](../glossary.md).
-- **SonarQube Cloud, quality gate, secretless analysis, OIDC:** see the [glossary](../glossary.md).
+- **SonarQube Cloud, quality gate, secretless analysis, OIDC, dependency analysis (SCA), IaC JSON sensor, JSONC:**
+  see the [glossary](../glossary.md).
 - **Project code:** anything from this repo or its dependencies that runs: scripts, tests, package install scripts.
 - **LOC (Sonar):** lines of code, neither blank nor comment; the Free plan caps a private organization at 50k, and
   test code does not count.
@@ -82,7 +83,7 @@ blockers.
    read.
 6. **Coverage from every unit and functional run, as LCOV named from the repo root.** `tools-test-isolated`'s unit
    and functional configs turn on `@vitest/coverage-v8` 5.0.5 on every run, in CI and locally (`coverageSettings`,
-   `tools/test/isolated/src/shared/coverage-settings.ts`): `src/**/*.{ts,tsx}` without test files, written to
+   `tools/test/isolated/src/shared/coverage-settings.ts`): `src/**/*.{ts,tsx}` without test files or generated sources (#283), written to
    `dist/reports/<project>/<kind>/coverage/lcov.info`, with the LCOV writer's `projectRoot` set to the workspace root
    so each `SF:` path is unique across the repo, as SonarQube Cloud needs for one project per repo. A second run in
    the same target names its own folder (`coverageDir`), since Vitest empties and locks a coverage folder per run.
@@ -102,7 +103,9 @@ blockers.
 8. **SonarQube Cloud on pull requests into `main` and pushes to `main`, secretless, never deciding a gate.** One
    project for the repo (`sonar-project.properties`: organization `capstone-consulting`, project
    `jbarker4682_capstone`; sources and tests `apps,libs,packages,tools`, test code by `TEST_FILES` plus `templates/`;
-   each project's own tsconfigs). Sign-in is Sonar's secretless analysis: `SonarSource/sonarqube-auth-action` trades
+   each project's own tsconfigs). Dependency analysis reads only the root `pnpm-lock.yaml` (`sonar.sca.npmNoResolve`),
+   and tsconfig files stay out of the index, since Sonar's IaC JSON sensor cannot parse their comments, while
+   `sonar.typescript.tsconfigPaths` still loads them (#283). Sign-in is Sonar's secretless analysis: `SonarSource/sonarqube-auth-action` trades
    the job's GitHub OIDC token for a Sonar token that lasts 30 minutes, handed to the scan step alone
    (`export-env: false`); no Sonar token is stored in GitHub (owner, 2026-11-20). The job that holds `id-token` runs
    no project code: no `nx`, tests or repo scripts, and its install skips every install script

@@ -45,10 +45,11 @@ last.
 
 Every config also turns on coverage, in CI and locally (`coverageSettings`, `src/shared/coverage-settings.ts`;
 [ADR 0080](../../../docs/adr/0080-code-analysis-next-to-greptile.md)): `@vitest/coverage-v8` writes LCOV for
-`src/**/*.{ts,tsx}`, test files left out, to `dist/reports/<project>/<unit|functional>/coverage/lcov.info`, each file
-named from the repo root. A config that runs a second time in the same target sets its own folder
-(`coverageDir(kind, folder)`), since Vitest empties a coverage folder before each run and refuses one another run is
-using; this tool's own PostgreSQL fixture run uses `coverage-node`.
+`src/**/*.{ts,tsx}`, test files and generated sources (`src/generated/`, gitignored) left out, to
+`dist/reports/<project>/<unit|functional>/coverage/lcov.info`, each file named from the repo root. A config that runs
+a second time in the same target sets its own folder (`coverageDir(kind, folder)`), since Vitest empties a coverage
+folder before each run and refuses one another run is using. This tool's own browser fixture run turns coverage off,
+since it could only measure the fixture, and its PostgreSQL fixture run uses `coverage-node`.
 
 ## Which files are tests
 

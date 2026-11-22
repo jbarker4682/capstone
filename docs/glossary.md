@@ -39,6 +39,9 @@ it.
   deep, at most 4 parameters and at most 3 nested callbacks; see
   [ADR 0080](adr/0080-code-analysis-next-to-greptile.md).
 - **Dead code:** a file, export or dependency nothing in the repo uses; knip reports it.
+- **Dependency analysis (SCA, SonarQube Cloud):** Sonar's check of the packages a repo installs against known
+  vulnerabilities and licence risks; here it reads only the root `pnpm-lock.yaml` (`sonar.sca.npmNoResolve`,
+  [ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
 - **E2e (end-to-end) test:** a test that drives the running services, and for a web app a real browser through
   Playwright, as a user would; each app's `<name>-e2e` project holds its suites.
 - **Entry-point library:** an internal shared library that wraps a third-party framework's common uses, so it is the
@@ -64,6 +67,9 @@ it.
 - **Housekeeping change:** a change to a Spec Kit artifact that only ticks checkboxes, renumbers references, or
   fixes typos or links; it needs no new critique round; see
   [process.md](ai-workflow/process.md#changes-during-a-phase).
+- **IaC JSON sensor (SonarQube Cloud):** the part of a Sonar scan that checks JSON files as infrastructure code
+  (CloudFormation, Azure templates); it parses strict JSON only, so tsconfig files stay out of Sonar's index
+  ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
 - **Implicit dependency:** a project-graph edge declared in `package.json` `nx.implicitDependencies`, for a link no
   import shows (an e2e project and the apps it deploys), so affected runs reach it.
 - **Injection (dependency injection):** handing a part of the system the implementation it should use from outside,
@@ -72,6 +78,7 @@ it.
   interface with injected options, chosen by one selection key in the layer's composition module, and generic code
   never names an option. See [AGENTS.md](../AGENTS.md) 0.0, constitution Principle VII and
   [ADR 0081](adr/0081-pluggable-by-injection.md).
+- **JSONC:** JSON with `//` and `/* */` comments, as TypeScript reads tsconfig files; strict JSON parsers reject it.
 - **knip:** a tool that follows imports from every workspace's entry files (its plugins know Nx, Vitest, ESLint and
   Playwright) and reports files, exports and dependencies nothing reaches. `tools-lint:knip` runs it over the whole
   workspace on every CI run; today's findings are recorded in `tools/lint/knip.json` and fixed under #258

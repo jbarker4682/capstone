@@ -4,9 +4,10 @@ import { createUnitTestConfig } from '../../unit/config.ts';
 import { COVERAGE_EXCLUDE, COVERAGE_INCLUDE, coverageSettings } from '../coverage-settings.ts';
 
 // Generic paths relative to a project folder: unit-test files (checked against the unit config's own include) and
-// production source
+// production source, and generated source (gitignored)
 const TEST_SAMPLES = ['src/sample.unit.ts', 'src/feature/sample.unit.tsx', 'tests/unit/sample.ts'];
 const SOURCE_SAMPLES = ['src/sample.ts', 'src/feature/sample.tsx'];
+const GENERATED_SAMPLES = ['src/generated/sample.ts', 'src/generated/feature/sample.tsx'];
 
 function covered(file: string): boolean {
   return COVERAGE_INCLUDE.some((pattern) => matchesGlob(file, pattern)) && !COVERAGE_EXCLUDE.some((pattern) => matchesGlob(file, pattern));
@@ -29,5 +30,9 @@ describe('coverage on every unit and functional run (#255)', () => {
       expect(covered(file), file).toBe(false);
     }
     for (const file of SOURCE_SAMPLES) expect(covered(file), file).toBe(true);
+  });
+
+  it('never counts a generated source (#283)', () => {
+    for (const file of GENERATED_SAMPLES) expect(covered(file), file).toBe(false);
   });
 });
