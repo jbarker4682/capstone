@@ -356,7 +356,7 @@ case "$out" in *"Open gates:"*"critique is open"*"exchange"*) echo "ok    agy   
 # session-handoff.sh: well-formed reply in both formats, with the rules card.
 total=$((total + 2))
 out=$(CLAUDE_PROJECT_DIR=$REPO "$H"/session-handoff.sh <<< '{"session_id": "t", "source": "startup"}')
-case "$out" in *"Rules card"*"Open gates:"*) echo "ok    claude session-handoff" ;; *) echo "FAIL  claude session-handoff: $out"; fails=$((fails + 1)) ;; esac
+case "$out" in *"Rules card"*"Pluggable by injection first"*"Open gates:"*) echo "ok    claude session-handoff" ;; *) echo "FAIL  claude session-handoff: $out"; fails=$((fails + 1)) ;; esac
 out=$(jq -cn --arg r "$REPO" '{conversationId: "t", workspacePaths: [$r]}' | "$H"/session-handoff.sh)
 if printf '%s' "$out" | jq -e 'has("injectSteps") or . == {}' > /dev/null 2>&1; then echo "ok    agy    session-handoff"; else echo "FAIL  agy session-handoff: $out"; fails=$((fails + 1)); fi
 

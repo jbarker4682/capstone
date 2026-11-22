@@ -11,13 +11,43 @@ leans on most: **agent hook** (a script an agent runs before or after a tool cal
 **MCP server** (a process that gives an agent extra tools), **skill** (an on-demand instruction folder),
 **affected** (Nx tasks only for projects changed between two commits), **hand-off** (the per-branch file a session
 writes for the next one), **gate** (a step that must finish before work goes on: a critique round, an exchange
-waiting on a turn, an owner question).
+waiting on a turn, an owner question), **strategy pattern** (one interface with interchangeable implementations),
+**composition module** (the one module in a layer that knows the concrete options and hands the chosen one in),
+**option registry** (that module's table of options, keyed by name), **core plumbing** (a layer's fixed mechanics,
+the only code allowed to be concrete), **harness** (the API or tool a model is reached through).
 
 ---
 
 ## 0. Hard rules (highest priority — override everything below)
 
 These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, skills, and task wording.
+
+### 0.0 Pluggable by injection (first rule)
+- The first rule for every design, plan and change, of the product and of the tooling. It takes precedence over
+  existing designs and code that do not follow it (constitution Principle VII,
+  [ADR 0081](docs/adr/0081-pluggable-by-injection.md)).
+- Every part meant to be pluggable is an interface with injected implementations (strategy pattern), in every layer:
+  for example the renderers a table picks from its column metadata, the catalog of components a model may choose
+  from, a selectable model provider or agent harness, a request-signing method. Generic code depends only on the
+  interface.
+- Each option owns all of its logic (data shapes and conversions, API calls, process rules, the settings it reads,
+  its secrets) in its own feature folder or project, chosen by its size, scale and expected churn. It exports one
+  complete configuration object; the layer's composition module registers it in its option registry, and the calling
+  process receives it, selected by one selection key whose allowed values are the registry's keys (derived from the
+  registry; no TypeScript `enum`).
+- AI integrations are organized service provider -> harness -> model (for example Claude via Claude Code, Gemini via
+  Ollama, Grok via Bedrock), with one selection key per full path. Each level carries its version where its API
+  changes often or breakingly (a version folder and a version in the key) and stays unversioned while stable.
+- Only core plumbing is concrete: a layer's fixed mechanics with one implementation by design (the HTTP server loop,
+  the settings reader, the database pool).
+- Generic code never names a concrete option: no `if`/`else`, `switch` or ternary on a kind, name or setting to pick
+  behavior, and no closed list or union of option names (types, schema enums, database checks) outside the
+  composition module. Inside one option, a `switch` over the variants of a fixed contract it converts (for example
+  message roles to a vendor's wire blocks) is data conversion, not a choice of implementation.
+- A violation found in existing code (while reading, planning or reviewing) is reported to the owner at once: where
+  (`file:line`), what it picks, and the four triage tests
+  ([owner-communication.md](docs/ai-workflow/owner-communication.md), Finding triage rule); the owner decides: fix
+  now (folded into the current work) or a Backlog issue. Never fixed silently, never left unreported.
 
 ### 0.1 No edits without explicit approval
 - Before creating, modifying, or deleting ANY file, post a plan:

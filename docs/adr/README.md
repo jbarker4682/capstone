@@ -105,8 +105,9 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0073](0073-dependent-domains-declare-their-reads.md) | Dependent domains declare their reads; the platform groups belong to platform-shared-postgres | Accepted | 2026-11-17 |
 | [0074](0074-chat-catalog-registry-and-message-descriptors.md) | Chat's catalog registry, domain metadata handed in, message descriptors, and tests on generated data | Accepted | 2026-11-18 |
 | [0075](0075-chat-turns-stream-as-server-sent-events.md) | Chat turns stream as server-sent events: friendly progress, a heartbeat, and one final event | Accepted | 2026-11-13 |
-| [0076](0076-one-model-client-with-ollama-and-bedrock-adapters.md) | One model client interface, with an Ollama adapter and an Amazon Bedrock Converse adapter | Accepted | 2026-11-13 |
+| [0076](0076-one-model-client-with-ollama-and-bedrock-adapters.md) | One model client interface, with an Ollama adapter and an Amazon Bedrock Converse adapter | Accepted; amended by 0081 | 2026-11-13 |
 | [0077](0077-signed-internal-context-between-services.md) | A signed internal context between the chat and data services: HMAC headers checked before any tool runs | Accepted | 2026-11-13 |
 | [0078](0078-shape-only-replies-red-team-and-eval-set.md) | Shape-only tool replies, bounded steps, a red-team suite per service, and a recorded eval set | Accepted | 2026-11-13 |
 | [0079](0079-browser-web-vitals-and-gen-ai-spans.md) | Browser Web Vitals and turn spans through the relay, and gen_ai model spans with no text | Accepted | 2026-11-13 |
 | [0080](0080-code-analysis-next-to-greptile.md) | Code analysis next to Greptile: complexity limits in lint, type-aware rules in typecheck, recorded suppressions, coverage, knip and SonarQube Cloud | Accepted | 2026-11-19 |
+| [0081](0081-pluggable-by-injection.md) | Pluggable by injection: interfaces with injected options, one composition module per layer, AI paths as provider, harness and model | Accepted | 2026-11-21 |

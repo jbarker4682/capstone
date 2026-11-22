@@ -1,15 +1,16 @@
 <!--
 Sync Impact Report
-- Version: 2.6.1 → 2.7.0 (MINOR: Principle V allow-list expanded to include Nx Cloud for remote task caching and the
-  owner's AWS account services - CloudFormation, S3, CloudFront, Lambda, RDS, Cognito, Systems Manager Parameter Store,
-  CloudWatch, X-Ray, and Amazon Bedrock - for the hosted demo and CI/CD pipeline)
-- Modified principles: V. Accessible UI & Bounded AI Integration
-- Added sections: none
+- Version: 2.7.0 → 2.8.0 (MINOR: Principle VII added; Governance: every Constitution Check checks Principle VII
+  first)
+- Modified principles: none
+- Added sections: VII. Pluggable by Injection (NON-NEGOTIABLE)
 - Removed sections: none
-- Templates: plan/spec/tasks templates read the constitution at runtime and name no reviewer; no edits made
-- Follow-up: critique-verify on specs/013-ci-deploy/critique.md will record the v2.7.0 constitution hash when
-  /review-critique runs after the docs(spec) commit
-- Source: owner decision on spec 013 AWS & Nx Cloud architecture, 2026-11-10 (#18, #115, #150)
+- Templates: plan-template.md reads its gates from the constitution ("[Gates determined based on constitution
+  file]"); spec and tasks templates name no principle; no edits made
+- Follow-up: spec 014's critique records constitution 2.7.0, so critique-verify refuses its next phase once main is
+  merged into 014-demo-login; the owner starts a new /review-critique round, which also checks 014 against
+  Principle VII (ADR 0081)
+- Source: owner decision 2026-11-21, #275 (found in #272); AGENTS.md 0.0; ADR 0081
 - Deferred TODOs: none
 -->
 # Capstone Constitution
@@ -138,6 +139,35 @@ Rationale: accessibility and safe AI integration are the core competencies this 
 
 Rationale: an enterprise system must be able to show who did what, when, and with what result, from any record.
 
+### VII. Pluggable by Injection (NON-NEGOTIABLE)
+- This principle is checked first, for every design, plan and change of the product and of the tooling, and takes
+  precedence over existing designs and code that do not follow it.
+- Every part meant to be pluggable MUST be an interface with injected implementations (strategy pattern), in every
+  layer: for example the renderers a table picks from its column metadata, the catalog of components a model may
+  choose from, a selectable model provider or agent harness, a request-signing method. Generic code MUST depend only
+  on the interface.
+- Each option MUST own all of its logic (data shapes and conversions, API calls, process rules, the settings it
+  reads, its secrets) in its own feature folder or project, chosen by its size, scale and expected churn, and MUST
+  export one complete configuration object. The layer's composition module registers it in its option registry; the
+  calling process receives it, selected by one selection key whose allowed values are the registry's keys, derived
+  from the registry (no TypeScript `enum`).
+- AI integrations MUST be organized service provider -> harness -> model, with one selection key per full path. A
+  level MUST carry its version (a version folder and a version in the key) where its API changes often or
+  breakingly, and stays unversioned while stable.
+- Only core plumbing MAY be concrete: a layer's fixed mechanics with one implementation by design (the HTTP server
+  loop, the settings reader, the database pool).
+- Generic code MUST NOT name a concrete option: no `if`/`else`, `switch` or ternary on a kind, name or setting to pick
+  behavior, and no closed list or union of option names (types, schema enums, database checks) outside the
+  composition module. Inside one option, a `switch` over the variants of a fixed contract it converts (for example
+  message roles to a vendor's wire blocks) is data conversion, not a choice of implementation.
+- A violation found in existing code (while reading, planning or reviewing) MUST be reported to the owner at once,
+  with where (`file:line`), what it picks, and the four tests of the Finding triage rule
+  (`docs/ai-workflow/owner-communication.md`); the owner decides: fix now or a Backlog issue. It MUST NOT be fixed
+  silently or left unreported.
+
+Rationale: swappable parts behind interfaces keep every provider, renderer and method replaceable without touching
+generic code, and keep generic code testable on generated data.
+
 ## Technology & Dependency Constraints
 
 - Stack: TypeScript, Nx, pnpm, ESLint 10 (flat config), Prettier, Vitest, Storybook, Playwright.
@@ -167,7 +197,7 @@ Rationale: an enterprise system must be able to show who did what, when, and wit
   include a Sync Impact Report.
 - Versioning: MAJOR for removed/redefined principles, MINOR for added principles or materially
   expanded guidance, PATCH for clarifications.
-- Every `/speckit-plan` Constitution Check MUST verify compliance; any violation MUST be
-  justified in the plan's Complexity Tracking section or the plan is rejected.
+- Every `/speckit-plan` Constitution Check MUST check Principle VII first, then the others; any
+  violation MUST be justified in the plan's Complexity Tracking section or the plan is rejected.
 
-**Version**: 2.7.0 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-11-10
+**Version**: 2.8.0 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-11-21

@@ -7,6 +7,8 @@
   (`aeaccce`, the interface and the Ollama adapter) and Phase 7 (`d19b979` to `d1b02f5`, the Bedrock adapter and
   `MODEL_PROVIDER=bedrock`); the Bedrock grant and its default in
   [ADR 0068](0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) item 6
+- Amended by [0081](0081-pluggable-by-injection.md): item 4's branched `MODEL_PROVIDER` setting gives way to an
+  injected configuration object per model path (#272).
 
 ## Terms
 

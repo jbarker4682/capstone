@@ -27,6 +27,8 @@ SessionStart card repeats the short form.
   after a context reset: the hard rules, the reporting card, the open gates.
 - **Approval record:** the owner's `approve <code>` for one plan file, recorded by `.agents/hooks/approval.sh`
   ([ADR 0072](../adr/0072-owner-approval-records.md)).
+- **Injection rule:** the first design rule, pluggable by injection ([AGENTS.md](../../AGENTS.md) 0.0, constitution
+  Principle VII, [ADR 0081](../adr/0081-pluggable-by-injection.md); [glossary](../glossary.md)).
 - More terms: [glossary](../glossary.md).
 
 ## Gates: no work while one is open
@@ -87,6 +89,9 @@ A review finding (critique, Greptile, an exchange, the agent's own) blocks only 
 Otherwise it is a note. In `critique.md` a `kept` reason starts with `Note (rule N): ` (the failing test) or
 `Contention (<record file>, <finding id>): `; `critique-verify` refuses a latest round whose `kept` reasons do not.
 A proposal lists blocking findings in full and notes in one line each.
+
+A violation of the injection rule found in code (AGENTS.md 0.0) is reported to the owner at once with `file:line`,
+what it picks, and these four tests; the owner decides: fix now or a Backlog issue.
 
 ## Contention records
 

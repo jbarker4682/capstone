@@ -23,10 +23,15 @@ it.
   ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
 - **Competency:** a skill area the capstone demonstrates, tracked in [competencies.md](competencies.md) and in each
   project README's `## Competencies` section.
+- **Composition module:** the one module in a layer that imports the concrete options, registers them in its option
+  registry, and hands the chosen one to generic code, which names none; a service's composition module is its
+  composition point. See [ADR 0081](adr/0081-pluggable-by-injection.md).
 - **Consult:** a design question put to three AI seats (Grok, Gemini, a blind Claude) who answer and cross-examine;
   see [ADR 0051](adr/0051-multi-model-design-consult.md).
 - **Contention record:** a file listing each point where Claude's review conflicts with another model's claim, with
   verbatim proof (URL and quote, code, or run data) and the outcome; kept in `specs/<spec>/reviews/`.
+- **Core plumbing:** a layer's fixed mechanics with one implementation by design, such as the HTTP server loop, the
+  settings reader or the database pool; the only code the injection rule lets be concrete.
 - **Critique:** the plan review that Grok, Gemini and Claude run over a spec's artifacts before its phases start;
   see [ADR 0044](adr/0044-critique-covers-design-documents.md).
 - **Cyclomatic complexity:** the number of independent paths through one function; each `if`, `else if`, loop,
@@ -53,11 +58,20 @@ it.
   hooks live in `.githooks/`, turned on by `pnpm install` (`core.hooksPath`).
 - **Hand-off:** the per-branch file a session writes so the next session can continue; see
   [ADR 0054](adr/0054-hand-off-per-branch.md); one writer per stage, see [ADR 0060](adr/0060-one-spec-workflow.md).
+- **Harness:** the API or tool through which a model is reached, such as the Claude API, Claude Code, Bedrock Converse
+  or Ollama's chat; the middle level of an AI path (service provider -> harness -> model). See
+  [ADR 0081](adr/0081-pluggable-by-injection.md).
 - **Housekeeping change:** a change to a Spec Kit artifact that only ticks checkboxes, renumbers references, or
   fixes typos or links; it needs no new critique round; see
   [process.md](ai-workflow/process.md#changes-during-a-phase).
 - **Implicit dependency:** a project-graph edge declared in `package.json` `nx.implicitDependencies`, for a link no
   import shows (an e2e project and the apps it deploys), so affected runs reach it.
+- **Injection (dependency injection):** handing a part of the system the implementation it should use from outside,
+  instead of it picking or building one itself.
+- **Injection rule (pluggable by injection):** the first design rule: every part meant to be pluggable is an
+  interface with injected options, chosen by one selection key in the layer's composition module, and generic code
+  never names an option. See [AGENTS.md](../AGENTS.md) 0.0, constitution Principle VII and
+  [ADR 0081](adr/0081-pluggable-by-injection.md).
 - **knip:** a tool that follows imports from every workspace's entry files (its plugins know Nx, Vitest, ESLint and
   Playwright) and reports files, exports and dependencies nothing reaches. `tools-lint:knip` runs it over the whole
   workspace on every CI run; today's findings are recorded in `tools/lint/knip.json` and fixed under #258
@@ -81,6 +95,11 @@ it.
 - **Nx Cloud remote cache:** a shared store of task results so CI and machines reuse each other's work; see
   [ADR 0023](adr/0023-nx-cloud-remote-cache.md).
 - **`nrwl/nx-set-shas`:** Nx's GitHub Action that sets the affected base SHA to the last commit whose CI succeeded.
+- **Option:** one implementation of a pluggable part, such as one model path or one request-signing method; it owns
+  all of its logic, settings and secrets and exports one configuration object
+  ([ADR 0081](adr/0081-pluggable-by-injection.md)).
+- **Option registry:** a composition module's table of options, keyed by name; its keys are the only allowed values
+  of the selection key. Not the app release map, `registry.json` (Web apps, **Registry**).
 - **Override (pnpm):** an `overrides:` entry in `pnpm-workspace.yaml` that forces a package's version across the
   workspace; `parent>child` limits it to one parent's dependency.
 - **Pattern alternatives (regular expression):** the `a|b` choices in a pattern; a string matches when it matches
@@ -107,6 +126,9 @@ it.
 - **Secretless analysis (SonarQube Cloud):** a CI job signs in to Sonar with GitHub's OIDC token, traded for a Sonar
   token that lasts 30 minutes, so no Sonar token is stored in GitHub; the organization setting "Enable secretless
   analysis for GitHub Actions" allows it ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
+- **Selection key:** the one setting value that picks an option from an option registry, its type derived from the
+  registry's keys; an AI path's key names the whole path, such as
+  `anthropic/messages-api@2026-10-21/claude-haiku-5-5` ([ADR 0081](adr/0081-pluggable-by-injection.md)).
 - **SHA:** a commit's ID in git.
 - **SonarQube Cloud:** Sonar's hosted code analysis (bugs, code smells, security hotspots, duplication, coverage);
   this repo is one project, `jbarker4682_capstone`, on the Free plan, analysed on pull requests into `main` and on
@@ -118,6 +140,8 @@ it.
 - **Stand-in server:** a local server that answers as a real service would, so a test needs no network or account:
   `fake-ollama` for Ollama, or a `node:http2` (Node's HTTP/2 module) server for Bedrock in
   `platform-shared-bedrock`'s unit tests.
+- **Strategy pattern:** one interface with several interchangeable implementations; the caller holds the interface
+  and never knows which one it was handed ([ADR 0081](adr/0081-pluggable-by-injection.md)).
 - **Suppressions file (ESLint bulk suppressions):** ESLint's JSON record of existing violations, by file path and
   rule, with a count, so a rule is an error for new code while the recorded ones wait to be fixed; one more than the
   count is reported, and a fixed one fails the run until it is pruned (`--prune-suppressions`). A project keeps
@@ -227,9 +251,10 @@ it.
   `x-capstone-context` header is base64url JSON.
 - **Body hash:** the SHA-256 of a request's exact body bytes. The signed internal context carries it (`bodyHash`), so
   a request whose body was changed is refused.
-- **Composition point:** the one startup file that builds a service and plugs in its domains: it names the concrete
-  datasets, their actions and their readers, and hands them to generic code, which names no domain (in
-  `platform-chat-app`, `cli.ts`). See [ADR 0074](adr/0074-chat-catalog-registry-and-message-descriptors.md).
+- **Composition point:** a service's composition module (Workspace and workflow, **Composition module**): the one
+  startup file that builds a service and plugs in its domains: it names the concrete datasets, their actions and
+  their readers, and hands them to generic code, which names no domain (in `platform-chat-app`, `cli.ts`). See
+  [ADR 0074](adr/0074-chat-catalog-registry-and-message-descriptors.md).
 - **Constant-time comparison (`timingSafeEqual`):** comparing two values in a time that does not depend on where they
   differ, so the time taken tells an attacker nothing about the right signature; the data service checks the internal
   context's signature this way.
