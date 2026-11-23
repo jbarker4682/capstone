@@ -17,6 +17,7 @@
     "init-secrets": "./bin/init-secrets.js",
     "invoke-migrate": "./bin/invoke-migrate.js",
     "stack-policy": "./bin/stack-policy.js",
+    "verified-pr": "./bin/verified-pr.js",
     "verify-guardrails": "./bin/verify-guardrails.js"
   },
   "scripts": {

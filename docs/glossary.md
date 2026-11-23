@@ -32,6 +32,9 @@ it.
   verbatim proof (URL and quote, code, or run data) and the outcome; kept in `specs/<spec>/reviews/`.
 - **Core plumbing:** a layer's fixed mechanics with one implementation by design, such as the HTTP server loop, the
   settings reader or the database pool; the only code the injection rule lets be concrete.
+- **Coverage exclusion (SonarQube Cloud, `sonar.coverage.exclusions`):** files left out of coverage but still
+  analysed for issues; here entry points, launchers and tool configs
+  ([ADR 0085](adr/0085-coverage-counts-code-with-logic.md)).
 - **Critique:** the plan review that Grok, Gemini and Claude run over a spec's artifacts before its phases start;
   see [ADR 0044](adr/0044-critique-covers-design-documents.md).
 - **Cyclomatic complexity:** the number of independent paths through one function; each `if`, `else if`, loop,
@@ -101,6 +104,12 @@ it.
   [ADR 0002](adr/0002-nx-monorepo-on-pnpm.md).
 - **Nx Cloud remote cache:** a shared store of task results so CI and machines reuse each other's work; see
   [ADR 0023](adr/0023-nx-cloud-remote-cache.md).
+- **Nx named input:** a reusable group of task inputs in `nx.json` or a project's `package.json`, such as
+  `production` (a project's own source minus tests), the tool inputs (`tool-build`, `tool-unit`, ...: the files
+  of a tool a target runs) and `forDependents` (what a project's dependents' builds fingerprint of it); `^name`
+  applies it to every dependency ([ADR 0083](adr/0083-dependents-fingerprint-tools-through-tool-inputs.md)).
+- **Nx task plan:** the resolved list of everything one task fingerprints, written by `nx run-many ...
+  --graph=<file>` without running anything.
 - **`nrwl/nx-set-shas`:** Nx's GitHub Action that sets the affected base SHA to the last commit whose CI succeeded.
 - **Option:** one implementation of a pluggable part, such as one model path or one request-signing method; it owns
   all of its logic, settings and secrets and exports one configuration object
@@ -124,8 +133,9 @@ it.
   type-checked with its nearest `tsconfig.json`, so a file no tsconfig includes is an error; `eslint-typed` uses it
   ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
 - **Quality gate (SonarQube Cloud):** Sonar's pass or fail verdict on a change's new code (issues, coverage,
-  duplication), shown on the pull request as Sonar's own check; not a required check here
-  ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
+  duplication), shown on the pull request as Sonar's own check; it decides the `verify` status and deploys
+  ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md),
+  [ADR 0084](adr/0084-split-ci-sonar-gate-and-verified-merges.md)).
 - **Scope tag (`scope:*`):** the tag on each project that says which projects may import it, beside its `type:*` and
   `runtime:*` tags; `tools-lint` enforces the rules. See [ADR 0026](adr/0026-module-boundaries.md).
 - **SDK (software development kit):** a vendor's client library for its service, such as `@modelcontextprotocol/sdk`
@@ -163,6 +173,8 @@ it.
   awaits or a value typed `any` used as if checked; the type-aware rules of `recommendedTypeCheckedOnly` run in each
   project's `typecheck` target on production and tooling code only
   ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
+- **Wiring (code):** code that only starts or connects things, such as a `bin/*.js` launcher, a `cli.ts` command
+  table or an app's `main.ts`; it holds no decisions of its own.
 
 ## CI and GitHub
 
@@ -187,8 +199,9 @@ it.
 - **GHSA:** the ID of a GitHub security advisory (`GHSA-xxxx-xxxx-xxxx`); Dependabot alerts and `pnpm audit` name
   advisories by it.
 - **Deploy workflow (`deploy.yml`):** `.github/workflows/deploy.yml`, which runs on a push to `main` (or by hand for
-  a pointer rollback): a `verify` job runs every test with no AWS access, then a `deploy` job signs in through OIDC,
-  deploys the demo stack, releases the web apps and smoke-tests the live site. See `tools/infra/README.md`.
+  a pointer rollback): a push that is a verified merge goes straight to deploy; otherwise `checks`, `e2e` and `sonar`
+  jobs run every test and Sonar's gate with no AWS access first. The `deploy` job then signs in through OIDC, deploys
+  the demo stack, releases the web apps and smoke-tests the live site. See `tools/infra/README.md`.
 - **Flaky task:** a task that fails and then passes on a rerun with no code change; CI reports it as a warning
   instead of hiding it.
 - **GitHub Environment:** a named deploy target in a GitHub repository (here `demo`) with its own secrets and rules,
@@ -196,9 +209,14 @@ it.
   jobs in it.
 - **gitleaks allowlist:** entries in `.gitleaks.toml` that drop a finding when its rule and matched text fit a
   pattern (here: content digests next to key-like names); `.gitleaksignore` drops single findings by fingerprint.
+- **Issue number, PR number (`#N`):** the number GitHub gives an issue or a pull request (PR); issues and pull
+  requests share one sequence, so a number names exactly one of them.
 - **Job summary:** the Markdown a GitHub Actions job writes to `$GITHUB_STEP_SUMMARY`, shown on the run's page.
 - **Last-push approval (`require_last_push_approval`):** a ruleset setting that requires the most recent push to a
   pull request to be approved by someone other than the person who pushed it.
+- **Owner Sonar skip (`sonar_skip_reason`):** a workflow input only the owner passes, letting `verify` or a deploy go
+  ahead without a passing Sonar result; recorded with its reason
+  ([ADR 0084](adr/0084-split-ci-sonar-gate-and-verified-merges.md)).
 - **PR gate:** `.github/workflows/ci.yml`, the checks a pull request must pass before it merges into `main`; run by
   hand with `/milestone verify` or a `/verify` comment.
 - **Required status check:** a check or commit status that must be green on a pull request's latest commit before
@@ -211,8 +229,15 @@ it.
   moved tag cannot change what runs.
 - **Smoke test:** a short test run right after a deploy that checks the main paths work on the real site (pages
   render, the API answers); `host-e2e:smoke`, run by `deploy.yml`, whose failure restores the pre-release snapshot.
+- **Sonar baseline:** `main`'s latest SonarQube Cloud analysis, which each pull request analysis is compared with;
+  `ci.yml` waits until it contains the pull request's base
+  ([ADR 0084](adr/0084-split-ci-sonar-gate-and-verified-merges.md)).
 - **Task-level retry:** rerunning only what failed: Vitest retries a failed test once on CI, and `ci.yml` reruns the
   failed Nx tasks once before it reports a failure.
+- **Tree hash (git):** the fingerprint of a commit's files; two commits with the same tree have the same files.
+- **Verified merge:** a push to `main` whose tree equals the merged pull request's head, which passed `verify`;
+  `deploy.yml` deploys it without new checks (`tools-infra verified-pr`,
+  [ADR 0084](adr/0084-split-ci-sonar-gate-and-verified-merges.md)).
 - **`workflow_dispatch`:** the GitHub Actions trigger for a run started by hand (`gh workflow run`); its job results
   do not count as a pull request's checks, so `ci.yml` reports through a commit status.
 

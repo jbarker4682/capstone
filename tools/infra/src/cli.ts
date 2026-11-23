@@ -20,10 +20,11 @@ import { GITHUB_OIDC_STACK_POLICY } from './github-oidc-stack.ts';
 import { initSecrets } from './init-secrets.ts';
 import { invokeMigrate, parseMigrateEvent } from './invoke-migrate.ts';
 import { ACCOUNT, CONTEXT_SECRET_CURRENT, CONTEXT_SECRET_PREVIOUS, MIGRATE_FUNCTION_NAME, REGION, SECRETS_PREFIX } from './names.ts';
+import { githubReads, verifiedPr } from './verified-pr.ts';
 import { verifyGuardrails } from './verify-guardrails.ts';
 import { WORKSPACE_ROOT } from './workflow.ts';
 
-export type Command = 'aws-check' | 'ci-base' | 'init-secrets' | 'invoke-migrate' | 'stack-policy' | 'verify-guardrails';
+export type Command = 'aws-check' | 'ci-base' | 'init-secrets' | 'invoke-migrate' | 'stack-policy' | 'verified-pr' | 'verify-guardrails';
 
 const run = promisify(execFile);
 
@@ -56,6 +57,25 @@ async function runCiBase(args: string[]): Promise<void> {
   );
   console.error(`ci-base: ${base.reason}`);
   console.log(base.sha);
+}
+
+async function ghApi(path: string): Promise<unknown> {
+  const { stdout } = await run('gh', ['api', path]);
+  const parsed: unknown = JSON.parse(stdout);
+  return parsed;
+}
+
+async function runVerifiedPr(args: string[]): Promise<void> {
+  const { values } = parseArgs({ args, options: { sha: { type: 'string' } } });
+  const sha = values.sha;
+  if (sha === undefined || sha === '') throw new Error('verified-pr: --sha <commit> is required');
+  const repo = process.env['GITHUB_REPOSITORY'];
+  if (repo === undefined || repo === '') throw new Error('verified-pr: GITHUB_REPOSITORY is not set');
+  const result = await verifiedPr(githubReads(ghApi, repo), sha);
+  console.error(`verified-pr: ${result.reason}`);
+  // key=value lines for $GITHUB_OUTPUT
+  console.log(`verified=${String(result.verified)}`);
+  console.log(`run-id=${result.runId ?? ''}`);
 }
 
 async function runInitSecrets(args: string[]): Promise<void> {
@@ -233,6 +253,7 @@ const COMMANDS: Record<Command, (args: string[]) => Promise<void>> = {
   'init-secrets': runInitSecrets,
   'invoke-migrate': runInvokeMigrate,
   'stack-policy': runStackPolicy,
+  'verified-pr': runVerifiedPr,
   'verify-guardrails': runVerifyGuardrails,
 };
 

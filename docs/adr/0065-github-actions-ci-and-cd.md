@@ -1,6 +1,7 @@
 # 0065. CI and CD on GitHub Actions: a hand-started PR gate, a required `verify` status, and a two-job deploy
 
-- Status: Accepted
+- Status: Accepted; amended by [0084](0084-split-ci-sonar-gate-and-verified-merges.md) (job split, verified merges,
+  sonar-main.yml)
 - Date: 2026-11-11
 - Source: spec 013 (`contracts/ci-pipeline.md`, research R7); contention `C6` in
   [round-1-revision-contentions-gemini.md](../../specs/013-ci-deploy/reviews/round-1-revision-contentions-gemini.md);

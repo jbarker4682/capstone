@@ -26,6 +26,9 @@
       "type:tool",
       "runtime:node"
     ],
+    "namedInputs": {
+      "forDependents": ["packageJson"]
+    },
     "targets": {
       "publish-s3": {
         "dependsOn": [

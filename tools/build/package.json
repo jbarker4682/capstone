@@ -23,7 +23,10 @@
     "e2e": "playwright test --config fixtures/playwright.config.ts"
   },
   "nx": {
-    "tags": ["scope:tooling", "type:tool", "runtime:node"]
+    "tags": ["scope:tooling", "type:tool", "runtime:node"],
+    "namedInputs": {
+      "forDependents": ["packageJson"]
+    }
   },
   "dependencies": {
     "@arethetypeswrong/cli": "catalog:",

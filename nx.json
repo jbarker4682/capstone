@@ -15,6 +15,9 @@
       "source",
       "!{projectRoot}/src/**/*.unit.{ts,tsx}"
     ],
+    "forDependents": [
+      "production"
+    ],
     "unitTests": [
       "{projectRoot}/src/**/*.unit.{ts,tsx}",
       "{projectRoot}/tests/unit/**/*.{ts,tsx}"
@@ -55,18 +58,21 @@
       "{workspaceRoot}/tools/test/isolated/presets/**",
       "{workspaceRoot}/tools/test/isolated/types/shared.d.ts",
       "{workspaceRoot}/tools/test/isolated/src/shared/**",
-      "{workspaceRoot}/tools/test/isolated/src/index.ts"
+      "{workspaceRoot}/tools/test/isolated/src/index.ts",
+      "!{workspaceRoot}/tools/test/isolated/src/**/*.unit.{ts,tsx}"
     ],
     "tool-unit": [
       "tool-isolated-shared",
       "{workspaceRoot}/tools/test/isolated/types/unit.d.ts",
-      "{workspaceRoot}/tools/test/isolated/src/unit/**"
+      "{workspaceRoot}/tools/test/isolated/src/unit/**",
+      "!{workspaceRoot}/tools/test/isolated/src/**/*.unit.{ts,tsx}"
     ],
     "tool-functional": [
       "tool-isolated-shared",
       "{workspaceRoot}/tools/test/isolated/types/functional.d.ts",
       "{workspaceRoot}/tools/test/isolated/src/functional/**",
-      "{workspaceRoot}/tools/test/isolated/src/react.ts"
+      "{workspaceRoot}/tools/test/isolated/src/react.ts",
+      "!{workspaceRoot}/tools/test/isolated/src/**/*.unit.{ts,tsx}"
     ],
     "tool-e2e": [
       "tool-common",
@@ -105,8 +111,12 @@
         "packageJson",
         "{projectRoot}/build.config.ts",
         "{projectRoot}/tsconfig.json",
-        "^production",
-        "^packageJson"
+        "^forDependents",
+        "^packageJson",
+        {
+          "dependentTasksOutputFiles": "**/src/generated/**",
+          "transitive": true
+        }
       ],
       "outputs": [
         "{workspaceRoot}/dist/{projectRoot}"

@@ -81,6 +81,7 @@ deny|git clean -fd
 deny|git commit --amend -m x
 deny|git commit -m x --no-verify
 deny|node tools/review/dist/review.js critique-skip specs/013
+deny|gh workflow run ci.yml --ref issue/284-sonar-required-check -f sonar_skip_reason=outage
 deny|cd x && git rebase main
 deny|pnpm nx configure-ai-agents --agents claude
 deny|npx nx configure-ai-agents

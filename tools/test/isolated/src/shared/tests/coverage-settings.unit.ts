@@ -8,6 +8,7 @@ import { COVERAGE_EXCLUDE, COVERAGE_INCLUDE, coverageSettings } from '../coverag
 const TEST_SAMPLES = ['src/sample.unit.ts', 'src/feature/sample.unit.tsx', 'tests/unit/sample.ts'];
 const SOURCE_SAMPLES = ['src/sample.ts', 'src/feature/sample.tsx'];
 const GENERATED_SAMPLES = ['src/generated/sample.ts', 'src/generated/feature/sample.tsx'];
+const DECLARATION_SAMPLES = ['src/sample.d.ts', 'src/feature/schema.d.ts'];
 
 function covered(file: string): boolean {
   return COVERAGE_INCLUDE.some((pattern) => matchesGlob(file, pattern)) && !COVERAGE_EXCLUDE.some((pattern) => matchesGlob(file, pattern));
@@ -34,5 +35,9 @@ describe('coverage on every unit and functional run (#255)', () => {
 
   it('never counts a generated source (#283)', () => {
     for (const file of GENERATED_SAMPLES) expect(covered(file), file).toBe(false);
+  });
+
+  it('never counts a declaration file (#285)', () => {
+    for (const file of DECLARATION_SAMPLES) expect(covered(file), file).toBe(false);
   });
 });

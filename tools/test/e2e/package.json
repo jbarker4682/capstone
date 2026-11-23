@@ -37,7 +37,10 @@
     "e2e": "playwright test --config fixtures/app/playwright.config.ts"
   },
   "nx": {
-    "tags": ["scope:tooling", "type:tool", "runtime:node"]
+    "tags": ["scope:tooling", "type:tool", "runtime:node"],
+    "namedInputs": {
+      "forDependents": ["packageJson"]
+    }
   },
   "devDependencies": {
     "tools-lint": "workspace:*",

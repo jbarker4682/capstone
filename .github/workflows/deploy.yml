@@ -1,8 +1,11 @@
 # Main deploy, live smoke test and rollback (spec 013 Phase 5; contracts/ci-pipeline.md 1.2 and 3.2 as amended in
-# reviews/phase-5-plan/01-claude.md and 03-claude.md). A push to main verifies, deploys CapstoneDemoStack through
-# OIDC, migrates and seeds the demo tenant, publishes and releases the web apps, and smoke-tests the live site,
-# restoring the pre-release snapshot if the smoke test fails. A dispatch with rollback_registry only repoints
-# registry.json and smoke-tests. The demo environment (and so the deploy role's trust) allows only main.
+# reviews/phase-5-plan/01-claude.md and 03-claude.md; ADR 0084, #284). A push to main deploys CapstoneDemoStack
+# through OIDC, migrates and seeds the demo tenant, publishes and releases the web apps, and smoke-tests the live site,
+# restoring the pre-release snapshot if the smoke test fails. A push whose files are exactly those of a pull request
+# head that passed verify (checks, e2e and SonarQube Cloud's gate) deploys without testing them again; any other push,
+# or a dispatch, runs the checks, e2e and Sonar first and deploys only when all pass. A dispatch with
+# rollback_registry only repoints registry.json and smoke-tests. The demo environment (and so the deploy role's trust)
+# allows only main.
 name: deploy
 
 on:
@@ -19,6 +22,13 @@ on:
         required: false
         default: false
         type: boolean
+      # Owner only (agents are denied any command naming it, .agents/hooks/deny-commands.sh): deploys although the
+      # sonar job failed, when SonarQube Cloud is down; recorded in the deploy job's summary
+      sonar_skip_reason:
+        description: 'Owner only: why this deploy may go ahead without a SonarQube Cloud result'
+        required: false
+        default: ''
+        type: string
 
 concurrency:
   group: deploy-demo
@@ -28,10 +38,48 @@ permissions:
   contents: read
 
 jobs:
+  # A squash merge of an up-to-date pull request has the same files (tree) as the pull request's head, which verify
+  # already tested and Sonar already judged (ruleset strict policy; #284). tools-infra verified-pr checks the tree and
+  # the head's verify status; any doubt means the full checks run
+  verified:
+    if: github.event_name == 'push'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pull-requests: read
+      statuses: read
+    outputs:
+      verified: ${{ steps.verified-pr.outputs.verified }}
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Install pnpm (version from package.json packageManager)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Install Node.js 22 with the pnpm store cache
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Find whether a verified pull request head has these files
+        id: verified-pr
+        env:
+          SHA: ${{ github.sha }}
+        run: node tools/infra/bin/verified-pr.js --sha "$SHA" >> "$GITHUB_OUTPUT"
+
   # Every test, without id-token: the job that runs the whole suite cannot sign in to AWS (critique R2-C19, plan P2).
-  # Push events have no inputs, so rollback_registry is empty and this job runs on every push to main.
-  verify:
-    if: inputs.rollback_registry == ''
+  # Skipped on a rollback dispatch and after a verified pull request head
+  checks:
+    needs: verified
+    if: always() && inputs.rollback_registry == '' && needs.verified.outputs.verified != 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 30
     # The read-write Nx Cloud token is a demo environment secret
@@ -40,6 +88,9 @@ jobs:
     permissions:
       contents: read
       actions: read
+    outputs:
+      nx-base: ${{ steps.nx-shas.outputs.base }}
+      nx-head: ${{ steps.nx-shas.outputs.head }}
     env:
       CI: 'true'
       NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_ACCESS_TOKEN_READ_WRITE }}
@@ -67,12 +118,13 @@ jobs:
 
       # NX_BASE is the last commit whose deploy run succeeded on main (HEAD~1 before the first one)
       - name: Set the Nx base and head
+        id: nx-shas
         uses: nrwl/nx-set-shas@e602fada7ad5987b0f7b1905e7a99ea1c661514c # v5.1.0
 
-      - name: Verification gate (schema sync to end-to-end)
+      - name: Verification gate (schema sync to functional)
         id: gate
         run: |
-          pnpm nx affected -t schema-sync lint typecheck typecheck-unit unit typecheck-functional functional typecheck-e2e e2e --base="$NX_BASE" --head="$NX_HEAD"
+          pnpm nx affected -t schema-sync lint typecheck typecheck-unit unit typecheck-functional functional --base="$NX_BASE" --head="$NX_HEAD"
           test -z "$(git status --porcelain -- ':(glob)**/migrations/**' ':(glob)**/erd.md')"
 
       # Every project's LCOV for the main analysis, not only the affected ones; this job writes Nx Cloud, so most come
@@ -82,18 +134,145 @@ jobs:
         continue-on-error: true
         run: pnpm nx run-many -t unit functional
 
-      - name: Upload verify reports
+      - name: Upload the checks' reports
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: deploy-verify-reports-${{ github.run_id }}
+          name: deploy-checks-reports-${{ github.run_id }}
           path: dist/reports
           if-no-files-found: warn
 
+  e2e:
+    needs: checks
+    # Explicit status check: a skipped or failed verified job (a dispatch, or an error) would otherwise skip this job
+    # through the default success() (GitHub workflow-syntax docs, jobs.<job_id>.needs)
+    if: "!cancelled() && needs.checks.result == 'success'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: demo
+    permissions:
+      contents: read
+    env:
+      CI: 'true'
+      NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_ACCESS_TOKEN_READ_WRITE }}
+      NX_NO_CLOUD: ${{ inputs.skip_nx_cloud && 'true' || 'false' }}
+      NX_BASE: ${{ needs.checks.outputs.nx-base }}
+      NX_HEAD: ${{ needs.checks.outputs.nx-head }}
+    steps:
+      - name: Check out the full history (nx affected reads it)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install pnpm (version from package.json packageManager)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Install Node.js 22 with the pnpm store cache
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the Playwright browser
+        run: pnpm nx run tools-test-common:install-browsers
+
+      - name: End-to-end tests
+        id: e2e
+        run: pnpm nx affected -t typecheck-e2e e2e --base="$NX_BASE" --head="$NX_HEAD"
+
+      - name: Upload the e2e reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deploy-e2e-reports-${{ github.run_id }}
+          path: dist/reports
+          if-no-files-found: warn
+
+  # SonarQube Cloud's main branch analysis when the full checks ran, signed in through GitHub's OIDC token (secretless
+  # analysis, ADR 0080). Its id-token is for Sonar only (no AWS role, no environment), and it runs no project code (no
+  # nx, tests or repo scripts; the install skips every install script). Its quality gate decides the deploy (ADR
+  # 0084). After a verified pull request head, sonar-main.yml scans main instead, without holding up the deploy
+  sonar:
+    needs: checks
+    # Explicit status check, as for e2e
+    if: "!cancelled() && needs.checks.result == 'success'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the full history
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install pnpm (version from package.json packageManager)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Install Node.js 22 with the pnpm store cache
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      # Sonar resolves each tsconfig's extends through node_modules; --ignore-scripts runs no install script; the
+      # hoisted layout keeps the scanner out of the package store (#285, see ci.yml)
+      - name: Install workspace dependencies without running any script
+        run: pnpm install --frozen-lockfile --ignore-scripts --config.node-linker=hoisted
+
+      - name: Download the checks' reports
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: deploy-checks-reports-${{ github.run_id }}
+          path: dist/reports
+
+      # An explicit list: Sonar's coverage page allows wildcards here, its parameters page does not
+      - name: List the LCOV reports
+        id: lcov
+        run: echo "paths=$(find dist/reports -name lcov.info -size +0 | sort | paste -sd, -)" >> "$GITHUB_OUTPUT"
+
+      # export-env false: the token, valid 30 minutes, reaches the scan step only
+      - name: Sign in to SonarQube Cloud (GitHub OIDC)
+        id: auth
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2
+        with:
+          export-env: 'false'
+
+      # No branch or pull request parameter: a push to main is the main branch analysis, the only branch the Free plan
+      # analyses. sonar.qualitygate.wait: the scan fails when the gate fails or is not ready in time
+      - name: Scan main and wait for its quality gate
+        id: scan
+        uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0
+        env:
+          SONAR_TOKEN: ${{ steps.auth.outputs.sonar-token }}
+        with:
+          args: >
+            -Dsonar.javascript.lcov.reportPaths=${{ steps.lcov.outputs.paths }}
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=600
+
+      - name: Report a SonarQube Cloud failure
+        if: failure()
+        run: |
+          message="SonarQube Cloud's quality gate on main failed, or its sign-in or scan did not finish, so this run does not deploy. Only the owner can deploy without it (dispatch with sonar_skip_reason)"
+          echo "::error title=SonarQube Cloud::$message"
+          printf '## SonarQube Cloud\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+
   deploy:
-    needs: verify
-    # Runs after a passing verify, or with no verify on a rollback dispatch; never after a failed or cancelled one
-    if: always() && (needs.verify.result == 'success' || needs.verify.result == 'skipped')
+    needs: [verified, checks, e2e, sonar]
+    # A rollback dispatch; a push whose files a passing verify already covered; or checks, e2e and Sonar all passed
+    # (Sonar only by the owner's skip). Never after a failed or cancelled check
+    if: >-
+      always() && (
+        inputs.rollback_registry != ''
+        || needs.verified.outputs.verified == 'true'
+        || (needs.checks.result == 'success' && needs.e2e.result == 'success'
+            && (needs.sonar.result == 'success' || inputs.sonar_skip_reason != ''))
+      )
     runs-on: ubuntu-latest
     timeout-minutes: 60
     environment:
@@ -110,6 +289,8 @@ jobs:
       AWS_REGION: us-east-1
       # Inputs reach scripts only through env:, never as ${{ }} inside run: (critique R1-C37)
       ROLLBACK_REGISTRY: ${{ inputs.rollback_registry }}
+      SONAR_SKIP_REASON: ${{ inputs.sonar_skip_reason }}
+      SONAR_RESULT: ${{ needs.sonar.result }}
     steps:
       # Setup runs on both paths, so the smoke test always has its dependencies (critique R1-C12)
       - name: Check out the repository
@@ -132,6 +313,13 @@ jobs:
 
       - name: Short commit id for the version suffix
         run: echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"
+
+      - name: Record the owner's SonarQube Cloud skip
+        if: env.SONAR_SKIP_REASON != '' && env.SONAR_RESULT != 'success'
+        run: |
+          message="Deployed without a passing SonarQube Cloud result (sonar job: $SONAR_RESULT); the owner's reason: $SONAR_SKIP_REASON"
+          echo "::warning title=SonarQube Cloud skipped::$message"
+          printf '## SonarQube Cloud skipped by the owner\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
 
       - name: CycloneDX SBOM
         if: env.ROLLBACK_REGISTRY == ''
@@ -246,73 +434,3 @@ jobs:
           name: deploy-reports-${{ github.run_id }}
           path: dist/reports
           if-no-files-found: warn
-
-  # SonarQube Cloud's main branch analysis, signed in through GitHub's OIDC token (secretless analysis, ADR 0080).
-  # Parallel to deploy: nothing needs it, so a Sonar failure never blocks a deploy. Its id-token is for Sonar only (no
-  # AWS role, no environment), and it runs no project code (no nx, tests or repo scripts; the install skips every
-  # install script). Skipped on a rollback dispatch, which skips verify
-  sonar:
-    needs: verify
-    if: needs.verify.result == 'success'
-    runs-on: ubuntu-latest
-    timeout-minutes: 15
-    permissions:
-      contents: read
-      id-token: write
-    steps:
-      - name: Check out the full history
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-
-      - name: Install pnpm (version from package.json packageManager)
-        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
-
-      - name: Install Node.js 22 with the pnpm store cache
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
-        with:
-          node-version: 22
-          cache: pnpm
-
-      # Sonar resolves each tsconfig's extends through node_modules; --ignore-scripts runs no install script
-      - name: Install workspace dependencies without running any script
-        run: pnpm install --frozen-lockfile --ignore-scripts
-
-      - name: Download verify's reports
-        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: deploy-verify-reports-${{ github.run_id }}
-          path: dist/reports
-
-      # An explicit list: Sonar's coverage page allows wildcards here, its parameters page does not
-      - name: List the LCOV reports
-        id: lcov
-        run: echo "paths=$(find dist/reports -name lcov.info -size +0 | sort | paste -sd, -)" >> "$GITHUB_OUTPUT"
-
-      # export-env false: the token, valid 30 minutes, reaches the scan step only
-      - name: Sign in to SonarQube Cloud (GitHub OIDC)
-        id: auth
-        continue-on-error: true
-        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2
-        with:
-          export-env: 'false'
-
-      # No branch or pull request parameter: a push to main is the main branch analysis, the only branch the Free plan
-      # analyses
-      - name: Scan main
-        id: scan
-        if: steps.auth.outcome == 'success'
-        continue-on-error: true
-        uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0
-        env:
-          SONAR_TOKEN: ${{ steps.auth.outputs.sonar-token }}
-        with:
-          args: >
-            -Dsonar.javascript.lcov.reportPaths=${{ steps.lcov.outputs.paths }}
-
-      - name: Report a SonarQube Cloud failure
-        if: steps.auth.outcome == 'failure' || steps.scan.outcome == 'failure'
-        run: |
-          message="SonarQube Cloud did not analyse main (sign-in or scan failed); the deploy is unaffected. Check that secretless analysis is on in the organization's settings"
-          echo "::warning title=SonarQube Cloud::$message"
-          printf '## SonarQube Cloud\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"

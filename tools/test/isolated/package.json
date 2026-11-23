@@ -62,7 +62,10 @@
     "functional": "vitest run --config vitest.functional.config.ts && vitest run --config vitest.functional.node.config.ts"
   },
   "nx": {
-    "tags": ["scope:tooling", "type:tool", "runtime:node"]
+    "tags": ["scope:tooling", "type:tool", "runtime:node"],
+    "namedInputs": {
+      "forDependents": ["packageJson"]
+    }
   },
   "dependencies": {
     "@testcontainers/postgresql": "catalog:",

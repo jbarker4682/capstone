@@ -1,8 +1,10 @@
-# PR gate (spec 013 Phase 3; contracts/ci-pipeline.md as amended in reviews/phase-3-plan/06-claude.md).
+# PR gate (spec 013 Phase 3; contracts/ci-pipeline.md as amended in reviews/phase-3-plan/06-claude.md; jobs split and
+# SonarQube Cloud's quality gate made part of verify by ADR 0084, #284).
 # Runs only when dispatched: `/milestone verify <pr>`, `gh workflow run ci.yml --ref <branch>`, or a `/verify`
 # comment on the pull request (ci-comment.yml). The result is the `verify` commit status on the tested commit, which
 # the main ruleset requires: checks from workflow_dispatch jobs never count for a pull request (GitHub docs,
-# "Troubleshooting required status checks"), commit statuses do.
+# "Troubleshooting required status checks"), commit statuses do. `checks` runs first; `e2e` and `sonar` run side by
+# side after it; `verify-status` sets the one `verify` status from all three.
 name: ci
 
 on:
@@ -13,13 +15,21 @@ on:
         required: false
         default: false
         type: boolean
+      # Owner only (agents are denied any command naming it, .agents/hooks/deny-commands.sh): lets verify pass
+      # when SonarQube Cloud is down or its gate must be overridden; the reason goes into the status and summary
+      sonar_skip_reason:
+        description: 'Owner only: why verify may pass without a SonarQube Cloud result'
+        required: false
+        default: ''
+        type: string
 
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true
 
-# actions: read lets ci-base list this workflow's passing runs (GitHub REST "List workflow runs for a workflow");
-# pull-requests: read lets verify find this branch's open pull request into main for SonarQube Cloud (ADR 0080)
+# actions: read lets ci-base list this workflow's passing runs and verify-status read this run's jobs (GitHub REST
+# "List workflow runs for a workflow", "List jobs for a workflow run"); pull-requests: read lets checks find this
+# branch's open pull request into main for SonarQube Cloud (ADR 0080)
 permissions:
   contents: read
   statuses: write
@@ -27,11 +37,13 @@ permissions:
   pull-requests: read
 
 jobs:
-  verify:
+  checks:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     outputs:
       sonar-pr: ${{ steps.sonar-pr.outputs.number }}
+      nx-base: ${{ steps.nx-base.outputs.base }}
+      retried: ${{ steps.affected-retry.outcome == 'success' }}
     env:
       CI: 'true'
       NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_ACCESS_TOKEN_READ_ONLY }}
@@ -66,7 +78,8 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       # The base is the newest commit on this branch whose ci.yml run passed and which HEAD contains, else the merge
-      # base with main: a run tests what changed since the branch last passed (Phase 4 plan P2, tools-infra ci-base)
+      # base with main: a run tests what changed since the branch last passed (Phase 4 plan P2, tools-infra ci-base).
+      # The e2e job reads it from this step's output
       - name: Set the Nx base and head
         id: nx-base
         env:
@@ -75,6 +88,7 @@ jobs:
           base=$(node tools/infra/bin/ci-base.js --branch "$BRANCH")
           echo "NX_BASE=$base" >> "$GITHUB_ENV"
           echo "NX_HEAD=$(git rev-parse HEAD)" >> "$GITHUB_ENV"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
 
       - name: Install gitleaks (checksum checked)
         run: |
@@ -115,7 +129,7 @@ jobs:
         shell: bash
         run: |
           pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional --base="$NX_BASE" --head="$NX_HEAD"
-          message="The lint-to-functional step failed and passed when run again; the first attempt's log is dist/reports/ci/affected-attempt-1.log in the ci-reports artifact"
+          message="The lint-to-functional step failed and passed when run again; the first attempt's log is dist/reports/ci/affected-attempt-1.log in the ci-checks-reports artifact"
           echo "::warning title=Flaky task::$message"
           printf '## Flaky tasks\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
 
@@ -137,12 +151,52 @@ jobs:
 
       # Sonar takes the whole pull request as new code, while the affected base is the branch's last passing commit,
       # so every project's LCOV goes into the reports: cached projects bring theirs back, the rest run. A failure
-      # here only thins the coverage Sonar sees; it never fails verify
+      # here only thins the coverage Sonar sees; the quality gate then judges what it got
       - name: Every project's unit and functional coverage (SonarQube Cloud)
         id: sonar-coverage
         if: steps.sonar-pr.outputs.number != ''
         continue-on-error: true
         run: pnpm nx run-many -t unit functional
+
+      # Uploaded as soon as the checks end, so sonar starts while e2e runs (#284)
+      - name: Upload the checks' reports
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ci-checks-reports-${{ github.run_id }}
+          path: dist/reports
+          if-no-files-found: warn
+
+  e2e:
+    needs: checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      CI: 'true'
+      NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_ACCESS_TOKEN_READ_ONLY }}
+      NX_NO_CLOUD: ${{ inputs.skip_nx_cloud && 'true' || 'false' }}
+      NX_BASE: ${{ needs.checks.outputs.nx-base }}
+      NX_HEAD: ${{ github.sha }}
+    steps:
+      - name: Check out the full history (nx affected reads it)
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Install pnpm (version from package.json packageManager)
+        uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+
+      - name: Install Node.js 22 with the pnpm store cache
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: Install workspace dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Install the Playwright browser
+        run: pnpm nx run tools-test-common:install-browsers
 
       - name: End-to-end tests
         id: e2e
@@ -168,18 +222,24 @@ jobs:
       # Docker-dependent step; --skip-nx-cache because a cached result would prove nothing.
       # #252: that failure is the expected result, so its output goes to the reports artifact and is printed only when
       # the check fails; a pass prints one verdict line. Expected in the saved output: Vitest's "No test files found"
-      # (its run summary after a global-setup error, before any file ran) and Nx's "flaky task" (the same task passed
-      # earlier in this job, with Docker running).
+      # (its run summary after a global-setup error, before any file ran).
+      # #284: NX_NO_CLOUD keeps the intended failure out of Nx Cloud, which showed it as a failed run. env -u
+      # GITHUB_STEP_SUMMARY keeps it out of the job summary: Nx 23 appends an "Nx Run Report" there after every
+      # top-level command, and skips it when that variable is unset (nx@23.2.1
+      # dist/src/tasks-runner/life-cycles/performance-life-cycle.js:169-178; the Nx docs do not mention it). The step
+      # writes its own verdict to the summary instead
       - name: Docker-missing check
         id: docker-missing
         if: steps.docker-scope.outputs.run == 'true'
+        env:
+          NX_NO_CLOUD: 'true'
         run: |
           sudo systemctl stop docker.socket docker
           echo "docker.service: $(systemctl is-active docker || true)"
           mkdir -p dist/reports/ci
           LOG=dist/reports/ci/docker-missing.log
           set +e
-          pnpm nx run platform-shared-postgres:functional --skip-nx-cache > "$LOG" 2>&1
+          env -u GITHUB_STEP_SUMMARY pnpm nx run platform-shared-postgres:functional --skip-nx-cache > "$LOG" 2>&1
           STATUS=$?
           set -e
           fail() {
@@ -191,42 +251,27 @@ jobs:
           }
           [ "$STATUS" -ne 0 ] || fail "The functional tests passed with Docker stopped"
           grep -qF "Docker is not running or not reachable: start Docker Desktop and run the tests again." "$LOG" || fail "Expected ensureDockerRunning() diagnostic not found"
-          echo "Docker-missing check passed: the target failed (exit $STATUS) with ensureDockerRunning()'s message; output in $LOG"
+          message="Docker-missing check passed: the target failed (exit $STATUS) with ensureDockerRunning()'s message; output in $LOG"
+          echo "$message"
+          printf '## Docker-missing check\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload reports and SBOM
+      - name: Upload the e2e reports and SBOM
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ci-reports-${{ github.run_id }}
+          name: ci-e2e-reports-${{ github.run_id }}
           path: dist/reports
           if-no-files-found: warn
 
-      - name: Report the verify result
-        id: status-final
-        if: always()
-        env:
-          JOB_STATUS: ${{ job.status }}
-          RETRIED: ${{ steps.affected-retry.outcome == 'success' }}
-        run: |
-          case "$JOB_STATUS" in
-            success) state=success ;;
-            failure) state=failure ;;
-            *) state=error ;;
-          esac
-          description="CI $JOB_STATUS"
-          if [ "$state" = success ] && [ "$RETRIED" = true ]; then description='CI success after a retry'; fi
-          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
-            -f state="$state" -f context=verify -f target_url="$RUN_URL" -f description="$description"
-
   # SonarQube Cloud's pull request analysis, signed in through GitHub's OIDC token (secretless analysis, ADR 0080).
   # The only job here that holds id-token: it runs no project code (no nx, tests or repo scripts; the install skips
-  # every install script), so nothing from the repo or its dependencies can ask for a token. It never decides the
-  # verify status: auth and scan fail softly with a warning
+  # every install script), so nothing from the repo or its dependencies can ask for a token. Its quality gate decides
+  # verify (ADR 0084): the scan waits for the gate and fails when it fails
   sonar:
-    needs: verify
-    if: needs.verify.outputs.sonar-pr != ''
+    needs: checks
+    if: needs.checks.outputs.sonar-pr != ''
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 40
     permissions:
       contents: read
       id-token: write
@@ -247,14 +292,16 @@ jobs:
           cache: pnpm
 
       # Sonar resolves each tsconfig's extends (tools-test-isolated/tsconfig.unit.json and the like) through
-      # node_modules; --ignore-scripts runs no package's or the root's install script
+      # node_modules; --ignore-scripts runs no package's or the root's install script. The hoisted layout puts every
+      # package in the root node_modules, outside sonar.sources: with pnpm's default layout each project's
+      # node_modules links into the store, and the scanner walked about 4.87 million files there (#285)
       - name: Install workspace dependencies without running any script
-        run: pnpm install --frozen-lockfile --ignore-scripts
+        run: pnpm install --frozen-lockfile --ignore-scripts --config.node-linker=hoisted
 
-      - name: Download verify's reports
+      - name: Download the checks' reports
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
-          name: ci-reports-${{ github.run_id }}
+          name: ci-checks-reports-${{ github.run_id }}
           path: dist/reports
 
       # An explicit list: Sonar's coverage page allows wildcards here, its parameters page does not
@@ -262,36 +309,118 @@ jobs:
         id: lcov
         run: echo "paths=$(find dist/reports -name lcov.info -size +0 | sort | paste -sd, -)" >> "$GITHUB_OUTPUT"
 
+      # A token for the baseline read only; the scan gets its own, so neither outlives its 30 minutes
+      - name: Sign in to SonarQube Cloud for the baseline read (GitHub OIDC)
+        id: auth-baseline
+        uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2
+        with:
+          export-env: 'false'
+
+      # A pull request's analysis is compared with main's latest one, which must already contain the pull request's
+      # base, or other merges' issues count as this pull request's (Sonar docs, pull-request-analysis: "an up-to-date
+      # analysis of T is required"). Waits up to 20 minutes for sonar-main.yml, then fails closed (ADR 0084)
+      - name: Wait until main's last analysis contains this pull request's base
+        id: baseline
+        env:
+          SONAR_TOKEN: ${{ steps.auth-baseline.outputs.sonar-token }}
+          PROJECT: jbarker4682_capstone
+        run: |
+          base=$(git merge-base HEAD origin/main)
+          deadline=$((SECONDS + 1200))
+          stop() {
+            echo "::error title=SonarQube Cloud baseline::$1"
+            printf '## SonarQube Cloud\n\n%s\n' "$1" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          }
+          while :; do
+            branches=$(curl -sSf -H "Authorization: Bearer $SONAR_TOKEN" "https://sonarcloud.io/api/project_branches/list?project=$PROJECT") \
+              || stop "Could not read main's last analysis from SonarQube Cloud (api/project_branches/list)"
+            analysed=$(echo "$branches" | jq -r '.branches[] | select(.isMain) | .commit.sha // empty')
+            if [ -n "$analysed" ]; then
+              git fetch -q origin main
+              if git merge-base --is-ancestor "$base" "$analysed" 2>/dev/null; then
+                echo "main's last analysis ($analysed) contains this pull request's base ($base)"
+                break
+              fi
+            fi
+            [ "$SECONDS" -lt "$deadline" ] || stop "main's last analysis (${analysed:-none}) still does not contain this pull request's base ($base) after 20 minutes; check sonar-main.yml's latest run"
+            sleep 30
+          done
+
       # export-env false: the token, valid 30 minutes, reaches the scan step only
       - name: Sign in to SonarQube Cloud (GitHub OIDC)
         id: auth
-        continue-on-error: true
         uses: SonarSource/sonarqube-auth-action@b372e2c2930aadfcc4f4399446da1e12772709ad # v1.2
         with:
           export-env: 'false'
 
       # Unquoted args: Sonar's GitHub Actions page says not to quote values that reference expressions.
-      # sonar.scm.revision is what ties the analysis to the pull request's check and decoration
-      - name: Scan the pull request
+      # sonar.scm.revision is what ties the analysis to the pull request's check and decoration.
+      # sonar.qualitygate.wait: the scan exits non-zero when the gate fails or is not ready in time (Sonar docs,
+      # parameters-not-settable-in-ui)
+      - name: Scan the pull request and wait for its quality gate
         id: scan
-        if: steps.auth.outcome == 'success'
-        continue-on-error: true
         uses: SonarSource/sonarqube-scan-action@59202af334b4ba7b5db01b701b8e79f8b3bef0f4 # v8.5.0
         env:
           SONAR_TOKEN: ${{ steps.auth.outputs.sonar-token }}
         with:
           args: >
-            -Dsonar.pullrequest.key=${{ needs.verify.outputs.sonar-pr }}
+            -Dsonar.pullrequest.key=${{ needs.checks.outputs.sonar-pr }}
             -Dsonar.pullrequest.branch=${{ github.ref_name }}
             -Dsonar.pullrequest.base=main
             -Dsonar.pullrequest.provider=github
             -Dsonar.pullrequest.github.repository=${{ github.repository }}
             -Dsonar.scm.revision=${{ github.sha }}
             -Dsonar.javascript.lcov.reportPaths=${{ steps.lcov.outputs.paths }}
+            -Dsonar.qualitygate.wait=true
+            -Dsonar.qualitygate.timeout=600
 
       - name: Report a SonarQube Cloud failure
-        if: steps.auth.outcome == 'failure' || steps.scan.outcome == 'failure'
+        if: failure() && steps.baseline.outcome == 'success'
         run: |
-          message="SonarQube Cloud did not analyse this pull request (sign-in or scan failed); verify is unaffected. Check that secretless analysis is on in the organization's settings"
-          echo "::warning title=SonarQube Cloud::$message"
+          message="SonarQube Cloud's quality gate failed, or its sign-in or scan did not finish; see the pull request's SonarCloud Code Analysis check. Only the owner can let verify pass without it (sonar_skip_reason)"
+          echo "::error title=SonarQube Cloud::$message"
           printf '## SonarQube Cloud\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
+
+  # One verify status from every job (#284): CI counts as done only when checks, e2e and sonar have all finished, and
+  # a failure names each failed job and step, read from this run's jobs
+  verify-status:
+    needs: [checks, e2e, sonar]
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RUN_ID: ${{ github.run_id }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      CHECKS: ${{ needs.checks.result }}
+      E2E: ${{ needs.e2e.result }}
+      SONAR: ${{ needs.sonar.result }}
+      SONAR_PR: ${{ needs.checks.outputs.sonar-pr }}
+      RETRIED: ${{ needs.checks.outputs.retried }}
+      SONAR_SKIP_REASON: ${{ inputs.sonar_skip_reason }}
+    steps:
+      - name: Report the verify result
+        id: status-final
+        run: |
+          failed=$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$RUN_ID/jobs" --paginate \
+            --jq '.jobs[] | select(.conclusion == "failure") | "\(.name) (\([.steps[] | select(.conclusion == "failure") | .name] | join(", ")))"' \
+            | paste -sd ';' -)
+          if [ "$CHECKS" = cancelled ] || [ "$E2E" = cancelled ] || [ "$SONAR" = cancelled ]; then
+            state=error; description="CI cancelled"
+          elif [ "$CHECKS" != success ] || [ "$E2E" != success ]; then
+            state=failure; description="CI failed: $failed"
+          elif [ "$SONAR" = success ]; then
+            state=success; description='CI success'
+            if [ "$RETRIED" = true ]; then description='CI success after a retry'; fi
+          elif [ -n "$SONAR_SKIP_REASON" ]; then
+            state=success; description="CI success; SonarQube Cloud skipped by the owner: $SONAR_SKIP_REASON"
+          elif [ -z "$SONAR_PR" ]; then
+            state=pending; description='Checks passed; open a pull request into main and run /verify for SonarQube Cloud'
+          else
+            state=failure; description="SonarQube Cloud: $failed"
+          fi
+          printf '## verify: %s\n\n%s\n' "$state" "$description" >> "$GITHUB_STEP_SUMMARY"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state="$state" -f context=verify -f target_url="$RUN_URL" -f description="${description:0:140}"
+          [ "$state" != failure ] && [ "$state" != error ]

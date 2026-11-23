@@ -29,6 +29,8 @@ SessionStart card repeats the short form.
   ([ADR 0072](../adr/0072-owner-approval-records.md)).
 - **Injection rule:** the first design rule, pluggable by injection ([AGENTS.md](../../AGENTS.md) 0.0, constitution
   Principle VII, [ADR 0081](../adr/0081-pluggable-by-injection.md); [glossary](../glossary.md)).
+- **Issue number, PR number:** the `#N` GitHub gives an issue or a pull request (PR); see the
+  [glossary](../glossary.md).
 - More terms: [glossary](../glossary.md).
 
 ## Gates: no work while one is open
@@ -61,6 +63,10 @@ Every message that asks the owner to decide (a plan, a triage, a consult or revi
 6. **Contention records** for every dispute, with proof.
 7. **One push** when the agent stops to wait after a process of more than a few minutes: what finished, whether it
    passed, and what the owner needs to do.
+
+**Issue and PR numbers.** In every message to the owner (chat, plan, table, follow-up list, push), an issue or PR
+number comes after a short plain description of what it covers, in parentheses: "the login check (#288)", never a
+bare "#288" (owner, 2026-11-22). Commit messages, PR bodies and `Closes #N` lines keep their own format.
 
 ## Plans
 

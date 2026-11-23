@@ -3,10 +3,10 @@ import { findWorkspaceRoot, reportDir } from 'tools-test-common/reports';
 // vitest/config only imports this type; vitest/node exports it (vitest 5.0.5 dist/node.d.ts)
 import type { CoverageOptions } from 'vitest/node';
 
-// Production code only: test files, test folders and generated sources (gitignored, so Sonar never indexes them) are
-// never counted (#255, #283)
+// Production code only: test files, test folders, generated sources (gitignored, so Sonar never indexes them) and
+// declaration files (types only, not indexed as sources) are never counted (#255, #283, #285)
 export const COVERAGE_INCLUDE = ['src/**/*.{ts,tsx}'];
-export const COVERAGE_EXCLUDE = ['**/*.unit.{ts,tsx}', '**/tests/**', '**/src/generated/**'];
+export const COVERAGE_EXCLUDE = ['**/*.unit.{ts,tsx}', '**/tests/**', '**/src/generated/**', '**/*.d.ts'];
 
 // A run's coverage folder, inside its reports folder; a second run in the same target names its own (see below)
 export function coverageDir(kind: 'unit' | 'functional', folder = 'coverage'): string {

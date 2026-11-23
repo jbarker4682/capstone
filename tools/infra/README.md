@@ -18,32 +18,38 @@ flowchart LR
   subgraph checks[tools-infra:unit]
     hookTest["pre-commit.unit.ts"]
     ciTest["ci-workflow.unit.ts<br/>ci-comment-workflow.unit.ts"]
-    deployTest["deploy-workflow.unit.ts"]
+    deployTest["deploy-workflow.unit.ts<br/>sonar-main-workflow.unit.ts"]
     stackTests["github-oidc-stack.unit.ts<br/>demo-stack.unit.ts<br/>(Template.fromStack)"]
-    cmdTests["aws-check, ci-base, init-secrets,<br/>invoke-migrate,<br/>verify-guardrails .unit.ts"]
+    cmdTests["aws-check, ci-base, verified-pr,<br/>init-secrets, invoke-migrate,<br/>verify-guardrails .unit.ts"]
   end
   hookTest -->|"temp git repo,<br/>stub gitleaks and pnpm"| hook[".githooks/pre-commit<br/>.gitleaks.toml"]
-  ciTest -->|"readWorkflow()<br/>(src/workflow.ts)"| ci[".github/workflows/ci.yml<br/>job verify"]
+  ciTest -->|"readWorkflow()<br/>(src/workflow.ts)"| ci[".github/workflows/ci.yml<br/>job checks, then e2e and sonar"]
   ci -->|"node tools/infra/bin/ci-base.js"| base["CI base: last passing<br/>commit in history,<br/>else merge base"]
-  ci -->|"affected, then one<br/>retry of failed tasks"| status["commit status verify<br/>+ Flaky task warning"]
+  ci -->|"job verify-status:<br/>every job's result"| status["commit status verify<br/>+ Flaky task warning"]
   ci -->|"open PR into main:<br/>every project's LCOV"| csonar["ci.yml job sonar<br/>id-token, no project code"]
-  csonar -->|"OIDC sign-in, PR scan<br/>(soft failure)"| sq["SonarQube Cloud"]
-  deployTest -->|"readWorkflow()"| dverify
+  csonar -->|"OIDC sign-in, baseline wait,<br/>PR scan, gate decides verify"| sq["SonarQube Cloud"]
+  deployTest -->|"readWorkflow()"| dverified
   subgraph deployYml[".github/workflows/deploy.yml (push to main, dispatch)"]
-    dverify["job verify<br/>no id-token<br/>affected schema-sync to e2e"]
+    dverified["job verified<br/>verified-pr: same tree as<br/>a PR head that passed verify"]
+    dchecks["jobs checks, e2e<br/>no id-token<br/>only when not verified"]
     djob["job deploy<br/>OIDC sign-in, deploy role"]
     dsonar["job sonar<br/>id-token for Sonar only"]
-    dverify -->|"needs"| djob
-    dverify -->|"needs"| dsonar
+    dverified -->|"verified"| djob
+    dverified -->|"not verified"| dchecks
+    dchecks -->|"needs"| djob
+    dchecks -->|"needs"| dsonar
+    dsonar -->|"gate passed"| djob
   end
-  dsonar -->|"OIDC sign-in, main scan<br/>(soft failure)"| sq
+  dsonar -->|"OIDC sign-in, main scan,<br/>gate decides the deploy"| sq
+  deployTest -->|"readWorkflow()"| smain[".github/workflows/sonar-main.yml<br/>after a verified merge:<br/>main scan from the PR run's LCOV"]
+  smain -->|"OIDC sign-in, main scan<br/>(the next PR's baseline)"| sq
   subgraph app[tools-infra/src/cdk-app.ts]
     oidc["CapstoneGithubOidcStack<br/>OIDC provider, deploy role,<br/>stack policy"]
     demo["CapstoneDemoStack<br/>VPC, RDS, migrate + chat + data-mcp Lambdas,<br/>Bedrock and X-Ray endpoints,<br/>S3 + CloudFront, Cognito"]
   end
   stackTests --> oidc
   stackTests --> demo
-  cmdTests --> cmds["tools-infra/bin/*.js<br/>ci-base, init-secrets, invoke-migrate,<br/>stack-policy, verify-guardrails"]
+  cmdTests --> cmds["tools-infra/bin/*.js<br/>ci-base, verified-pr, init-secrets,<br/>invoke-migrate, stack-policy,<br/>verify-guardrails"]
   cmdTests -->|"fake probes"| awscheck["tools-infra/bin/aws-check.js<br/>(root: pnpm aws:check)"]
   demo -->|"code from"| builds["dist/apps/platform/db-migrate/app<br/>dist/apps/platform/chat/app<br/>dist/apps/platform/data-mcp/app"]
   app -->|"tools-infra:synth"| out["dist/tools/infra/cdk.out"]
@@ -288,26 +294,49 @@ cache. A pass on the retry writes a `Flaky task` warning, a `## Flaky tasks` job
 "CI success after a retry", and the first attempt's log stays in the reports artifact
 (`dist/reports/ci/affected-attempt-1.log`).
 
+`verified-pr --sha <commit>` (`src/verified-pr.ts`) decides whether a push to `main` needs new checks
+([ADR 0084](../../docs/adr/0084-split-ci-sonar-gate-and-verified-merges.md)). It reads, through `gh api`, the pull
+requests GitHub associates with the commit, the commit's and the merged pull request head's trees, and the head's
+combined status; `githubReads` in `src/verified-pr.ts` parses those replies, and `cli.ts` only passes it `gh api`
+([ADR 0085](../../docs/adr/0085-coverage-counts-code-with-logic.md)). It prints `verified=true` and the `run-id` of the `ci.yml` run that set the passing `verify` status
+when a merged pull request into `main` has a head with the same tree and that status passed; otherwise
+`verified=false` and the reason on stderr. `deploy.yml` (job `verified`) and `sonar-main.yml` (job
+`coverage-source`) write its output to `$GITHUB_OUTPUT`.
+
 ## Deploy workflow (`deploy.yml`)
 
 `.github/workflows/deploy.yml` deploys the demo (spec 013 Phase 5, `contracts/ci-pipeline.md`). It runs on a push to
-`main`, or by hand (`workflow_dispatch`) with two optional inputs: `rollback_registry`, space-separated
+`main`, or by hand (`workflow_dispatch`) with three optional inputs: `rollback_registry`, space-separated
 `<app-id>=<version>` pairs (each passed to `release-s3` as one `--registry-override`; not JSON, since Nx drops the
-double quotes from a JSON argument it forwards after `--`, found in T030), and `skip_nx_cloud`, which sets `NX_NO_CLOUD=true` when the Nx Cloud free-tier credits run out. One deploy
-runs at a time (`concurrency: deploy-demo`), and a running one is never cancelled. Every action is pinned to a
-commit SHA, and inputs reach scripts only through `env:`.
+double quotes from a JSON argument it forwards after `--`, found in T030); `skip_nx_cloud`, which sets `NX_NO_CLOUD=true` when the Nx Cloud free-tier credits run out; and `sonar_skip_reason`, the owner's
+reason to deploy although the `sonar` job failed (agents are denied any command naming it), recorded in the deploy
+job's summary. One deploy runs at a time (`concurrency: deploy-demo`), and a running one is never cancelled. Every
+action is pinned to a commit SHA, and inputs reach scripts only through `env:`.
 
-It has two jobs:
+It has five jobs ([ADR 0084](../../docs/adr/0084-split-ci-sonar-gate-and-verified-merges.md)):
 
-- **`verify`** (30 minutes; permissions `contents: read`, `actions: read`): `nrwl/nx-set-shas` sets the base to the
-  last commit whose deploy run passed on `main`, then `pnpm nx affected -t schema-sync lint typecheck typecheck-unit
-  unit typecheck-functional functional typecheck-e2e e2e` runs, and a check fails the job if schema sync changed a
-  migration or `erd.md`. It uses the `demo` environment only for the read-write Nx Cloud token. It has no `id-token`
-  permission, so the job that runs the whole test suite, and every dependency the suite loads, can never get AWS
-  credentials (critique R2-C19). A rollback dispatch skips it.
-- **`deploy`** (60 minutes; `contents: read`, `id-token: write`, `attestations: write`): runs after a passing
-  `verify`, or a skipped one on a rollback, never after a failed one. Its `demo` environment shows the live URL, read
-  from the stack outputs. It signs in through OIDC to the role `capstone-demo-github-deploy`; no AWS key is stored.
+- **`verified`** (push only; 10 minutes; `contents: read`, `pull-requests: read`, `statuses: read`): runs
+  `verified-pr` (above). A squash merge of an up-to-date pull request has its head's tree, which `verify` already
+  tested, Sonar's gate included, so `verified=true` sends the push straight to `deploy`.
+- **`checks`** (30 minutes; `contents: read`, `actions: read`; skipped on a rollback and after a verified head):
+  `nrwl/nx-set-shas` sets the base to the last commit whose deploy run passed on `main`, then `pnpm nx affected -t
+  schema-sync lint typecheck typecheck-unit unit typecheck-functional functional` runs, a check fails the job if
+  schema sync changed a migration or `erd.md`, and every project's coverage is gathered for Sonar. It uses the `demo`
+  environment only for the read-write Nx Cloud token. It has no `id-token` permission, so the jobs that run the test
+  suite, and every dependency the suite loads, can never get AWS credentials (critique R2-C19).
+- **`e2e`** (30 minutes; `contents: read`): `typecheck-e2e` and `e2e` through `nx affected`, on `checks`'s base and
+  head, after a passing `checks`, even when `verified` was skipped or failed; uploads its reports.
+- **`sonar`** (after a passing `checks`; `contents: read`, `id-token: write`, no environment): the main branch scan,
+  waiting for its quality gate; described under "What the tests check".
+- **`deploy`** (60 minutes; `contents: read`, `id-token: write`, `attestations: write`): runs on a rollback, after a
+  verified head, or when `checks`, `e2e` and `sonar` all passed (`sonar` only by the owner's skip); never after a
+  failed or cancelled check. Its `demo` environment shows the live URL, read from the stack outputs. It signs in
+  through OIDC to the role `capstone-demo-github-deploy`; no AWS key is stored.
+
+`.github/workflows/sonar-main.yml` scans `main` after a verified merge, since every pull request analysis is compared
+with `main`'s latest one. Its own queue (`concurrency: sonar-main`, never cancelled) means a deploy never waits for
+it, scans never overlap, and only the newest waiting push is scanned. Its `coverage-source` job runs `verified-pr`,
+and its `sonar` job downloads that pull request run's `ci-checks-reports-<run>` artifact, so no test runs again.
 
 The deploy job takes one of two paths:
 
@@ -362,33 +391,54 @@ Decisions: [ADR 0062](../../docs/adr/0062-aws-demo-hosting.md) (hosting),
 - **`init-secrets.unit.ts`, `verify-guardrails.unit.ts`, `invoke-migrate.unit.ts`, `ci-base.unit.ts`:** the
   commands with their AWS, git and GitHub calls replaced by fakes; `init-secrets` puts the two context slots last as
   random base64url values and never prints one, and the budget amounts come from `BUDGET_CEILING_USD`.
-- **`ci-workflow.unit.ts`:** `ci.yml` runs only when dispatched; permissions are `contents: read`,
-  `statuses: write`, `actions: read` and `pull-requests: read`; the read-only Nx Cloud token, never the read-write one; no expression inside a `run:` script;
-  30-minute timeout; every action pinned to a 40-character SHA; full-history checkout; the base from `ci-base`, not
-  `nrwl/nx-set-shas` (it only knows `pull_request` and `push` runs); the one recorded retry; no `actions/cache` on `.nx/cache`; a gitleaks pin of 8.25.0 or later
-  with its SHA-256; `verify` reported pending first and its result last; lint to functional, e2e and Lighthouse
-  through `nx affected`; knip over the whole workspace after them (`tools-lint:knip`,
-  [ADR 0080](../../docs/adr/0080-code-analysis-next-to-greptile.md)); the Docker-missing check after every
-  Docker-dependent step, only when its projects are affected. SonarQube Cloud (ADR 0080): `verify` looks for the
-  branch's open pull request into `main` and only then gathers every project's coverage; the `sonar` job, the only
-  one with `id-token` (and `contents: read`), runs after it, runs no project code (its one `pnpm` command is
-  `pnpm install --frozen-lockfile --ignore-scripts`), signs in right before the scan, hands the token to the scan step
-  alone, passes the pull request parameters and `sonar.scm.revision`, and fails softly with a warning.
+- **`verified-pr.unit.ts`:** with fake GitHub reads: verified, naming the run, only when a merged pull request into
+  `main` has a head with the same tree and a passing `verify` that points at a workflow run; not verified without
+  such a pull request, with another tree (the status is then never read), with a pending, failed, errored or missing
+  `verify`, or with a status that points elsewhere. `githubReads`, on replies shaped like GitHub's: each pull
+  request's number, head, base and merge, dropping entries without them; a non-list reply fails; the commit's tree,
+  failing without one; the `verify` entry among other status contexts, none when it is missing, failing without a
+  statuses list; and the whole check through `verifiedPr`, asking only for the pulls, both commits and the status.
+- **`ci-workflow.unit.ts`:** `ci.yml` runs only when dispatched, with `skip_nx_cloud` and the owner-only
+  `sonar_skip_reason`; jobs `checks`, then `e2e` and `sonar` after it, then `verify-status` after all three whatever
+  happened ([ADR 0084](../../docs/adr/0084-split-ci-sonar-gate-and-verified-merges.md)); permissions are
+  `contents: read`, `statuses: write`, `actions: read` and `pull-requests: read`; the read-only Nx Cloud token, never the read-write one; no expression inside a `run:` script;
+  30-minute timeouts for `checks` and `e2e`; every action pinned to a 40-character SHA; full-history checkout; the base from `ci-base`, not
+  `nrwl/nx-set-shas` (it only knows `pull_request` and `push` runs), handed to `e2e`; the one recorded retry; no `actions/cache` on `.nx/cache`; a gitleaks pin of 8.25.0 or later
+  with its SHA-256; `verify` reported pending first and its result in `verify-status`; lint to functional in
+  `checks`, e2e and Lighthouse in `e2e`, through `nx affected`; knip over the whole workspace after them
+  (`tools-lint:knip`, [ADR 0080](../../docs/adr/0080-code-analysis-next-to-greptile.md)); the checks' reports
+  uploaded last in `checks`; the Docker-missing check after every Docker-dependent step of `e2e`, only when its
+  projects are affected, with `NX_NO_CLOUD=true` and without `GITHUB_STEP_SUMMARY`, writing its own verdict to the
+  summary. SonarQube Cloud: `checks` looks for the branch's open pull request
+  into `main` and only then gathers every project's coverage; the `sonar` job, the only one with `id-token` (and
+  `contents: read`), runs no project code (its one `pnpm` command is `pnpm install --frozen-lockfile
+  --ignore-scripts --config.node-linker=hoisted`), gives one token to the baseline wait and another to the scan,
+  waits for a `main` analysis that contains the base before scanning, passes the pull request parameters,
+  `sonar.scm.revision` and `sonar.qualitygate.wait=true`, and has no soft-failing step. `verify-status` reads every
+  job's result, the retry and the owner's skip through `env:`, and names the failed jobs and steps from the run.
 - **`ci-comment-workflow.unit.ts`:** only the owner's exact `/verify` comment on a pull request dispatches `ci.yml`,
   with `actions: write` and `pull-requests: read` only, and the pull request number passed through `env:`.
-- **`deploy-workflow.unit.ts`:** `deploy.yml` runs on a push to `main` and by hand with only `rollback_registry` and
-  `skip_nx_cloud`; one deploy at a time, never cancelled; `contents: read` at the top; `verify` has no `id-token` and
-  runs the whole gate after `nrwl/nx-set-shas` on a full history, then the migrations check; `deploy` needs `verify`,
-  signs in through OIDC to the deploy role on both paths, and holds no static AWS key; every expression goes through
-  `env:`; every action pinned to a SHA, no `actions/cache`; setup before any path-specific step; the SBOM attested
-  only on a normal deploy of a public repository; deploy, install and seed only on the normal path; the stack outputs
-  read on both paths, after `cdk deploy` and before any release; publish and release on the normal path,
-  `--registry-override` pairs on the rollback path; the smoke test on both paths; the restore only after a failed smoke
-  test on a normal deploy that saved a snapshot. `verify` gathers every project's coverage after the gate, softly;
-  the `sonar` job runs after a passing `verify`, beside `deploy` (which never waits for it), with `id-token` for Sonar
-  only (no AWS role, no environment), no project code, the token for the scan alone, no branch or pull request
-  parameter, and soft failures. `src/workflow.ts` reads each job's `needs` and `environment` and the workflow's
-  `concurrency` for these checks.
+- **`deploy-workflow.unit.ts`:** `deploy.yml` runs on a push to `main` and by hand with only `rollback_registry`,
+  `skip_nx_cloud` and `sonar_skip_reason`; one deploy at a time, never cancelled; `contents: read` at the top; jobs
+  `verified` (push only, the `verified-pr` bin, reading only contents, pull requests and statuses), `checks` (skipped
+  on a rollback and after a verified head), `e2e` and `sonar` after a passing `checks` whatever `verified` did, then `deploy`; `e2e` uploads its reports; `checks` and `e2e` have
+  no `id-token`; `checks` runs the gate after `nrwl/nx-set-shas` on a full history, then the migrations check, then
+  every project's coverage, softly, before its upload; `e2e` uses `checks`'s base and head; `deploy` runs on a
+  rollback, after a verified head, or after `checks`, `e2e` and `sonar` all passed (`sonar` only by the owner's skip,
+  which a step records in the summary), signs in through OIDC to the deploy role on both paths, and holds no static
+  AWS key; every expression goes through `env:`; every action pinned to a SHA, no `actions/cache`; setup before any
+  path-specific step; the SBOM attested only on a normal deploy of a public repository; deploy, install and seed only
+  on the normal path; the stack outputs read on both paths, after `cdk deploy` and before any release; publish and
+  release on the normal path, `--registry-override` pairs on the rollback path; the smoke test on both paths; the
+  restore only after a failed smoke test on a normal deploy that saved a snapshot. The `sonar` job has `id-token` for
+  Sonar only (no AWS role, no environment), no project code (the hoisted install), the token for the scan alone, no
+  branch or pull request parameter, `sonar.qualitygate.wait=true` and no soft-failing step. `src/workflow.ts` reads
+  each job's `needs` and `environment` and the workflow's `concurrency` for these checks.
+- **`sonar-main-workflow.unit.ts`:** `sonar-main.yml` runs on a push to `main` in its own never-cancelled queue;
+  `coverage-source` runs `verified-pr` reading only contents, pull requests and statuses; `sonar` runs only when it
+  found a verified head, downloads that run's `ci-checks-reports-<run>` with this run's token, holds the only
+  `id-token`, runs no project code, hands the token to the scan alone, scans `main` waiting for the gate; every action
+  pinned, every expression through `env:`, no soft-failing step.
 
 They check structure, read with a YAML parser; whether the shell steps work is shown by a real run.
 
@@ -414,8 +464,10 @@ pnpm nx run tools-infra:synth
 Rows in [docs/competencies.md](../../docs/competencies.md) (each item below names its row and section; the register's overview diagram covers the
 whole system); diagrams in this README: the [overview diagram](#how-it-fits-together) and the [chat in the VPC diagram](#chat-in-the-vpc); decisions: ADRs
 [0062](../../docs/adr/0062-aws-demo-hosting.md), [0064](../../docs/adr/0064-deploy-role-and-oidc-stack-protection.md),
-[0065](../../docs/adr/0065-github-actions-ci-and-cd.md) and
-[0068](../../docs/adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md).
+[0065](../../docs/adr/0065-github-actions-ci-and-cd.md),
+[0068](../../docs/adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md),
+[0084](../../docs/adr/0084-split-ci-sonar-gate-and-verified-merges.md) and
+[0085](../../docs/adr/0085-coverage-counts-code-with-logic.md).
 
 - Implemented:
   - Tests for the pre-commit hook (in a temporary git repo) and the CI workflows (parsed YAML): Built
@@ -480,9 +532,14 @@ whole system); diagrams in this README: the [overview diagram](#how-it-fits-toge
     cost ceiling (about $50 a month) with a Budgets alarm" in
     [9. Performance and cost](../../docs/competencies.md#9-performance-and-cost), Built).
   - SonarQube Cloud on every pull request into `main` and every push to `main`, signed in through GitHub's OIDC
-    token in a job that runs no project code, never blocking `verify` or a deploy: Built (#255 commit 4); its first
-    real runs come with #255's pull request and merge ([overview diagram](#how-it-fits-together); row "SonarQube
+    token in a job that runs no project code: Built (#255 commit 4); its quality gate decides `verify` and deploys
+    since #284, with an owner-only skip ([overview diagram](#how-it-fits-together); row "SonarQube
     Cloud analysis with every project's coverage, secretless (GitHub OIDC)" in
+    [5. Cloud, CI and CD](../../docs/competencies.md#5-cloud-ci-and-cd), Built).
+  - Split CI jobs with one `verify` status, Sonar's gate deciding merges and deploys, and deploys that skip
+    already-verified files: Built (#284; first runs with this branch's pull request and merge)
+    ([overview diagram](#how-it-fits-together); row "One `verify` status from split CI jobs, SonarQube Cloud's gate
+    deciding merges and deploys, deploys that skip already-verified files" in
     [5. Cloud, CI and CD](../../docs/competencies.md#5-cloud-ci-and-cd), Built).
 - Planned:
   - Deploy the spec 012 stack changes: after spec 012 merges, through `deploy.yml`, then the trace check in
@@ -543,6 +600,11 @@ whole system); diagrams in this README: the [overview diagram](#how-it-fits-toge
 - **Lighthouse CI, OpenTelemetry, Cognito (Amazon Cognito), writer group, indirect prompt injection:** see
   [docs/glossary.md](../../docs/glossary.md).
 - **SonarQube Cloud, quality gate, secretless analysis, LCOV, knip:** see [docs/glossary.md](../../docs/glossary.md).
+- **Coverage exclusion, wiring:** see [docs/glossary.md](../../docs/glossary.md).
+- **Verified merge, tree hash, Sonar baseline, owner Sonar skip (`sonar_skip_reason`):** see
+  [docs/glossary.md](../../docs/glossary.md).
+- **Hoisted install:** `pnpm install --config.node-linker=hoisted`, which puts every package in the root
+  `node_modules` instead of linking each project's packages from pnpm's store.
 - **E2e (end-to-end) test:** a test that runs the built apps and services and drives them from outside, as a user
   does. **Vitest:** the test runner the unit and functional tests use.
 - **Merge base:** the newest commit that a branch and `main` both contain.

@@ -1,12 +1,14 @@
 import { jobOf, readWorkflow, stringValues, type WorkflowJob, type WorkflowStep } from '../workflow.ts';
 
-// The deploy workflow's safety properties (spec 013 Phase 5 T027; reviews/phase-5-plan P1-P5), read from the parsed
-// workflow; whether the steps work is shown by the first real run at spec 013's merge and by T030.
+// The deploy workflow's safety properties (spec 013 Phase 5 T027; reviews/phase-5-plan P1-P5; ADR 0084), read from the
+// parsed workflow; whether the steps work is shown by the first real run after a merge and by T030.
 const workflow = readWorkflow('deploy.yml');
-const verify = jobOf(workflow, 'verify');
-const deploy = jobOf(workflow, 'deploy');
+const verified = jobOf(workflow, 'verified');
+const checks = jobOf(workflow, 'checks');
+const e2e = jobOf(workflow, 'e2e');
 const sonar = jobOf(workflow, 'sonar');
-const allSteps = [...verify.steps, ...deploy.steps, ...sonar.steps];
+const deploy = jobOf(workflow, 'deploy');
+const allSteps = [...workflow.jobs.values()].flatMap((job) => job.steps);
 const ROLE = 'arn:aws:iam::<aws-account-id>:role/capstone-demo-github-deploy';
 const NORMAL_PATH = "env.ROLLBACK_REGISTRY == ''";
 
@@ -21,17 +23,18 @@ function indexOf(job: WorkflowJob, name: string): number {
 }
 
 describe('deploy.yml triggers', () => {
-  it('runs on pushes to main and by hand with rollback_registry and skip_nx_cloud only (no reset_demo_db, D6)', () => {
+  it('runs on pushes to main and by hand with rollback_registry, skip_nx_cloud and the owner-only sonar_skip_reason (no reset_demo_db, D6)', () => {
     expect(workflow.on['push']).toEqual({ branches: ['main'] });
     expect(workflow.on['workflow_dispatch']).toMatchObject({
       inputs: {
         rollback_registry: { type: 'string', required: false },
         skip_nx_cloud: { type: 'boolean', default: false, required: false },
+        sonar_skip_reason: { type: 'string', default: '', required: false },
       },
     });
     const dispatch = workflow.on['workflow_dispatch'];
     const inputs = typeof dispatch === 'object' && dispatch !== null && 'inputs' in dispatch ? dispatch.inputs : {};
-    expect(Object.keys(inputs ?? {})).toEqual(['rollback_registry', 'skip_nx_cloud']);
+    expect(Object.keys(inputs ?? {})).toEqual(['rollback_registry', 'skip_nx_cloud', 'sonar_skip_reason']);
   });
 
   it('runs one deploy at a time and never cancels one in progress', () => {
@@ -39,28 +42,52 @@ describe('deploy.yml triggers', () => {
   });
 });
 
-describe('deploy.yml jobs and permissions (P2)', () => {
+describe('deploy.yml jobs and permissions (P2, ADR 0084)', () => {
   it('reads only the repository at the top level', () => {
     expect(workflow.permissions).toEqual({ contents: 'read' });
   });
 
-  it('runs every test in a verify job that cannot sign in to AWS', () => {
-    expect(verify.permissions).toEqual({ contents: 'read', actions: 'read' });
-    expect(verify.environment).toBe('demo');
-    expect(verify.timeoutMinutes).toBe(30);
-    expect(verify.if).toBe("inputs.rollback_registry == ''");
+  it('checks a push against its pull request head first, then runs checks, e2e and sonar only when needed, then deploy', () => {
+    expect([...workflow.jobs.keys()]).toEqual(['verified', 'checks', 'e2e', 'sonar', 'deploy']);
+    expect(verified.if).toBe("github.event_name == 'push'");
+    expect(checks.needs).toBe('verified');
+    expect(checks.if).toBe("always() && inputs.rollback_registry == '' && needs.verified.outputs.verified != 'true'");
+    expect(e2e.needs).toBe('checks');
+    expect(sonar.needs).toBe('checks');
+    // Explicit, so a skipped or failed verified job does not skip them through the default success()
+    for (const job of [e2e, sonar]) expect(job.if).toBe("!cancelled() && needs.checks.result == 'success'");
   });
 
-  it('signs in only in the deploy job, after a passing or skipped verify', () => {
-    expect(deploy.needs).toBe('verify');
-    expect(deploy.if).toBe("always() && (needs.verify.result == 'success' || needs.verify.result == 'skipped')");
+  it('decides "verified" with the tools-infra bin, reading only the repository, pull requests and statuses', () => {
+    expect(verified.permissions).toEqual({ contents: 'read', 'pull-requests': 'read', statuses: 'read' });
+    expect(verified.environment).toBeUndefined();
+    const step = verified.steps.find((candidate) => candidate.id === 'verified-pr');
+    expect(step?.env['SHA']).toBe('${{ github.sha }}');
+    expect(step?.run).toBe('node tools/infra/bin/verified-pr.js --sha "$SHA" >> "$GITHUB_OUTPUT"');
+  });
+
+  it('runs every test in jobs that cannot sign in to AWS', () => {
+    expect(checks.permissions).toEqual({ contents: 'read', actions: 'read' });
+    expect(e2e.permissions).toEqual({ contents: 'read' });
+    for (const job of [checks, e2e]) {
+      expect(job.environment).toBe('demo');
+      expect(job.timeoutMinutes).toBe(30);
+    }
+  });
+
+  it('deploys on a rollback, after a verified head, or when checks, e2e and Sonar passed (Sonar only by the owner skip); never after a failure', () => {
+    expect(deploy.needs).toEqual(['verified', 'checks', 'e2e', 'sonar']);
+    const condition = (deploy.if ?? '').replace(/\s+/g, ' ');
+    expect(condition).toBe(
+      "always() && ( inputs.rollback_registry != '' || needs.verified.outputs.verified == 'true' || (needs.checks.result == 'success' && needs.e2e.result == 'success' && (needs.sonar.result == 'success' || inputs.sonar_skip_reason != '')) )",
+    );
     expect(deploy.permissions).toEqual({ contents: 'read', 'id-token': 'write', attestations: 'write' });
     expect(deploy.environment).toEqual({ name: 'demo', url: '${{ steps.stack-outputs.outputs.cloudfront_url }}' });
     expect(deploy.timeoutMinutes).toBe(60);
   });
 
-  it('uses the read-write Nx Cloud token from the demo environment in both jobs', () => {
-    for (const job of [verify, deploy]) {
+  it('uses the read-write Nx Cloud token from the demo environment in the jobs that run nx', () => {
+    for (const job of [checks, e2e, deploy]) {
       expect(job.env['NX_CLOUD_ACCESS_TOKEN']).toBe('${{ secrets.NX_CLOUD_ACCESS_TOKEN_READ_WRITE }}');
       expect(job.env['NX_NO_CLOUD']).toBe("${{ inputs.skip_nx_cloud && 'true' || 'false' }}");
     }
@@ -68,8 +95,9 @@ describe('deploy.yml jobs and permissions (P2)', () => {
 });
 
 describe('deploy.yml expressions and secrets (P3, C7)', () => {
-  it('passes rollback_registry through env:', () => {
+  it('passes rollback_registry and the owner skip through env:', () => {
     expect(deploy.env['ROLLBACK_REGISTRY']).toBe('${{ inputs.rollback_registry }}');
+    expect(deploy.env['SONAR_SKIP_REASON']).toBe('${{ inputs.sonar_skip_reason }}');
   });
 
   it('binds every expression through env:, never inside a run: script', () => {
@@ -96,39 +124,45 @@ describe('deploy.yml actions', () => {
   });
 });
 
-describe('deploy.yml verify job', () => {
-  it('sets the base with nrwl/nx-set-shas on a full history, then runs the whole gate and the migrations check', () => {
-    expect(verify.steps.find((step) => step.uses?.startsWith('actions/checkout@'))?.with['fetch-depth']).toBe(0);
-    const shas = verify.steps.findIndex((step) => step.uses?.startsWith('nrwl/nx-set-shas@'));
-    const gate = verify.steps.findIndex((step) => step.id === 'gate');
+describe('deploy.yml checks and e2e jobs', () => {
+  it('sets the base with nrwl/nx-set-shas on a full history, then runs schema sync to functional and the migrations check', () => {
+    expect(checks.steps.find((step) => step.uses?.startsWith('actions/checkout@'))?.with['fetch-depth']).toBe(0);
+    const shas = checks.steps.findIndex((step) => step.uses?.startsWith('nrwl/nx-set-shas@'));
+    const gate = checks.steps.findIndex((step) => step.id === 'gate');
     expect(shas).toBeGreaterThanOrEqual(0);
     expect(gate).toBeGreaterThan(shas);
-    const run = verify.steps[gate]?.run ?? '';
+    const run = checks.steps[gate]?.run ?? '';
     expect(run).toContain(
-      'pnpm nx affected -t schema-sync lint typecheck typecheck-unit unit typecheck-functional functional typecheck-e2e e2e --base="$NX_BASE" --head="$NX_HEAD"',
+      'pnpm nx affected -t schema-sync lint typecheck typecheck-unit unit typecheck-functional functional --base="$NX_BASE" --head="$NX_HEAD"',
     );
     expect(run).toContain("git status --porcelain -- ':(glob)**/migrations/**' ':(glob)**/erd.md'");
   });
 
   it('gathers every project coverage after the gate, softly, before uploading its reports (ADR 0080)', () => {
-    const coverage = verify.steps.findIndex((step) => step.id === 'sonar-coverage');
-    expect(verify.steps[coverage]?.run).toBe('pnpm nx run-many -t unit functional');
-    expect(verify.steps[coverage]?.continueOnError).toBe(true);
-    expect(coverage).toBeGreaterThan(verify.steps.findIndex((step) => step.id === 'gate'));
-    expect(coverage).toBeLessThan(indexOf(verify, 'Upload verify reports'));
+    const coverage = checks.steps.findIndex((step) => step.id === 'sonar-coverage');
+    expect(checks.steps[coverage]?.run).toBe('pnpm nx run-many -t unit functional');
+    expect(checks.steps[coverage]?.continueOnError).toBe(true);
+    expect(coverage).toBeGreaterThan(checks.steps.findIndex((step) => step.id === 'gate'));
+    expect(coverage).toBeLessThan(indexOf(checks, "Upload the checks' reports"));
+  });
+
+  it("runs the e2e tests on the checks job's base and head", () => {
+    expect(e2e.env['NX_BASE']).toBe('${{ needs.checks.outputs.nx-base }}');
+    expect(e2e.env['NX_HEAD']).toBe('${{ needs.checks.outputs.nx-head }}');
+    expect(e2e.steps.find((step) => step.id === 'e2e')?.run).toBe('pnpm nx affected -t typecheck-e2e e2e --base="$NX_BASE" --head="$NX_HEAD"');
+  });
+
+  it('uploads the e2e reports last, whatever happened', () => {
+    const upload = e2e.steps.at(-1);
+    expect(upload?.uses).toMatch(/^actions\/upload-artifact@/);
+    expect(upload?.if).toBe('always()');
+    expect(upload?.with['name']).toBe('deploy-e2e-reports-${{ github.run_id }}');
   });
 });
 
-// SonarQube Cloud's main branch analysis (ADR 0080, #255 plan 09-claude.md S3)
+// SonarQube Cloud's main branch analysis when the full checks ran (ADR 0080, #255 plan 09-claude.md S3; ADR 0084)
 describe('deploy.yml sonar job', () => {
   const runs = sonar.steps.flatMap((step) => (step.run === undefined ? [] : [step.run]));
-
-  it('runs after a passing verify, beside deploy, which never waits for it', () => {
-    expect([...workflow.jobs.keys()]).toEqual(['verify', 'deploy', 'sonar']);
-    expect(sonar.needs).toBe('verify');
-    expect(sonar.if).toBe("needs.verify.result == 'success'");
-    expect(deploy.needs).toBe('verify');
-  });
 
   it('holds id-token for Sonar only: no AWS role, no environment', () => {
     expect(sonar.permissions).toEqual({ contents: 'read', 'id-token': 'write' });
@@ -136,25 +170,26 @@ describe('deploy.yml sonar job', () => {
     expect(sonar.steps.filter((step) => step.uses?.startsWith('aws-actions/'))).toEqual([]);
   });
 
-  it('runs no project code: only an install that skips every script', () => {
-    expect(runs.filter((run) => run.includes('pnpm'))).toEqual(['pnpm install --frozen-lockfile --ignore-scripts']);
-    expect(runs.filter((run) => /\b(nx|node|npx|vitest|playwright)\b/.test(run))).toEqual([]);
+  it('runs no project code: only an install that skips every script, hoisted (#285)', () => {
+    const install = 'pnpm install --frozen-lockfile --ignore-scripts --config.node-linker=hoisted';
+    expect(runs.filter((run) => run.includes('pnpm'))).toEqual([install]);
+    // The install is pinned above; its node-linker flag would match the runner names, so only the other lines are checked
+    expect(runs.filter((run) => run !== install && /\b(nx|node|npx|vitest|playwright)\b/.test(run))).toEqual([]);
   });
 
-  it('hands the token to the scan alone, and scans main with no branch or pull request parameter', () => {
+  it('hands the token to the scan alone, scans main with no branch or pull request parameter, and waits for the gate', () => {
     const auth = sonar.steps.find((step) => step.id === 'auth');
     const scan = sonar.steps.find((step) => step.id === 'scan');
     expect(auth?.with['export-env']).toBe('false');
     expect(scan?.env).toEqual({ SONAR_TOKEN: '${{ steps.auth.outputs.sonar-token }}' });
     const args = String(scan?.with['args']);
     expect(args).toContain('-Dsonar.javascript.lcov.reportPaths=${{ steps.lcov.outputs.paths }}');
+    expect(args).toContain('-Dsonar.qualitygate.wait=true');
     expect(args).not.toMatch(/sonar\.(pullrequest|branch)\./);
   });
 
-  it('never fails on Sonar: sign-in and scan fail softly, with a warning', () => {
-    expect(sonar.steps.find((step) => step.id === 'auth')?.continueOnError).toBe(true);
-    expect(sonar.steps.find((step) => step.id === 'scan')?.continueOnError).toBe(true);
-    expect(sonar.steps.at(-1)?.run).toContain('::warning title=SonarQube Cloud::');
+  it('fails closed: no Sonar step may fail softly', () => {
+    expect(sonar.steps.filter((step) => step.continueOnError !== undefined)).toEqual([]);
   });
 });
 
@@ -172,6 +207,12 @@ describe('deploy.yml deploy job', () => {
       'pnpm nx run tools-test-common:install-browsers',
       'echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"',
     ]);
+  });
+
+  it("records the owner's Sonar skip in the summary whenever it let the deploy go ahead", () => {
+    const record = named(deploy, "Record the owner's SonarQube Cloud skip");
+    expect(record.if).toBe("env.SONAR_SKIP_REASON != '' && env.SONAR_RESULT != 'success'");
+    expect(record.run).toContain('$GITHUB_STEP_SUMMARY');
   });
 
   it('signs in through OIDC to the deploy role on both paths', () => {
