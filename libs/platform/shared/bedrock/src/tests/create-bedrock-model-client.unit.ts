@@ -91,6 +91,9 @@ beforeEach(() => {
   handler = reply([{ text: 'hello' }]);
   vi.stubEnv('AWS_ACCESS_KEY_ID', 'test-key');
   vi.stubEnv('AWS_SECRET_ACCESS_KEY', 'test-secret');
+  // The SDK reads the named profile instead of the keys above while AWS_PROFILE is set, so a real, possibly expired
+  // login would sign the request (#288).
+  vi.stubEnv('AWS_PROFILE', undefined);
 });
 
 afterEach(() => {

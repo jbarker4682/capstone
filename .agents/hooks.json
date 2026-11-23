@@ -4,6 +4,11 @@
       { "matcher": "run_command", "hooks": [{ "type": "command", "command": "./hooks/deny-commands.sh", "timeout": 5 }] }
     ]
   },
+  "login-check": {
+    "PreToolUse": [
+      { "matcher": "run_command", "hooks": [{ "type": "command", "command": "./hooks/login-check.sh", "timeout": 60 }] }
+    ]
+  },
   "no-piped-filters": {
     "PreToolUse": [
       { "matcher": "run_command", "hooks": [{ "type": "command", "command": "./hooks/no-piped-filters.sh", "timeout": 5 }] }

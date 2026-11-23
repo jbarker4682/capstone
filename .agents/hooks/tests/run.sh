@@ -167,6 +167,37 @@ allow|search|specs
 CASES
 done
 
+# login-check.sh: hands the command line to the login-check bin and turns its exit code into allow or deny (#288,
+# ADR 0086). LOGIN_CHECK_BIN points at stand-in scripts here, so no real check runs.
+lc=$TMPDIR/login-check
+mkdir -p "$lc"
+printf 'process.exit(0);\n' > "$lc/ok.cjs"
+printf "console.log('refused: login x is not valid');\nprocess.exit(1);\n" > "$lc/refuse.cjs"
+printf "console.error('boom');\nprocess.exit(3);\n" > "$lc/broken.cjs"
+printf "require('node:fs').writeFileSync(process.env.LC_OUT, JSON.stringify({ session: process.env.LOGIN_CHECK_SESSION, args: process.argv.slice(2) }));\n" > "$lc/record.cjs"
+for agent in claude agy; do
+  LOGIN_CHECK_BIN=$lc/ok.cjs check "$agent" allow 'login-check: valid logins' login-check.sh < <(payload "$agent" shell 'gh issue view 1')
+  LOGIN_CHECK_BIN=$lc/refuse.cjs check "$agent" deny 'login-check: an invalid login' login-check.sh < <(payload "$agent" shell 'gh issue view 1')
+  LOGIN_CHECK_BIN=$lc/broken.cjs check "$agent" deny 'login-check: fail closed, bin error' login-check.sh < <(payload "$agent" shell 'gh issue view 1')
+  LOGIN_CHECK_BIN=$lc/none.cjs check "$agent" deny 'login-check: fail closed, no bin' login-check.sh < <(payload "$agent" shell 'gh issue view 1')
+  LOGIN_CHECK_BIN=$lc/refuse.cjs check "$agent" allow 'login-check: a read is not checked' login-check.sh < <(payload "$agent" read /repo/docs/a.md)
+  LOGIN_CHECK_BIN=$lc/refuse.cjs check "$agent" allow 'login-check: a write is not checked' login-check.sh < <(payload "$agent" write /repo/docs/a.md)
+  # The bin gets the command line and the agent's session; the refusal carries the bin's report
+  LC_OUT=$lc/$agent.json LOGIN_CHECK_BIN=$lc/record.cjs "$H"/login-check.sh < <(payload "$agent" shell 'git push') > /dev/null 2>&1
+  total=$((total + 1))
+  got=$(jq -c . "$lc/$agent.json" 2>/dev/null)
+  if [ "$got" = "{\"session\":\"$agent:t\",\"args\":[\"--command\",\"git push\"]}" ]; then printf 'ok    %-6s %-40s %s\n' "$agent" 'login-check: command and session passed' "$got"
+  else printf 'FAIL  %-6s login-check: command and session passed, got %s\n' "$agent" "$got"; fails=$((fails + 1)); fi
+  if [ "$agent" = claude ]; then
+    said=$(LOGIN_CHECK_BIN=$lc/refuse.cjs "$H"/login-check.sh 2>&1 > /dev/null < <(payload "$agent" shell 'gh x'))
+  else
+    said=$(LOGIN_CHECK_BIN=$lc/refuse.cjs "$H"/login-check.sh < <(payload "$agent" shell 'gh x') | jq -r .reason)
+  fi
+  total=$((total + 1))
+  case "$said" in *'refused: login x is not valid'*) printf 'ok    %-6s %-40s %s\n' "$agent" 'login-check: refusal carries the report' deny ;;
+    *) printf 'FAIL  %-6s login-check: refusal carries the report, got %s\n' "$agent" "$said"; fails=$((fails + 1)) ;; esac
+done
+
 # Fail closed: unreadable input, or no jq on the PATH, refuses the call in both formats.
 nojq=$(mktemp -d)
 for c in bash cat grep dirname; do ln -s "$(command -v "$c")" "$nojq/$c"; done
@@ -312,8 +343,8 @@ listed=$("$H"/gate-open.sh list "$fx")
 total=$((total + 1))
 case "$listed" in *"issues/9-x/reviews/u/"*) echo "ok    gate-open list: issue branch exchange" ;; *) echo "FAIL  gate-open list on issue/9-x: $listed"; fails=$((fails + 1)) ;; esac
 
-# approval.sh record: the owner's whole message "approve <code>" records the plan; anything else records nothing, and
-# the hook never blocks the message (ADR 0072).
+# approval.sh record: a line of the owner's message that is exactly "approve <code>" records the plan; a code inside
+# other text records nothing, and the hook never blocks the message (ADR 0072, 0087).
 check_record() { # check_record <agent> <expect yes|no> <label> <message>; RECORD_PREP runs after the fixture
   local agent=$1 expect=$2 label=$3 msg=$4 code got out rc
   fixture 013-demo
@@ -339,12 +370,101 @@ for agent in claude agy; do
   check_record "$agent" yes 'case and spaces' '  APPROVE CODE  '
   check_record "$agent" no 'code quoted in a sentence' 'please approve CODE'
   check_record "$agent" no 'text after the code' 'approve CODE now'
+  check_record "$agent" yes 'an approve line among others' $'notes\napprove CODE\nthanks'
+  check_record "$agent" no 'approve inside a longer line' '- approve CODE for the fix'
   check_record "$agent" no 'unknown code' 'approve deadbeef'
   RECORD_PREP='mkdir -p "$fx/.agents/approvals"; printf "%s\n" "$code" > "$fx/.agents/approvals/013-demo.spent"' \
     check_record "$agent" no 'spent code' 'approve CODE'
   # approval.sh code refuses such a plan, so its code is taken from the SHA-256 directly.
   RECORD_PREP='printf "# p, no files block\n" > "$fx/.agents/plans/013-demo/p.md"; code=$(sha256sum "$fx/.agents/plans/013-demo/p.md"); code=${code:0:8}' \
     check_record "$agent" no 'plan without a files block' 'approve CODE'
+done
+
+# The approval queue (ADR 0087): several approve lines record the first plan and queue the rest; check promotes the
+# next one only after HEAD moves forward from the record's commit, and only while its plan file is unchanged.
+q_send() { # q_send <agent> <message>: the owner's message through the record hook
+  if [ "$1" = claude ]; then
+    jq -cn --arg c "$fx" --arg p "$2" '{session_id: "t", cwd: $c, prompt: $p}'
+  else
+    jq -cn --arg c "$fx" --arg p "$2" '{conversationId: "t", cwd: $c, workspacePaths: [$c], lastUserInput: $p, invocationNum: 1}'
+  fi | "$H"/approval.sh record > /dev/null 2>&1
+}
+q_state() { # "<record plan>|<queued plans>", file names only; "-" for none
+  local r=- q=- a=$fx/.agents/approvals/013-demo
+  [ -f "$a.json" ] && r=$(jq -r '.plan | split("/") | last' "$a.json")
+  [ -f "$a.queue.json" ] && q=$(jq -r '[.[].plan | split("/") | last] | join(",")' "$a.queue.json")
+  printf '%s|%s' "$r" "$q"
+}
+q_expect() { # q_expect <agent> <label> <expected> <got>
+  total=$((total + 1))
+  if [ "$3" = "$4" ]; then printf 'ok    %-6s %-40s %s\n' "$1" "approval queue: $2" "$4"
+  else printf 'FAIL  %-6s %-40s expected %s, got %s\n' "$1" "approval queue: $2" "$3" "$4"; fails=$((fails + 1)); fi
+}
+q_fixture() { # three plan files p, q and r; sets P, Q and R to their codes
+  local p
+  fixture 013-demo
+  mkdir -p "$fx/.agents/plans/013-demo"
+  for p in p q r; do printf '# %s\n\n```files\nsrc/*\n```\n' "$p" > "$fx/.agents/plans/013-demo/$p.md"; done
+  P=$("$H"/approval.sh code "$fx/.agents/plans/013-demo/p.md")
+  Q=$("$H"/approval.sh code "$fx/.agents/plans/013-demo/q.md")
+  R=$("$H"/approval.sh code "$fx/.agents/plans/013-demo/r.md")
+}
+q_commit() { git -C "$fx" -c user.email=t@t -c user.name=t commit -q --allow-empty -m next; }
+for agent in claude agy; do
+  q_fixture
+  q_send "$agent" "approve $P"$'\n'"approve $Q"
+  q_expect "$agent" 'two lines: a record and a queue' 'p.md|q.md' "$(q_state)"
+  "$H"/approval.sh check "$fx" src/a.ts > /dev/null
+  q_expect "$agent" 'no promotion before a commit' 'p.md|q.md' "$(q_state)"
+  q_commit
+  "$H"/approval.sh check "$fx" src/a.ts > /dev/null
+  q_expect "$agent" 'promoted after a commit' 'q.md|-' "$(q_state)"
+  q_expect "$agent" 'the promoted record is for HEAD' "$(git -C "$fx" rev-parse HEAD)" "$(jq -r .head "$fx/.agents/approvals/013-demo.json")"
+  q_send "$agent" "approve $P"$'\n'"approve $Q"
+  q_expect "$agent" 'the same message again changes nothing' 'q.md|-' "$(q_state)"
+
+  q_fixture
+  q_send "$agent" "approve $P"$'\n'"approve $Q"
+  echo changed >> "$fx/.agents/plans/013-demo/q.md"
+  q_commit
+  why=$("$H"/approval.sh check "$fx" src/a.ts)
+  q_expect "$agent" 'a changed queued plan clears the queue' 'p.md|-' "$(q_state)"
+  case "$why" in *'changed after its approval'*) q_expect "$agent" 'and says why' yes yes ;; *) q_expect "$agent" 'and says why' yes "$why" ;; esac
+
+  q_fixture
+  q_commit
+  q_send "$agent" "approve $P"$'\n'"approve $Q"
+  git -C "$fx" reset -q --soft HEAD~1
+  "$H"/approval.sh check "$fx" src/a.ts > /dev/null
+  q_expect "$agent" 'a backward move never promotes' 'p.md|q.md' "$(q_state)"
+
+  q_fixture
+  q_send "$agent" "approve $P"$'\n'"approve deadbeef"
+  q_expect "$agent" 'one bad code records nothing' '-|-' "$(q_state)"
+
+  q_fixture
+  q_send "$agent" "approve $P"
+  q_send "$agent" "approve $Q"
+  q_expect "$agent" 'a newer single message replaces the record' 'q.md|-' "$(q_state)"
+
+  # Two checks at once after a commit promote once, never skipping q (#297)
+  got=""
+  for _ in 1 2 3 4 5; do
+    q_fixture
+    q_send "$agent" "approve $P"$'\n'"approve $Q"$'\n'"approve $R"
+    q_commit
+    "$H"/approval.sh check "$fx" src/a.ts > /dev/null & one=$!
+    "$H"/approval.sh check "$fx" src/a.ts > /dev/null & two=$!
+    wait "$one"; a=$?
+    wait "$two"; b=$?
+    got+="$(q_state)/$a$b "
+  done
+  q_expect "$agent" 'two checks at once promote once' 'q.md|r.md/00 q.md|r.md/00 q.md|r.md/00 q.md|r.md/00 q.md|r.md/00 ' "$got"
+
+  q_fixture
+  q_send "$agent" "approve $P"$'\n'"approve $Q"
+  q_send "$agent" "approve $R"
+  q_expect "$agent" 'a newer message replaces both' 'r.md|-' "$(q_state)"
 done
 total=$((total + 1))
 if printf 'not json' | "$H"/approval.sh record > /dev/null 2>&1; then echo "ok    claude approval record: unreadable input passes"; else echo "FAIL  claude approval record: unreadable input blocked the message"; fails=$((fails + 1)); fi

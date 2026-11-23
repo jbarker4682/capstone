@@ -9,6 +9,9 @@ it.
 
 ## Workspace and workflow
 
+- **Account option (login check):** one account's check in `tools/login/src/accounts/<key>/`: its status command, how
+  it reads the reply, its fix, its expiry and how long a pass counts; an option of the login check's registry
+  ([ADR 0086](adr/0086-login-check-before-commands.md)).
 - **Adapter:** a library that implements one of our interfaces (a port) over one vendor's API, so no other code
   imports that vendor's SDK; `ollama-lib` and `platform-shared-bedrock` are the two adapters for `ModelClient`. See
   [ADR 0076](adr/0076-one-model-client-with-ollama-and-bedrock-adapters.md).
@@ -16,11 +19,16 @@ it.
   alternatives rejected. See [ADR 0001](adr/0001-record-architecture-decisions.md).
 - **Affected:** Nx's way of running tasks only for projects changed between two commits (the **base** and **head**
   SHAs).
+- **Boot ID:** `/proc/sys/kernel/random/boot_id`, a value Linux makes new at every boot (here also at every WSL
+  restart); the login check's terminal key includes it.
 - **Catalog (pnpm):** the `catalog:` list in `pnpm-workspace.yaml` holding the one version of a package that projects
   refer to as `catalog:`.
 - **Code coverage:** the share of a project's code its tests execute, counted per line, branch and function. Every
   unit and functional run writes it as LCOV to `dist/reports/<project>/<kind>/coverage/`
   ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
+- **Command rule (login check):** one entry of the login check's map from commands to accounts: a word sequence
+  (such as `git push`, or `*:e2e` with `*` for any characters) and the accounts a shell command with those words
+  needs ([ADR 0086](adr/0086-login-check-before-commands.md)).
 - **Competency:** a skill area the capstone demonstrates, tracked in [competencies.md](competencies.md) and in each
   project README's `## Competencies` section.
 - **Composition module:** the one module in a layer that imports the concrete options, registers them in its option
@@ -93,6 +101,12 @@ it.
   budgets; run here by `tools-test-e2e`'s `e2e-lhci`.
 - **Lockfile (`pnpm-lock.yaml`):** the file recording the exact version pnpm installed for every package; written by
   `pnpm install`, never edited by hand.
+- **Login cache:** `.agents/state/logins.json`, gitignored: per account, when its login last passed, its expiry,
+  where that expiry came from, a non-secret identity and the terminal key; never a token or key
+  ([ADR 0086](adr/0086-login-check-before-commands.md)).
+- **Login check:** a check that each account a command needs is signed in, run before that command (`login-check`,
+  and the agent hook `.agents/hooks/login-check.sh`); it refuses with the fix when a login is invalid
+  ([ADR 0086](adr/0086-login-check-before-commands.md)).
 - **Micro-plan:** the AGENTS.md section 0.1 plan for one small change (files, exact change, why, alternatives),
   approved by the owner with no second-model review; see
   [process.md](ai-workflow/process.md#changes-during-a-phase).
@@ -146,6 +160,8 @@ it.
 - **Selection key:** the one setting value that picks an option from an option registry, its type derived from the
   registry's keys; an AI path's key names the whole path, such as
   `anthropic/messages-api@2026-10-21/claude-haiku-5-5` ([ADR 0081](adr/0081-pluggable-by-injection.md)).
+- **Session leader (Unix):** the first process of a process session, here a terminal's shell; every process started
+  from that terminal carries its session ID (SID).
 - **SHA:** a commit's ID in git.
 - **SonarQube Cloud:** Sonar's hosted code analysis (bugs, code smells, security hotspots, duplication, coverage);
   this repo is one project, `jbarker4682_capstone`, on the Free plan, analysed on pull requests into `main` and on
@@ -166,9 +182,14 @@ it.
   #258 fixes them ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
 - **Testcontainers:** the library that starts a real, throwaway PostgreSQL in a Docker container for one test run;
   the functional tests and the red-team suites use it. See [ADR 0033](adr/0033-test-database-testcontainers.md).
+- **Terminal key (login check):** a short hash of the boot ID and the terminal's session leader (its SID and start
+  time) that a cached login result is tied to, so a new terminal, a reboot or a reused process ID checks again
+  ([ADR 0086](adr/0086-login-check-before-commands.md)).
 - **Tools project:** a `tools/*` project, holding what is used to develop, test, publish and deploy apps; its code
   never ships in an app's runtime output, and other projects take it as a devDependency.
 - **Transitive dependency:** a package pulled in by another package, not listed in a project's own `package.json`.
+- **TTL (time to live):** how long a cached result counts before it is checked again; the login check's TTL is set
+  per account, from 10 minutes (AWS) to 24 hours (Claude).
 - **Type-aware rules:** typescript-eslint's rules that use TypeScript's type information, such as a promise nobody
   awaits or a value typed `any` used as if checked; the type-aware rules of `recommendedTypeCheckedOnly` run in each
   project's `typecheck` target on production and tooling code only
@@ -737,10 +758,16 @@ it.
 - **Agent hook:** a script an agent (Claude Code or Antigravity) runs before or after a tool call; it can refuse the
   call. The repo's hooks live in `.agents/hooks/`; see [ADR 0058](adr/0058-repo-agent-settings-tracked.md).
 - **Approval code:** the first 8 hex characters of a plan file's SHA-256 (`.agents/hooks/approval.sh code`); the
-  owner approves that plan by typing exactly `approve <code>`. See [ADR 0072](adr/0072-owner-approval-records.md).
+  owner approves that plan with a line that is exactly `approve <code>`. See
+  [ADR 0072](adr/0072-owner-approval-records.md) and [ADR 0087](adr/0087-approve-lines-and-approval-queue.md).
+- **Approval queue:** `.agents/approvals/<branch>.queue.json`, the approvals of one message after its first, in
+  order; each becomes the approval record once a commit has used the one before it, if its plan file is unchanged
+  ([ADR 0087](adr/0087-approve-lines-and-approval-queue.md)).
 - **Approval record:** `.agents/approvals/<branch>.json`, written only from the owner's `approve <code>`; the gate
   hook allows an edit or commit only while the record's plan file is unchanged, lists the path, and no commit has
   followed.
+- **Approve line:** a line of the owner's message that is exactly `approve <8 hex characters>`, case and surrounding
+  spaces aside; a code inside other text is not one ([ADR 0087](adr/0087-approve-lines-and-approval-queue.md)).
 - **Customization root:** a folder Antigravity scans for skills, hooks and plugins: `.agents/` in a repo,
   `~/.gemini/config/` globally.
 - **MCP server (Model Context Protocol):** a process that gives an agent extra tools, such as AWS documentation or

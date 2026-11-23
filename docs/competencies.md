@@ -95,7 +95,7 @@ flowchart LR
     ci[GitHub Actions<br/>ci.yml verify; deploy.yml via OIDC]
     tools[tools/*<br/>build, lint, test, schema, deploy, infra]
   end
-  devflow[AI dev workflow<br/>Spec Kit, critique, consult, Greptile]
+  devflow[AI dev workflow<br/>Spec Kit, critique, consult, Greptile, login check]
 
   user --> cdn
   cdn --> host
@@ -301,7 +301,8 @@ flowchart LR
 | The same guards for every AI agent, tracked in git and tested in both agents' formats | Built | .agents/hooks | AI dev workflow | ADR 0058 |
 | Two AI agents review each other through watched turn files; the owner is pushed only for judgment | Built | .agents/exchange | AI dev workflow | ADR 0059, #155 |
 | One written spec workflow: Gemini authors specs, Claude Code plans and implements phases, every phase plan reviewed by the other agent | Built | AGENTS.md, docs/ai-workflow, .claude/skills | AI dev workflow | ADR 0060, #161 |
-| Agents stop at open gates: a hook refuses edits while a critique round or an exchange waits, a rules card after every context reset, and a checked triage format | Built | .agents/hooks, tools-review, docs/ai-workflow | AI dev workflow | ADR 0066, #176 |
+| Agents stop at open gates: a hook refuses edits while a critique round or an exchange waits, a rules card after every context reset, and a checked triage format | Built | .agents/hooks, tools-review, docs/ai-workflow | AI dev workflow | ADR 0066, #176; owner approvals: ADR 0072, 0087 |
 | One command shows whether a person or an agent can work on AWS (CLI, sign-in and account, the `aws-mcp` handshake) | Built | tools-infra | AI dev workflow | spec 012 Phase 7 (#221): `pnpm aws:check`, read-only, each failure naming its fix |
+| Logins checked before the commands that need them, with an expiry-aware cache per terminal, for both agents | Built | tools-login, .agents/hooks | AI dev workflow | ADR 0086; #288: nine account options behind one composition module, the hook refusing with the fix; where it lives revisited in #296 |
 | Docs by competency, kept current per spec | 12-1 | docs, every README | All | #111, this file |
 | Demo script, known limitations and roadmap | 12-1 | docs | All | #115 |

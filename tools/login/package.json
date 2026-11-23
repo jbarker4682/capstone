@@ -1,0 +1,36 @@
+{
+  "name": "tools-login",
+  "version": "0.0.1",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "Login check: verifies each account a command needs is signed in, before it runs, with an expiry-aware cache (#288)",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./.out-tsc/index.d.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "bin": {
+    "login-check": "./bin/login-check.js"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --pretty false && eslint-typed",
+    "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
+    "unit": "vitest run --passWithNoTests",
+    "login-check": "node bin/login-check.js"
+  },
+  "nx": {
+    "tags": ["scope:tooling", "type:tool", "runtime:node"],
+    "targets": {
+      "login-check": {
+        "cache": false
+      }
+    }
+  },
+  "devDependencies": {
+    "tools-lint": "workspace:*",
+    "tools-test-isolated": "workspace:*"
+  }
+}

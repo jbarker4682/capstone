@@ -39,3 +39,6 @@ apps/platform/db-migrate/app/.local/
 # owner approval records and micro-plan files, local to each checkout (ADR 0072)
 .agents/approvals/
 .agents/plans/
+
+# login check results, local to each checkout; never a token or key (#288)
+.agents/state/

@@ -26,7 +26,9 @@ SessionStart card repeats the short form.
 - **SessionStart card:** what `.agents/hooks/session-handoff.sh` prints when a session starts, resumes or continues
   after a context reset: the hard rules, the reporting card, the open gates.
 - **Approval record:** the owner's `approve <code>` for one plan file, recorded by `.agents/hooks/approval.sh`
-  ([ADR 0072](../adr/0072-owner-approval-records.md)).
+  from each line of the owner's message that is exactly `approve <code>`; several such lines record the first and
+  queue the rest, one per commit, in the **approval queue** ([ADR 0072](../adr/0072-owner-approval-records.md),
+  [ADR 0087](../adr/0087-approve-lines-and-approval-queue.md)).
 - **Injection rule:** the first design rule, pluggable by injection ([AGENTS.md](../../AGENTS.md) 0.0, constitution
   Principle VII, [ADR 0081](../adr/0081-pluggable-by-injection.md); [glossary](../glossary.md)).
 - **Issue number, PR number:** the `#N` GitHub gives an issue or a pull request (PR); see the
@@ -67,6 +69,10 @@ Every message that asks the owner to decide (a plan, a triage, a consult or revi
 **Issue and PR numbers.** In every message to the owner (chat, plan, table, follow-up list, push), an issue or PR
 number comes after a short plain description of what it covers, in parentheses: "the login check (#288)", never a
 bare "#288" (owner, 2026-11-22). Commit messages, PR bodies and `Closes #N` lines keep their own format.
+
+**Approval codes.** An agent writes an approval code only inside a sentence or in backticks within other text, never
+as a line of its own that reads `approve <code>`: any message holding such a line records it, a pasted reply or an
+agent's report included ([ADR 0087](../adr/0087-approve-lines-and-approval-queue.md)).
 
 ## Plans
 

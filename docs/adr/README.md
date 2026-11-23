@@ -101,7 +101,7 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0069](0069-action-driven-forms-and-turn-events.md) | Action-driven forms and append-only turn events | Accepted; amended by 0070 and 0074 | 2026-11-16 |
 | [0070](0070-unit-of-work-orchestrator.md) | Unit-of-work orchestrator for atomic cross-domain writes | Accepted | 2026-11-17 |
 | [0071](0071-owner-decides-issue-branches.md) | The owner decides whether an issue found mid-work gets its own branch | Accepted | 2026-11-17 |
-| [0072](0072-owner-approval-records.md) | Owner approval records checked by the gate hook, and exchange gates on issue branches | Accepted | 2026-11-17 |
+| [0072](0072-owner-approval-records.md) | Owner approval records checked by the gate hook, and exchange gates on issue branches | Accepted; amended by 0087 | 2026-11-17 |
 | [0073](0073-dependent-domains-declare-their-reads.md) | Dependent domains declare their reads; the platform groups belong to platform-shared-postgres | Accepted | 2026-11-17 |
 | [0074](0074-chat-catalog-registry-and-message-descriptors.md) | Chat's catalog registry, domain metadata handed in, message descriptors, and tests on generated data | Accepted | 2026-11-18 |
 | [0075](0075-chat-turns-stream-as-server-sent-events.md) | Chat turns stream as server-sent events: friendly progress, a heartbeat, and one final event | Accepted | 2026-11-13 |
@@ -114,3 +114,5 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0083](0083-dependents-fingerprint-tools-through-tool-inputs.md) | Dependents fingerprint tools through tool inputs, not tool source | Accepted | 2026-11-22 |
 | [0084](0084-split-ci-sonar-gate-and-verified-merges.md) | Split CI jobs, SonarQube Cloud's gate in verify, and deploys that skip already-verified files | Accepted | 2026-11-22 |
 | [0085](0085-coverage-counts-code-with-logic.md) | Coverage counts code with logic: entry points, launchers and tool configs are left out | Accepted | 2026-11-22 |
+| [0086](0086-login-check-before-commands.md) | A login check before commands that need an account: account options, an agent hook, a per-terminal cache | Accepted | 2026-11-22 |
+| [0087](0087-approve-lines-and-approval-queue.md) | Approve lines in a longer message, several in order through an approval queue | Accepted | 2026-11-22 |
