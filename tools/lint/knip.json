@@ -7,6 +7,7 @@
     "specs/**"
   ],
   "ignoreBinaries": [
+    "bws",
     "cursor"
   ],
   "ignoreDependencies": [
@@ -93,7 +94,6 @@
     "libs/design-system/tests/types/labels.tsx": ["exports"],
     "libs/design-system/tests/types/tokens.ts": ["exports"],
     "libs/federation/core/src/index.ts": ["exports","types"],
-    "libs/ollama/src/index.ts": ["types"],
     "libs/platform/shared/chat-data/package.json": ["devDependencies"],
     "libs/platform/shared/chat-data/src/index.ts": ["exports","types"],
     "libs/platform/shared/chat-data/src/schema/turn-events.ts": ["types"],

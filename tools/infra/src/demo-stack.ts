@@ -1,4 +1,5 @@
-import { CfnOutput, Duration, RemovalPolicy, SecretValue, Stack, type StackProps } from 'aws-cdk-lib';
+import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
+import { Certificate, CertificateValidation } from 'aws-cdk-lib/aws-certificatemanager';
 import {
   AllowedMethods,
   CachePolicy,
@@ -12,7 +13,16 @@ import {
 } from 'aws-cdk-lib/aws-cloudfront';
 import { FunctionUrlOrigin, S3BucketOrigin } from 'aws-cdk-lib/aws-cloudfront-origins';
 import { Alarm, TreatMissingData } from 'aws-cdk-lib/aws-cloudwatch';
-import { OAuthScope, UserPool } from 'aws-cdk-lib/aws-cognito';
+import {
+  AccountRecovery,
+  CfnManagedLoginBranding,
+  FeaturePlan,
+  LambdaVersion,
+  ManagedLoginVersion,
+  OAuthScope,
+  UserPool,
+  UserPoolOperation,
+} from 'aws-cdk-lib/aws-cognito';
 import {
   InstanceClass,
   InstanceSize,
@@ -37,24 +47,40 @@ import {
 } from 'aws-cdk-lib/aws-lambda';
 import { LogGroup, RetentionDays } from 'aws-cdk-lib/aws-logs';
 import { Credentials, DatabaseInstance, DatabaseInstanceEngine, ParameterGroup, PostgresEngineVersion, StorageType } from 'aws-cdk-lib/aws-rds';
+import { AaaaRecord, ARecord, HostedZone, RecordTarget } from 'aws-cdk-lib/aws-route53';
+import { CloudFrontTarget } from 'aws-cdk-lib/aws-route53-targets';
 import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3';
+import { CfnSecret, Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import type { Construct } from 'constructs';
+import { COGNITO_PROBE_HANDLER } from './cognito-probe-handler.ts';
 import {
   ACCOUNT,
+  ADMIN_PASSWORD_SECRET_NAME,
+  ANTHROPIC_API_KEY_SECRET_NAME,
   AVAILABILITY_ZONES,
   BEDROCK_FOUNDATION_MODEL_ID,
   BEDROCK_MODEL_ID,
   BEDROCK_PROFILE_REGIONS,
   CDN_BUCKET_NAME,
+  CHAT_AI_MODEL,
+  CHAT_AI_PROVIDER,
   CHAT_FUNCTION_NAME,
+  COGNITO_DOMAIN_PREFIX,
+  COGNITO_PROBE_FUNCTION_NAME,
   CONTEXT_SECRET_CURRENT,
   CONTEXT_SECRET_PREVIOUS,
   DATA_MCP_FUNCTION_NAME,
+  DEMO_HOST_NAME,
   DEMO_TENANT,
+  DEMO_URL,
+  DEMO_ZONE_ID,
+  DEMO_ZONE_NAME,
+  loginPasswordSecretName,
   MIGRATE_FUNCTION_NAME,
+  PRE_TOKEN_FUNCTION_NAME,
   REGION,
-  SECRETS_PREFIX,
 } from './names.ts';
+import { PRE_TOKEN_HANDLER } from './pre-token-handler.ts';
 
 /** LWA v1.1.0's arm64 layer in us-east-1 (the LWA README, Phase 4 plan P9). */
 export const LWA_LAYER_ARN = 'arn:aws:lambda:us-east-1:753240598075:layer:LambdaAdapterLayerArm64:30';
@@ -68,19 +94,72 @@ export const CHAT_API_PATH = '/api/chat';
  */
 export const BEDROCK_ENABLED_CONTEXT = 'bedrockEnabled';
 
-/** Where the functions' secret files go at cold start: Lambda's only writable folder. */
-const SECRETS_DIR = '/tmp/secrets';
-const CONTEXT_CURRENT_FILE = `${SECRETS_DIR}/context/current`;
-const CONTEXT_PREVIOUS_FILE = `${SECRETS_DIR}/context/previous`;
-// Each login's name without its tenant, which also names its password's parameter and file (ADR 0070); typed out,
-// since a tool project cannot import platform-shared-postgres's loginSuffix
+/** The secret source each function reads its secrets through (ADR 0089): the `SECRET_SOURCE` key. */
+export const SECRET_SOURCE_KEY = 'aws-secrets-manager';
+
+/**
+ * The registry key of the sign-in option the demo uses, in both the chat service (its `AUTH_MODE`) and the host (the
+ * `kind` of the registry's `auth`, the `HostAuth` output): the stack is the deployment's composition, so it picks the
+ * option once, here (Principle VII, spec 014 research R6).
+ */
+export const DEMO_AUTH_KIND = 'cognito';
+
+/** The host page's path: its CloudFront behavior, and where sign-in returns to. */
+export const HOST_PAGE_PATH = '/capstone';
+
+/**
+ * Where Managed Login returns after sign-in and sign-out. A fixed address on the demo domain, not the distribution's
+ * generated name, so the user pool client never depends on the distribution, which depends on the chat function, which
+ * reads the client: no CloudFormation cycle (ADR 0091).
+ */
+export const SIGN_IN_RETURN_URL = `${DEMO_URL}${HOST_PAGE_PATH}`;
+
+/** The access and ID tokens' lifetime (spec 014 T012); one constant Phase 3 may change. */
+export const ACCESS_TOKEN_MINUTES = 60;
+
+// Each login's name without its tenant, which also names its password's secret (ADR 0070); typed out, since a tool
+// project cannot import platform-shared-postgres's loginSuffix
 const CHAT_WRITER_LOGIN = 'chat_wrtr_lgn';
 const FIN_READER_LOGIN = 'fin_rdr_lgn';
 const CHAT_FIN_ORCHESTRATOR_LOGIN = 'chat_fin_orc_lgn';
-/** A tenant login's password parameter, by login suffix (ADR 0057 layout, as init-secrets puts it), and the file it becomes. */
-const loginParameter = (suffix: string): string => `${SECRETS_PREFIX}/${DEMO_TENANT}/${suffix}`;
-const loginFile = (suffix: string): string => `${SECRETS_DIR}/${DEMO_TENANT}/${suffix}`;
-const parameterArn = (name: string): string => `arn:aws:ssm:${REGION}:${ACCOUNT}:parameter${name}`;
+
+/**
+ * The migration job's password settings and the secret each names (db-migrate `ADMIN_PASSWORD_SECRET` and
+ * `LOGIN_PASSWORD_SECRETS`, typed out, since a tool cannot import an app): the job connects as the admin and sets every
+ * tenant login's password, so it reads them all.
+ */
+export const MIGRATE_SECRETS: Readonly<Record<string, string>> = {
+  ADMIN_PASSWORD_SECRET: ADMIN_PASSWORD_SECRET_NAME,
+  DB_MIGRATOR_PASSWORD_SECRET: loginPasswordSecretName('db_mgrtr_lgn'),
+  AUDIT_READER_PASSWORD_SECRET: loginPasswordSecretName('audit_rdr_lgn'),
+  CHAT_WRITER_PASSWORD_SECRET: loginPasswordSecretName(CHAT_WRITER_LOGIN),
+  FIN_READER_PASSWORD_SECRET: loginPasswordSecretName(FIN_READER_LOGIN),
+  FIN_WRITER_PASSWORD_SECRET: loginPasswordSecretName('fin_wrtr_lgn'),
+  CHAT_FIN_ORCHESTRATOR_PASSWORD_SECRET: loginPasswordSecretName(CHAT_FIN_ORCHESTRATOR_LOGIN),
+};
+
+/** The chat service's secret settings (chat `config.ts`, the Claude API adapter) and the secret each names. */
+export const CHAT_SECRETS: Readonly<Record<string, string>> = {
+  CHAT_APP_PASSWORD_SECRET: loginPasswordSecretName(CHAT_WRITER_LOGIN),
+  FIN_READER_PASSWORD_SECRET: loginPasswordSecretName(FIN_READER_LOGIN),
+  // The unit of work's login (ADR 0070): POST /actions writes a Form's action only through it (#222 T041)
+  CHAT_FIN_ORCHESTRATOR_PASSWORD_SECRET: loginPasswordSecretName(CHAT_FIN_ORCHESTRATOR_LOGIN),
+  INTERNAL_CONTEXT_CURRENT_SECRET: CONTEXT_SECRET_CURRENT,
+  ANTHROPIC_API_KEY_SECRET: ANTHROPIC_API_KEY_SECRET_NAME,
+};
+
+/** The data MCP service's secret settings (data-mcp `config.ts`) and the secret each names. */
+export const DATA_MCP_SECRETS: Readonly<Record<string, string>> = {
+  FIN_READER_PASSWORD_SECRET: loginPasswordSecretName(FIN_READER_LOGIN),
+  INTERNAL_CONTEXT_CURRENT_SECRET: CONTEXT_SECRET_CURRENT,
+  INTERNAL_CONTEXT_PREVIOUS_SECRET: CONTEXT_SECRET_PREVIOUS,
+};
+
+/**
+ * The generated values: 32 letters and digits. No punctuation, so a password needs no escaping in a URL or in SQL,
+ * and 32 ASCII characters meet the context key's 32-byte minimum (iam-data `MIN_SECRET_BYTES`).
+ */
+const GENERATED_VALUE = { passwordLength: 32, excludePunctuation: true };
 
 export interface CapstoneDemoStackProps extends StackProps {
   /** The migration job's build output (`main.js`, `lambda-handler.js`, `migrations/`). */
@@ -121,7 +200,9 @@ function errorAlarm(scope: Construct, id: string, fn: LambdaFunction): Alarm {
  * The demo walking skeleton (spec 013 contract AWS 1.1; spec 012 Phase 7 plan P5): an IPv6-egress VPC with RDS
  * PostgreSQL 17, interface endpoints for Bedrock and X-Ray, the migration Lambda, the chat API Lambda behind
  * CloudFront, and the data MCP Lambda behind an AWS_IAM Function URL only chat may call, all three inside it; the web
- * bucket, and a Cognito pool for later.
+ * bucket, served on the demo domain (<demo-domain>) with its own certificate; and Cognito sign-in for the demo
+ * personas: Managed Login v2, password only, with a pre-token trigger that removes the self-service scope (spec 014,
+ * ADR 0091).
  */
 export class CapstoneDemoStack extends Stack {
   /**
@@ -155,7 +236,8 @@ export class CapstoneDemoStack extends Stack {
       allowAllOutbound: true,
       allowAllIpv6Outbound: true,
     });
-    // The two services' own groups, IPv4 out to the endpoints below and IPv6 out to SSM's dual-stack endpoint
+    // The two services' own groups, IPv4 out to the endpoints below and IPv6 out to Secrets Manager's dual-stack
+    // endpoint (and, for chat, the Claude API)
     const chatSecurityGroup = new SecurityGroup(this, 'ChatSecurityGroup', {
       vpc,
       description: 'capstone demo chat API Lambda',
@@ -192,6 +274,35 @@ export class CapstoneDemoStack extends Stack {
     vpc.addInterfaceEndpoint('BedrockRuntimeEndpoint', { ...endpoint, service: InterfaceVpcEndpointAwsService.BEDROCK_RUNTIME });
     vpc.addInterfaceEndpoint('XrayEndpoint', { ...endpoint, service: InterfaceVpcEndpointAwsService.XRAY });
 
+    // Every secret the functions read, by name: generated once by Secrets Manager and kept when the stack goes, like
+    // the database they open (ADR 0089). The Claude API key is created empty; the owner pastes it in the console
+    const secrets = new Map<string, Secret>();
+    for (const secretName of new Set([...Object.values(MIGRATE_SECRETS), CONTEXT_SECRET_CURRENT, CONTEXT_SECRET_PREVIOUS])) {
+      const description = 'capstone demo, generated by Secrets Manager';
+      secrets.set(secretName, new Secret(this, `Secret-${secretName}`, { secretName, description, generateSecretString: GENERATED_VALUE, removalPolicy: RemovalPolicy.RETAIN }));
+    }
+    const claudeKey = new Secret(this, `Secret-${ANTHROPIC_API_KEY_SECRET_NAME}`, {
+      secretName: ANTHROPIC_API_KEY_SECRET_NAME,
+      description: 'capstone demo Claude API key, pasted by the owner in the console',
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    // CDK generates a value when none is given; without GenerateSecretString the secret is created empty, so no later
+    // deploy can replace the key the owner pasted (AWS::SecretsManager::Secret, GenerateSecretString)
+    if (claudeKey.node.defaultChild instanceof CfnSecret) claudeKey.node.defaultChild.addPropertyDeletionOverride('GenerateSecretString');
+    secrets.set(ANTHROPIC_API_KEY_SECRET_NAME, claudeKey);
+    const adminPassword = secrets.get(ADMIN_PASSWORD_SECRET_NAME);
+    if (adminPassword === undefined) throw new Error(`no secret is declared for ${ADMIN_PASSWORD_SECRET_NAME}`);
+    // A function's secret settings: each named secret's read granted to that function alone, and the source that reads them
+    const readSecrets = (fn: LambdaFunction, settings: Readonly<Record<string, string>>): void => {
+      for (const secretName of new Set(Object.values(settings))) {
+        const secret = secrets.get(secretName);
+        if (secret === undefined) throw new Error(`no secret is declared for ${secretName}`);
+        secret.grantRead(fn);
+      }
+      fn.addEnvironment('SECRET_SOURCE', SECRET_SOURCE_KEY);
+      for (const [setting, secretName] of Object.entries(settings)) fn.addEnvironment(setting, secretName);
+    };
+
     // TLS only, and no statement that sets a password reaches a log or pg_stat_statements (critique R2-C27)
     const engine = DatabaseInstanceEngine.postgres({ version: PostgresEngineVersion.VER_17 });
     const parameterGroup = new ParameterGroup(this, 'DatabaseParameters', {
@@ -217,8 +328,9 @@ export class CapstoneDemoStack extends Stack {
       deletionProtection: true,
       removalPolicy: RemovalPolicy.RETAIN,
       backupRetention: Duration.days(7),
-      // The owner puts the password in SSM first (tools-infra:init-secrets); CloudFormation resolves it at deploy
-      credentials: Credentials.fromPassword('postgres', SecretValue.ssmSecure(`${SECRETS_PREFIX}/admin`)),
+      // A plain-text secret, resolved by CloudFormation at deploy (a dynamic reference, never a value in the template).
+      // Not fromGeneratedSecret: that secret holds JSON, and the secret source returns a secret's whole text (ADR 0089)
+      credentials: Credentials.fromPassword('postgres', adminPassword.secretValue),
       databaseName: 'postgres',
       parameterGroup,
     });
@@ -242,35 +354,15 @@ export class CapstoneDemoStack extends Stack {
       // address, so the job's spans are made but not sent (Phase 4 plan P4, option a)
       environment: {
         ADMIN_DATABASE_URL: `postgres://postgres@${database.dbInstanceEndpointAddress}:5432/postgres?sslmode=verify-full&sslrootcert=/var/runtime/ca-cert.pem`,
-        SSM_PARAMETER_PREFIX: SECRETS_PREFIX,
         LOG_LEVEL: 'info',
       },
     });
-    // GetParametersByPath is authorized against the path itself as well as what is below it (critique R2-C31)
-    migrate.addToRolePolicy(
-      new PolicyStatement({
-        actions: ['ssm:GetParameter', 'ssm:GetParameters', 'ssm:GetParametersByPath'],
-        resources: [`arn:aws:ssm:${REGION}:${ACCOUNT}:parameter${SECRETS_PREFIX}`, `arn:aws:ssm:${REGION}:${ACCOUNT}:parameter${SECRETS_PREFIX}/*`],
-      }),
-    );
+    readSecrets(migrate, MIGRATE_SECRETS);
 
     // Both services connect to the demo tenant's database with TLS; each puts its own login's name in the URL
-    // (platform-shared-postgres tenantLoginUrl), and the passwords come as files
+    // (platform-shared-postgres tenantLoginUrl), and the passwords come from the secret source
     const databaseUrl = `postgres://${database.dbInstanceEndpointAddress}:5432/${DEMO_TENANT}?sslmode=verify-full&sslrootcert=/var/runtime/ca-cert.pem`;
     const tracesEndpoint = `https://xray.${REGION}.amazonaws.com/v1/traces`;
-    // The parameters each function reads at cold start, and the file each becomes (platform-shared-postgres
-    // materializeSsmFiles); each function's grant below names exactly these
-    const chatSecrets: Record<string, string> = {
-      [loginParameter(CHAT_WRITER_LOGIN)]: loginFile(CHAT_WRITER_LOGIN),
-      [loginParameter(FIN_READER_LOGIN)]: loginFile(FIN_READER_LOGIN),
-      [loginParameter(CHAT_FIN_ORCHESTRATOR_LOGIN)]: loginFile(CHAT_FIN_ORCHESTRATOR_LOGIN),
-      [CONTEXT_SECRET_CURRENT]: CONTEXT_CURRENT_FILE,
-    };
-    const dataMcpSecrets: Record<string, string> = {
-      [loginParameter(FIN_READER_LOGIN)]: loginFile(FIN_READER_LOGIN),
-      [CONTEXT_SECRET_CURRENT]: CONTEXT_CURRENT_FILE,
-      [CONTEXT_SECRET_PREVIOUS]: CONTEXT_PREVIOUS_FILE,
-    };
     // LWA starts each server through run.sh and owns AWS_LAMBDA_EXEC_WRAPPER (Phase 4 plan P9)
     const webAdapter = LayerVersion.fromLayerVersionArn(this, 'WebAdapterLayer', LWA_LAYER_ARN);
     const webAdapterSettings = {
@@ -301,14 +393,68 @@ export class CapstoneDemoStack extends Stack {
         ...webAdapterSettings,
         OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: tracesEndpoint,
         DATABASE_URL: databaseUrl,
-        FIN_READER_PASSWORD_FILE: loginFile(FIN_READER_LOGIN),
-        INTERNAL_CONTEXT_SECRET_FILE: CONTEXT_CURRENT_FILE,
-        INTERNAL_CONTEXT_PREVIOUS_SECRET_FILE: CONTEXT_PREVIOUS_FILE,
-        SSM_SECRET_FILES: JSON.stringify(dataMcpSecrets),
       },
     });
+    readSecrets(dataMcp, DATA_MCP_SECRETS);
     // Only callers with an IAM grant reach it: the chat service, below (Phase 7 plan P5 step 2)
     const dataMcpUrl = dataMcp.addFunctionUrl({ authType: FunctionUrlAuthType.AWS_IAM, invokeMode: InvokeMode.BUFFERED });
+
+    // Sign-in for the demo personas only (ADR 0091): no self sign-up, no self-service recovery (admin_only), and password
+    // as the only first factor, so choice-based sign-in offers one choice. The plan is pinned, since the V2_0 trigger
+    // below needs Essentials or Plus. signInAliases keeps the live value: without username, CDK makes email the
+    // username, and the Cognito username must stay the persona's login (spec 014 plan Risk R4)
+    const userPool = new UserPool(this, 'UserPool', {
+      userPoolName: 'capstone-demo-users',
+      selfSignUpEnabled: false,
+      signInAliases: { username: true, email: true },
+      featurePlan: FeaturePlan.ESSENTIALS,
+      accountRecovery: AccountRecovery.NONE,
+      signInPolicy: { allowedFirstAuthFactors: { password: true } },
+      removalPolicy: RemovalPolicy.RETAIN,
+    });
+    // Tokens from SDK sign-in (InitiateAuth) always carry aws.cognito.signin.user.admin, which lets a user change their
+    // own password or attributes; this trigger removes it from every access token. If it fails, Cognito issues no
+    // token (fail closed), and its error alarm says so
+    const preToken = new LambdaFunction(this, 'CognitoPreTokenLambda', {
+      functionName: PRE_TOKEN_FUNCTION_NAME,
+      runtime: Runtime.NODEJS_22_X,
+      architecture: Architecture.ARM_64,
+      code: Code.fromInline(PRE_TOKEN_HANDLER),
+      handler: 'index.handler',
+      timeout: Duration.seconds(5),
+      memorySize: 128,
+      logGroup: functionLogGroup(this, 'PreTokenLogGroup', PRE_TOKEN_FUNCTION_NAME),
+    });
+    userPool.addTrigger(UserPoolOperation.PRE_TOKEN_GENERATION_CONFIG, preToken, LambdaVersion.V2_0);
+    // Choice-based sign-in (ALLOW_USER_AUTH) and refresh; the code flow with PKCE, scope openid only, back to the host page
+    const userPoolClient = userPool.addClient('WebClient', {
+      userPoolClientName: 'capstone-demo-web-client',
+      generateSecret: false,
+      authFlows: { user: true },
+      oAuth: {
+        flows: { authorizationCodeGrant: true },
+        scopes: [OAuthScope.OPENID],
+        callbackUrls: [SIGN_IN_RETURN_URL],
+        logoutUrls: [SIGN_IN_RETURN_URL],
+      },
+      preventUserExistenceErrors: true,
+      accessTokenValidity: Duration.minutes(ACCESS_TOKEN_MINUTES),
+      idTokenValidity: Duration.minutes(ACCESS_TOKEN_MINUTES),
+    });
+    // Managed Login v2 on Cognito's prefix domain: the same price as a custom auth domain, with no second certificate
+    // and no apex record to build (ADR 0091)
+    const domain = userPool.addDomain('ManagedLoginDomain', {
+      cognitoDomain: { domainPrefix: COGNITO_DOMAIN_PREFIX },
+      managedLoginVersion: ManagedLoginVersion.NEWER_MANAGED_LOGIN,
+    });
+    // v2 serves an app client only once it has a branding style; Cognito's own look. Created after the v2 domain, for
+    // order only
+    const branding = new CfnManagedLoginBranding(this, 'ManagedLoginBranding', {
+      userPoolId: userPool.userPoolId,
+      clientId: userPoolClient.userPoolClientId,
+      useCognitoProvidedValues: true,
+    });
+    branding.node.addDependency(domain);
 
     const chat = new LambdaFunction(this, 'CapstoneChatLambda', {
       functionName: CHAT_FUNCTION_NAME,
@@ -333,32 +479,61 @@ export class CapstoneDemoStack extends Stack {
         AWS_LWA_REMOVE_BASE_PATH: CHAT_API_PATH,
         OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: tracesEndpoint,
         DATABASE_URL: databaseUrl,
-        CHAT_APP_PASSWORD_FILE: loginFile(CHAT_WRITER_LOGIN),
-        FIN_READER_PASSWORD_FILE: loginFile(FIN_READER_LOGIN),
-        // The unit of work's login (ADR 0070): POST /actions writes a Form's action only through it (#222 T041)
-        CHAT_FIN_ORCHESTRATOR_PASSWORD_FILE: loginFile(CHAT_FIN_ORCHESTRATOR_LOGIN),
-        INTERNAL_CONTEXT_SECRET_FILE: CONTEXT_CURRENT_FILE,
         DATA_MCP_URL: `${dataMcpUrl.url}mcp`,
         DATA_MCP_AUTH: 'aws_iam',
-        MODEL_PROVIDER: 'bedrock',
-        BEDROCK_MODEL_ID,
+        // The Claude API while Bedrock's quotas are zero (#272); the key's secret is in CHAT_SECRETS
+        AI_PROVIDER: CHAT_AI_PROVIDER,
+        AI_MODEL: CHAT_AI_MODEL,
         MODEL_TIMEOUT_MS: '120000',
-        SSM_SECRET_FILES: JSON.stringify(chatSecrets),
+        // The sign-in option and its settings (spec 014 research.md); the chat code reads them from Phase 3
+        AUTH_MODE: DEMO_AUTH_KIND,
+        COGNITO_USER_POOL_ID: userPool.userPoolId,
+        COGNITO_CLIENT_ID: userPoolClient.userPoolClientId,
+        COGNITO_REGION: REGION,
+        COGNITO_DOMAIN: domain.baseUrl(),
+        COGNITO_REDIRECT_URI: SIGN_IN_RETURN_URL,
       },
     });
+    readSecrets(chat, CHAT_SECRETS);
     // CloudFront signs requests to it with OAC; nothing else can call it (contract AWS 1.1, C2)
     const chatUrl = chat.addFunctionUrl({ authType: FunctionUrlAuthType.AWS_IAM, invokeMode: InvokeMode.RESPONSE_STREAM });
 
+    // The owner's check (spec 014 T008a) that Managed Login's token endpoint, the signing keys' host and Secrets Manager
+    // answer from the chat function's subnets over the VPC's IPv6 egress. Its own group, with the chat group's way out
+    // and no way in, so it gets none of chat's ways into the database and the endpoints; no secret and no grant. It
+    // stays as a diagnostic for later VPC changes; idle, it costs nothing
+    const probeSecurityGroup = new SecurityGroup(this, 'ProbeSecurityGroup', {
+      vpc,
+      description: 'capstone demo Cognito egress probe Lambda',
+      allowAllOutbound: true,
+      allowAllIpv6Outbound: true,
+    });
+    new LambdaFunction(this, 'CognitoProbeLambda', {
+      functionName: COGNITO_PROBE_FUNCTION_NAME,
+      runtime: Runtime.NODEJS_22_X,
+      architecture: Architecture.ARM_64,
+      code: Code.fromInline(COGNITO_PROBE_HANDLER),
+      handler: 'index.handler',
+      // Three requests at most 5 s each, after their DNS lookups
+      timeout: Duration.seconds(30),
+      memorySize: 128,
+      vpc,
+      vpcSubnets: { subnetType: SubnetType.PRIVATE_WITH_EGRESS },
+      securityGroups: [probeSecurityGroup],
+      ipv6AllowedForDualStack: true,
+      logGroup: functionLogGroup(this, 'CognitoProbeLogGroup', COGNITO_PROBE_FUNCTION_NAME),
+      environment: {
+        // Any status from the token endpoint proves it answers; an empty POST gets a 4xx
+        PROBE_TARGETS: this.toJsonString([
+          { method: 'POST', url: `${domain.baseUrl()}/oauth2/token` },
+          { method: 'GET', url: `https://cognito-idp.${REGION}.amazonaws.com/${userPool.userPoolId}/.well-known/jwks.json` },
+          { method: 'GET', url: `https://secretsmanager.${REGION}.amazonaws.com/` },
+        ]),
+      },
+    });
+
     // lambda:InvokeFunctionUrl and lambda:InvokeFunction, with the Function URL conditions (research-t032a section 5)
     dataMcpUrl.grantInvokeUrl(chat);
-    // Each function reads exactly its own parameters: no path grant, since GetParametersByPath is not authorized against
-    // the parameters it returns, and the path also holds the admin and migrator passwords (Phase 7 plan P5 step 2)
-    for (const [fn, secrets] of [
-      [chat, chatSecrets],
-      [dataMcp, dataMcpSecrets],
-    ] satisfies [LambdaFunction, Record<string, string>][]) {
-      fn.addToRolePolicy(new PolicyStatement({ actions: ['ssm:GetParameters'], resources: Object.keys(secrets).map(parameterArn) }));
-    }
     // Off until the spend cap and login land (Q12): without the grant the service still starts, and a turn fails at
     // its first model call
     const bedrockEnabled: unknown = this.node.tryGetContext(BEDROCK_ENABLED_CONTEXT);
@@ -377,6 +552,7 @@ export class CapstoneDemoStack extends Stack {
     errorAlarm(this, 'MigrateErrorsAlarm', migrate);
     errorAlarm(this, 'ChatErrorsAlarm', chat);
     errorAlarm(this, 'DataMcpErrorsAlarm', dataMcp);
+    errorAlarm(this, 'PreTokenErrorsAlarm', preToken);
 
     const bucket = new Bucket(this, 'CdnBucket', {
       bucketName: CDN_BUCKET_NAME,
@@ -390,15 +566,22 @@ export class CapstoneDemoStack extends Stack {
       runtime: FunctionRuntime.JS_2_0,
       comment: 'capstone host page for client-side routes',
     });
+    // The zone is looked up by its id and name, never created or looked up through AWS (names.ts); the certificate is
+    // in us-east-1, where CloudFront needs it, and validated by a record CloudFormation adds to that zone
+    const zone = HostedZone.fromHostedZoneAttributes(this, 'DemoZone', { hostedZoneId: DEMO_ZONE_ID, zoneName: DEMO_ZONE_NAME });
+    const certificate = new Certificate(this, 'DemoCertificate', { domainName: DEMO_HOST_NAME, validation: CertificateValidation.fromDns(zone) });
     const distribution = new Distribution(this, 'Distribution', {
       comment: 'capstone demo web apps and chat API',
+      // SNI, the default: no dedicated-IP charge
+      domainNames: [DEMO_HOST_NAME],
+      certificate,
       defaultBehavior: {
         origin: s3Origin,
         cachePolicy: CachePolicy.CACHING_OPTIMIZED,
         viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
       },
       additionalBehaviors: {
-        '/capstone*': {
+        [`${HOST_PAGE_PATH}*`]: {
           origin: s3Origin,
           cachePolicy: CachePolicy.CACHING_OPTIMIZED,
           viewerProtocolPolicy: ViewerProtocolPolicy.REDIRECT_TO_HTTPS,
@@ -413,21 +596,13 @@ export class CapstoneDemoStack extends Stack {
         },
       },
     });
+    // The demo name, IPv4 and IPv6, aliased to the distribution (no charge for alias queries to CloudFront)
+    const aliasTarget = RecordTarget.fromAlias(new CloudFrontTarget(distribution));
+    new ARecord(this, 'DemoAliasRecord', { zone, recordName: DEMO_HOST_NAME, target: aliasTarget });
+    new AaaaRecord(this, 'DemoAliasRecordIpv6', { zone, recordName: DEMO_HOST_NAME, target: aliasTarget });
 
-    // Ready for the login that comes after spec 012: no self sign-up, code flow with PKCE
-    const userPool = new UserPool(this, 'UserPool', {
-      userPoolName: 'capstone-demo-users',
-      selfSignUpEnabled: false,
-      signInAliases: { username: true, email: true },
-      removalPolicy: RemovalPolicy.RETAIN,
-    });
-    const userPoolClient = userPool.addClient('WebClient', {
-      userPoolClientName: 'capstone-demo-web-client',
-      generateSecret: false,
-      oAuth: { flows: { authorizationCodeGrant: true }, scopes: [OAuthScope.OPENID, OAuthScope.EMAIL, OAuthScope.PROFILE] },
-    });
-
-    new CfnOutput(this, 'CloudFrontUrl', { value: `https://${distribution.distributionDomainName}` });
+    // The public address: deploy.yml's release and smoke steps and tools-deploy read it
+    new CfnOutput(this, 'CloudFrontUrl', { value: DEMO_URL });
     new CfnOutput(this, 'DistributionId', { value: distribution.distributionId });
     new CfnOutput(this, 'CdnBucketName', { value: bucket.bucketName });
     new CfnOutput(this, 'MigrateFunctionName', { value: migrate.functionName });
@@ -435,5 +610,19 @@ export class CapstoneDemoStack extends Stack {
     new CfnOutput(this, 'DataMcpFunctionName', { value: dataMcp.functionName });
     new CfnOutput(this, 'CognitoUserPoolId', { value: userPool.userPoolId });
     new CfnOutput(this, 'CognitoUserPoolClientId', { value: userPoolClient.userPoolClientId });
+    new CfnOutput(this, 'CognitoUserPoolDomain', { value: domain.baseUrl() });
+    // The registry's auth value, which release-s3 copies into registry.json (spec 014 T014); only the host's cognito
+    // option reads its settings (contracts/auth-and-api.md)
+    new CfnOutput(this, 'HostAuth', {
+      value: this.toJsonString({
+        kind: DEMO_AUTH_KIND,
+        settings: {
+          domain: domain.baseUrl(),
+          clientId: userPoolClient.userPoolClientId,
+          redirectUri: SIGN_IN_RETURN_URL,
+          logoutUri: SIGN_IN_RETURN_URL,
+        },
+      }),
+    });
   }
 }

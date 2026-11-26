@@ -1,7 +1,7 @@
 import type { Recording } from './eval-tools.ts';
 
 // A real model's replies per eval case (Phase 7 plan P4, Q7). `pnpm nx run platform-chat-app:evals-live` with
-// EVAL_MODEL=ollama writes a candidate of this whole file to dist/reports/apps/platform/chat/app/functional/evals/;
+// AI_PROVIDER and AI_MODEL set writes a candidate of this whole file to dist/reports/apps/platform/chat/app/functional/evals/;
 // the owner reviews it and copies it here by hand. Never hand-written: replies written to pass confirm themselves
 export const RECORDINGS: readonly Recording[] = [
   {

@@ -14,7 +14,8 @@ writes for the next one), **gate** (a step that must finish before work goes on:
 waiting on a turn, an owner question), **strategy pattern** (one interface with interchangeable implementations),
 **composition module** (the one module in a layer that knows the concrete options and hands the chosen one in),
 **option registry** (that module's table of options, keyed by name), **core plumbing** (a layer's fixed mechanics,
-the only code allowed to be concrete), **harness** (the API or tool a model is reached through).
+the only code allowed to be concrete), **harness** (the agent loop that drives a model), **provider** (the outside
+service a model is reached through), **secret source** (the one injected interface secrets are read through).
 
 ---
 
@@ -35,9 +36,14 @@ These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, s
   complete configuration object; the layer's composition module registers it in its option registry, and the calling
   process receives it, selected by one selection key whose allowed values are the registry's keys (derived from the
   registry; no TypeScript `enum`).
-- AI integrations are organized service provider -> harness -> model (for example Claude via Claude Code, Gemini via
-  Ollama, Grok via Bedrock), with one selection key per full path. Each level carries its version where its API
-  changes often or breakingly (a version folder and a version in the key) and stays unversioned while stable.
+- AI integrations are a provider, then a model that provider declares (ADR 0088): one AI library
+  (`platform-shared-ai`) holds the selection and the contracts; each provider adapter (Claude API, Bedrock, Ollama)
+  lists the model modules it serves; model modules hold only rules that hold on every provider. Selection is
+  `AI_PROVIDER`, then `AI_MODEL` checked against that provider's list; keys carry no SDK or API version, and a
+  provider's folder carries a version only where its API changes often or breakingly. The consumer holds one
+  registration line and no provider or model detail.
+- Secrets are read at run time through the injected secret source (ADR 0089), named by `*_SECRET` settings: never in
+  source, never in a file (no `*_FILE` settings).
 - Only core plumbing is concrete: a layer's fixed mechanics with one implementation by design (the HTTP server loop,
   the settings reader, the database pool).
 - Generic code never names a concrete option: no `if`/`else`, `switch` or ternary on a kind, name or setting to pick
@@ -130,6 +136,10 @@ pnpm nx release --dry-run --yes           # package versions, changelogs, packed
 ```
 
 Prefer `affected` over `run-many`. Never run watch/dev servers in the foreground — they block the agent loop.
+
+The local database targets (`platform-db-migrate-app:db-*`) and local service runs read their passwords from the
+environment the developer's `bws run` sets (ADR 0089), so they are the developer's to run; an agent never runs them. The
+verification above needs no Bitwarden token: tests and `with-postgres` generate their passwords in memory.
 
 ## 3. Workflow
 
@@ -322,7 +332,9 @@ item recapped in plain words, the four-test triage rule, contention records with
   - Before any AWS work, load the matching AWS skill (`aws___search_documentation` with topic `agent_skills`, then
     `aws___retrieve_skill`).
   - Secrets: load the `aws-secrets-manager` skill first; never call `get-secret-value` or
-    `batch-get-secret-value`; resolve secrets at run time with `asm-exec`.
+    `batch-get-secret-value`; code reads secrets at run time through `SecretSource` (`platform-shared-secrets`):
+    Bitwarden (`bws run`) locally, AWS Secrets Manager on AWS (ADR 0089). Agents never run `bws`, never hold the
+    local Bitwarden token, and never read or print a secret value.
   - Region: the demo runs in `us-east-1` (spec 013); a count, or a claim that something does not exist, covers every
     Region where it could be.
   - No em dashes in AWS resource names or descriptions; use hyphens.

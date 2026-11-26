@@ -40,6 +40,10 @@
       "types": "./.out-tsc/postgres/index.d.ts",
       "default": "./src/postgres/index.ts"
     },
+    "./oauth": {
+      "types": "./.out-tsc/oauth/index.d.ts",
+      "default": "./src/oauth/index.ts"
+    },
     "./globals/unit": {
       "types": "./types/unit.d.ts"
     },

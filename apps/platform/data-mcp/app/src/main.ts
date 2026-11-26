@@ -1,9 +1,10 @@
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { FIN_READER } from 'platform-shared-fin-data';
+import { FIN_READER, roleAccessOf } from 'platform-shared-fin-data';
 import { createReplayCache, readContextSecret } from 'platform-shared-iam-data';
 import { createLogger } from 'platform-shared-logging';
-import { baseOfGroup, createDatabase, materializeSsmFiles, tenantLoginUrl, type Database } from 'platform-shared-postgres';
+import { baseOfGroup, lazyDatabase, tenantLoginUrl } from 'platform-shared-postgres';
+import { readSecretSource } from 'platform-shared-secrets';
 import { startTracing, type Tracing } from 'platform-shared-telemetry';
 import { readAppVersion } from './app-version.ts';
 import { readConfig } from './config.ts';
@@ -17,18 +18,15 @@ function exitWith(errors: readonly string[]): never {
   process.exit(1);
 }
 
-// On AWS the password and context secret files come from SSM before anything reads them, so they exist before the
-// web adapter's readiness check passes; unset locally, where the files are already there (Phase 7 plan P5 step 4)
-try {
-  await materializeSsmFiles();
-} catch (error) {
-  exitWith([error instanceof Error ? error.message : String(error)]);
-}
-
 const result = readConfig(process.env);
-// Nothing listens until the configuration is valid (spec 009 data model "Platform app lifecycle")
-if (!result.ok) exitWith(result.errors);
+// The secrets are read through the source SECRET_SOURCE picks: the environment locally, Secrets Manager on AWS (ADR 0089)
+const secretSource = readSecretSource(process.env);
+// Nothing listens until the configuration is valid, every error at once (spec 009 data model "Platform app lifecycle")
+if (!result.ok || 'errors' in secretSource) {
+  exitWith([...(result.ok ? [] : result.errors), ...('errors' in secretSource ? secretSource.errors : [])]);
+}
 const config = result.config;
+const source = secretSource.source;
 
 let tracing: Tracing;
 let appVersion: string;
@@ -41,24 +39,29 @@ try {
 
 const logger = createLogger({ name: SERVICE_NAME, level: config.logLevel });
 
-// The pool and the secret are made on first use: start checks only the settings, so the service runs (and answers
-// /health) where neither file exists yet, as the e2e starters run it until they get real secrets (T034)
-let database: Database | undefined;
+// The pool and the keys are made on first use: start checks only the settings, so the service runs (and answers
+// /health) where no secret is reachable yet (T034)
+// This service names its own login from DATABASE_URL's database, as platform-chat-app does, so both take one URL
+const database = lazyDatabase(async () => ({
+  url: tenantLoginUrl(config.databaseUrl, baseOfGroup(FIN_READER)),
+  password: await source.get(config.finReaderPasswordSecret),
+  readOnly: true,
+}));
 let secrets: Promise<readonly Uint8Array[]> | undefined;
-const secretFiles = [config.internalContextSecretFile, ...(config.internalContextPreviousSecretFile === undefined ? [] : [config.internalContextPreviousSecretFile])];
+const contextSecrets = [config.contextSecret, ...(config.contextPreviousSecret === undefined ? [] : [config.contextPreviousSecret])];
 const route = mcpRoute({
-  // This service names its own login from DATABASE_URL's database, as platform-chat-app does, so both take one URL
-  database: () =>
-    (database ??= createDatabase({ url: tenantLoginUrl(config.databaseUrl, baseOfGroup(FIN_READER)), passwordFile: config.finReaderPasswordFile, readOnly: true })),
+  database: () => database.get(),
   secrets: () => {
-    // A failed read is not kept, so the next request tries the files again
-    secrets ??= Promise.all(secretFiles.map((file) => readContextSecret(file))).catch((error: unknown) => {
+    // A failed read is not kept, so the next request tries the secret source again
+    secrets ??= Promise.all(contextSecrets.map((name) => readContextSecret(source, name))).catch((error: unknown) => {
       secrets = undefined;
       throw error;
     });
     return secrets;
   },
   replayCache: createReplayCache(),
+  // fin's role access, derived from its schema declaration: this composition module hands it in and names no role
+  roleAccess: roleAccessOf,
   appVersion,
   tableRowLimit: config.tableRowLimit,
   logger,
@@ -72,7 +75,7 @@ async function stop(signal: NodeJS.Signals): Promise<void> {
   logger.info('stopping', { signal });
   const code = await shutdown(server, config.shutdownTimeoutMs);
   if (code !== 0) logger.error('shutdown timed out', { timeoutMs: config.shutdownTimeoutMs });
-  await database?.close();
+  await database.close();
   // Sends the last spans before the process ends
   await tracing.shutdown();
   process.exit(code);

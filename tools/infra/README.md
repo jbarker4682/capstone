@@ -20,7 +20,7 @@ flowchart LR
     ciTest["ci-workflow.unit.ts<br/>ci-comment-workflow.unit.ts"]
     deployTest["deploy-workflow.unit.ts<br/>sonar-main-workflow.unit.ts"]
     stackTests["github-oidc-stack.unit.ts<br/>demo-stack.unit.ts<br/>(Template.fromStack)"]
-    cmdTests["aws-check, ci-base, verified-pr,<br/>init-secrets, invoke-migrate,<br/>verify-guardrails .unit.ts"]
+    cmdTests["aws-check, ci-base, verified-pr,<br/>invoke-migrate,<br/>verify-guardrails .unit.ts"]
   end
   hookTest -->|"temp git repo,<br/>stub gitleaks and pnpm"| hook[".githooks/pre-commit<br/>.gitleaks.toml"]
   ciTest -->|"readWorkflow()<br/>(src/workflow.ts)"| ci[".github/workflows/ci.yml<br/>job checks, then e2e and sonar"]
@@ -45,16 +45,16 @@ flowchart LR
   smain -->|"OIDC sign-in, main scan<br/>(the next PR's baseline)"| sq
   subgraph app[tools-infra/src/cdk-app.ts]
     oidc["CapstoneGithubOidcStack<br/>OIDC provider, deploy role,<br/>stack policy"]
-    demo["CapstoneDemoStack<br/>VPC, RDS, migrate + chat + data-mcp Lambdas,<br/>Bedrock and X-Ray endpoints,<br/>S3 + CloudFront, Cognito"]
+    demo["CapstoneDemoStack<br/>VPC, RDS, migrate + chat + data-mcp Lambdas,<br/>Bedrock and X-Ray endpoints,<br/>Secrets Manager secrets,<br/>S3 + CloudFront, Cognito"]
   end
   stackTests --> oidc
   stackTests --> demo
-  cmdTests --> cmds["tools-infra/bin/*.js<br/>ci-base, verified-pr, init-secrets,<br/>invoke-migrate, stack-policy,<br/>verify-guardrails"]
+  cmdTests --> cmds["tools-infra/bin/*.js<br/>ci-base, verified-pr,<br/>invoke-migrate, stack-policy,<br/>verify-guardrails"]
   cmdTests -->|"fake probes"| awscheck["tools-infra/bin/aws-check.js<br/>(root: pnpm aws:check)"]
   demo -->|"code from"| builds["dist/apps/platform/db-migrate/app<br/>dist/apps/platform/chat/app<br/>dist/apps/platform/data-mcp/app"]
   app -->|"tools-infra:synth"| out["dist/tools/infra/cdk.out"]
   out -->|"tools-infra:deploy<br/>tools-infra:deploy-oidc (owner)"| aws["AWS us-east-1"]
-  cmds -->|"SSM, Budgets, Cost Explorer,<br/>Lambda invoke"| aws
+  cmds -->|"Budgets, Cost Explorer,<br/>Lambda invoke"| aws
   awscheck -->|"sts get-caller-identity --profile<br/>(after aws and uvx --version)"| aws
   awscheck -->|"uvx mcp-proxy-for-aws --read-only:<br/>connect, listTools"| awsmcp["aws-mcp server<br/>aws-mcp.us-east-1.api.aws"]
   djob -->|"normal path: verify-guardrails,<br/>tools-infra:deploy, invoke-migrate"| out
@@ -78,13 +78,18 @@ warns W3010 "Avoid hardcoding availability zones" for this).
   Deployed only by the owner.
 - **`CapstoneDemoStack`** (`src/demo-stack.ts`): a dual-stack VPC with no NAT gateway and no internet gateway (the
   egress-only gateway is the only way out, over IPv6); RDS PostgreSQL 17 on one private `db.t4g.micro` (TLS forced,
-  no password statement in logs or `pg_stat_statements`, retained, deletion protected, password from SSM); the
+  no password statement in logs or `pg_stat_statements`, retained, deletion protected, master password from a Secrets
+  Manager secret); the demo's secrets in AWS Secrets Manager (see
+  [Secrets in AWS Secrets Manager](#secrets-in-aws-secrets-manager)); the
   migration Lambda in the egress subnets (`lambda-handler.handler`, IPv6 outbound allowed, no traces endpoint: the
   endpoint security group below admits only chat and data-mcp); the chat Lambda and the data-mcp Lambda in the same
   subnets behind the web adapter (`run.sh`), with interface endpoints for Bedrock Runtime and X-Ray (see
   [Chat in the VPC](#chat-in-the-vpc)); the CDN bucket and CloudFront (origin access control to S3 and to the chat
-  function URL; `/capstone*` rewritten to the host page; `/api/chat/*` never cached); two-year log groups and error
-  alarms for all three functions; a Cognito pool for later. The three Lambda code folders are props
+  function URL; `/capstone*` rewritten to the host page; `/api/chat/*` never cached), served on
+  `<demo-domain>` with its own ACM certificate and alias records in the hand-made Route 53 zone; Cognito sign-in
+  for the demo personas: Managed Login v2 on a prefix domain, password only, a pre-token trigger that removes the
+  self-service scope, and an in-subnet probe for the owner's check (see [Demo sign-in](#demo-sign-in)); two-year log
+  groups for every function and error alarms for all but the probe. The three Lambda code folders are props
   (`migrateCodeDir`, `chatCodeDir`, `dataMcpCodeDir`), so tests synth with a temporary folder.
 
 The CDK CLI's telemetry and usage reporting are off: `cdk.json` sets `"cli-telemetry": false`, and every `cdk`
@@ -126,8 +131,9 @@ flowchart LR
   chat -->|"443; InvokeModel granted only<br/>with -c bedrockEnabled=true"| br
   chat -->|"443, OTLP traces"| xr
   mcp -->|"443, OTLP traces"| xr
-  chat -->|"IPv6, GetParameters on its 4 names"| ssm["SSM Parameter Store<br/>dual-stack endpoint"]
-  mcp -->|"IPv6, GetParameters on its 3 names"| ssm
+  chat -->|"IPv6, GetSecretValue on its 5 secrets"| sm["AWS Secrets Manager<br/>dual-stack endpoint"]
+  mcp -->|"IPv6, GetSecretValue on its 3 secrets"| sm
+  chat -->|"IPv6, AI_PROVIDER=claude-api"| claude["Claude API<br/>claude-haiku-5-5"]
   br --> bedrock["Amazon Bedrock<br/>us.anthropic.claude-haiku-5-5"]
   xr --> xray["X-Ray, Transaction Search"]
 ```
@@ -137,64 +143,112 @@ What `src/demo-stack.ts` adds (names from `src/names.ts`):
 - **Chat Lambda in the VPC** (`capstone-demo-chat-api`): the egress subnets, IPv6 for dual-stack, its own security
   group (IPv4 and IPv6 out). Timeout 150 s, past the turn's own deadline (`MODEL_TIMEOUT_MS=120000`), so the service
   ends and records a slow turn, not Lambda. Real settings replace spec 013's placeholders: `DATABASE_URL` (database
-  `demo`, TLS `verify-full`, no login: each service puts its own in), the password files for `chat_wrtr_lgn`,
-  `fin_rdr_lgn` and `chat_fin_orc_lgn` (`CHAT_FIN_ORCHESTRATOR_PASSWORD_FILE`, the unit of work's login, through which
-  `POST /actions` writes a Form's action since #222 T041; the fin writer's file was dropped then),
-  `INTERNAL_CONTEXT_SECRET_FILE`, `DATA_MCP_URL` (the data-mcp URL plus `mcp`),
-  `DATA_MCP_AUTH=aws_iam`, `MODEL_PROVIDER=bedrock`, `BEDROCK_MODEL_ID=us.anthropic.claude-haiku-5-5`, the X-Ray
-  traces endpoint and `SSM_SECRET_FILES`. Its own Function URL stays `AWS_IAM` with `RESPONSE_STREAM`, behind
-  CloudFront's OAC.
+  `demo`, TLS `verify-full`, no login: each service puts its own in), `SECRET_SOURCE=aws-secrets-manager` and five
+  secret-name settings (`CHAT_SECRETS` in `src/demo-stack.ts`): the passwords of `chat_wrtr_lgn`, `fin_rdr_lgn` and
+  `chat_fin_orc_lgn` (`CHAT_FIN_ORCHESTRATOR_PASSWORD_SECRET`, the unit of work's login, through which
+  `POST /actions` writes a Form's action since #222 T041; the fin writer's was dropped then),
+  `INTERNAL_CONTEXT_CURRENT_SECRET` and `ANTHROPIC_API_KEY_SECRET`; `DATA_MCP_URL` (the data-mcp URL plus `mcp`),
+  `DATA_MCP_AUTH=aws_iam`, `AI_PROVIDER=claude-api` and `AI_MODEL=claude-haiku-5-5` (the Claude API while Bedrock's
+  quotas are zero, #272), and the X-Ray traces endpoint. Its own Function URL stays `AWS_IAM` with
+  `RESPONSE_STREAM`, behind CloudFront's OAC.
 - **Data-mcp Lambda** (`capstone-demo-data-mcp`): `run.sh` under the same web adapter layer, Node.js 22 on arm64,
   active tracing, in the egress subnets with its own security group, timeout 30 s (one MCP request is one database
   read). Its Function URL is `BUFFERED` with `AWS_IAM` auth, and only chat is granted it (`grantInvokeUrl`, which
   gives `lambda:InvokeFunctionUrl` and `lambda:InvokeFunction`); chat signs each call with SigV4 for service
-  `lambda`. Settings: `DATABASE_URL` as chat's, `FIN_READER_PASSWORD_FILE`, `INTERNAL_CONTEXT_SECRET_FILE`,
-  `INTERNAL_CONTEXT_PREVIOUS_SECRET_FILE`, the X-Ray traces endpoint and `SSM_SECRET_FILES`. Its log group and error
-  alarm come from the same helpers as the others. Output: `DataMcpFunctionName`.
+  `lambda`. Settings: `DATABASE_URL` as chat's, `SECRET_SOURCE=aws-secrets-manager` and three secret-name settings
+  (`DATA_MCP_SECRETS`): `FIN_READER_PASSWORD_SECRET`, `INTERNAL_CONTEXT_CURRENT_SECRET` and
+  `INTERNAL_CONTEXT_PREVIOUS_SECRET`; and the X-Ray traces endpoint. Its log group and error alarm come from the same
+  helpers as the others. Output: `DataMcpFunctionName`.
 - **Two interface endpoints** (`bedrock-runtime` and `xray`): private DNS on, in the egress subnet of `us-east-1a`
   only, behind an endpoint security group that takes 443 only from the chat and data-mcp groups (`open: false`).
   Private DNS makes the usual host names resolve to the endpoints, so the code keeps its usual endpoints. A zone
   outage in `us-east-1a` takes chat's model and trace calls with it, which the demo accepts.
 - **Database ingress:** 5432 from the chat and data-mcp security groups, beside the migration job's rule.
-- **Secrets by name:** each function's role may `ssm:GetParameters` on exactly the parameters it reads, and no
-  path. Chat: `/capstone/demo/secrets/demo/{chat_wrtr_lgn,fin_rdr_lgn,chat_fin_orc_lgn}` and
-  `/capstone/demo/context/current`. Data-mcp: `/capstone/demo/secrets/demo/fin_rdr_lgn` and
-  `/capstone/demo/context/{current,previous}`. Each login's parameter is named by the login without its tenant.
-  `SSM_SECRET_FILES` is a JSON map from each of those names to its file under `/tmp/secrets` (for example
-  `/capstone/demo/context/current` to `/tmp/secrets/context/current`); `materializeSsmFiles()` in
-  `platform-shared-postgres` fetches them in one call at cold start. A path grant is left out because
-  `GetParametersByPath` is not authorized against the parameters it returns, and the path also holds the admin and
-  migrator passwords. The migration job keeps its path grant.
+- **Secrets by name:** each function's role may read exactly the Secrets Manager secrets it names, and no other; see
+  [Secrets in AWS Secrets Manager](#secrets-in-aws-secrets-manager).
 - **Bedrock behind a CDK context flag:** `bedrock:InvokeModel` on the inference profile
   `us.anthropic.claude-haiku-5-5` and the foundation model `anthropic.claude-haiku-5-5` in `us-east-1`, `us-east-2`
   and `us-west-2` is granted to chat only when the stack is synthesized with `-c bedrockEnabled=true`
-  (`BEDROCK_ENABLED_CONTEXT`). The default is off: the service still starts and `/health` passes, and a turn fails
-  as `model_error` at its first model call. Nothing passes the flag today (`package.json` scripts, `cdk.json` and
-  `deploy.yml` do not set it), so a deploy from `deploy.yml` has Bedrock off until the spend cap (#164) and login
-  (#93) land.
+  (`BEDROCK_ENABLED_CONTEXT`). The default is off. Nothing passes the flag today (`package.json` scripts, `cdk.json`
+  and `deploy.yml` do not set it), so a deploy from `deploy.yml` has Bedrock off until the spend cap (#164) and
+  login (#93) land. Since #272 the chat function runs on the Claude API (`AI_PROVIDER=claude-api`) whatever the
+  flag says, so a Bedrock turn needs the flag and `AI_PROVIDER=bedrock` too.
 
-The only way out of the VPC is IPv6 through the egress-only gateway, so chat's call to the data-mcp Function URL and
-both functions' SSM reads go out over IPv6, as the migration job's SSM reads do today. The X-Ray endpoint carrying
-OTLP traces (`/v1/traces`) is checked live after the deploy: the CloudWatch OTLP page documents private
-connectivity for metrics only (ADR 0068).
+The only way out of the VPC is IPv6 through the egress-only gateway, so chat's calls to the data-mcp Function URL and
+to the Claude API, and every function's Secrets Manager reads, go out over IPv6. The Claude API answered over IPv6 in
+#272's probe. That Secrets Manager's dual-stack endpoint answers from these subnets is one of P6's checks, not yet
+run (see [Owner steps](#owner-steps-before-spec-012-merges)). The X-Ray endpoint carrying OTLP traces (`/v1/traces`)
+is checked live after the deploy: the CloudWatch OTLP page documents private connectivity for metrics only
+(ADR 0068).
+
+### Secrets in AWS Secrets Manager
+
+**Status: synthesized and unit-tested on #272's branch, not deployed.** Decision:
+[ADR 0089](../../docs/adr/0089-secrets-off-the-file-system.md) item 7. Each function reads its secrets at run time
+through the secret source (`SECRET_SOURCE=aws-secrets-manager`, `SECRET_SOURCE_KEY`), which calls `GetSecretValue`
+on the SDK's dual-stack endpoint and keeps each value in memory for up to 5 minutes. No secret value is in the
+template, a setting or a file. The stack declares every secret, under `capstone/demo/` (`src/names.ts`):
+
+| Secret | Value | Read by |
+|---|---|---|
+| `capstone/demo/postgres/admin` | generated | the migration job (`ADMIN_PASSWORD_SECRET`); RDS takes it as the master password |
+| `capstone/demo/postgres/demo_<login>`, one for each of the six tenant logins (`db_mgrtr_lgn`, `audit_rdr_lgn`, `chat_wrtr_lgn`, `fin_rdr_lgn`, `fin_wrtr_lgn`, `chat_fin_orc_lgn`) | generated | the migration job, all six, since it sets every login's password (`MIGRATE_SECRETS`); chat, its three logins; data-mcp, `fin_rdr_lgn` |
+| `capstone/demo/context/current` | generated | chat (signs) and data-mcp (checks) |
+| `capstone/demo/context/previous` | generated | data-mcp (still accepted while the key rotates) |
+| `capstone/demo/anthropic-api-key` | created empty; the owner pastes the key in the Secrets Manager console | chat (`ANTHROPIC_API_KEY_SECRET`) |
+
+- **Generated values:** Secrets Manager makes each one when the secret is created: 32 letters and digits. No
+  punctuation, so a password needs no escaping in a URL or in SQL, and 32 characters meet the context key's 32-byte
+  minimum.
+- **The Claude key:** the stack sets no generated value on it (CDK would add one by default), so the secret starts
+  empty and no later deploy replaces the key the owner pasted.
+- **Kept:** every secret has `DeletionPolicy: Retain`, like the database the passwords open.
+- **Grants:** CDK's `grantRead` on each secret, to the functions that name it and no other
+  (`secretsmanager:GetSecretValue` and `DescribeSecret`). The settings and grants come from one table per function
+  (`MIGRATE_SECRETS`, `CHAT_SECRETS`, `DATA_MCP_SECRETS`), which the tests read too.
+- **The RDS master password:** `Credentials.fromPassword('postgres', <admin secret>.secretValue)`, which puts a
+  dynamic reference (`{{resolve:secretsmanager:...}}`) in the template; CloudFormation reads the value at deploy
+  time. The secret holds the password alone, not JSON, because the secret source returns a secret's whole text.
+- **Gone:** the SSM parameters' settings (`SSM_SECRET_FILES`, `SSM_PARAMETER_PREFIX`), every `*_FILE` setting, the
+  SSM grants, the files under `/tmp/secrets`, and `tools-infra:init-secrets`.
+- **Cost:** 10 secrets at $0.40 a month ($4.00), plus $0.05 per 10,000 API calls
+  ([pricing](https://aws.amazon.com/secrets-manager/pricing/)), to be confirmed before the first deploy (P6).
 
 ### Budget ceiling: $50 a month
 
 `verify-guardrails` checks for a monthly COST budget of at most `BUDGET_CEILING_USD` (50, `src/verify-guardrails.ts`;
 spec 013 used 20); the account's monthly budget is $50. Fixed cost is about $28.42: $13.82 for the spec 013
 skeleton plus 2 x $7.30 for the two endpoints in one zone. That leaves about $21.58 for usage, mostly model tokens.
-With Bedrock on and no spend cap, the worst case is about $92.66 a day, which is why the flag above stays off.
+With Bedrock on and no spend cap, the worst case is about $92.66 a day, which is why the flag above stays off. #272's
+ten Secrets Manager secrets add about $4.00 a month plus calls (above), about $32.42 fixed, to be confirmed before the
+first deploy with them. Spec 014's sign-in adds cents at most: Cognito Essentials is free for the first 10,000
+monthly active users, the certificate and alias queries to CloudFront are free, SNI has no charge, and the pre-token
+trigger and the probe are small functions that run once per sign-in and by hand (two more log groups, one more alarm)
+([ADR 0091](../../docs/adr/0091-demo-domain-and-cognito-sign-in.md)).
 Arithmetic and sources: [ADR 0068](../../docs/adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) item 7
 and Consequences.
 
 ### Owner steps before spec 012 merges
 
-None of these runs in Phase 7; the owner runs them by hand.
+None of these runs in Phase 7 or from an agent; the owner runs them by hand. Steps 1, 2 and 6 come with #272's
+Secrets Manager change; nothing in them has run live yet.
 
-1. Run `pnpm nx run tools-infra:init-secrets` to create `/capstone/demo/context/current` and
-   `/capstone/demo/context/previous`. Without them both functions fail at cold start, and the post-deploy smoke test
-   fails on `/api/chat/health`.
-2. Recreate the demo tenant's database with spec 012's login names and migrations (#254). The first deploy after
+1. Before the first deploy with #272's change, P6's checks:
+   1. Secrets Manager's dual-stack endpoint answers from the IPv6-only egress subnets. Without it every function
+      fails at its first secret read.
+   2. The price: 10 secrets at $0.40 a month ($4.00), plus $0.05 per 10,000 API calls
+      ([pricing](https://aws.amazon.com/secrets-manager/pricing/)).
+   3. The template: run `pnpm nx run tools-infra:synth` and check that the template in `dist/tools/infra/cdk.out`
+      holds no secret value.
+2. After that first deploy:
+   1. Paste the Claude API key into `capstone/demo/anthropic-api-key` in the Secrets Manager console. Until then a
+      chat turn fails at its first model call; no later deploy replaces the key.
+   2. The RDS master password is now the value of `capstone/demo/postgres/admin`: CloudFormation updates it in place
+      on that deploy.
+   3. The existing logins keep their old passwords from SSM, since bootstrap never changes an existing login's
+      password (`libs/platform/shared/postgres/src/bootstrap.ts:229`). Step 3's `recreate` drops and re-creates
+      them with the new secrets' values; until then the services cannot sign in.
+3. Recreate the demo tenant's database with spec 012's login names and migrations (#254). The first deploy after
    the merge deploys the migration Lambda, then stops at "Install the demo tenant's database": the database still
    holds the old logins and the old migration history. Then, before go-live (2026-12-01) only:
    1. `pnpm aws:check`
@@ -207,21 +261,24 @@ None of these runs in Phase 7; the owner runs them by hand.
    The job refuses `recreate` from go-live (`GO_LIVE_DATE`), and `deploy.yml` never calls it (ADR 0064 item 6). The
    four pre-012 group roles (`db_migrator`, `audit_reader`, `fin_reader`, `fin_writer`) stay on the server, holding
    no rights, until #256.
-3. Enable Bedrock model access for Claude Haiku 5.5 (the Anthropic first-use form) once AWS finishes verifying the
+4. Enable Bedrock model access for Claude Haiku 5.5 (the Anthropic first-use form) once AWS finishes verifying the
    account, and make the first call, which also creates the Marketplace subscription.
-4. After the merge deploys, check one turn's trace in CloudWatch Transaction Search, which also shows whether the
+5. After the merge deploys, check one turn's trace in CloudWatch Transaction Search, which also shows whether the
    X-Ray endpoint carries `/v1/traces`.
+6. Once the logins match (step 3), the owner may delete the old SSM parameters under `/capstone/demo/secrets` and
+   `/capstone/demo/context`; nothing reads them any more.
 
 The $50 monthly budget is already in place (owner, 2026-11-15).
 
 ### Rotating the context secret
 
-The chat service signs each MCP call's context with `/capstone/demo/context/current`; the data-mcp service accepts
-a signature made with `current` or `previous`. Both read the files only at cold start, and a configuration update
-makes Lambda start new instances, which fetch them again. No command does this; the owner runs these steps:
+The chat service signs each MCP call's context with the secret `capstone/demo/context/current`; the data-mcp
+service accepts a signature made with `current` or `previous`. Both read the keys through the secret source, which
+keeps a value for up to 5 minutes; a configuration update makes Lambda start new instances, which read them again. No
+command does this; the owner runs these steps:
 
-1. Put a new key into `previous`: 32 random bytes in base64url, as `init-secrets` makes them. Chat still signs with
-   the old `current`, so nothing changes yet.
+1. Put a new key into `previous`: 32 letters and digits, as the stack generates them. Chat still signs with the old
+   `current`, so nothing changes yet.
 2. Update the data-mcp function's configuration (`capstone-demo-data-mcp`) and wait for the update to finish. Every
    data-mcp instance now accepts the old key and the new one.
 3. Swap the slots: the new key into `current`, the old key into `previous`. A chat instance that starts cold from
@@ -237,10 +294,10 @@ Example AWS CLI commands for these steps (examples only, not a tested script; no
 variables only pass it on):
 
 ```bash
-p=/capstone/demo/context
-put() { aws ssm put-parameter --name "$p/$1" --type SecureString --key-id alias/aws/ssm --overwrite --value "$2" > /dev/null; }
-old="$(aws ssm get-parameter --name "$p/current" --with-decryption --query Parameter.Value --output text)"
-new="$(node -e "process.stdout.write(require('node:crypto').randomBytes(32).toString('base64url'))")"
+p=capstone/demo/context
+put() { aws secretsmanager put-secret-value --secret-id "$p/$1" --secret-string "$2" > /dev/null; }
+old="$(aws secretsmanager get-secret-value --secret-id "$p/current" --query SecretString --output text)"
+new="$(aws secretsmanager get-random-password --password-length 32 --exclude-punctuation --query RandomPassword --output text)"
 # 1. The new key into previous
 put previous "$new"
 # 2. data-mcp accepts both: any configuration change starts new instances
@@ -258,6 +315,198 @@ aws lambda wait function-updated --function-name capstone-demo-chat-api
 The stack sets no description on either function, so the one these commands set is harmless drift: CloudFormation
 compares against its own last template, and leaves it until a later deploy changes that function.
 
+## Demo sign-in
+
+**Status: synthesized and unit-tested, not deployed.** Spec 014's Cognito infrastructure step (after Phase 2, before
+Phase 3) changed `src/demo-stack.ts`; it deploys in the owner's live check below (T008a). Decision:
+[ADR 0091](../../docs/adr/0091-demo-domain-and-cognito-sign-in.md).
+
+Plain-words primer (how the pieces fit, one-time setup versus every deploy, where to see each in the console):
+[Demo sign-in](../../docs/architecture/demo-sign-in.md).
+
+[Edit in Mermaid Chart](https://mermaid.ai/app/projects/e2e18107-db9e-4528-aeab-20b68ea8975f/diagrams/a4cf7f7d-7dce-4756-98f7-fc99b351af73/version/v0.1/edit)
+
+```mermaid
+---
+title: "[Cloud - Identity] Demo sign-in infrastructure · spec-014"
+---
+flowchart LR
+  user["Visitor browser"]
+  subgraph dns["Route 53 zone <demo-root-domain> (made by hand)"]
+    alias["demo A and AAAA alias records"]
+  end
+  subgraph edge["CloudFront distribution"]
+    cf["<demo-domain><br/>ACM certificate, DNS validated"]
+  end
+  s3["S3 host page /capstone"]
+  subgraph cognito["Cognito user pool capstone-demo-users, Essentials"]
+    ml["Managed Login v2<br/>capstone-demo-users.auth.us-east-1.amazoncognito.com"]
+    client["web client: ALLOW_USER_AUTH and refresh,<br/>password only, scope openid,<br/>return URL <demo-domain>/capstone"]
+    trig["pre-token trigger V2_0<br/>removes aws.cognito.signin.user.admin"]
+    idp["cognito-idp.us-east-1.amazonaws.com<br/>JWKS"]
+  end
+  subgraph vpc["VPC egress subnets, IPv6 out only"]
+    chat["chat function<br/>AUTH_MODE=cognito"]
+    probe["probe function<br/>own group, same egress"]
+  end
+  user -->|"1. open the site"| alias
+  alias --> cf
+  cf -->|"/capstone*"| s3
+  user -->|"2. authorize with PKCE"| ml
+  ml --> client
+  client -->|"every token"| trig
+  ml -->|"3. back to /capstone with a code"| user
+  cf -->|"4. /api/chat/session via OAC"| chat
+  chat -->|"5. IPv6: /oauth2/token (Phase 3)"| ml
+  chat -->|"6. IPv6: signing keys (Phase 3)"| idp
+  probe -.->|"T008a"| ml
+  probe -.->|"T008a"| idp
+```
+
+What `src/demo-stack.ts` adds (names from `src/names.ts`):
+
+- **The demo domain:** `https://<demo-domain>` (`DEMO_URL`). The Route 53 zone `<demo-root-domain>`
+  (`DEMO_ZONE_ID`) was made by hand on 2026-11-24, outside CDK, so it outlives the stack; the stack only looks it up
+  by id and name (`HostedZone.fromHostedZoneAttributes`), which needs no AWS call at synth. One ACM certificate for
+  `<demo-domain>`, DNS-validated in that zone; the distribution answers on that name with it (SNI); A and AAAA
+  alias records point the name at the distribution. `CloudFrontUrl` is now `https://<demo-domain>`, so
+  `deploy.yml` and `tools-deploy` use it unchanged; the `*.cloudfront.net` address still serves the site.
+- **The user pool** (`capstone-demo-users`, kept): admin-only creation, account recovery `admin_only` (no
+  forgot-password), feature plan Essentials, password as the only first factor. The sign-in attributes keep their
+  live value (username, with email as an alias), so the Cognito username stays the persona's login.
+- **The pre-token trigger** (`capstone-demo-cognito-pre-token`, `src/pre-token-handler.ts`): inline code, Node.js 22
+  on arm64, 128 MB, 5 s, outside the VPC, no settings, no grant, no logging of the event. With event version `V2_0`
+  it removes `aws.cognito.signin.user.admin` from every access token, so no signed-in user can change a password or
+  an attribute with their own token. If it fails, Cognito issues no token (fail closed); its error alarm says so.
+- **The web client** (`capstone-demo-web-client`, kept): `ALLOW_USER_AUTH` (choice-based sign-in) and
+  `ALLOW_REFRESH_TOKEN_AUTH`, the code flow, scope `openid` only, no secret, user-existence errors hidden, access and
+  ID tokens 60 minutes (`ACCESS_TOKEN_MINUTES`), and one return URL for sign-in and sign-out,
+  `https://<demo-domain>/capstone` (`SIGN_IN_RETURN_URL`). A fixed address keeps the client off the
+  distribution, so the template has no cycle (a unit test checks).
+- **Managed Login v2** on the prefix domain `capstone-demo-users` (`COGNITO_DOMAIN_PREFIX`), with a branding style
+  for the web client in Cognito's own look.
+- **The chat function's sign-in settings:** `AUTH_MODE=cognito` (`DEMO_AUTH_KIND`), `COGNITO_USER_POOL_ID`,
+  `COGNITO_CLIENT_ID`, `COGNITO_REGION`, `COGNITO_DOMAIN` and `COGNITO_REDIRECT_URI`. The chat code reads them from
+  Phase 3.
+- **Outputs:** `CognitoUserPoolDomain` (the Managed Login base URL) and `HostAuth`, the registry's `auth` value
+  (`{ kind: "cognito", settings: { domain, clientId, redirectUri, logoutUri } }`), which `release-s3` copies into
+  `registry.json` from Phase 4.
+- **The probe** (`capstone-demo-cognito-probe`, `src/cognito-probe-handler.ts`): inline code in the chat function's
+  egress subnets with IPv6 out, its own security group (the chat group's way out, no way in), no secret, no grant,
+  no alarm. It requests the Managed Login token endpoint (`POST`, empty body), the pool's JWKS and Secrets Manager's
+  endpoint (`PROBE_TARGETS`, built by the stack) and returns, for each, the addresses DNS gave, the HTTP status or the
+  error code, and the time. It never throws. It stays as a diagnostic for later VPC changes; idle, it costs nothing.
+- **Personas:** `provision-demo-users` (see [Commands](#commands)) creates `avery.collins`, `jordan.patel` and
+  `riley.morgan` (`DEMO_PERSONA_LOGINS`) with permanent random passwords, printed once to the owner's terminal and
+  stored by the owner in a password manager; no file, setting or template holds them (ADR 0089).
+
+### Owner check before Phase 3 (T008a)
+
+Passed on 2026-11-25 against `b2b2fab`:
+[results on #307](https://github.com/jbarker4682/capstone/issues/307#issuecomment-7173956402).
+
+Run from the repo root in your own terminal, signed in with the `capstone-demo` profile. Paste every output marked
+"paste" into the chat; Claude writes the #265 comment from it. Never paste a password or a token. If a check fails,
+stop: nothing else is enabled, and Phase 3 waits for your decision.
+
+1. Sign-in and delegation:
+   ```bash
+   export AWS_PROFILE=capstone-demo AWS_REGION=us-east-1
+   pnpm aws:check
+   dig +short NS <demo-root-domain>
+   ```
+   Pass: `aws-check` passes, and `dig` prints the four name servers `ns-1351.awsdns-40.org`,
+   `ns-1005.awsdns-61.net`, `ns-177.awsdns-22.com`, `ns-1980.awsdns-55.co.uk`. Without them the certificate never
+   validates; fix them at the registrar (Porkbun) first.
+2. Only if you answered yes to the plan's Q1: [Owner steps](#owner-steps-before-spec-012-merges) step 1 (#272's checks
+   1.2 and 1.3 before the deploy; 1.1 is the probe's Secrets Manager line in step 6).
+3. Look at the change before deploying:
+   ```bash
+   pnpm nx run tools-infra:synth --skip-nx-cache
+   (cd tools/infra && pnpm exec cdk diff CapstoneDemoStack --no-version-reporting --no-notices)
+   ```
+   Pass: the diff replaces neither `UserPool` nor `UserPool/WebClient`, and adds the domain, branding, trigger,
+   certificate, records and probe.
+4. Deploy (15 to 40 minutes; the certificate and the distribution update take longest):
+   ```bash
+   pnpm nx run tools-infra:deploy
+   ```
+5. Read the outputs and check the site:
+   ```bash
+   out() { aws cloudformation describe-stacks --stack-name CapstoneDemoStack --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text; }
+   POOL=$(out CognitoUserPoolId); CLIENT=$(out CognitoUserPoolClientId); DOMAIN=$(out CognitoUserPoolDomain)
+   REDIRECT=https://<demo-domain>/capstone
+   echo "$POOL $CLIENT $DOMAIN"; out CloudFrontUrl; out HostAuth
+   curl -sS -o /dev/null -w '%{http_code}\n' "$REDIRECT"
+   ```
+   Paste. Pass: `CloudFrontUrl` is `https://<demo-domain>` and the page answers 200.
+6. Probe from the chat subnets:
+   ```bash
+   aws lambda invoke --function-name capstone-demo-cognito-probe --cli-read-timeout 60 /dev/stdout
+   ```
+   Paste. Pass: all three targets show a `status` (the token endpoint a 4xx, the JWKS 200, Secrets Manager any
+   status), and the `addresses` include IPv6 ones. An `error` (a timeout or a DNS error) on the token endpoint or the
+   JWKS fails T008a; one on Secrets Manager fails Q1's #272 check only.
+7. Only if you answered yes to Q1: [Owner steps](#owner-steps-before-spec-012-merges) step 3 (`recreate`), then step 6
+   (the old SSM parameters) when you choose. Leave `capstone/demo/anthropic-api-key` empty (Q1).
+8. Create the personas. Each password appears once; store it in your password manager, then clear the terminal:
+   ```bash
+   pnpm nx run tools-infra:provision-demo-users -- --user-pool-id "$POOL"
+   clear
+   ```
+   Each line reads `created <login> <password>` or `kept <login>`. Paste only the login names with `created` or
+   `kept`, never a password.
+9. Sign in on Managed Login as each persona (repeat for `avery.collins`, `jordan.patel`, `riley.morgan`):
+   ```bash
+   VERIFIER=$(openssl rand -hex 32)
+   CHALLENGE=$(printf %s "$VERIFIER" | openssl dgst -sha256 -binary | openssl base64 -A | tr '+/' '-_' | tr -d '=')
+   echo "$DOMAIN/oauth2/authorize?response_type=code&client_id=$CLIENT&redirect_uri=$REDIRECT&scope=openid&code_challenge_method=S256&code_challenge=$CHALLENGE&state=t008a"
+   ```
+   Open the printed address. Check that the page has no "Sign up" link and no "Forgot your password?" link, then sign
+   in. The browser lands on `https://<demo-domain>/capstone?code=...&state=t008a`. Copy the `code` value, then
+   paste the code into this line and run it with the `curl` block within a few minutes: a code works once and expires
+   soon after sign-in.
+   ```bash
+   CODE='<paste the code value here>'
+   curl -sS -X POST "$DOMAIN/oauth2/token" -H 'Content-Type: application/x-www-form-urlencoded' \
+     --data-urlencode grant_type=authorization_code --data-urlencode "client_id=$CLIENT" --data-urlencode "code=$CODE" \
+     --data-urlencode "redirect_uri=$REDIRECT" --data-urlencode "code_verifier=$VERIFIER" \
+   | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const t=JSON.parse(s);if(!t.access_token){console.log(t);return;}const c=JSON.parse(Buffer.from(t.access_token.split(".")[1],"base64url"));console.log({username:c.username,scope:c.scope,token_use:c.token_use,client_id:c.client_id,minutes:(c.exp-c.iat)/60})})'
+   ```
+   Paste. Pass: `username` is the persona's login, `scope` is `openid` with no `aws.cognito.signin.user.admin`,
+   `token_use` is `access`, `client_id` is `$CLIENT`, `minutes` is 60. Then open
+   `$DOMAIN/logout?client_id=$CLIENT&logout_uri=$REDIRECT` to end the Managed Login session before the next persona.
+10. Password change refused, on a throwaway user (its password is random and never shown):
+    ```bash
+    PW="$(openssl rand -base64 18)Aa1!"
+    aws cognito-idp admin-create-user --user-pool-id "$POOL" --username t008a.probe --message-action SUPPRESS > /dev/null
+    aws cognito-idp admin-set-user-password --user-pool-id "$POOL" --username t008a.probe --password "$PW" --permanent
+    TOKEN=$(aws cognito-idp initiate-auth --client-id "$CLIENT" --auth-flow USER_AUTH \
+      --auth-parameters "USERNAME=t008a.probe,PREFERRED_CHALLENGE=PASSWORD,PASSWORD=$PW" \
+      --query AuthenticationResult.AccessToken --output text)
+    node -e 'const c=JSON.parse(Buffer.from(process.argv[1].split(".")[1],"base64url"));console.log({username:c.username,scope:c.scope})' "$TOKEN"
+    aws cognito-idp change-password --access-token "$TOKEN" --previous-password "$PW" --proposed-password "${PW}9"
+    aws cognito-idp get-user --access-token "$TOKEN" --query Username
+    ```
+    Paste (never `$PW` or `$TOKEN`). Pass: the token has no `scope` claim at all (the pre-token trigger removes
+    `aws.cognito.signin.user.admin`, the only scope an SDK sign-in gets), and both `change-password` and `get-user`
+    fail with `NotAuthorizedException` ("Invalid Access Token"). If `initiate-auth` prints `None` (Cognito answered with a challenge instead of tokens), run it again with
+    `--query ChallengeName`, paste that, and Claude gives the matching `respond-to-auth-challenge` command.
+11. Sign-up and forgot-password refused:
+    ```bash
+    aws cognito-idp sign-up --client-id "$CLIENT" --username t008a.signup --password "$PW"
+    aws cognito-idp forgot-password --client-id "$CLIENT" --username t008a.probe
+    aws cognito-idp list-users --user-pool-id "$POOL" --query 'Users[].Username'
+    ```
+    Paste. Pass: both commands fail, and the list holds the three personas and `t008a.probe` only.
+12. Clean up:
+    ```bash
+    aws cognito-idp admin-delete-user --user-pool-id "$POOL" --username t008a.probe
+    unset PW TOKEN CODE VERIFIER CHALLENGE
+    ```
+
+The 5-attempt lockout check stays in T021, on a throwaway user.
+
 ## Commands
 
 | Target | What it does | Who runs it |
@@ -265,10 +514,10 @@ compares against its own last template, and leaves it until a later deploy chang
 | `synth` | builds the three Lambda apps (migration job, chat, data-mcp), then `cdk synth` (no AWS call) | anyone |
 | `bootstrap` | `cdk bootstrap aws://<aws-account-id>/us-east-1` | owner, once |
 | `deploy-oidc` | deploys `CapstoneGithubOidcStack`, then sets its stack policy | owner, once |
-| `init-secrets` | builds the migration job, runs its `secrets-init --tenant demo` into a mode-0700 temp folder, puts each file in SSM (`SecureString`, never overwriting), then puts the context secret's two slots `/capstone/demo/context/current` and `/previous` (32 random bytes each, base64url); prints names and created/kept only, never a value | owner, once (again before spec 012's deploy, for the context slots) |
 | `verify-guardrails` | checks a monthly COST budget of at most $50 and an anomaly alert of at most $5 on a monitor exist; creates nothing | owner, deploy workflow |
 | `deploy` | builds the three Lambda apps, then `cdk deploy CapstoneDemoStack`, outputs to `dist/tools/infra/cdk-outputs.json` | deploy workflow |
 | `invoke-migrate -- --command <c> --tenant <t>` | runs one migration command on the deployed Lambda; fails on a function error | deploy workflow (`install`, `seed`); owner (`reset`, and `recreate` before go-live) |
+| `provision-demo-users -- --user-pool-id <id> [--rotate]` | creates each missing demo persona in the Cognito pool (`AdminCreateUser`, no invitation) with a permanent random password (24 characters, upper and lower case, a digit and one of `-_.!`), printed once (`created <login> <password>`); keeps one that exists (`kept <login>`) unless `--rotate` sets a new password (`rotated <login> <password>`); writes no file | owner (T008a step 8) |
 | `aws-check [--profile <p>]` (root: `pnpm aws:check`) | checks, one line each, that the AWS CLI and `uvx` are installed, that the profile (default `capstone-demo`) is signed in to account `<aws-account-id>`, and that the `aws-mcp` server answers through its proxy started `--read-only`; each failure names its fix (for example `aws login --profile <p>`); reads only | owner, agents, before AWS work |
 
 `aws-check` (`src/aws-check.ts`, wired in `src/cli.ts`, spec 012 Phase 7 P0) prints four lines in order and exits 0
@@ -280,8 +529,14 @@ so a CLI sign-in that works means the proxy's does too. It passes `--profile` to
 transport hands a child process only a few default variables, so a developer's `AWS_MCP_PROXY_PROFILES` does not reach
 it.
 
-`init-secrets` reports a failed put by the error's name only: AWS's message is dropped, since nothing documents that
-it never repeats the value sent.
+`provision-demo-users` (`src/provision-demo-users.ts`, wired in `src/cli.ts`) checks `--user-pool-id` before any AWS
+call, lists the pool's users once (`ListUsers`), and touches only the logins in `DEMO_PERSONA_LOGINS`. The probe has
+no target: the owner invokes it with the AWS CLI,
+`aws lambda invoke --function-name capstone-demo-cognito-probe --cli-read-timeout 60 /dev/stdout` (T008a step 6).
+
+No command creates a secret: the demo stack declares every one, and Secrets Manager generates the values
+([Secrets in AWS Secrets Manager](#secrets-in-aws-secrets-manager)). `init-secrets`, which put them in SSM, was
+removed in #272.
 
 ## CI base and flaky tasks
 
@@ -382,15 +637,36 @@ Decisions: [ADR 0062](../../docs/adr/0062-aws-demo-hosting.md) (hosting),
   012 (expected values from `src/names.ts`): chat and data-mcp in the VPC with their timeouts (150 s, 30 s) and
   settings key by key; none of spec 013's placeholder settings left; the data-mcp URL `AWS_IAM` and `BUFFERED`, with
   chat its only caller; two interface endpoints in one zone with private DNS, reachable only from the two service
-  groups; three database ingress rules; each function's SSM grant exactly its own parameter names; the Bedrock
-  grant absent by default and, with `bedrockEnabled`, on chat only for the profile and model ARNs; the
-  `DataMcpFunctionName` output.
+  groups; three database ingress rules; the Bedrock grant absent by default and, with `bedrockEnabled`, on chat only
+  for the profile and model ARNs; the `DataMcpFunctionName` output. For #272, derived from the stack's own tables
+  (`MIGRATE_SECRETS`, `CHAT_SECRETS`, `DATA_MCP_SECRETS`): exactly the secrets the functions name are declared,
+  each retained; no secret has a `SecretString`; each generated one has the 32-character rule and the Claude key has
+  none; each function's `GetSecretValue` grant covers exactly its own secrets, and its settings name them with
+  `SECRET_SOURCE=aws-secrets-manager`; no SSM grant and no `*_FILE` or `SSM_*` setting; chat's `AI_PROVIDER` and
+  `AI_MODEL`; the master password as a Secrets Manager dynamic reference. For spec 014's sign-in (ADR 0091; expected
+  values from `src/names.ts` and the stack's exported constants): the pool's admin-only creation, `admin_only`
+  recovery, Essentials plan, password as the only first factor, unchanged sign-in attributes, and the `V2_0` trigger
+  with a Cognito-only invoke permission from this pool; the trigger's inline code, outside the VPC, with no settings
+  or grant; the client's flows (exactly `ALLOW_USER_AUTH` and `ALLOW_REFRESH_TOKEN_AUTH`), scope, return URLs and token
+  lifetimes; the v2 prefix domain and the client's branding style; the certificate, the distribution's alias and SNI,
+  the A and AAAA alias records, and no hosted zone created; the chat function's `AUTH_MODE` and Cognito settings, and
+  no `COGNITO_ISSUER`; `HostAuth`'s `kind` equal to `AUTH_MODE`; the probe's subnets, own security group with chat's
+  egress and no ingress, no grant, and its three targets; no CloudFormation cycle among `Ref`, `Fn::GetAtt` and
+  `DependsOn`; `CloudFrontUrl` equal to the demo URL.
+- **`pre-token-handler.unit.ts`, `cognito-probe-handler.unit.ts`:** each handler's inline source run in `node:vm` with
+  only the globals it needs. The trigger, for each user trigger source and generated values, removes only the
+  self-service scope and changes nothing else in the event; the probe, with stub DNS and `fetch`, reports a target's
+  addresses and status, a failed request's error code, a failed lookup's code without a request, and one line per
+  target in order, never throwing.
+- **`provision-demo-users.unit.ts`:** with an in-memory pool: each missing persona is created with a permanent
+  password printed once; an existing one is kept and its password never touched; `--rotate` sets a new one without
+  creating it again; the pool is listed once, first; each generated password has the length and the four classes, and
+  no two are equal; a missing `--user-pool-id` fails before any call.
 - **`aws-check.unit.ts`:** with fake probes: all four pass; a profile that is not signed in gets the
   `aws login --profile <p>` fix; another account names the expected one; a failed handshake shows its error and wait;
   a missing tool skips its check without calling the probe.
-- **`init-secrets.unit.ts`, `verify-guardrails.unit.ts`, `invoke-migrate.unit.ts`, `ci-base.unit.ts`:** the
-  commands with their AWS, git and GitHub calls replaced by fakes; `init-secrets` puts the two context slots last as
-  random base64url values and never prints one, and the budget amounts come from `BUDGET_CEILING_USD`.
+- **`verify-guardrails.unit.ts`, `invoke-migrate.unit.ts`, `ci-base.unit.ts`:** the commands with their AWS, git and
+  GitHub calls replaced by fakes; the budget amounts come from `BUDGET_CEILING_USD`.
 - **`verified-pr.unit.ts`:** with fake GitHub reads: verified, naming the run, only when a merged pull request into
   `main` has a head with the same tree and a passing `verify` that points at a workflow run; not verified without
   such a pull request, with another tree (the status is then never read), with a pending, failed, errored or missing
@@ -462,12 +738,14 @@ pnpm nx run tools-infra:synth
 ## Competencies
 
 Rows in [docs/competencies.md](../../docs/competencies.md) (each item below names its row and section; the register's overview diagram covers the
-whole system); diagrams in this README: the [overview diagram](#how-it-fits-together) and the [chat in the VPC diagram](#chat-in-the-vpc); decisions: ADRs
+whole system); diagrams in this README: the [overview diagram](#how-it-fits-together), the [chat in the VPC diagram](#chat-in-the-vpc) and the [demo sign-in diagram](#demo-sign-in); decisions: ADRs
 [0062](../../docs/adr/0062-aws-demo-hosting.md), [0064](../../docs/adr/0064-deploy-role-and-oidc-stack-protection.md),
 [0065](../../docs/adr/0065-github-actions-ci-and-cd.md),
 [0068](../../docs/adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md),
-[0084](../../docs/adr/0084-split-ci-sonar-gate-and-verified-merges.md) and
-[0085](../../docs/adr/0085-coverage-counts-code-with-logic.md).
+[0084](../../docs/adr/0084-split-ci-sonar-gate-and-verified-merges.md),
+[0085](../../docs/adr/0085-coverage-counts-code-with-logic.md),
+[0089](../../docs/adr/0089-secrets-off-the-file-system.md) and
+[0091](../../docs/adr/0091-demo-domain-and-cognito-sign-in.md).
 
 - Implemented:
   - Tests for the pre-commit hook (in a temporary git repo) and the CI workflows (parsed YAML): Built
@@ -517,16 +795,21 @@ whole system); diagrams in this README: the [overview diagram](#how-it-fits-toge
     [7. Observability](../../docs/competencies.md#7-observability) and "Amazon Bedrock as a second model provider
     behind ModelClient; Ollama stays for local runs" in [11. AI systems](../../docs/competencies.md#11-ai-systems), all
     12-1).
-  - Each function reads only its own SSM parameters, by name (`SSM_SECRET_FILES`), and the context secret has two
-    slots with a written rotation procedure: synthesized and unit-tested, not deployed ([chat in the VPC diagram](#chat-in-the-vpc);
-    rows "SSM SecureStrings materialized as password files at cold start" (Built) and "Signed internal context;
-    prompt-injection threat model" (12-1), both in [8. Security](../../docs/competencies.md#8-security), and the
-    Chat in the VPC row above).
-  - The chat function's parameter and password file for the chat and fin orchestrator (`chat_fin_orc_lgn`):
-    synthesized and unit-tested, not deployed; `init-secrets` puts it with the others ([chat in the VPC diagram](#chat-in-the-vpc);
+  - Every demo secret in AWS Secrets Manager, generated by Secrets Manager (the Claude key pasted by the owner) and
+    retained; each function reads only its own secrets, by name, through the secret source; the RDS master password
+    as a dynamic reference; the context key has two slots with a written rotation procedure; the chat function on
+    the Claude API: synthesized and unit-tested on #272's branch (commit 6), not deployed
+    ([chat in the VPC diagram](#chat-in-the-vpc); rows "Secrets read by name on AWS, so each service's role names
+    exactly its own secrets", "Secrets read through one injected secret source: Bitwarden locally, AWS Secrets
+    Manager on AWS, generated in memory for tests" and "Signed internal context; prompt-injection threat model", all
+    12-1 in [8. Security](../../docs/competencies.md#8-security); "One AI library: provider adapters declare their
+    models, chosen provider first; the Claude API as the demo's provider" in
+    [11. AI systems](../../docs/competencies.md#11-ai-systems), 12-1; and the Chat in the VPC row above).
+  - The chat function's secret for the chat and fin orchestrator's login (`chat_fin_orc_lgn`): synthesized and
+    unit-tested, not deployed; the stack generates it with the others ([chat in the VPC diagram](#chat-in-the-vpc);
     row "Atomic writes across domains, each under its own domain's writer group (unit of work)" in
-    [4. Data](../../docs/competencies.md#4-data), Built). Since #222 the chat function
-    gets no fin writer parameter or file: `POST /actions` writes only through the orchestrator.
+    [4. Data](../../docs/competencies.md#4-data), Built). Since #222 the chat function gets no fin writer secret:
+    `POST /actions` writes only through the orchestrator.
   - AWS cost ceiling of $50 a month checked by `verify-guardrails`, with the fixed-cost arithmetic in ADR 0068: Built
     (spec 012 Phase 7, #221); the account's budget is already $50 ([overview diagram](#how-it-fits-together); row "AWS
     cost ceiling (about $50 a month) with a Budgets alarm" in
@@ -541,7 +824,24 @@ whole system); diagrams in this README: the [overview diagram](#how-it-fits-toge
     ([overview diagram](#how-it-fits-together); row "One `verify` status from split CI jobs, SonarQube Cloud's gate
     deciding merges and deploys, deploys that skip already-verified files" in
     [5. Cloud, CI and CD](../../docs/competencies.md#5-cloud-ci-and-cd), Built).
+  - Demo sign-in infrastructure: the demo on `<demo-domain>` (ACM certificate, alias records in the hand-made
+    zone), Managed Login v2 on the prefix domain with a branding style, password-only choice-based sign-in, a `V2_0`
+    pre-token trigger that removes the self-service scope from every access token, `admin_only` recovery, the chat
+    function's `AUTH_MODE=cognito` and Cognito settings, the `HostAuth` output, `provision-demo-users` and the
+    in-subnet probe: synthesized and unit-tested (spec 014, the Cognito infrastructure step after Phase 2), deployed
+    and checked live by the owner (T008a, 2026-11-25: deploy, probe, personas, sign-in for each, password change,
+    sign-up and forgot-password refused) ([demo sign-in diagram](#demo-sign-in); row "Login as a predefined demo user
+    (Amazon Cognito)" in [8. Security](../../docs/competencies.md#8-security), 12-1).
+  - The chat service's sign-in on these settings (`AUTH_MODE=cognito`: the code exchange at the token endpoint, the
+    session cookie, deny by default, `GET /me`): Built (spec 014 Phase 3) ([demo sign-in diagram](#demo-sign-in); row
+    "Login as a predefined demo user (Amazon Cognito)" in [8. Security](../../docs/competencies.md#8-security), 12-1).
 - Planned:
+  - The host's sign-in (Phase 4): 12-1 ([demo sign-in diagram](#demo-sign-in); row "Login as a predefined demo user
+    (Amazon Cognito)" in [8. Security](../../docs/competencies.md#8-security), 12-1).
+  - Deploy #272's Secrets Manager change: P6's checks first, then the owner pastes the Claude key and runs
+    `recreate`, so the logins take the new passwords: 12-1 ([chat in the VPC diagram](#chat-in-the-vpc); row
+    "Secrets read by name on AWS, so each service's role names exactly its own secrets" in
+    [8. Security](../../docs/competencies.md#8-security), 12-1).
   - Deploy the spec 012 stack changes: after spec 012 merges, through `deploy.yml`, then the trace check in
     Transaction Search: 12-1 ([chat in the VPC diagram](#chat-in-the-vpc); rows "Chat in the VPC with Bedrock and
     X-Ray interface endpoints, a data-mcp Lambda only chat may call, secrets by name and a rotatable context key" in
@@ -577,9 +877,14 @@ whole system); diagrams in this README: the [overview diagram](#how-it-fits-toge
   `workflow_dispatch`, affected, CDK, OIDC, OAC, LWA, EGW, SSM Parameter Store, termination protection:** see [docs/glossary.md](../../docs/glossary.md).
 - **MCP server, MCP proxy, SigV4, `uvx`:** see [docs/glossary.md](../../docs/glossary.md).
 - **VPC, Lambda, Lambda Function URL, Lambda layer, RDS, Dual-stack, NAT gateway, Availability Zone, Cold start,
-  Interface VPC endpoint, SecureString, Amazon Bedrock, Inference profile, X-Ray, Transaction Search, OTLP, MCP
+  Interface VPC endpoint, Amazon Bedrock, Inference profile, X-Ray, Transaction Search, OTLP, MCP
   (Model Context Protocol), Signed internal context, CloudFormation:** see [docs/glossary.md](../../docs/glossary.md).
 - **Login, tenant login, tenant, orchestrator, unit of work:** see [docs/glossary.md](../../docs/glossary.md).
+- **AWS Secrets Manager, dynamic reference, dual-stack endpoint, secret source, secret-name setting, Claude API, AI
+  library (`AI_PROVIDER`, `AI_MODEL`):** see [docs/glossary.md](../../docs/glossary.md).
+- **P6's checks:** the live checks #272's plan sets before the first deploy with Secrets Manager: the dual-stack
+  endpoint from the subnets, the price, and a template with no secret value.
+- **`grantRead` (CDK):** the CDK call that lets one function's role read one secret.
 - **Security group:** a firewall attached to a resource in a VPC, listing which traffic may come in and go out; a
   rule can name another security group as the allowed source.
 - **Private DNS (on an interface endpoint):** the service's usual host name (`bedrock-runtime.us-east-1.amazonaws.com`)
@@ -618,3 +923,16 @@ whole system); diagrams in this README: the [overview diagram](#how-it-fits-toge
   check for each.
 - **Model spend cap:** a limit on what the public demo's model calls may cost (#164).
 - **Go-live, CONNECT grant, group role, migration job, trace ID:** see [docs/glossary.md](../../docs/glossary.md).
+- **Managed Login v2, branding style, pre-token-generation trigger, trigger source, self-service scope
+  (`aws.cognito.signin.user.admin`), choice-based sign-in (`ALLOW_USER_AUTH`), feature plan, PKCE, JWKS, prefix
+  domain, hosted zone, alias record, alternate domain name, ACM, DNS validation, SNI, persona:** see
+  [docs/glossary.md](../../docs/glossary.md).
+- **Probe function:** a small Lambda function in the chat function's subnets that only requests a list of URLs and
+  reports what answered, for checking the VPC's way out.
+- **Throwaway user:** a Cognito user made only for a check and deleted after it.
+- **`HostAuth`:** the stack output holding the registry's `auth` value (`{ kind, settings }`). **`AUTH_MODE`:** the
+  chat service's setting that picks its sign-in option by registry key.
+- **CloudFormation cycle:** two resources that each need the other's value, so the template cannot deploy.
+- **Fail closed:** when a check itself fails, the request is refused rather than let through.
+- **Token endpoint, session cookie, deny by default:** see [docs/glossary.md](../../docs/glossary.md). **Code
+  exchange:** the chat service trading the sign-in code from Managed Login for tokens at the token endpoint.

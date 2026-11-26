@@ -94,7 +94,66 @@ an override is never mistaken for the live version.
 | `unmount` throws | logged; leaving the app is never blocked |
 | path no entry owns | not found page; nothing is loaded |
 
+## Design-system choice
+
+The page shows one design-system option at a time, ours (`capstone`) or the Figma Community template (`template`),
+and every micro-frontend on it follows the same one
+([ADR 0092](../adr/0092-design-system-options-chosen-at-run-time.md)).
+
+- `tools-design-tokens` builds each option folder in `libs/design-system/tokens/<option>/`. It checks that each has
+  light and dark, and checks the contrast pairs in `tokens/contrast.json` in both themes; a pair below WCAG 2.2 AA
+  fails the build. `src/systems.ts` is the option registry, and our option is the default.
+- The host sets the page design-system attribute, `data-ds-system` on `<html>`. Its header picker writes the choice
+  to `localStorage` (`capstone.design-system`, per browser, not per person), and `main.tsx` applies the stored choice
+  before the first render.
+- Every micro-frontend's `DesignSystemRoot` follows the attribute live, with no remount. When the attribute is
+  missing or names an option the root does not know, the root uses its default.
+- The failed sign-in prompt and the sign-in unavailable notice pin our default option (`DesignSystemRoot system`),
+  since they show before sign-in.
+- Why an attribute and not a new `MountProps` field: the federation contract stays as it is, a switch reaches every
+  mounted app without a remount, and a micro-frontend built with an older design system falls back to its default.
+
+[Edit in Mermaid Chart](https://mermaid.ai/app/projects/e2e18107-db9e-4528-aeab-20b68ea8975f/diagrams/7a45f902-1033-4e20-ac84-897a9e61afdc/version/v0.1/edit)
+
+```mermaid
+flowchart LR
+  subgraph lib["design-system (libs/design-system)"]
+    src1["tokens/capstone/*.tokens.json"] --> tool
+    src2["tokens/template/*.tokens.json"] --> tool
+    pairs["tokens/contrast.json"] --> tool
+    tool["design-tokens (tools-design-tokens):<br/>per option: themes, contrast"] --> gen1["src/generated/systems/capstone.ts"]
+    tool --> gen2["src/generated/systems/template.ts"]
+    tool --> genv["src/generated/tokens.ts (vars, TokenId)"]
+    gen1 --> reg["src/systems.ts (option registry)"]
+    gen2 --> reg
+    reg --> root["DesignSystemRoot"]
+  end
+  subgraph host["host (apps/web/ui/host/app)"]
+    store["localStorage capstone.design-system"] --> main["main.tsx: apply stored choice"]
+    picker["header picker (Select)"] --> store
+    picker --> attr
+    main --> attr["html data-ds-system"]
+  end
+  attr --> root
+  root --> mfe["each micro-frontend's root follows the attribute"]
+  root --> pinned["failure screens: system pinned to the default"]
+```
+
 ## Decisions
 
 Why Module Federation, the registry shape, the CDN layout, and the findings made while building it:
 [research.md](../../specs/007-shell-registry/research.md).
+
+## Terms
+
+- **Host, micro-frontend, Module Federation, registry:** see [docs/glossary.md](../glossary.md).
+- **Design-system option, page design-system attribute, contrast pair, option registry:** see
+  [docs/glossary.md](../glossary.md).
+- **`DesignSystemRoot`:** the design system's root component; it applies the chosen option's tokens to everything
+  inside it.
+- **`MountProps`:** the settings the host passes to a micro-frontend's `mount` (see Contract above).
+- **WCAG 2.2 AA:** the Web Content Accessibility Guidelines, version 2.2, level AA, the accessibility standard the
+  site meets.
+- **`localStorage`:** the browser's per-site storage that lasts across visits.
+- **CDN (content delivery network):** servers that hold copies of static files near users; locally, `serve-cdn`
+  plays that part.

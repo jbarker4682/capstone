@@ -12,7 +12,8 @@ flowchart LR
   host(["host-app<br/>registry entry: config.apiUrl"]) -->|"mount(container, props)"| mount["mount<br/>(src/main.tsx)"]
   mount --> check["apiUrlOf(props.config)"]
   check -->|"missing or invalid"| error["props.onError: the host shows its error view"]
-  check -->|"a path or an http(s) URL:<br/>basePath, path, apiUrl"| page["ChatPage<br/>(chat-page)"]
+  check -->|"a path or an http(s) URL:<br/>basePath, path, apiUrl, onUnauthorized"| page["ChatPage<br/>(chat-page)"]
+  page -.->|"a chat API call answered 401:<br/>props.onUnauthorized, the host signs out"| host
   host -->|"unmount(container)"| unmount["unmount<br/>(src/main.tsx)"]
   host -.->|"shared singletons (peerDependencies):<br/>react, react-dom, web-shared-telemetry"| page
 ```
@@ -23,6 +24,9 @@ flowchart LR
 - Mounting an already mounted container renders it again in place.
 - `ChatPage` gets `basePath`, `path` (`MountProps.path`, the address the host mounted it at) and `apiUrl`, so a link
   to `<basePath>/<conversation id>` opens that conversation (spec 012 FR-008).
+- `ChatPage` also gets an `onUnauthorized` that calls the host's `MountProps.onUnauthorized` (spec 014 Phase 3, T010):
+  when a chat API call answers `401`, the page calls it, and the host signs out. It is called on `props`, as the
+  method `MountProps` declares; a host with no sign-in passes none, and nothing happens.
 - [`web-shared-telemetry`](../../../../libs/web/shared/telemetry/README.md) is a peer dependency (spec 012 Phase 7
   Q2), like React: `tools-build`'s `federationOptions` shares every peer as a singleton, and `host-app` provides it in
   `HOST_SHARED`. So the chat page's turn and action spans and the host's Web Vitals use one module, with one
@@ -31,7 +35,7 @@ flowchart LR
 
 ## Competencies
 
-Rows in [docs/competencies.md](../../../../docs/competencies.md) (section 2, Frontend; section 5, Cloud, CI and CD; section 7, Observability; section 9, Performance and cost; section 11, AI systems);
+Rows in [docs/competencies.md](../../../../docs/competencies.md) (section 2, Frontend; section 5, Cloud, CI and CD; section 7, Observability; section 8, Security; section 9, Performance and cost; section 11, AI systems);
 diagrams: the one above, the browser-to-SQL trace in the
 [web-shared-telemetry README](../../../../libs/web/shared/telemetry/README.md#how-it-fits-together), and the
 architecture overview in docs/competencies.md; decisions:
@@ -59,7 +63,14 @@ architecture overview in docs/competencies.md; decisions:
     `config.apiUrl`, unmount, and every chat journey): Built, spec 012 T033, Phase 8 (#246). Diagrams: the one above and
     `chat-e2e`'s [How the stack is built](../e2e/README.md#how-the-stack-is-built). Row: "A2UI messages rendered in
     chat, streamed over SSE" in [2. Frontend](../../../../docs/competencies.md#2-frontend).
+  - The host's `onUnauthorized` handed to the page, so a `401` reaches the host (the app's part of "Login as a
+    predefined demo user (Amazon Cognito)"): Built, spec 014 Phase 3, T010 (#308), on the spec branch. Diagram: the
+    one above (the dashed link back to the host). Row: the same name in
+    [8. Security](../../../../docs/competencies.md#8-security).
 - Planned:
+  - Login as a predefined demo user (Amazon Cognito), live: the host's sign-in and its sign-out on the `401` signal
+    (spec 014 Phase 4), then the demo deploy: 12-1, #93. Diagram: the one above. Row: the same name in
+    [8. Security](../../../../docs/competencies.md#8-security).
   - A2UI messages rendered in chat, streamed over SSE, live in the demo: 12-1, once the merge deploys spec 012.
     Diagram: the architecture overview. Row: "A2UI messages rendered in chat, streamed over SSE" in
     [2. Frontend](../../../../docs/competencies.md#2-frontend).
@@ -68,7 +79,10 @@ architecture overview in docs/competencies.md; decisions:
 
 - **Micro-frontend, registry, host:** see [docs/glossary.md](../../../../docs/glossary.md).
 - **`MountProps`:** what the host passes to `mount`: the base path, the current path, navigation, an error
-  callback, and the registry entry's `config`.
+  callback, the registry entry's `config`, and, for a host with sign-in, `onUnauthorized`.
+- **`401`:** HTTP's "not signed in" status. **The `401` signal (`onUnauthorized`):** the host's callback the page
+  calls when a chat API call answers `401`, meaning the session ended, so the host can sign out.
+- **Cognito (Amazon Cognito):** see [docs/glossary.md](../../../../docs/glossary.md).
 - **A2UI, SSE, base path:** see the [chat-page README](../../../../libs/web/pages/chat/README.md#terms).
 - **Peer dependency, Module Federation, span:** see [docs/glossary.md](../../../../docs/glossary.md).
 - **CloudFront, S3, OpenTelemetry, X-Ray:** see [docs/glossary.md](../../../../docs/glossary.md).

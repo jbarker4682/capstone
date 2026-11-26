@@ -1,6 +1,6 @@
 import { StrictMode, Suspense, lazy, useState } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { Button, DesignSystemRoot, TextField } from 'design-system';
+import { Button, DesignSystemRoot, Stack, TextField } from 'design-system';
 import type { MicroFrontendModule, MountProps } from 'federation-core';
 
 const Form = lazy(async () => ({ default: (await import('./lazy/Form.tsx')).Form }));
@@ -11,15 +11,19 @@ function App({ basePath, path }: Pick<MountProps, 'basePath' | 'path'>) {
   const [showForm, setShowForm] = useState(false);
   return (
     <DesignSystemRoot>
-      <p>Base path: {basePath}</p>
-      <p>Path: {path}</p>
-      <TextField label="Name" />
-      <Button onPress={() => setShowForm(true)}>Show form</Button>
-      {showForm && (
-        <Suspense fallback={null}>
-          <Form />
-        </Suspense>
-      )}
+      <Stack gap="space.3">
+        <p style={{ margin: 0 }}>Base path: {basePath}</p>
+        <p style={{ margin: 0 }}>Path: {path}</p>
+        <TextField label="Name" />
+        <div>
+          <Button onPress={() => setShowForm(true)}>Show form</Button>
+        </div>
+        {showForm && (
+          <Suspense fallback={null}>
+            <Form />
+          </Suspense>
+        )}
+      </Stack>
     </DesignSystemRoot>
   );
 }

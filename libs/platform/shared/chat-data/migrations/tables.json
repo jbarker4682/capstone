@@ -11,6 +11,10 @@
     {
       "file": "0002_create_chat_turn_events_table.sql",
       "sha256": "4391d9f291f22aa99f317fa2441f7a67f977063a8ba8aeb9bb3899986004ecff"
+    },
+    {
+      "file": "0003_alter_chat_agent_steps_table.sql",
+      "sha256": "03a4d0980b88b3daada6c01ffe70951f9019017821ae16ac88a11a9b939a4357"
     }
   ],
   "helpers": [
@@ -484,7 +488,7 @@
           },
           {
             "name": "agent_steps_provider_check",
-            "value": "\"provider\" IN ('ollama', 'bedrock', 'fake')"
+            "value": "char_length(\"provider\") >= 1"
           },
           {
             "name": "agent_steps_span_id_check",

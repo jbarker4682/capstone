@@ -1,8 +1,9 @@
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { randomSource } from 'tools-test-isolated/generate';
 import { IMMUTABLE, REVALIDATE } from '../cdn-store.ts';
-import { parseOverridePairs, releaseS3, type ReleaseS3Deps, type ReleaseS3Options } from '../release-s3.ts';
+import { parseOverridePairs, releaseS3, type ReleaseInput, type ReleaseS3Deps, type ReleaseS3Options } from '../release-s3.ts';
 import { memoryCdn, type MemoryCdn } from './memory-cdn.unit.ts';
 
 // release-s3 owns the live entry points: snapshot, check, copy, upload, invalidate, wait; restore puts them back
@@ -14,8 +15,12 @@ const SOURCE = {
     { id: 'docs', name: 'Docs', path: '/capstone/docs', location: 'https://example.com/docs/' },
   ],
 };
+// The stack's sign-in setting: any { kind, settings }, since release-s3 copies it without reading it (spec 014 T014)
+const random = randomSource(14);
+const AUTH = { kind: random.word(3, 10), settings: { [random.key()]: random.word(), [random.key()]: random.int(0, 99) } };
 const RELEASED = {
   ...SOURCE,
+  auth: AUTH,
   entries: [
     { id: 'chat', name: 'Chat', path: '/capstone/chat', location: '/chat-app/0.0.1-git-abc1234/' },
     { id: 'docs', name: 'Docs', path: '/capstone/docs', location: 'https://example.com/docs/' },
@@ -53,7 +58,13 @@ async function published(cdn: MemoryCdn): Promise<void> {
   cdn.writes.length = 0;
 }
 
-const registryRelease = { kind: 'registry', registry: SOURCE, versionSuffix: 'git-abc1234', hostVersion: '0.0.1' } as const;
+const registryRelease: Extract<ReleaseInput, { kind: 'registry' }> = {
+  kind: 'registry',
+  registry: SOURCE,
+  versionSuffix: 'git-abc1234',
+  hostVersion: '0.0.1',
+  hostAuth: JSON.stringify(AUTH),
+};
 
 describe('releaseS3 --registry', () => {
   it('copies the host page and uploads the suffixed registry, both revalidated, then invalidates both paths', async () => {
@@ -81,6 +92,18 @@ describe('releaseS3 --registry', () => {
     expect(readFileSync(join(snapshotDir, 'index.html'), 'utf8')).toBe('<html>old</html>');
     expect(existsSync(join(snapshotDir, 'registry.json'))).toBe(false);
     expect(JSON.parse(readFileSync(join(snapshotDir, 'absent.json'), 'utf8'))).toEqual(['registry.json']);
+  });
+
+  it.each([
+    [undefined, 'release-s3: --registry needs the stack output HostAuth (dist/tools/infra/cdk-outputs.json)'],
+    ['{kind', 'release-s3: the stack output HostAuth is not JSON'],
+    [JSON.stringify({ kind: random.int(0, 9) }), 'registry: auth must be { kind, settings }, kind matching [a-z0-9-]+'],
+  ])('refuses HostAuth %j before the snapshot and any write', async (hostAuth, message) => {
+    const cdn = memoryCdn();
+    await published(cdn);
+    await expect(releaseS3(deps(cdn), { ...registryRelease, hostAuth }, options)).rejects.toThrow(message);
+    expect(cdn.writes).toEqual([]);
+    expect(existsSync(snapshotDir)).toBe(false);
   });
 
   it('refuses before any write when a manifest or the host page is missing', async () => {
@@ -148,7 +171,9 @@ describe('releaseS3 --registry-override', () => {
       'released registry.json',
     );
     expect(cdn.writes).toEqual(['put registry.json']);
-    expect(JSON.parse(cdn.objects.get('registry.json')?.body ?? '').entries[0].location).toBe('/chat-app/0.0.1-git-old0000/');
+    const released = JSON.parse(cdn.objects.get('registry.json')?.body ?? '');
+    expect(released.entries[0].location).toBe('/chat-app/0.0.1-git-old0000/');
+    expect(released.auth).toEqual(AUTH);
     expect(cdn.objects.get('capstone/index.html')?.body).toBe('<html>new</html>');
   });
 

@@ -27,7 +27,7 @@ const agentStep = z.strictObject({
   id: z.uuid(),
   turnId: z.uuid(),
   stepNumber: z.int().positive(),
-  provider: z.enum(['ollama', 'bedrock', 'fake']),
+  provider: z.string().min(1),
   model: z.string().min(1),
   messagesSent: z.unknown(),
   rawReply: z.string().nullable(),

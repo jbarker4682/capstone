@@ -4,15 +4,26 @@ import type { Grants } from './grants.ts';
 import { literal } from './rules.ts';
 import { defineLookup, findRecord, recordInfo, type Builders, type LookupRow } from './table.ts';
 
-export interface LookupOptions<TColumns extends Builders> {
+export interface LookupOptions<TColumns extends Builders, TKey extends string = string> {
   /** The key column (the primary key) and the value column, by key, as in `table()`. */
   readonly columns: TColumns;
   /** The column references to this lookup show; unique. */
   readonly value: Extract<keyof TColumns, string>;
   /** Every row, generated into the domain's seed migration (FR-060). */
-  readonly values: readonly LookupRow[];
+  readonly values: readonly LookupRow<TKey>[];
   readonly grants: Grants;
 }
+
+/**
+ * A lookup's declared keys, carried in its table's type: a phantom property nothing sets at run time, so code typed
+ * against a lookup's keys cannot name a key with no row (ADR 0090).
+ */
+export interface LookupKeys<TKey extends string> {
+  readonly '~lookupKeys'?: TKey;
+}
+
+/** The declared keys of a lookup defined with `lookup()`, as a union of their literal types. */
+export type LookupKey<TTable> = TTable extends LookupKeys<infer TKey> ? Exclude<TKey, undefined> : never;
 
 function checkRows(domain: Domain, name: string, rows: readonly LookupRow[]): void {
   if (rows.length === 0) throw new TypeError(`${domain.name}.${name}: a lookup needs at least one value`);
@@ -31,8 +42,13 @@ function checkRows(domain: Domain, name: string, rows: readonly LookupRow[]): vo
  * A lookup (contracts/schema-dsl.md): shared rows declared in code, with soft delete, a unique value column, and a
  * change table like any record table; references to it show, filter, and sort by its value.
  */
-export function lookup<TName extends string, TColumns extends Builders>(domain: Domain, name: TName, options: LookupOptions<TColumns>) {
+export function lookup<TName extends string, TColumns extends Builders, const TKey extends string>(
+  domain: Domain,
+  name: TName,
+  options: LookupOptions<TColumns, TKey>,
+): ReturnType<typeof defineLookup<TName, TColumns>> & LookupKeys<TKey> {
   checkRows(domain, name, options.values);
+  // The phantom property is optional, so the table defineLookup builds is the return type as it is
   return defineLookup(domain, name, options);
 }
 

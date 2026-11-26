@@ -14,7 +14,11 @@
     "build": "build node"
   },
   "nx": {
-    "tags": ["scope:data-mcp", "type:app", "runtime:node"]
+    "tags": [
+      "scope:data-mcp",
+      "type:app",
+      "runtime:node"
+    ]
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "catalog:",
@@ -22,8 +26,10 @@
     "platform-shared-iam-data": "workspace:*",
     "platform-shared-logging": "workspace:*",
     "platform-shared-postgres": "workspace:*",
+    "platform-shared-secrets": "workspace:*",
     "platform-shared-telemetry": "workspace:*",
     "platform-shared-tracing": "workspace:*",
+    "runtime-agnostic-shared-config": "workspace:*",
     "runtime-agnostic-shared-data-contracts": "workspace:*",
     "zod": "catalog:"
   },

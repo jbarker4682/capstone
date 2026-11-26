@@ -14,14 +14,20 @@
     "build": "build node"
   },
   "nx": {
-    "tags": ["scope:audit", "type:app", "runtime:node"]
+    "tags": [
+      "scope:audit",
+      "type:app",
+      "runtime:node"
+    ]
   },
   "dependencies": {
     "platform-shared-chat-data": "workspace:*",
     "platform-shared-fin-data": "workspace:*",
     "platform-shared-iam-data": "workspace:*",
     "platform-shared-logging": "workspace:*",
-    "platform-shared-postgres": "workspace:*"
+    "platform-shared-postgres": "workspace:*",
+    "platform-shared-secrets": "workspace:*",
+    "runtime-agnostic-shared-config": "workspace:*"
   },
   "devDependencies": {
     "tools-build": "workspace:*",

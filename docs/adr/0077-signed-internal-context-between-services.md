@@ -1,6 +1,8 @@
 # 0077. A signed internal context between the chat and data services: HMAC headers checked before any tool runs
 
-- Status: Accepted (2026-11-19: built in spec 012, Phases 2, 3 and 7)
+- Status: Accepted (2026-11-19: built in spec 012, Phases 2, 3 and 7); item 6 amended by
+  [0089](0089-secrets-off-the-file-system.md) (the key is read through the secret source, named by
+  `INTERNAL_CONTEXT_CURRENT_SECRET`); amended 2026-11-24 (the payload carries the acting user's role key, spec 014)
 - Date: 2026-11-13
 - Source: spec 012 research R2 (`specs/012-agent-chat-mcp/research.md` 44-47); FR-016, SC-006;
   `contracts/mcp-server.md` 8-13; `contracts/threat-model.md` 11; built in Phase 2 (`aeaccce`, signing and
@@ -22,6 +24,8 @@
   differ, so the time taken gives nothing away about the signature.
 - **base64url:** a text encoding of bytes that is safe in a header or URL.
 - **JWT, JWKS:** a signed token format, and a published set of the keys that check it.
+- **Role key:** the short text name of a user's role, a row of `iam.roles`; what each role may do in a domain is
+  declared in that domain's schema ([ADR 0090](0090-roles-declared-in-the-schema-dsl.md)).
 
 ## Context
 
@@ -33,7 +37,7 @@ only the chat service's role may call the data service's Function URL (ADR 0068 
 ## Decision
 
 1. **Two headers on every `/mcp` request.** `x-capstone-context` is base64url JSON
-   `{ userId, traceparent, ts, nonce, method, path, bodyHash }`; `x-capstone-sig` is the hex HMAC-SHA256 of that
+   `{ userId, role, traceparent, ts, nonce, method, path, bodyHash }`; `x-capstone-sig` is the hex HMAC-SHA256 of that
    header under the shared key (`libs/platform/shared/iam-data/src/internal-context.ts` 9-10, 20-28, 81-88).
 2. **The chat service signs each request from its MCP transport's `fetch`** (`signingFetch`,
    `apps/platform/chat/app/src/agent/data-tools.ts` 38-51): its method, URL path and exact text body, for the turn's

@@ -1,9 +1,8 @@
 export { bootstrapTenant, dropTenant, type BootstrapOptions, type OrchestratorRoles } from './bootstrap.ts';
 export type { DatabaseConfig } from './config.ts';
 export { createDatabase, type Database, type Queryable } from './database.ts';
-export { DatabaseConfigError, DatabaseConnectionError, DatabaseQueryError, MigrationError, SsmSecretsError } from './errors.ts';
-export { materializeSsmFiles, SSM_SECRET_FILES, type MaterializeSsmFilesOptions, type SendParameters } from './materialize-ssm-files.ts';
-export { materializeSsmSecrets, type MaterializeSsmSecretsOptions, type SendPage } from './materialize-ssm-secrets.ts';
+export { lazyDatabase, type LazyDatabase } from './lazy-database.ts';
+export { DatabaseConfigError, DatabaseConnectionError, DatabaseQueryError, MigrationError } from './errors.ts';
 export {
   AUDIT_READER,
   DB_MIGRATOR_GROUP,

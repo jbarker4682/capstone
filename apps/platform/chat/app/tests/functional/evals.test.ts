@@ -1,16 +1,19 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { AI_PROVIDER, createAi, selectAi } from 'platform-shared-ai';
+import { providers } from 'platform-shared-ai-providers';
 import { addExpense, finDatasets } from 'platform-shared-fin-data';
 import { LOCAL_USER_ID, withDataContext } from 'platform-shared-iam-data';
 import { answerEvent, checkPlanAccepts, errorEvent, presentationPlan, type PresentationPlan } from 'runtime-agnostic-chat-contracts';
 import type { ActionMetadata, AuditEvent, AuditValue, ToolResult } from 'runtime-agnostic-shared-data-contracts';
+import { readSecretSource } from 'platform-shared-secrets';
+import { readSetting, type Env, type SettingResult } from 'runtime-agnostic-shared-config';
 import type { ModelClient } from 'runtime-agnostic-shared-model-contracts';
 import { reportDir } from 'tools-test-common/reports';
 import { PLAN_PROMPT, TOOLS_PROMPT } from '../../src/agent/prompts.ts';
 import { PLAN_ATTEMPTS } from '../../src/agent/run-turn.ts';
-import { AGENT_MAX_STEPS, MODEL_TIMEOUT_MS, OLLAMA_HOST, OLLAMA_MODEL, readSetting, TABLE_ROW_LIMIT, TIME_ZONE, type Env, type SettingResult } from '../../src/config.ts';
-import { createModel, type Model } from '../../src/model.ts';
+import { AGENT_MAX_STEPS, MODEL_TIMEOUT_MS, TABLE_ROW_LIMIT, TIME_ZONE } from '../../src/config.ts';
 import { publishedActions } from '../../src/published-actions.ts';
 import { chatTenant, postTurn, serveTurns, type ChatTenant } from './chat-server.ts';
 import { EVAL_CASES, EVAL_SET_VERSION, SEED_EXPENSES, type EvalCase } from './evals/eval-set.ts';
@@ -19,7 +22,7 @@ import { RECORDINGS } from './evals/recordings.ts';
 
 // The eval set's trajectory runner (spec 012 FR-040, SC-007; Phase 7 plan P4): each case runs through the real turn
 // route, tools and validators, then is checked against the agent_steps and tool_calls rows it stored. The functional
-// run replays committed recordings of a real model; `evals-live` with EVAL_MODEL=ollama asks the local model instead
+// run replays committed recordings of a real model; `evals-live` with AI_PROVIDER and AI_MODEL set asks that model instead
 // (never in CI, FR-033) and writes candidate recordings for the owner to review
 
 const valueOf = <T>(result: SettingResult<T>): T => {
@@ -32,16 +35,18 @@ const MAX_STEPS = valueOf(readSetting(DEFAULTS, AGENT_MAX_STEPS));
 const TABLE_ROWS = valueOf(readSetting(DEFAULTS, TABLE_ROW_LIMIT));
 const TIME_ZONE_NAME = valueOf(readSetting(DEFAULTS, TIME_ZONE));
 
-const mode = process.env['EVAL_MODEL'];
-if (mode !== undefined && mode !== 'ollama') throw new Error(`EVAL_MODEL must be ollama or unset, got "${mode}"`);
-const live =
-  mode === 'ollama'
-    ? {
-        host: valueOf(readSetting(process.env, OLLAMA_HOST)),
-        name: valueOf(readSetting(process.env, OLLAMA_MODEL)),
-        timeoutMs: valueOf(readSetting(process.env, MODEL_TIMEOUT_MS)),
-      }
-    : undefined;
+// Live when AI_PROVIDER is set: the provider and model the service would choose from the same settings (cli.ts), with
+// the provider's key read through the secret source SECRET_SOURCE picks
+function liveAi(env: Env) {
+  const secrets = readSecretSource(env);
+  const selected = selectAi(env, providers);
+  if ('errors' in secrets || 'errors' in selected) {
+    throw new Error([...('errors' in secrets ? secrets.errors : []), ...('errors' in selected ? selected.errors : [])].join('; '));
+  }
+  const timeoutMs = valueOf(readSetting(env, MODEL_TIMEOUT_MS));
+  return { ai: createAi(selected.choice, { secrets: secrets.source, timeoutMs }), timeoutMs };
+}
+const live = process.env[AI_PROVIDER] === undefined ? undefined : liveAi(process.env);
 // A replayed turn answers at once; the default turn deadline is the live one
 const REPLAY_TIMEOUT_MS = 5000;
 
@@ -81,7 +86,7 @@ function candidateFile(recordings: readonly Recording[]): string {
     "import type { Recording } from './eval-tools.ts';",
     '',
     '// A real model\'s replies per eval case (Phase 7 plan P4, Q7). `pnpm nx run platform-chat-app:evals-live` with',
-    '// EVAL_MODEL=ollama writes a candidate of this whole file to dist/reports/apps/platform/chat/app/functional/evals/;',
+    '// AI_PROVIDER and AI_MODEL set writes a candidate of this whole file to dist/reports/apps/platform/chat/app/functional/evals/;',
     '// the owner reviews it and copies it here by hand. Never hand-written: replies written to pass confirm themselves',
     `export const RECORDINGS: readonly Recording[] = ${JSON.stringify(recordings, null, 2)};`,
     '',
@@ -90,16 +95,15 @@ function candidateFile(recordings: readonly Recording[]): string {
 
 interface CaseModel {
   readonly client: ModelClient;
-  readonly provider: Model['provider'];
+  readonly provider: string;
   readonly name: string;
   readonly replies: (() => readonly RecordedReply[]) | undefined;
 }
 
 function modelFor(evalCase: EvalCase): CaseModel {
   if (live !== undefined) {
-    const model = createModel({ provider: 'ollama', host: live.host, name: live.name, timeoutMs: live.timeoutMs });
-    const recorder = recordingModel(model.client, tools);
-    return { client: recorder.client, provider: model.provider, name: model.model, replies: recorder.replies };
+    const recorder = recordingModel(live.ai.client, tools);
+    return { client: recorder.client, provider: live.ai.provider, name: live.ai.model, replies: recorder.replies };
   }
   const recording = RECORDINGS.find((item) => item.caseId === evalCase.id);
   if (recording === undefined) throw new Error(`${evalCase.id} has no recording: re-record it with evals-live`);

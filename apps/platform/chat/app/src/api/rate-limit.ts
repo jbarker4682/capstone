@@ -1,5 +1,6 @@
+import type { ServerResponse } from 'node:http';
 import { sendJson } from './body.ts';
-import type { Route } from './router.ts';
+import type { PublicRoute, Route } from './router.ts';
 
 export interface TokenBucket {
   /** Takes one token; false when none is left, so the request is refused. */
@@ -37,8 +38,8 @@ export interface RateLimiter {
 
 /**
  * One token bucket per key, each made full on its key's first request, all in this process (spec 012 FR-038; spec 013
- * contracts/aws-infra-and-cli.md 4.3). The chat routes key by the acting owner (Phase 6 Q1): with one `OWNER_ID` that
- * is one bucket per route per process, and once sign-in (#122) names the user, each user gets their own.
+ * contracts/aws-infra-and-cli.md 4.3). A protected route keys by the caller's user (Phase 6 Q1), so each signed-in
+ * person has their own bucket per route; a public route has no caller, so all its callers share one bucket.
  */
 export function createRateLimiter(options: TokenBucketOptions): RateLimiter {
   const buckets = new Map<string, TokenBucket>();
@@ -54,16 +55,22 @@ export function createRateLimiter(options: TokenBucketOptions): RateLimiter {
   };
 }
 
+/** The one key every caller of a public route shares; no user id (a uuid) can equal it. */
+export const ANONYMOUS_KEY = 'anonymous';
+
+const refuse = (response: ServerResponse): void => sendJson(response, 429, { error: 'rate_limit_exceeded' });
+
 /**
  * The route, refusing a request over its limit with `429 rate_limit_exceeded` before the handler runs: before the
  * body is read, a stream starts, or the model or a database is reached (spec 012 US4 scenario 5).
  */
-export function rateLimited(route: Route, limiter: RateLimiter): Route {
-  return {
-    ...route,
-    handler: (request, response, context) => {
-      if (!limiter.take(context.ownerId)) return sendJson(response, 429, { error: 'rate_limit_exceeded' });
-      return route.handler(request, response, context);
-    },
-  };
+export function rateLimited(route: Route, limiter: RateLimiter): Route;
+export function rateLimited(route: PublicRoute, limiter: RateLimiter): PublicRoute;
+export function rateLimited(route: Route | PublicRoute, limiter: RateLimiter): Route | PublicRoute {
+  if ('public' in route) {
+    const shared: PublicRoute = { ...route, handler: (request, response, context) => (limiter.take(ANONYMOUS_KEY) ? route.handler(request, response, context) : refuse(response)) };
+    return shared;
+  }
+  const own: Route = { ...route, handler: (request, response, context) => (limiter.take(context.caller.userId) ? route.handler(request, response, context) : refuse(response)) };
+  return own;
 }

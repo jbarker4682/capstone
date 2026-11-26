@@ -25,17 +25,19 @@ export interface SigningOptions {
   readonly secret: Uint8Array;
   /** Whose data the tools may read; it travels only inside the signed context, never as a tool argument (FR-016). */
   readonly userId: string;
+  /** The acting user's role key, read from their profile; like the user, it travels only inside the signed context. */
+  readonly role: string;
   readonly traceparent: string;
   /** The fetch the signed request goes through; tests pass their own. */
   readonly fetch?: FetchLike;
 }
 
 /**
- * A fetch that signs each request's method, path, and exact body for `userId`, so platform-data-mcp-app trusts no
+ * A fetch that signs each request's method, path, and exact body for `userId` acting as `role`, so platform-data-mcp-app trusts no
  * header it can't verify (spec 012 contracts/mcp-server.md). The traceparent goes in both the signed context and the
  * plain header, so the service's own server span joins the turn too.
  */
-export function signingFetch({ secret, userId, traceparent, fetch: send = fetch }: SigningOptions): FetchLike {
+export function signingFetch({ secret, userId, role, traceparent, fetch: send = fetch }: SigningOptions): FetchLike {
   return (input, init) => {
     const url = new URL(input);
     const body = init?.body;
@@ -43,7 +45,7 @@ export function signingFetch({ secret, userId, traceparent, fetch: send = fetch 
     if (body !== undefined && body !== null && typeof body !== 'string') throw new TypeError('the MCP client sent a body that is not text');
     const method = init?.method ?? 'GET';
     const headers = new Headers(init?.headers);
-    const signed = signInternalContext({ userId, traceparent, method, path: url.pathname, body: body ?? '' }, { secret });
+    const signed = signInternalContext({ userId, role, traceparent, method, path: url.pathname, body: body ?? '' }, { secret });
     for (const [name, value] of Object.entries(signed)) headers.set(name, value);
     headers.set('traceparent', traceparent);
     return send(url, { ...init, headers });

@@ -20,10 +20,13 @@
     "functional": "vitest run --config vitest.functional.config.ts"
   },
   "nx": {
-    "tags": ["scope:shared", "type:adapters", "runtime:node"]
+    "tags": [
+      "scope:shared",
+      "type:adapters",
+      "runtime:node"
+    ]
   },
   "dependencies": {
-    "@aws-sdk/client-ssm": "catalog:",
     "drizzle-orm": "catalog:",
     "pg": "catalog:",
     "platform-shared-tracing": "workspace:*"

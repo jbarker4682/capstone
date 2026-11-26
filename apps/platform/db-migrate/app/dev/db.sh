@@ -1,29 +1,33 @@
 #!/bin/sh
 # The local tenant's database (contracts/cli.md "Nx targets"), run from the app folder by its db-* targets:
-#   up          write any missing passwords for tenant local (secrets-init), then start PostgreSQL
+#   up          start PostgreSQL with the admin password from the environment
 #   install     bootstrap tenant local and apply every domain's migrations, from the build output
-#   seed        add 60 sample expenses as the local user, through the writer login, unless that user has expenses
-#   reset       soft-delete the local user's expenses, then add the 60 sample expenses again
+#   seed        add each persona's sample expenses (src/personas.ts), through the writer login, for every persona with
+#               no live sample rows; one line per persona
+#   reset       per persona, in one transaction: soft-delete every live expense the persona owns, then add its sample
+#               expenses again; the demo personas by default, one persona with `reset --persona <login>` (for example
+#               `pnpm nx run platform-db-migrate-app:db-reset -- --persona avery.collins`)
 #   down        stop PostgreSQL; the data volume stays
 #   quickstart  up, install, seed: a ready local tenant; safe to run again
 #   recreate    remove the data volume, then quickstart: a fresh local tenant, for example after the migrations
-#               were regenerated before go-live; the local tenant's data is lost, the password files stay
+#               were regenerated before go-live; the local tenant's data is lost
+#
+# Every password comes from the environment, never from a file (ADR 0089): the developer runs these targets under
+# `bws run` with the local Bitwarden project's token (CAPSTONE_LOCAL_BWS_TOKEN), which sets POSTGRES_ADMIN_PASSWORD
+# and each LOCAL_*_PASSWORD the job's secret-name settings default to. Agents never run them (AGENTS.md section 2).
 set -eu
 
 MAIN=../../../../dist/apps/platform/db-migrate/app/main.js
-SECRETS_DIR=.local/secrets
 TENANT=local
 PORT=${CAPSTONE_DB_PORT:-5432}
-CAPSTONE_UID=$(id -u)
-CAPSTONE_GID=$(id -g)
-export SECRETS_DIR TENANT CAPSTONE_UID CAPSTONE_GID
+export TENANT
 
 up() {
-  node "$MAIN" secrets-init --tenant "$TENANT"
+  : "${POSTGRES_ADMIN_PASSWORD:?is not set; run the db-* targets under bws run (apps/platform/db-migrate/app/README.md)}"
   docker compose up --detach --wait
 }
 
-# No password in the URL: the job reads each login's from SECRETS_DIR (seed and reset use the writer login's)
+# No password in the URL: the job reads each login's through the env secret source (seed and reset use the writer's)
 ADMIN_DATABASE_URL="postgres://postgres@127.0.0.1:$PORT/postgres"
 export ADMIN_DATABASE_URL
 
@@ -39,7 +43,7 @@ case "${1:-}" in
   up) up ;;
   install) install ;;
   seed) seed ;;
-  reset) node "$MAIN" reset ;;
+  reset) shift; node "$MAIN" reset "$@" ;;
   down) docker compose down ;;
   quickstart)
     up
@@ -54,7 +58,7 @@ case "${1:-}" in
     seed
     ;;
   *)
-    echo "usage: sh dev/db.sh <up|install|seed|reset|down|quickstart|recreate>" >&2
+    echo "usage: sh dev/db.sh <up|install|seed|reset [--persona <login>]|down|quickstart|recreate>" >&2
     exit 2
     ;;
 esac

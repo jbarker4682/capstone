@@ -1,0 +1,12 @@
+[
+  { "foreground": "theme.text", "background": "theme.surface", "usedBy": "text in every root, Card, Table and field" },
+  { "foreground": "theme.text", "background": "theme.surface-raised", "usedBy": "Alert body" },
+  { "foreground": "theme.text-muted", "background": "theme.surface", "usedBy": "Card kicker and meta, Table header, hint and pager, field description, ProgressIndicator label" },
+  { "foreground": "theme.accent-text", "background": "theme.accent", "usedBy": "primary Button, focused or selected Select option, Checkbox mark, Switch thumb when on" },
+  { "foreground": "theme.accent", "background": "theme.surface", "usedBy": "secondary Button text, NavList current link, links" },
+  { "foreground": "theme.danger", "background": "theme.surface", "usedBy": "field error text, invalid TextField border" },
+  { "foreground": "theme.border", "background": "theme.surface", "largeText": true, "usedBy": "TextField, Select, Checkbox, RadioGroup and Switch boundaries (WCAG 1.4.11)" },
+  { "foreground": "theme.focus", "background": "theme.surface", "largeText": true, "usedBy": "focus rings (WCAG 1.4.11)" },
+  { "foreground": "theme.danger", "background": "theme.surface-raised", "largeText": true, "usedBy": "Alert error icon (WCAG 1.4.11)" },
+  { "foreground": "theme.text-muted", "background": "theme.surface-raised", "largeText": true, "usedBy": "Switch thumb when off (WCAG 1.4.11)" }
+]

@@ -30,7 +30,8 @@ flowchart LR
 | `tools-test-isolated/unit` | `createUnitTestConfig({ environment?: 'node' \| 'dom', overrides? })`; default `node` |
 | `tools-test-isolated/functional` | `createFunctionalTestConfig({ environment?: 'browser' \| 'node', database?: 'postgres', overrides? })`; default `browser` |
 | `tools-test-isolated/css` | `cssDeclarations(css)`: each declaration with selector, attributes, value parts and `@media` conditions (CSS checks without text matching) |
-| `tools-test-isolated/postgres` | `createTestDatabase()` and `TestDatabase` (`url`, `drop()`); `createTestTenant({ groups, orchestrations?, bootstrap, names })` and `TestTenant` (`name`, `logins`, `drop()`), `TenantLogin`, `TenantOrchestration`, `TenantBootstrap`, `TenantRoleNames`; `createRdsLikeAdmin({ groups, password? })` and `RdsLikeAdmin` (`name`, `url`, `passwordFile`, `drop()`) |
+| `tools-test-isolated/postgres` | `createTestDatabase()` and `TestDatabase` (`url`, `drop()`); `createTestTenant({ groups, orchestrations?, bootstrap, names })` and `TestTenant` (`name`, `logins`, `drop()`), `TenantLogin`, `TenantOrchestration`, `TenantBootstrap`, `TenantRoleNames`; `createRdsLikeAdmin({ groups, password? })` and `RdsLikeAdmin` (`name`, `url`, `password`, `drop()`) |
+| `tools-test-isolated/oauth` | `createJwtSigner()` and `JwtSigner` (`jwks`, `sign(claims, header?)`): an RSA 2048 key with a random `kid`, signing RS256 JWTs a verifier checks against `jwks`; `startTokenEndpoint(reply)` and `TokenEndpoint` (`url`, `requests`, `close()`): a local `POST /oauth2/token` (`TOKEN_PATH`) on `127.0.0.1` that records each form and answers `reply(form)`'s `{ status, body, delayMs? }`; other paths `404`, a non-form body `415`. Node built-ins only |
 | `tools-test-isolated/generate` | `generate(schema, { seed, overrides? })`: random data fitting the schema the test hands in; `randomSource(seed)`: seeded values (from `tools-test-common`) |
 | `tools-test-isolated/react` | `render` for browser functional tests |
 | `tools-test-isolated/browser` | `page` and `userEvent`: real browser input |
@@ -123,7 +124,7 @@ beforeAll(async () => {
   });
 });
 afterAll(() => tenant.drop());
-// tenant.logins.db_mgrtr, tenant.logins.fin_rdr, ...: by login base, each { url, passwordFile }
+// tenant.logins.db_mgrtr, tenant.logins.fin_rdr, ...: by login base, each { url, password }
 ```
 
 - The tenant name is `t` and four random base-36 characters, within the tenant name rule; the helper picks one no
@@ -131,13 +132,13 @@ afterAll(() => tenant.drop());
   `<name>_db_mgrtr_lgn` and `<name>_<base>_lgn` per group `<base>_grp`, and one per orchestrator.
 - `orchestrations` (optional) lists `{ base, group, members }`, as `platform-shared-iam-data`'s `orchestrationsOf`
   gives them; the tenant then has a login for each, under `tenant.logins[base]` (ADR 0070).
-- Each login gets a random password, written to its own file (mode `0600`) in a new temporary folder. Its `url`
-  holds no password; pass both to `platform-shared-postgres` as `{ url, passwordFile }`.
+- Each login gets a random password, held in memory and never written to a file (ADR 0089). Its `url` holds no
+  password; pass both to `platform-shared-postgres` as `{ url, password }`.
 - `bootstrap` and `names` are passed in, because a tool project cannot import a platform library: `names` gives the
   login bases and login names (`platform-shared-postgres`'s `tenantRoleNames`), so every name still comes from that
   one builder. The helper calls `bootstrap` with the admin URL and `{ tenant, groups, orchestrations, logins }`
   (login base to password); `bootstrapTenant` fits that shape.
-- `drop()` removes the tenant database, its logins, and the password folder. Group roles stay, as on a real server.
+- `drop()` removes the tenant database and its logins. Group roles stay, as on a real server.
   If `bootstrap` fails, the helper cleans up the same way and rethrows.
 - Without `database: 'postgres'` it throws the same missing-option message as `createTestDatabase()`.
 
@@ -150,15 +151,15 @@ a superuser (spec 013 FR-014), with no `pg` import in the test.
 import { createRdsLikeAdmin } from 'tools-test-isolated/postgres';
 
 const admin = await createRdsLikeAdmin({ groups: ['fin_rdr_grp', 'fin_wrtr_grp', 'audit_rdr_grp'] });
-await bootstrapTenant({ url: admin.url, passwordFile: admin.passwordFile }, options);
+await bootstrapTenant({ url: admin.url, password: admin.password }, options);
 await admin.drop();
 ```
 
 - The login is `t_rds_<random>`: `LOGIN NOSUPERUSER CREATEDB CREATEROLE`, `createrole_self_grant` off, and `ADMIN` on
   `db_mgrtr_grp` and the given groups, which must already exist (bootstrap one tenant as the superuser first).
-- `password` is random unless given (e.g. the admin password a job's `secrets-init` wrote). It is written to
-  `passwordFile` (mode `0600`); `url` holds no password and connects to the run's admin database.
-- `drop()` removes every database the login owns, each one's `<database>_*` logins, then the login and its file.
+- `password` is random unless given (e.g. the admin password a test hands the migration job), held in memory;
+  `url` holds no password and connects to the run's admin database.
+- `drop()` removes every database the login owns, each one's `<database>_*` logins, then the login.
 - Role names are checked (`^[a-z][a-z0-9_]*$`) before any DDL, and the driver quotes the password.
 
 ## Own tests
@@ -197,6 +198,9 @@ overview in that file.
   - Code coverage on every unit and functional run, as LCOV named from the repo root, for SonarQube Cloud:
     Built (#255 commit 2). No diagram of its own. Row: "Code coverage from every unit and functional run (LCOV)" in
     [10. Testing](../../../docs/competencies.md#10-testing).
+  - `tools-test-isolated/oauth`, a test signing key (JWKS) and a local token endpoint, so the chat service's sign-in
+    tests run with no network and no real user pool: Built (spec 014 Phase 3, T011). No diagram of its own. Row:
+    "Login as a predefined demo user (Amazon Cognito)" in [8. Security](../../../docs/competencies.md#8-security).
 - Planned:
   - A real proof of the Docker-missing check, locally and as a CI step that stops Docker: Later, #80. Diagram: "How it
     fits together" above (Docker unreachable). Row: "Real PostgreSQL in tests (Testcontainers)" in
@@ -222,4 +226,7 @@ overview in that file.
   `package.json` `exports`.
 - **Code coverage, LCOV:** see [docs/glossary.md](../../../docs/glossary.md). **V8 coverage:** coverage counted by
   Node's and Chromium's JavaScript engine while the tests run, with no rewriting of the code.
+- **JWT, JWKS, token endpoint:** see [docs/glossary.md](../../../docs/glossary.md). **kid:** the key id in a JWT's
+  header, naming which JWKS key checks it. **RS256:** a JWT signature made with an RSA key over a SHA-256 hash.
+  **Loopback address:** `127.0.0.1`, an address only the same machine can reach.
 - More terms: [docs/glossary.md](../../../docs/glossary.md).

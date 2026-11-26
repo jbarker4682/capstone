@@ -1,7 +1,8 @@
 # platform-shared-iam-data
 
 The `iam` domain and the schema helpers every domain library is built with (spec 011). It defines the `iam` tables
-(`users`, `user_profiles`, `apps`, each with its change table), runs a unit of work in a checked request context
+(`users`, `user_profiles`, `apps`, and since spec 014 the lookups `roles` and `titles`, each with its change table),
+runs a unit of work in a checked request context
 (`withDataContext`), reads `iam`'s part of an audit trail, and signs and checks the internal context one service
 sends another (spec 012). Its `./schema` subpath holds the helpers a domain's schema module uses: `domain()`,
 `table()`, `lookup()`, `column()`, `changesOf()`, and what is derived from them (column roles, metadata, value
@@ -71,21 +72,26 @@ flowchart TD
 | `withUnitOfWork(db, context, operations)`, `UnitOfWorkOperation` | runs named actions (`{ action, values }[]`) from any domains in one transaction, each under its own writer group (see "Unit of work" below); one entry per operation: the stored row of a `create`, `undefined` for a `system-create` |
 | `UnknownActionError` | an operation named an action no loaded schema module declares (`action`); refused before any SQL |
 | `RequestContext`, `RequestContextError` | the context type; the error names the bad field (`field`), never its value |
-| `iamDomain` | `DomainDescriptor` for `iam`: `name`, `dependsOn`, `migrations` (source folder), `groups`, `writeGroups`, `userDataTables`, `matchedColumns` |
+| `iamDomain` | `DomainDescriptor` for `iam`: `name`, `dependsOn`, `migrations` (source folder), `groups`, `writeGroups`, `userDataTables`, `matchedColumns`, `access` (empty: `iam` declares no role access) |
 | `orderDomains(domains)`, `groupsOf(domains)`, `DomainDescriptor` | dependency order (`iam` first; refuses duplicates, unknown dependencies, cycles); the sorted union of group roles |
 | `orchestrationsOf(domains, domainSets)`, `Orchestration` | for each set of two or more domains (`[['chat', 'fin']]`), the orchestrator's `base` (`chat_fin_orc`), `group` (`chat_fin_orc_grp`) and `members`: the sorted union of those domains' `writeGroups` ([ADR 0070](../../../../docs/adr/0070-unit-of-work-orchestrator.md)) |
 | `CONTEXT_READS` | the `iam` columns the context check reads (`users` `id`, `kind`, `deleted_at`; `apps` `id`, `deleted_at`), as `TableRead[]`; a domain whose groups open request contexts lists them in `domain()`'s `reads` ([ADR 0073](../../../../docs/adr/0073-dependent-domains-declare-their-reads.md)) |
 | `USER_NAME_READS` | the `iam` columns a user column's shown value reads (`user_profiles` `user_id`, `display_name`), for a domain that shows user names (ADR 0073) |
+| `LOGIN_READS` | the `iam` columns the sign-in lookup reads to resolve a login to an active person, their role key and title (`users` `id`, `kind`, `deleted_at`; `user_profiles` `user_id`, `login`, `first_name`, `last_name`, `role_id`, `title_id`, `deleted_at`; `titles` `id`, `label`, `deleted_at`), for the domain whose reader runs that lookup (spec 014; `fin` grants it to `fin_rdr_grp`). Not `iam.roles`: a domain's declared role access, not the table, decides whether a role may sign in |
+| `roles`, `roleChanges`, `RoleKey`, `ROLE_KEY_RULE` | the `iam.roles` lookup (`member`, `auditor`, `system`), the one list of roles; `RoleKey`, the type of its keys, derived from its rows; and the pattern a role key matches (`^[a-z][a-z0-9_]{1,31}$`), on `roles.id` and in the signed context ([ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md)) |
+| `titles`, `titleChanges` | the `iam.titles` lookup: the job title shown with a user's name (`ceo`, `business_manager`, `auditor`, `developer`, `service_account`); it says nothing about what a user may do |
+| `LOGIN_RULE` | the pattern a profile's `login` matches (`^[a-z][a-z0-9._-]{1,62}$`) |
 | `REQUIRED_EXTENSIONS` | extensions every tenant needs (`pg_trgm`, from the selected matcher); callers pass them to `migrate()` |
 | `auditIam(tx, query)` | `iam`'s audit events for `{ recordId }`, `{ userId }`, or `{ traceId }`; run as `audit_rdr_grp` |
 | `LOCAL_USER_ID`, `SYSTEM_DB_MIGRATE_USER_ID`, `SYSTEM_AUDIT_USER_ID` | fixed ids the seed migration inserts |
-| `users`, `userProfiles`, `apps`, `userChanges`, `userProfileChanges`, `appChanges` | the `iam` Drizzle tables and their change tables |
+| `DEMO_CEO_USER_ID`, `DEMO_MANAGER_USER_ID`, `DEMO_AUDITOR_USER_ID` | the demo personas' fixed ids (`avery.collins`, `jordan.patel`, `riley.morgan`), inserted by the persona migration (`0005`) |
+| `users`, `userProfiles`, `apps`, `userChanges`, `userProfileChanges`, `appChanges` | the `iam` Drizzle tables and their change tables; since spec 014 a profile has `login` (unique), `roleId` (an FK to `iam.roles`), `titleId` (an FK to `iam.titles`), `firstName` and `lastName` |
 | `signInternalContext(request, { secret, now?, nonce? })`, `SignedRequest`, `InternalContextHeaders` | the two headers of a signed internal context for one request (see below) |
-| `verifyInternalContext(headers, request, { secrets, replayCache, now? })` | the `{ userId, traceparent }` a request's signed context names, or `InternalContextError`; `secrets` is a list of keys, and a signature made with any of them passes |
+| `verifyInternalContext(headers, request, { secrets, replayCache, now? })` | the `{ userId, role, traceparent }` a request's signed context names, or `InternalContextError`; `secrets` is a list of keys, and a signature made with any of them passes |
 | `createReplayCache({ maxEntries?, windowMs? })`, `ReplayCache` | the nonces seen within the window; `maxEntries` defaults to 10000 |
-| `readContextSecret(path)` | the signing secret from its file, one trailing newline dropped |
+| `readContextSecret(secrets, name)` | the signing secret `name` read from the secret source `secrets`, as its UTF-8 bytes |
 | `InternalContextError`, `InternalContextReason` | a refused context: `reason` and `status` (401 or 403); it never repeats a header |
-| `CONTEXT_HEADER`, `SIGNATURE_HEADER`, `CONTEXT_WINDOW_MS`, `MIN_SECRET_BYTES`, `CONTEXT_SECRET_SETTING` | `x-capstone-context`, `x-capstone-sig`, 60000, 32, `INTERNAL_CONTEXT_SECRET_FILE` |
+| `CONTEXT_HEADER`, `SIGNATURE_HEADER`, `CONTEXT_WINDOW_MS`, `MIN_SECRET_BYTES`, `CONTEXT_SECRET_SETTING` | `x-capstone-context`, `x-capstone-sig`, 60000, 32, `INTERNAL_CONTEXT_CURRENT_SECRET` (the secret-name setting for the current key) |
 
 The platform groups (`AUDIT_READER`, `DB_MIGRATOR_GROUP`) come from `platform-shared-postgres`, not from this library
 (ADR 0073).
@@ -115,15 +121,17 @@ caller's transaction (`Queryable`) and never opens its own.
 | Export | Purpose |
 |---|---|
 | `bigint`, `boolean`, `date`, `integer`, `jsonb`, `numeric`, `smallint`, `text`, `timestamp`, `uuid`, `PgColumn` | Drizzle's column builders, so a schema module imports from one place |
-| `domain(name, { dependsOn?, reads? })`, `Domain` | one domain: a PostgreSQL schema per tenant; names match `^[a-z]{3,4}$`. `reads` maps a group of the domain's own (`^[a-z][a-z0-9_]*$`) to the columns it reads from tables of the domains in `dependsOn` ([ADR 0073](../../../../docs/adr/0073-dependent-domains-declare-their-reads.md)) |
+| `domain(name, { dependsOn?, reads?, access? })`, `Domain` | one domain: a PostgreSQL schema per tenant; names match `^[a-z]{3,4}$`. `reads` maps a group of the domain's own (`^[a-z][a-z0-9_]*$`) to the columns it reads from tables of the domains in `dependsOn` ([ADR 0073](../../../../docs/adr/0073-dependent-domains-declare-their-reads.md)). `access` (`{ roles, by }`) declares what each role may do in the domain: `roles` is iam's `roles` lookup, and `by` maps a role key to its `RoleAccess`; the role keys are inferred from `roles` alone, so a key with no role row fails typecheck, and each group is checked like a `reads` group when the schema loads. `Domain.access` is a `ReadonlyMap<string, RoleAccess>`, empty when the option is absent. It writes no SQL ([ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md)) |
+| `RoleAccess` | `{ read, write? }`: the group a role's reads use in a domain, and the group its writes use, absent when it has none (ADR 0090) |
 | `table(domain, name, options)` and its option types | a record table: `kind` `user-data` (needs `owner`) or `system`; `softDelete`, `appendOnly` (user data only), `grants`, `columns`, `indexes`, `unique`, `actions` |
 | `ActionDeclaration` | one of `table()`'s `actions`: `{ name, kind, rules? }`, `kind` `create` or `system-create`. Names are global across domains (a repeat is refused), and a table that declares any needs exactly one group granted `insert`, its writer group. `rules` (#222, [ADR 0069](../../../../docs/adr/0069-action-driven-forms-and-turn-events.md)) are the action rules a column CHECK cannot hold, such as `{ field, kind: 'maxDate', bound: 'today' }`, on a `create` action's writable `date` columns only |
-| `lookup(domain, name, { columns, value, values, grants })`, `lookupRows`, `lookupSql` | shared rows declared in code; their seed `INSERT` |
+| `lookup(domain, name, { columns, value, values, grants })`, `lookupRows`, `lookupSql` | shared rows declared in code; their seed `INSERT`. The returned table carries its declared keys as a type: a phantom type property (`LookupKeys<TKey>`), inferred from `values` with no `as const` |
+| `LookupKey<typeof table>`, `LookupKeys` | the declared keys of a lookup as a union of literal types (iam's `RoleKey` is `LookupKey<typeof roles>`), and the phantom property that carries them (ADR 0090) |
 | `column(builder, { meta, rules })` and `ColumnMeta`, `ColumnRules`, `ColumnOptions`, `ValueBound` | attaches metadata (`pii`, `measure`, `role`) and value rules; returns the builder unchanged |
 | `changesOf(table)`, `isChangeTable`, `requiredTables` | a record table's `<record>_changes` table; which tables an entry must export (none for an append-only table) |
 | `helperObjects(table)`, `domainHelperObjects(tables)`, `HelperObject`, `HelperKey` | the keyed SQL objects schema sync writes; `domainHelperObjects` takes one domain's tables and adds that domain's `reads` |
 | `readHelperObjects(group, reads)` | one group's grants on tables it reads from another domain: a column grant per column, `USAGE` on each read table's schema, and on `sys` when the matcher indexes that table |
-| `describeDomain(domain, migrations, exported)`, `orderDomains`, `groupsOf`, `DomainDescriptor` | a domain descriptor from its schema module; `writeGroups` lists the groups granted `insert`, `update` or `soft-delete` on any of its tables |
+| `describeDomain(domain, migrations, exported)`, `orderDomains`, `groupsOf`, `DomainDescriptor` | a domain descriptor from its schema module; `writeGroups` lists the groups granted `insert`, `update` or `soft-delete` on any of its tables; `access` is the domain's declared role access, so a composition module holding descriptors derives from every domain's access without naming one (ADR 0090) |
 | `orchestrationsOf`, `Orchestration` | as in the entry point above |
 | `columnRoles(table)`, `ColumnInfo`, `recordInfo(table)` | each column's role; a table's primary key and soft-delete flag |
 | `datasetMetadata(table)` | the dataset as plain `DatasetMetadata` (#222): its visible columns as `ColumnMetadata`, its published actions (each `create` action with its `fieldKeys`, the writable columns, and its `rules`; a `system-create` is never listed), and `history`, whether the table has a change table |
@@ -178,6 +186,100 @@ browser's Form compares a bound the same way.
 - `auditDomain` gives one event per change row of each change table, and one `created` event per row of each
   append-only table: identity from its `created_*` columns, trace and span from its own `trace_id` and `span_id`
   (span null when it has none), and every column's value as text. `{ userId }` matches an append-only row's creator.
+- Role access (`domain()`'s `access`, [ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md)):
+  nothing in SQL. Grants stay on the tables; the declaration is read in code, through `Domain.access` and
+  `DomainDescriptor.access`.
+
+## Roles, titles and personas
+
+Spec 014 Phase 2 (#271). Roles are declared once, in the schema DSL
+([ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md)):
+
+- Which roles exist: the rows of `iam.roles` (`member`, `auditor`, `system`). `user_profiles.role_id` is an FK to
+  it, so the database refuses a role with no row. `system` is held only by the two system users.
+- What each role may do in a domain: that domain's `domain()` call (`access`), typed against `roles`' keys. `fin`
+  declares `member` (reads as `fin_rdr_grp`, writes as `fin_wrtr_grp`) and `auditor` (reads as `audit_rdr_grp`, no
+  writes); `iam` declares none.
+- Everything else is derived: `fin`'s role accessor (`roleAccessOf`, in `platform-shared-fin-data`), the
+  person-assignable roles (a role with access in at least one domain) and the data service's role check. No list of
+  roles is written anywhere else.
+- `iam.titles` holds the job titles shown in the header (`CEO`, `Business Manager`, `Auditor`, `Developer`,
+  `Service Account`). A title says nothing about what a user may do.
+
+The six identity rows after the persona migration (`0004` to `0006`):
+
+| Id constant | Kind | Login | Name | Role | Title |
+|---|---|---|---|---|---|
+| `SYSTEM_DB_MIGRATE_USER_ID` | system | `system.db-migrate` | none | `system` | `service_account` |
+| `SYSTEM_AUDIT_USER_ID` | system | `system.audit` | none | `system` | `service_account` |
+| `LOCAL_USER_ID` | person | `local.developer` | Local Developer | `member` | `developer` |
+| `DEMO_CEO_USER_ID` | person | `avery.collins` | Avery Collins | `member` | `ceo` |
+| `DEMO_MANAGER_USER_ID` | person | `jordan.patel` | Jordan Patel | `member` | `business_manager` |
+| `DEMO_AUDITOR_USER_ID` | person | `riley.morgan` | Riley Morgan | `auditor` | `auditor` |
+
+The persona migration is an expand/contract migration, run by the migration job with its own identity, one
+transaction per file:
+
+[Edit in Mermaid Chart](https://mermaid.ai/app/projects/e2e18107-db9e-4528-aeab-20b68ea8975f/diagrams/8abc378c-6acb-4248-a1a0-647993441329/version/v0.1/edit)
+
+```mermaid
+---
+title: "[Data - Identity] Persona migration order · spec-014"
+---
+flowchart TD
+  ctx["platform-db-migrate-app commands.ts runMigrate<br/>identity: SYSTEM_DB_MIGRATE_USER_ID + run trace id<br/>platform-shared-postgres migrate(): one transaction per file"]
+  a["iam 0004 (schema sync) update_iam_roles_and_titles_and_user_profiles_tables<br/>create iam.roles + iam.role_changes, iam.titles + iam.title_changes<br/>add nullable login, role_id (FK), title_id (FK), first_name, last_name<br/>helper objects, then the 3 role rows and 5 title rows (lookupSql)"]
+  b["iam 0005 (schema add-sql) seed_persona_users_and_profiles<br/>insert 3 persona users<br/>update the 3 existing profiles<br/>insert 3 persona profiles"]
+  c["iam 0006 (schema sync) alter_login_and_role_id_and_title_id_columns<br/>login, role_id, title_id NOT NULL; UNIQUE(login)<br/>fails, naming the column, on any profile left without one"]
+  d["fin 0003 (schema sync) update_iam_schema_helpers<br/>fin_rdr_grp column grants from LOGIN_READS<br/>(fin's access declaration writes no SQL)"]
+  ch["triggers write role_changes, title_changes, user_changes,<br/>user_profile_changes rows with that identity"]
+  ctx --> a
+  a -- "commits first; role_id and title_id FKs need its rows" --> b --> c
+  c -. "iam's folder, then fin's" .-> d
+  a -.-> ch
+  b -.-> ch
+```
+
+How the role declaration reaches each project:
+
+[Edit in Mermaid Chart](https://mermaid.ai/app/projects/e2e18107-db9e-4528-aeab-20b68ea8975f/diagrams/7abd41b9-04b1-4f03-b4d6-a058dc7981c3/version/v0.1/edit)
+
+```mermaid
+---
+title: "[Data - Identity] Roles declared in the schema DSL · spec-014"
+---
+flowchart LR
+  subgraph iam["platform-shared-iam-data"]
+    dsl["helpers: lookup() carries its keys as a type (LookupKeys, LookupKey)<br/>domain() option access: by role key, read and write group<br/>describeDomain() passes access to DomainDescriptor"]
+    roles["src/schema/roles.ts<br/>iam.roles lookup: member, auditor, system<br/>RoleKey = LookupKey of roles"]
+    profiles["user_profiles.role_id<br/>FK to iam.roles"]
+    ctx["signInternalContext / verifyInternalContext<br/>carry role (ROLE_KEY_RULE)"]
+    dsl --> roles
+    roles --> profiles
+  end
+  subgraph fin["platform-shared-fin-data"]
+    decl["src/schema/domain.ts<br/>access: member reads FIN_READER, writes FIN_WRITER<br/>auditor reads AUDIT_READER, no writes"]
+    acc["src/role-access-of.ts (derived)<br/>ROLE_KEYS, isRoleKey, roleAccessOf"]
+    decl --> acc
+  end
+  roles -- "keys typed: a typo fails typecheck" --> decl
+  chat["platform-chat-app cli.ts<br/>personRole(fin_rdr_lgn, userId)<br/>signs userId + role"]
+  mcp["platform-data-mcp-app main.ts<br/>mcpRoute roleAccess: roleAccessOf<br/>no access: 403 unknown_role"]
+  dbm["platform-db-migrate-app<br/>install test: role rows vs access of every domain<br/>login-secrets test: each role's read login has a secret"]
+  later["Phase 5 (T016, T017)<br/>one read pool per login base, in a loop over ROLE_KEYS"]
+  profiles --> chat
+  chat -- "x-capstone-context" --> mcp
+  ctx --> chat
+  ctx --> mcp
+  acc --> mcp
+  acc --> dbm
+  roles --> dbm
+  acc -.-> later
+```
+
+A new role is a row in `roles` plus access in at least one domain; `platform-db-migrate-app`'s install test fails
+until both exist. Schema sync refuses to change a created lookup's rows, so after go-live adding a role needs the
+upgrade migrations of #120.
 
 ## Request context
 
@@ -230,19 +332,25 @@ alone on the chat writer login.
 
 Built in spec 012 T010 and in use since Phase 3 (#216): `platform-chat-app` signs (T014), and `platform-data-mcp-app`
 checks (T012), the user a call to the MCP service is for (spec 012 contracts/mcp-server.md "Transport & Security").
-The MCP service trusts only a user id signed for that exact request, within a short window, once.
+The MCP service trusts only a user id and role signed for that exact request, within a short window, once.
 
-- `signInternalContext` writes `x-capstone-context`, the base64url JSON of `{ userId, traceparent, ts, nonce,
+- `signInternalContext` writes `x-capstone-context`, the base64url JSON of `{ userId, role, traceparent, ts, nonce,
   method, path, bodyHash }` (`bodyHash` is the SHA-256 of the body bytes; `nonce` a random UUID unless given), and
-  `x-capstone-sig`, its HMAC-SHA256 in hex.
+  `x-capstone-sig`, its HMAC-SHA256 in hex. `role` is the acting user's role key, which the chat service reads from
+  that user's profile, never from a tool argument or the client (spec 014,
+  [ADR 0077](../../../../docs/adr/0077-signed-internal-context-between-services.md) as amended 2026-11-24). This
+  library checks only its shape (`ROLE_KEY_RULE`), since it cannot import the domains that declare role access; the
+  consumer checks the key (`platform-data-mcp-app` refuses a role with no access in `fin`, 403 `unknown_role`).
 - `verifyInternalContext` checks, in order: both headers (401 `missing_header`), the signature in constant time
-  against each key in `secrets` (401 `bad_signature` when none matches), the payload (403 `malformed_context`), that `ts` is within 60 s of the clock either way
+  against each key in `secrets` (401 `bad_signature` when none matches), the payload (403 `malformed_context`, which
+  includes a missing role or one breaking `ROLE_KEY_RULE`), that `ts` is within 60 s of the clock either way
   (403 `expired`), the method, path and body (403 `request_mismatch`), and last the nonce (403 `replayed`, or 403
   `replay_cache_full`), so a refused request never uses one up.
 - The replay cache keeps each nonce until its own `ts` plus the window, and when full of live nonces it refuses new
   ones rather than drop one that could then be replayed.
-- `readContextSecret` reads the file `INTERNAL_CONTEXT_SECRET_FILE` names and refuses a secret under 32 bytes,
-  naming the setting, never the value.
+- `readContextSecret` reads the named secret through the secret source it is given and refuses one under 32 bytes,
+  naming the secret, never the value. A service names its current key in `INTERNAL_CONTEXT_CURRENT_SECRET`, a
+  secret-name setting ([ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)).
 
 ### Two keys, so the secret can rotate
 
@@ -251,9 +359,11 @@ in the list is compared with `timingSafeEqual`, even after one matches, so the t
 matched.
 
 The list lets the key change without a refused request while the two services update one after the other. On AWS
-the key has two SSM slots, `/capstone/demo/context/current` (chat signs with it, data-mcp accepts it) and
-`/previous` (data-mcp still accepts it). `platform-data-mcp-app` reads `INTERNAL_CONTEXT_SECRET_FILE` and, when set,
-`INTERNAL_CONTEXT_PREVIOUS_SECRET_FILE`, and passes both keys; unset locally, so local runs have one key. To rotate:
+the key has two slots, the AWS Secrets Manager secrets `capstone/demo/context/current` (chat signs with it, data-mcp
+accepts it) and `capstone/demo/context/previous` (data-mcp still accepts it). Secrets Manager generates both values
+when the stack creates them, so no value is in the template. `platform-data-mcp-app` reads the secret `INTERNAL_CONTEXT_CURRENT_SECRET` names and, when set, the one
+`INTERNAL_CONTEXT_PREVIOUS_SECRET` names, and passes both keys; the second is unset locally, so local runs have one
+key. To rotate:
 put the new key into `previous`, update data-mcp, swap the slots, then update chat. The steps are in
 [tools/infra/README.md](../../../../tools/infra/README.md#rotating-the-context-secret) and the decision in
 [ADR 0068](../../../../docs/adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) item 5. The slots and the
@@ -262,7 +372,7 @@ functions that read them are in the synthesized CDK stack, not yet deployed.
 ## Settings
 
 None. The library reads no environment variables; callers pass a `Database` from `platform-shared-postgres`, and the
-path of the context secret's file. The functional test `migration-candidate.test.ts` reads
+secret source and secret name of the context key. The functional test `migration-candidate.test.ts` reads
 `SCHEMA_CANDIDATE_MIGRATIONS`, which only `schema add-sql` sets.
 
 ## Migrations
@@ -275,7 +385,14 @@ earlier helpers-only migration for `chat_wrtr_grp`'s grants into `0000`, and aga
 to the reading domains' own migrations (ADR 0073). `0001` grants nothing on `sys`: `migrate()` grants the audit
 group its `sys` reads (`platform-shared-postgres`). From here on migrations are only appended:
 `0003_update_iam_apps_and_user_profiles_and_users_tables_helpers.sql` (schema sync, helpers only) replaces the trigger
-functions so every `*_by_db_role` records the group a write ran as (ADR 0070). `migrations/tables.json`
+functions so every `*_by_db_role` records the group a write ran as (ADR 0070). Spec 014 Phase 2 adds the persona
+migration, an expand/contract migration in three files (diagram in "Roles, titles and personas" above):
+`0004_update_iam_roles_and_titles_and_user_profiles_tables.sql` (schema sync: `iam.roles`, `iam.titles` and their
+change tables with their rows, and the five new profile columns, nullable),
+`0005_seed_persona_users_and_profiles.sql` (`schema add-sql`: the three persona users and profiles, and the three
+existing profiles filled in) and
+`0006_alter_login_and_role_id_and_title_id_columns_in_iam_user_profiles_table.sql` (schema sync: `login`, `role_id`
+and `title_id` required, `login` unique). `migrations/tables.json`
 records each file's sha256 and each helper object; `erd.md` is the generated diagram. Usage:
 [tools/schema/README.md](../../../../tools/schema/README.md).
 
@@ -300,10 +417,15 @@ The functional run uses `tools-test-isolated` with `database: 'postgres'`. Test 
 context check; `helpers.test.ts` uses a domain generated from its seed (`tests/functional/support/generated-domain.ts`) to run the
 helpers' generated SQL as the migrator, reader, writer, and auditor logins; `matcher.test.ts` runs the shared matcher suite against the selected matcher;
 `schema-upgrade.test.ts` adds a column to a table that already has rows, through `schema sync` and `migrate()`.
+`persona-migration.test.ts` (spec 014) migrates each case from an empty database: the six identity rows resolve with
+their logins, roles and titles, every change row is the migration job's, `0005` runs after the lookup rows, and a
+profile left without a login stops `0006` with nothing recorded for it. `src/helpers/tests/domain.unit.ts` checks
+`domain()`'s `access` on a generated lookup, and `src/schema/tests/roles.unit.ts` that every role key matches
+`ROLE_KEY_RULE`.
 Unit tests include `src/helpers/tests/append-only.unit.ts` (the option's columns, triggers, refusals, and audit
 events) and `src/tests/internal-context.unit.ts` (every refusal and its status, the window, replays, a full cache,
-the secret file, and with two keys: a context signed with either is accepted, one signed with a key in neither
-slot is refused 401 `bad_signature`). `platform-shared-chat-data`'s functional tests run the append-only refusals in PostgreSQL.
+reading the key from an in-memory secret source with generated names and values, and with two keys: a context
+signed with either is accepted, one signed with a key in neither slot is refused 401 `bad_signature`). `platform-shared-chat-data`'s functional tests run the append-only refusals in PostgreSQL.
 
 Since #222 the helpers' and the unit of work's tests use generated data, not a real domain: `generated-domain.ts`
 builds domains, tables, columns of every type with their rules and value sets, and actions with their rules from a
@@ -320,7 +442,10 @@ file; decisions: [ADR 0037](../../../../docs/adr/0037-domain-schemas.md),
 [ADR 0067](../../../../docs/adr/0067-append-only-user-data-tables.md) (append-only tables),
 [ADR 0068](../../../../docs/adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) (the context secret's two
 keys), [ADR 0069](../../../../docs/adr/0069-action-driven-forms-and-turn-events.md) (action rules),
-[ADR 0073](../../../../docs/adr/0073-dependent-domains-declare-their-reads.md) (read declarations).
+[ADR 0073](../../../../docs/adr/0073-dependent-domains-declare-their-reads.md) (read declarations),
+[ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md) (the context key read through the secret
+source), [ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md) (roles declared in the schema
+DSL).
 
 - Implemented:
   - Database per tenant, one schema per domain, dependencies point to iam: since #231, `iam` names no other domain's
@@ -355,6 +480,10 @@ keys), [ADR 0069](../../../../docs/adr/0069-action-driven-forms-and-turn-events.
     [How it fits together](../../../../apps/platform/data-mcp/app/README.md#how-it-fits-together). Row: "Signed
     internal context; prompt-injection threat model" in [8. Security](../../../../docs/competencies.md#8-security)
     (12-1).
+  - The context key read by name through the secret source (`readContextSecret`, `CONTEXT_SECRET_SETTING`), never
+    from a file (#272 commit 4). Diagram: `platform-data-mcp-app`'s
+    [How it fits together](../../../../apps/platform/data-mcp/app/README.md#how-it-fits-together). Row: "Secrets
+    read through one injected secret source" in [8. Security](../../../../docs/competencies.md#8-security) (12-1).
   - The generic dataset plans and write path any domain uses (`datasetPlanOf`, `addRecord`, `updateRecord`,
     `softDeleteRecord`, `insertRow`, the row encoding, row handles and the two errors), moved here from
     `platform-shared-fin-data` and `platform-shared-chat-data` (#231), so the unit of work can write any domain's
@@ -384,6 +513,14 @@ keys), [ADR 0069](../../../../docs/adr/0069-action-driven-forms-and-turn-events.
     trace, never values" in [3. Backend and API](../../../../docs/competencies.md#3-backend-and-api) (both Built).
   - Tests on generated domains, not a real one (#222). Row: "Generated test data from a contract's own schema" in
     [10. Testing](../../../../docs/competencies.md#10-testing) (Built).
+  - The demo personas, roles and titles (spec 014 Phase 2, #271): `iam.roles` and `iam.titles` as lookups, each
+    profile's login, role key and title, the three persona users put in by an expand/contract migration, roles
+    declared once in the schema DSL (`lookup()`'s key type, `domain()`'s `access`,
+    [ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md)), `LOGIN_READS`, and the acting
+    user's role inside the signed internal context. Diagrams: "Roles, titles and personas" above (persona migration
+    order; roles declared in the schema DSL). Rows: "Login as a predefined demo user (Amazon Cognito)" and "Signed
+    internal context; prompt-injection threat model" in [8. Security](../../../../docs/competencies.md#8-security)
+    (both 12-1).
 - Planned:
   - The query engine may move here from `platform-shared-fin-data` (this library or a new one, chosen in its plan):
     Later, #241. Row: "Agnostic layers outside the Form path" in
@@ -391,12 +528,16 @@ keys), [ADR 0069](../../../../docs/adr/0069-action-driven-forms-and-turn-events.
   - Nx's unit-test inputs miss `tests/functional/support/`, which the unit tests import, so a cached unit run can
     miss a change there: Later, #244 (Batch H). Row: "Task caching (Nx)" in
     [9. Performance and cost](../../../../docs/competencies.md#9-performance-and-cost) (Built).
-  - The context secret's two SSM slots on AWS (`tools-infra:init-secrets` creates them) and the rotation steps in
-    use: 12-1; in the synthesized CDK stack, deployed when spec 012 merges (ADR 0068). Diagram: `tools-infra`'s
+  - The context secret's two slots on AWS, the Secrets Manager secrets `capstone/demo/context/current` and
+    `/previous` (generated by Secrets Manager when the stack creates them), and the rotation steps in use: 12-1; in the synthesized CDK stack, deployed when spec 012 merges (ADR 0068). Diagram: `tools-infra`'s
     [Chat in the VPC](../../../../tools/infra/README.md#chat-in-the-vpc). Row: "Chat in the VPC with Bedrock and
     X-Ray interface endpoints, a data-mcp Lambda only chat may call, secrets by name and a rotatable context key" in
     [5. Cloud, CI and CD](../../../../docs/competencies.md#5-cloud-ci-and-cd) (12-1).
-  - Login as a predefined demo user (Amazon Cognito): 12-1, #93, #122. Diagram: the overview in
+  - Adding a role after go-live: a lookup's rows change only through the upgrade migrations: Later, #120. Diagram:
+    "Roles declared in the schema DSL" above (`iam.roles`). Row: "Backup and restore, pooler, upgrade migrations
+    after go-live" in [4. Data](../../../../docs/competencies.md#4-data) (Later).
+  - Login as a predefined demo user (Amazon Cognito), the sign-in lookup reading `LOGIN_READS` (spec 014 Phase 3
+    onward): 12-1, #93, #122. Diagram: the overview in
     [docs/competencies.md](../../../../docs/competencies.md#architecture-overview-c4-container-level-draft)
     (Cognito). Row: "Login as a predefined demo user (Amazon Cognito)" in
     [8. Security](../../../../docs/competencies.md#8-security) (12-1).
@@ -447,7 +588,9 @@ keys), [ADR 0069](../../../../docs/adr/0069-action-driven-forms-and-turn-events.
 - **Nonce:** a value used once, so a captured request cannot be sent again. **Replay cache:** the nonces seen within
   the window.
 - **base64url:** a text encoding of bytes that is safe in headers and URLs.
-- **`traceparent`, trace ID, span, MCP, SSM Parameter Store:** see the glossary.
+- **Secret source, secret-name setting:** the one injected interface every secret is read through, and a setting
+  that names a secret in it, never the secret; see [docs/glossary.md](../../../../docs/glossary.md).
+- **`traceparent`, trace ID, span, MCP, AWS Secrets Manager:** see the glossary.
 - **Nx, Cognito (Amazon Cognito), turn event, VPC, interface VPC endpoint, Lambda, Amazon Bedrock, X-Ray:** see the
   glossary.
 - **Form:** the chat page's form for one published action, its fields built from the action's column metadata.
@@ -459,3 +602,9 @@ keys), [ADR 0069](../../../../docs/adr/0069-action-driven-forms-and-turn-events.
   applied to the account; see the glossary (CDK, Synth).
 - **Drizzle, drizzle-kit:** the library the tables are declared with, and its tool that writes table SQL.
 - **zod:** the TypeScript library the input schemas are written in.
+- **Schema DSL, lookup, persona, role (`iam.roles`), role key, role access, person-assignable role, phantom type
+  property, title (iam), expand/contract migration, go-live:** see [docs/glossary.md](../../../../docs/glossary.md)
+  (Data).
+- **FK (foreign key):** a database rule that a column's value exists in another table.
+- **Typecheck:** the TypeScript compiler's check of the types; a role key with no row fails it.
+- **Composition module:** the one module in a layer that names the concrete options; see the glossary.

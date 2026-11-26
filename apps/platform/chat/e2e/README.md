@@ -10,12 +10,14 @@ The stack is `chat-e2e`'s without the test CDN and the browser (diagram: "How th
 [apps/web/ui/chat/e2e/README.md](../../../web/ui/chat/e2e/README.md#how-the-stack-is-built)):
 
 1. The `e2e` script runs `playwright test` inside `with-postgres` (`tools-test-e2e`). It starts a throwaway
-   PostgreSQL container and makes the run's secrets folder (`SECRETS_DIR`): the admin password in `admin`, and
-   `e2e/internal_context`, a new random signing key (`--secret`), since nothing local writes that one.
-2. Three `--setup` steps run the migration job's build output (`dist/apps/platform/db-migrate/app/main.js`) in
-   order: `secrets-init --tenant e2e` writes one password file per tenant login under `e2e/`; `install` (with
-   `TENANT=e2e`, set through `env` since the steps run without a shell) bootstraps the tenant database and runs every
-   domain's migrations; `seed` writes the local user's sample expenses.
+   PostgreSQL container and hands the run its secrets as environment variables, never files
+   ([ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)): the admin password in
+   `POSTGRES_ADMIN_PASSWORD` (`--admin-password-env`), and a new random value for each login's password
+   (`LOCAL_DB_MIGRATOR_PASSWORD` to `LOCAL_CHAT_FIN_ORCHESTRATOR_PASSWORD`) and for the signing key
+   (`INTERNAL_CONTEXT_SECRET_CURRENT`), one `--secret-env` each, with `SECRET_SOURCE=env`.
+2. Two `--setup` steps run the migration job's build output (`dist/apps/platform/db-migrate/app/main.js`) in
+   order: `install` (with `TENANT=e2e`, set through `env` since the steps run without a shell) bootstraps the tenant
+   database with those passwords and runs every domain's migrations; `seed` writes the local user's sample expenses.
 3. Playwright starts the servers (`playwright.config.ts`, settings in `tests/e2e/service-settings.ts`), each from its
    build output with the settings production passes:
 
@@ -27,12 +29,13 @@ The stack is `chat-e2e`'s without the test CDN and the browser (diagram: "How th
 | 4363 | a second chat service the rate-limit test starts and stops itself | `/health` answers |
 
 The chat service gets `DATABASE_URL` as the admin URL with no password and the database `/e2e` (it sets its own
-logins), `CHAT_APP_PASSWORD_FILE` (`e2e/chat_wrtr_lgn`), `FIN_READER_PASSWORD_FILE` (`e2e/fin_rdr_lgn`),
-`CHAT_FIN_ORCHESTRATOR_PASSWORD_FILE` (`e2e/chat_fin_orc_lgn`) and `INTERNAL_CONTEXT_SECRET_FILE`
-(`e2e/internal_context`, the key the data service checks), all in the secrets folder; `DATA_MCP_URL`
+logins); no secret setting, since each service reads its passwords and the signing key (the one the data service
+checks) from those variables under its default secret names; `DATA_MCP_URL`
 `http://127.0.0.1:4361/mcp` (the client signs the URL's path, and the data service answers only `/mcp`); and
-`MODEL_PROVIDER=fake` with `OLLAMA_HOST` the fake model. Run outside the target, the settings throw `<NAME> is not
-set; run the e2e target, which starts with-postgres`.
+`AI_PROVIDER=ollama` and `AI_MODEL=fake-model` with `OLLAMA_HOST` the fake model (the Ollama provider's fake model,
+ADR 0088); and `AUTH_MODE=local`, the local sign-in option, with no `OWNER_ID`, so every request acts as its default
+login `local.developer`, the local user `seed` wrote the expenses for. Run outside the target, the settings throw
+`<NAME> is not set; run the e2e target, which starts with-postgres`.
 
 The fake model's replies (`fixtures/model-replies.json`): the one prompt has three replies in order, the tool phase's
 calls (`query_dataset` for expenses and an `aggregate_dataset` count), an empty reply that ends the tool phase, and
@@ -40,8 +43,8 @@ the presentation plan: a `DataTable` of `<result:0>` and a `Card` of `<result:1>
 the turn's real result ids. Any other prompt gets a refusal. `fake-ollama` counts attempts per prompt for as long as
 it runs, so each turn in the suite needs its own prompt.
 
-A run needs Docker and leaves nothing behind: the container and the secrets folder are removed however it ends, and
-the next run starts from a new database.
+A run needs Docker and leaves nothing behind: the container is removed however it ends, no secret is written to a
+file, and the next run starts from a new database with new secrets.
 
 ## What it checks
 
@@ -113,10 +116,11 @@ without the CDN and browser), the chat service's "How it fits together" in
   - Rate limiting for the chat routes, from outside: `429` before the request is read, on a server of its own: Built,
     spec 012 T033, Phase 8 (#246), on the spec branch. Row: "Rate limiting for the chat routes" in
     [3. Backend and API](../../../../docs/competencies.md#3-backend-and-api).
-  - The services run on password files and a signing key from the run's secrets folder, with no password in any
-    setting: Built, spec 012 Phase 8 (#246), on the spec branch. Diagram: chat-e2e's "How the stack is built" (secret
-    files). Row: "Secrets injected as files, never committed" in
-    [8. Security](../../../../docs/competencies.md#8-security).
+  - The services run with no password in any setting: Built, spec 012 Phase 8 (#246); since #272 commit 4 on
+    passwords and a signing key `with-postgres` generates into environment variables, read through the `env` secret
+    source, nothing written to a file. Diagram: chat-e2e's "How the stack is built" (the generated secrets). Rows:
+    "Secrets never committed and never in a file" (Built) and "Secrets read through one injected secret source"
+    (12-1) in [8. Security](../../../../docs/competencies.md#8-security).
   - Picked by `nx affected` whenever a service it runs changes (implicit dependencies, #127): Built (spec 013
     Phase 1). No row of its own; the nearest is "PR gate: affected lint, typecheck, unit, functional, e2e and
     Lighthouse" in [5. Cloud, CI and CD](../../../../docs/competencies.md#5-cloud-ci-and-cd).
@@ -130,6 +134,11 @@ without the CDN and browser), the chat service's "How it fits together" in
 ## Terms
 
 - **`x-request-id`:** the response header carrying the id the service gave this request, for finding its log lines.
+- **`AI_PROVIDER`, `AI_MODEL`:** the chat service's settings that pick the provider, then one of its models; here the
+  Ollama provider's fake model ([ADR 0088](../../../../docs/adr/0088-ai-library-providers-and-models.md)).
+- **`AUTH_MODE`, the `local` option:** the chat service's setting that picks how it learns who is calling; `local`
+  has no sign-in and acts as the login `OWNER_ID` names (default `local.developer`), looked up like a signed-in
+  person (see the chat service's [Sign-in and session](../app/README.md#sign-in-and-session)).
 - **Implicit dependency:** a project-graph link declared in `package.json` `nx.implicitDependencies`, for a link no
   import shows.
 - **E2e (end-to-end) test:** a test that drives a built app the way a user or caller does, from outside.
@@ -140,7 +149,7 @@ without the CDN and browser), the chat service's "How it fits together" in
 - **Tool phase, presentation plan:** the agent loop's first phase, in which the model calls the data tools, and the
   answer it writes after (glossary: "Agent loop", "Presentation plan").
 - **`RATE_LIMIT_BURST`:** how many requests one token bucket holds before it refuses.
-- **Span, `traceparent`, affected, PR gate, SSE, token bucket, secrets folder, result placeholder (`<result:N>`),
-  migration job, tenant, tenant login, signed internal context:** see
+- **Span, `traceparent`, affected, PR gate, SSE, token bucket, secret source, secret-name setting, result placeholder
+  (`<result:N>`), migration job, tenant, tenant login, signed internal context:** see
   [docs/glossary.md](../../../../docs/glossary.md).
 - **Deploy workflow (`deploy.yml`), Lighthouse CI:** see the glossary.

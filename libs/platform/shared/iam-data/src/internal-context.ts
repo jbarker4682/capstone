@@ -1,17 +1,19 @@
 import { createHash, createHmac, randomUUID, timingSafeEqual } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
+import type { SecretSource } from 'runtime-agnostic-shared-secret-contracts';
 import { z } from 'zod';
 import { requestContext } from './context.ts';
+import { ROLE_KEY_RULE } from './schema/roles.ts';
 
 // The signed internal context (spec 012 contracts/mcp-server.md "Transport & Security", FR-016): the MCP service
-// trusts only a user id that platform-chat-app signed for this exact request, within a short window, once
+// trusts only a user id and role that platform-chat-app signed for this exact request, within a short window, once
 
 export const CONTEXT_HEADER = 'x-capstone-context';
 export const SIGNATURE_HEADER = 'x-capstone-sig';
 /** How far a context's time may be from the verifier's clock, either way. */
 export const CONTEXT_WINDOW_MS = 60_000;
 export const MIN_SECRET_BYTES = 32;
-export const CONTEXT_SECRET_SETTING = 'INTERNAL_CONTEXT_SECRET_FILE';
+/** The setting naming the current signing secret in the secret source (ADR 0089); the secret is never a setting. */
+export const CONTEXT_SECRET_SETTING = 'INTERNAL_CONTEXT_CURRENT_SECRET';
 
 const HEX_SHA256 = /^[0-9a-f]{64}$/;
 // W3C trace context, version 00
@@ -19,6 +21,8 @@ const TRACEPARENT = /^00-[0-9a-f]{32}-[0-9a-f]{16}-[0-9a-f]{2}$/;
 
 const contextPayload = z.strictObject({
   userId: requestContext.shape.userId,
+  // iam cannot import the domains that declare role access, so it checks the shape and the consumer checks the key
+  role: z.string().regex(new RegExp(ROLE_KEY_RULE)),
   traceparent: z.string().regex(TRACEPARENT),
   ts: z.int(),
   nonce: z.string().min(1).max(128),
@@ -27,9 +31,11 @@ const contextPayload = z.strictObject({
   bodyHash: z.string().regex(HEX_SHA256),
 });
 
-/** The request a context is signed for: who, which trace, and the exact method, path and body bytes. */
+/** The request a context is signed for: who, under which role, which trace, and the exact method, path and body bytes. */
 export interface SignedRequest {
   readonly userId: string;
+  /** The acting user's role key, resolved by the chat service, never from a tool argument or the client. */
+  readonly role: string;
   readonly traceparent: string;
   readonly method: string;
   readonly path: string;
@@ -79,10 +85,10 @@ const signature = (secret: Uint8Array, context: string) => createHmac('sha256', 
 
 /** The two headers for `request`, signed with `secret`. */
 export function signInternalContext(
-  { userId, traceparent, method, path, body }: SignedRequest,
+  { userId, role, traceparent, method, path, body }: SignedRequest,
   { secret, now = Date.now(), nonce = randomUUID() }: { readonly secret: Uint8Array; readonly now?: number; readonly nonce?: string },
 ): InternalContextHeaders {
-  const payload = { userId, traceparent, ts: now, nonce, method, path, bodyHash: bodyHash(body) };
+  const payload = { userId, role, traceparent, ts: now, nonce, method, path, bodyHash: bodyHash(body) };
   const context = Buffer.from(JSON.stringify(payload)).toString('base64url');
   return { [CONTEXT_HEADER]: context, [SIGNATURE_HEADER]: signature(secret, context).toString('hex') };
 }
@@ -137,7 +143,7 @@ function decoded(context: string): z.infer<typeof contextPayload> {
 }
 
 /**
- * The user and trace a request's signed context names, or an `InternalContextError`. Checks, in order: both headers,
+ * The user, role and trace a request's signed context names, or an `InternalContextError`. Checks, in order: both headers,
  * the signature in constant time against each of `secrets`, the payload, the time window, that it was signed for this
  * method, path and body, and last the nonce, so a refused request never uses one up. Two secrets (current, previous)
  * let the signing secret rotate with no refused request between the two services' updates (Phase 7 plan P5, Q10).
@@ -146,7 +152,7 @@ export function verifyInternalContext(
   headers: Headers,
   request: Pick<SignedRequest, 'method' | 'path' | 'body'>,
   { secrets, replayCache, now = Date.now() }: { readonly secrets: readonly Uint8Array[]; readonly replayCache: ReplayCache; readonly now?: number },
-): { userId: string; traceparent: string } {
+): { userId: string; role: string; traceparent: string } {
   const context = header(headers, CONTEXT_HEADER);
   const given = header(headers, SIGNATURE_HEADER);
   if (!HEX_SHA256.test(given)) throw new InternalContextError('bad_signature');
@@ -165,13 +171,15 @@ export function verifyInternalContext(
   const seen = replayCache.remember(payload.nonce, payload.ts, now);
   if (seen === 'replayed') throw new InternalContextError('replayed');
   if (seen === 'full') throw new InternalContextError('replay_cache_full');
-  return { userId: payload.userId, traceparent: payload.traceparent };
+  return { userId: payload.userId, role: payload.role, traceparent: payload.traceparent };
 }
 
-/** The signing secret from its file, one trailing newline dropped; refuses one shorter than `MIN_SECRET_BYTES`. */
-export async function readContextSecret(path: string): Promise<Buffer> {
-  const bytes = await readFile(path);
-  const secret = bytes.at(-1) === 0x0a ? bytes.subarray(0, -1) : bytes;
-  if (secret.length < MIN_SECRET_BYTES) throw new Error(`${CONTEXT_SECRET_SETTING} must hold at least ${MIN_SECRET_BYTES} bytes`);
+/**
+ * The signing secret `name` from the secret source, as its UTF-8 bytes; refuses one shorter than `MIN_SECRET_BYTES`,
+ * naming the secret and never its value.
+ */
+export async function readContextSecret(secrets: SecretSource, name: string): Promise<Buffer> {
+  const secret = Buffer.from(await secrets.get(name), 'utf8');
+  if (secret.length < MIN_SECRET_BYTES) throw new Error(`secret ${name} must hold at least ${MIN_SECRET_BYTES} bytes`);
   return secret;
 }

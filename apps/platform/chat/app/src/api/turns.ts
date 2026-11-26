@@ -1,4 +1,5 @@
 import { createHash, randomUUID } from 'node:crypto';
+import type { Ai } from 'platform-shared-ai';
 import { ConversationNotFoundError, conversationTitle, getConversation, recordTurn, type TurnBundle } from 'platform-shared-chat-data';
 import { failureFields, withDataContext } from 'platform-shared-iam-data';
 import type { Logger } from 'platform-shared-logging';
@@ -8,7 +9,6 @@ import { buildSurface, type SurfaceOptions } from '../a2ui/build-surface.ts';
 import { historySurface } from '../a2ui/history-surface.ts';
 import type { DataTools } from '../agent/data-tools.ts';
 import { runTurn, type TurnOutcome } from '../agent/run-turn.ts';
-import type { Model } from '../model.ts';
 import { readJson, sendJson } from './body.ts';
 import type { Route } from './router.ts';
 import { startEventStream, startHeartbeat, writeEvent } from './sse.ts';
@@ -19,11 +19,14 @@ export const APP_ID = 'platform-chat-app';
 
 export interface TurnsRouteOptions {
   /** The `chat_wrtr_lgn` pool, created on first use. */
-  readonly database: () => Database;
+  readonly database: () => Promise<Database>;
   /** The model, created on first use. */
-  readonly model: () => Model;
-  /** The data tools for one turn, signed for its user and trace; `signal` ends its setup at the turn's deadline or when the client leaves. */
-  readonly dataTools: (signing: { readonly userId: string; readonly traceparent: string }, signal: AbortSignal) => Promise<DataTools>;
+  readonly model: () => Ai;
+  /**
+   * The data tools for one turn, signed for its caller's user and role and its trace; `signal` ends its setup at the
+   * turn's deadline or when the client leaves.
+   */
+  readonly dataTools: (signing: DataSigning, signal: AbortSignal) => Promise<DataTools>;
   readonly appVersion: string;
   readonly promptMaxLength: number;
   readonly agentMaxSteps: number;
@@ -32,6 +35,13 @@ export interface TurnsRouteOptions {
   readonly surface: SurfaceOptions;
   readonly logger: Logger;
   readonly heartbeatMs?: number;
+}
+
+/** What each data service call is signed with: only the server-resolved caller's user and role, and the trace (FR-011). */
+export interface DataSigning {
+  readonly userId: string;
+  readonly role: string;
+  readonly traceparent: string;
 }
 
 const fingerprint = (rows: unknown): string => createHash('sha256').update(JSON.stringify(rows)).digest('hex');
@@ -84,11 +94,11 @@ export function bundleOf({ outcome, turnId, conversationId, isNew, prompt, ids, 
 // as the rows the turn writes itself, with tracing off too
 async function inContext<T>(
   options: TurnsRouteOptions,
-  ownerId: string,
+  userId: string,
   ids: { readonly traceId: string; readonly spanId: string },
   work: (tx: Queryable) => Promise<T>,
 ): Promise<T> {
-  return withDataContext(options.database(), { userId: ownerId, appId: APP_ID, appVersion: options.appVersion, ...ids }, work);
+  return withDataContext(await options.database(), { userId, appId: APP_ID, appVersion: options.appVersion, ...ids }, work);
 }
 
 /**
@@ -101,7 +111,7 @@ export function turnsRoute(options: TurnsRouteOptions): Route {
   return {
     method: 'POST',
     path: '/turns',
-    handler: async (request, response, { ownerId, ids }) => {
+    handler: async (request, response, { caller, ids }) => {
       const body = await readJson(request, postTurnRequest);
       if (!body.ok) {
         // An empty or blank prompt is the schema's prompt issue; anything else is malformed input
@@ -118,7 +128,7 @@ export function turnsRoute(options: TurnsRouteOptions): Route {
       }
       if (conversationId !== undefined) {
         try {
-          await inContext(options, ownerId, ids, (tx) => getConversation(tx, conversationId));
+          await inContext(options, caller.userId, ids, (tx) => getConversation(tx, conversationId));
         } catch (error) {
           if (!(error instanceof ConversationNotFoundError)) throw error;
           sendJson(response, 404, { error: 'not_found' });
@@ -138,7 +148,7 @@ export function turnsRoute(options: TurnsRouteOptions): Route {
       let outcome: TurnOutcome;
       let tools: DataTools | undefined;
       try {
-        tools = await options.dataTools({ userId: ownerId, traceparent }, signal);
+        tools = await options.dataTools({ userId: caller.userId, role: caller.role, traceparent }, signal);
         outcome = await runTurn({
           model: options.model(),
           tools,
@@ -164,7 +174,7 @@ export function turnsRoute(options: TurnsRouteOptions): Route {
       const conversation = conversationId ?? randomUUID();
       const bundle = bundleOf({ outcome, turnId, conversationId: conversation, isNew, prompt, ids, surface });
       // The turn is written even when the client left: an aborted turn is still recorded (spec.md Edge Cases)
-      const saved = await inContext(options, ownerId, ids, async (tx) => {
+      const saved = await inContext(options, caller.userId, ids, async (tx) => {
         await recordTurn(tx, bundle);
         return getConversation(tx, conversation);
       });

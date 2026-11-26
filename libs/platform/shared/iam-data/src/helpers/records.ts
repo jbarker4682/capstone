@@ -10,9 +10,12 @@ import type { Grants } from './grants.ts';
 /** `user-data` rows have a row owner and row-level security; `lookup` and `system` rows do not. */
 export type TableKind = 'user-data' | 'lookup' | 'system';
 
-/** One declared row of a lookup: its key and the value references show. */
-export interface LookupRow {
-  readonly key: string;
+/**
+ * One declared row of a lookup: its key and the value references show. The key type lets `lookup()` carry a lookup's
+ * declared keys as a type; every other use keeps `string`.
+ */
+export interface LookupRow<TKey extends string = string> {
+  readonly key: TKey;
   readonly value: string;
 }
 

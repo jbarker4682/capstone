@@ -1,16 +1,14 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { dirname, isAbsolute, join, normalize, resolve, sep } from 'node:path';
+import { resolve } from 'node:path';
 import { parseArgs } from 'node:util';
 import { PostgreSqlContainer, type StartedPostgreSqlContainer } from '@testcontainers/postgresql';
 import { ensureDockerRunning, withDeadline } from 'tools-test-common/docker';
 import { errorMessage } from './fixtures.ts';
 
 export const WITH_POSTGRES_USAGE =
-  'usage: with-postgres [--url-env <NAME>] [--secrets-dir-env <NAME> [--secret <path>]...] [--setup <command>]... [--seed <file.sql>] -- <command...>';
+  'usage: with-postgres [--url-env <NAME>] [--admin-password-env <NAME>] [--secret-env <NAME>]... [--setup <command>]... [--seed <file.sql>] -- <command...>';
 
 // The same image as the functional tests' container and the local Compose database (spec 010 research R8)
 const IMAGE = 'postgres:17.11-alpine';
@@ -22,15 +20,15 @@ export interface WithPostgresArgs {
   /** The variable that carries the container's admin URL to `--setup` and the command; default `DATABASE_URL`. */
   urlEnv: string;
   /**
-   * When given, the variable naming a temporary folder that holds the admin password in `admin`; the URL then
-   * leaves the password out (spec 011 FR-059, ADR 0043).
+   * When given, the variable that holds the admin password; the URL then leaves the password out, as the apps' URLs do
+   * (spec 011 FR-059, ADR 0089).
    */
-  secretsDirEnv?: string;
+  adminPasswordEnv?: string;
   /**
-   * Files made in the secrets folder before the setup steps, as paths inside it, each holding a new random secret: the
-   * secrets an app needs that no setup step writes, such as a signing key (spec 012 Phase 8).
+   * Variables that each hold a new random secret: the login passwords and keys the setup steps and the command read
+   * through the env secret source (ADR 0089), such as a signing key.
    */
-  secrets?: string[];
+  secretEnvs?: string[];
   /**
    * Run in order before the seed, e.g. a migration job's steps; each is split on spaces because it runs without a shell
    * (no quoting; set a variable with `env NAME=value <command>`). The first that fails ends the run with its code.
@@ -41,7 +39,7 @@ export interface WithPostgresArgs {
 }
 
 const ENV_NAME = /^[A-Z][A-Z0-9_]*$/;
-// As the migration job's secrets-init writes a password: 32 random bytes, base64url
+// 32 random bytes, base64url: as long as a signing key needs (platform-shared-iam-data's minimum)
 const SECRET_BYTES = 32;
 
 function envName(option: string, value: string): string {
@@ -57,15 +55,6 @@ function setupCommand(line: string): string[] {
   return parts;
 }
 
-// A path inside the secrets folder: never absolute, never above it
-function secretPath(path: string): string {
-  const normal = normalize(path);
-  if (isAbsolute(path) || normal === '.' || normal === '..' || normal.startsWith(`..${sep}`)) {
-    throw new Error(`with-postgres: --secret ${path} must be a path inside the secrets folder\n${WITH_POSTGRES_USAGE}`);
-  }
-  return normal;
-}
-
 export function parseWithPostgresArgs(argv: readonly string[]): WithPostgresArgs {
   const separator = argv.indexOf('--');
   const command = separator < 0 ? [] : argv.slice(separator + 1);
@@ -76,8 +65,8 @@ export function parseWithPostgresArgs(argv: readonly string[]): WithPostgresArgs
         args: argv.slice(0, separator),
         options: {
           'url-env': { type: 'string' },
-          'secrets-dir-env': { type: 'string' },
-          secret: { type: 'string', multiple: true },
+          'admin-password-env': { type: 'string' },
+          'secret-env': { type: 'string', multiple: true },
           setup: { type: 'string', multiple: true },
           seed: { type: 'string' },
         },
@@ -90,16 +79,16 @@ export function parseWithPostgresArgs(argv: readonly string[]): WithPostgresArgs
   })();
   const setup = values.setup?.map(setupCommand);
   const urlEnv = envName('--url-env', values['url-env'] ?? 'DATABASE_URL');
-  const secretsDirEnv = values['secrets-dir-env'];
-  const secrets = values.secret?.map(secretPath);
-  if (secrets && secretsDirEnv === undefined) {
-    throw new Error(`with-postgres: --secret needs --secrets-dir-env\n${WITH_POSTGRES_USAGE}`);
-  }
+  const adminPasswordEnv = values['admin-password-env'];
+  const secretEnvs = values['secret-env']?.map((name) => envName('--secret-env', name));
+  const named = [urlEnv, ...(adminPasswordEnv === undefined ? [] : [adminPasswordEnv]), ...(secretEnvs ?? [])];
+  const twice = named.find((name, index) => named.indexOf(name) !== index);
+  if (twice !== undefined) throw new Error(`with-postgres: ${twice} is named twice\n${WITH_POSTGRES_USAGE}`);
   return {
     urlEnv,
     command,
-    ...(secretsDirEnv !== undefined && { secretsDirEnv: envName('--secrets-dir-env', secretsDirEnv) }),
-    ...(secrets && { secrets }),
+    ...(adminPasswordEnv !== undefined && { adminPasswordEnv: envName('--admin-password-env', adminPasswordEnv) }),
+    ...(secretEnvs && { secretEnvs }),
     ...(setup && { setup }),
     ...(values.seed !== undefined && { seed: values.seed }),
   };
@@ -158,34 +147,23 @@ async function seed(container: StartedPostgreSqlContainer, file: string): Promis
   if (result.exitCode !== 0) throw new Error(`with-postgres: the seed file failed:\n${result.output}`);
 }
 
-/**
- * Runs `work` with a new temporary folder holding `password` in `admin` and a new random secret in each of `secrets`
- * (paths inside the folder), each mode 0600 in folders mode 0700, and removes the folder however `work` ends.
- */
-export async function withSecretsDir<T>(
-  password: string,
-  work: (dir: string) => Promise<T>,
-  secrets: readonly string[] = [],
-): Promise<T> {
-  const dir = await mkdtemp(join(tmpdir(), 'with-postgres-secrets-'));
-  try {
-    await writeFile(join(dir, 'admin'), password, { mode: 0o600 });
-    for (const path of secrets) {
-      const file = join(dir, path);
-      await mkdir(dirname(file), { recursive: true, mode: 0o700 });
-      // wx: a secret named twice, or named admin, fails instead of replacing one already written
-      await writeFile(file, randomBytes(SECRET_BYTES).toString('base64url'), { mode: 0o600, flag: 'wx' });
-    }
-    return await work(dir);
-  } finally {
-    await rm(dir, { recursive: true, force: true });
-  }
-}
-
 function withoutPassword(url: string): string {
   const parsed = new URL(url);
   parsed.password = '';
   return parsed.href;
+}
+
+/**
+ * The variables the setup steps and the command get: the URL (without its password when `adminPasswordEnv` is given,
+ * which then holds it), a new random secret in each of `secretEnvs`, and `SECRET_SOURCE=env` when any secret is
+ * handed over, so the apps read them through the env secret source. Nothing is written to a file (ADR 0089).
+ */
+export function childEnv(args: Pick<WithPostgresArgs, 'urlEnv' | 'adminPasswordEnv' | 'secretEnvs'>, url: string, password: string): Record<string, string> {
+  const { urlEnv, adminPasswordEnv, secretEnvs = [] } = args;
+  if (adminPasswordEnv === undefined && secretEnvs.length === 0) return { [urlEnv]: url };
+  const secrets = Object.fromEntries(secretEnvs.map((name) => [name, randomBytes(SECRET_BYTES).toString('base64url')]));
+  const admin = adminPasswordEnv === undefined ? { [urlEnv]: url } : { [urlEnv]: withoutPassword(url), [adminPasswordEnv]: password };
+  return { SECRET_SOURCE: 'env', ...secrets, ...admin };
 }
 
 /** Starts a throwaway database, runs setup, seed, and the command against it, and removes it; returns the exit code. */
@@ -211,16 +189,8 @@ export async function runWithPostgres(args: WithPostgresArgs, cwd: string): Prom
     if (runner.interrupted) return SIGNAL_EXIT[runner.interrupted];
     return runner.run(args.command);
   };
-  const url = container.getConnectionUri();
   try {
-    const { secretsDirEnv } = args;
-    if (secretsDirEnv === undefined) return await steps({ ...process.env, [args.urlEnv]: url });
-    // Every exit path (a failed setup or command, a signal, an error) leaves through withSecretsDir's finally
-    return await withSecretsDir(
-      container.getPassword(),
-      (dir) => steps({ ...process.env, [args.urlEnv]: withoutPassword(url), [secretsDirEnv]: dir }),
-      args.secrets,
-    );
+    return await steps({ ...process.env, ...childEnv(args, container.getConnectionUri(), container.getPassword()) });
   } finally {
     await container.stop();
   }

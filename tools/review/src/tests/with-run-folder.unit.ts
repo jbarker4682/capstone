@@ -41,6 +41,7 @@ function setup() {
     random: () => 0,
     run: () => Promise.reject(new Error('no process should run')),
     post: () => Promise.reject(new Error('no request should be sent')),
+    bws: () => Promise.reject(new Error('no key should be read')),
     out: (line) => out.push(line),
     err: (line) => err.push(line),
   };

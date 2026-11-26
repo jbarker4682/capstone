@@ -31,6 +31,7 @@ function setup(body: string, head = REVIEWED) {
     sleep: () => Promise.resolve(),
     random: () => 0,
     post: () => Promise.reject(new Error('no request should be sent')),
+    bws: () => Promise.reject(new Error('a PR check reads no key')),
     out: (line) => out.push(line),
     err: (line) => err.push(line),
     run: async (command, args) => {

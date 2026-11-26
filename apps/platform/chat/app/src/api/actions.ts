@@ -24,21 +24,21 @@ import { readJson, sendJson } from './body.ts';
 import { answeredPlanOf, replay, type AnsweredPlan } from './replay.ts';
 import type { Route } from './router.ts';
 import { traceparentOf } from './trace-ids.ts';
-import { APP_ID } from './turns.ts';
+import { APP_ID, type DataSigning } from './turns.ts';
 
 /** The system-create action that records what the user did with a component's action (chat-data `chat.turn_events`). */
 export const RECORD_TURN_EVENT = 'recordTurnEvent';
 
 export interface ActionsRouteOptions {
   /** The `chat_wrtr_lgn` pool: reads the turn the action belongs to, and records a cancel as its own group. */
-  readonly database: () => Database;
+  readonly database: () => Promise<Database>;
   /**
    * The orchestrator login's pool, which runs a submit's unit of work: the action as its domain's writer group, and the
    * turn event as `chat_wrtr_grp`, in one transaction (ADR 0070). The model never reaches it.
    */
-  readonly orchestrator: () => Database;
-  /** The data tools, signed for the action's user and trace, to replay the turn's reads. */
-  readonly dataTools: (signing: { readonly userId: string; readonly traceparent: string }) => Promise<DataTools>;
+  readonly orchestrator: () => Promise<Database>;
+  /** The data tools, signed for the caller's user and role and the trace, to replay the turn's reads. */
+  readonly dataTools: (signing: DataSigning) => Promise<DataTools>;
   readonly appVersion: string;
   /** The handed-in actions an action must be one of, and what the replayed surface is built from. */
   readonly surface: SurfaceOptions;
@@ -83,7 +83,7 @@ export function actionsRoute(options: ActionsRouteOptions): Route {
   return {
     method: 'POST',
     path: '/actions',
-    handler: async (request, response, { ownerId, ids }) => {
+    handler: async (request, response, { caller, ids }) => {
       const body = await readJson(request, postActionRequest);
       if (!body.ok) return sendJson(response, body.status, body.body);
       const { action } = body.value;
@@ -91,8 +91,8 @@ export function actionsRoute(options: ActionsRouteOptions): Route {
       const published = surface.actions.get(action.name);
       if (published === undefined) return sendJson(response, 400, { error: 'invalid_input' });
 
-      const context: RequestContext = { userId: ownerId, appId: APP_ID, appVersion, ...ids, timeZone: surface.timeZone };
-      const source = await withDataContext(options.database(), context, (tx) => turnSource(tx, action.surfaceId));
+      const context: RequestContext = { userId: caller.userId, appId: APP_ID, appVersion, ...ids, timeZone: surface.timeZone };
+      const source = await withDataContext(await options.database(), context, (tx) => turnSource(tx, action.surfaceId));
       const plan = answeredPlanOf(source);
       if (source === undefined || plan === undefined) return sendJson(response, 404, { error: 'not_found' });
       const item = plan.components.find((_item, index) => planComponentId(index) === action.sourceComponentId);
@@ -111,8 +111,8 @@ export function actionsRoute(options: ActionsRouteOptions): Route {
         },
       };
       try {
-        if (submitted) await withUnitOfWork(options.orchestrator(), context, [{ action: action.name, values: action.context }, event]);
-        else await withUnitOfWork(options.database(), context, [event]);
+        if (submitted) await withUnitOfWork(await options.orchestrator(), context, [{ action: action.name, values: action.context }, event]);
+        else await withUnitOfWork(await options.database(), context, [event]);
       } catch (error) {
         if (error instanceof QueryRefusedError) return refuse(response, logger, ids, refusalErrors(error));
         if (isConflict(error)) {
@@ -137,7 +137,7 @@ export function actionsRoute(options: ActionsRouteOptions): Route {
       let failure: unknown;
       let tools: DataTools | undefined;
       try {
-        tools = await options.dataTools({ userId: ownerId, traceparent: traceparentOf(ids) });
+        tools = await options.dataTools({ userId: caller.userId, role: caller.role, traceparent: traceparentOf(ids) });
         // Only the data messages, and none for a live component: the components did not change, and a live one's state
         // is this reply's
         const live = liveIds(plan);

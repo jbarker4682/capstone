@@ -1,7 +1,5 @@
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
+import { readToolSecret, TOOLING_PROJECT, type BwsRun } from 'tools-secrets';
 import type { Prompt } from './prompt.ts';
-import { errorFields } from './with-run-folder.ts';
 
 // Each plan reviewer is a model from another family than the author's, reached through its provider's API
 // with every file inline (ADR 0047). grok's CLI cut large prompts (#53) and often answered from the file names
@@ -11,8 +9,8 @@ export type Reviewer = {
   // How the record names the reviewer and its provider.
   label: string;
   url: string;
-  keyVariable: string;
-  keyFileName: string;
+  // The key's name in the developer's Bitwarden tooling project (ADR 0089).
+  keyName: string;
   // The header the key goes in: OpenAI-style APIs take `Authorization: Bearer <key>`, Google's own APIs take
   // `x-goog-api-key: <key>`.
   keyHeader: 'Authorization' | 'x-goog-api-key';
@@ -53,8 +51,7 @@ export const GROK: Reviewer = {
   name: 'Grok',
   label: 'Grok (xAI API)',
   url: 'https://api.x.ai/v1/responses',
-  keyVariable: 'XAI_API_KEY_FILE',
-  keyFileName: 'xai-api-key',
+  keyName: 'XAI_API_KEY',
   keyHeader: 'Authorization',
   defaultModel: 'grok-4.7',
   // "`grok-4.7` defaults to `"high"` … Set the effort explicitly on every request so a default never decides your
@@ -72,8 +69,7 @@ export const GEMINI_INTERACTIONS: Reviewer = {
   name: 'Gemini',
   label: 'Gemini (Google Interactions API)',
   url: 'https://generativelanguage.googleapis.com/v1beta/interactions',
-  keyVariable: 'GEMINI_API_KEY_FILE',
-  keyFileName: 'gemini-api-key',
+  keyName: 'GEMINI_API_KEY',
   keyHeader: 'x-goog-api-key',
   defaultModel: 'gemini-4-argon',
   // High: "Complex reasoning, hard math and science, and the most difficult code or agent tasks"
@@ -91,33 +87,17 @@ export const GEMINI_INTERACTIONS: Reviewer = {
 // (https://docs.x.ai/developers/model-capabilities/text/best-practices.md L259; #134).
 export const IDLE_MS = 15 * 60 * 1000;
 
-
-export function keyFileHint(reviewer: Reviewer): string {
-  return `set ${reviewer.keyVariable} (default ~/.config/capstone/${reviewer.keyFileName})`;
-}
-
 export type KeyRead = { ok: true; key: string } | { ok: false; problem: string };
 
-// The key comes from a file (ADR 0043), never from the environment itself, and is only ever sent as a header.
-// A problem names the file as checked, with ~ for HOME so the owner's home path stays out of committed run logs,
-// and why it could not be used: missing (ENOENT), unreadable (EACCES, which is also how a sandbox can hide a file),
-// a folder (EISDIR), or empty (#134, failure seam 31).
-export function readApiKey(reviewer: Reviewer, env: NodeJS.ProcessEnv): KeyRead {
-  const named = env[reviewer.keyVariable];
-  const home = env['HOME'];
-  const hint = keyFileHint(reviewer);
-  const file = named !== undefined && named !== '' ? named : home === undefined ? undefined : join(home, '.config/capstone', reviewer.keyFileName);
-  if (file === undefined) return { ok: false, problem: `API key not found: HOME is not set; ${hint}` };
-  const shown = home !== undefined && home !== '' && file.startsWith(`${home}/`) ? `~${file.slice(home.length)}` : file;
-  let key: string;
+// The key comes from the developer's Bitwarden tooling project, read with bws inside this process (tools-secrets,
+// ADR 0089): never from a file or from this process's own environment, and it is only ever sent as a header. A
+// problem says why it could not be read (a setting not set, bws failing, the key missing or empty), never a value.
+export async function readApiKey(reviewer: Reviewer, io: { env: NodeJS.ProcessEnv; bws: BwsRun }): Promise<KeyRead> {
   try {
-    key = readFileSync(file, 'utf8').trim();
+    return { ok: true, key: await readToolSecret(reviewer.keyName, TOOLING_PROJECT, { env: io.env, run: io.bws }) };
   } catch (error) {
-    const code = errorFields(error)['code'];
-    const reason = typeof code === 'string' ? code : error instanceof Error ? error.message : String(error);
-    return { ok: false, problem: `API key ${code === 'ENOENT' ? 'not found' : 'not readable'}: ${shown} (${reason}); ${hint}` };
+    return { ok: false, problem: `API key not readable: ${error instanceof Error ? error.message : String(error)}` };
   }
-  return key === '' ? { ok: false, problem: `API key not found: ${shown} is empty; ${hint}` } : { ok: true, key };
 }
 
 // The JSON Schema an answer must match, and the name the APIs give it.

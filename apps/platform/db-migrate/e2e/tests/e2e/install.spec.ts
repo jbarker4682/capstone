@@ -6,7 +6,8 @@ import { fileURLToPath } from 'node:url';
 import { expect, test } from 'tools-test-e2e';
 
 // US1 scenario 6 and FR-031: the build output, copied outside the repository so no source migration folder or
-// node_modules is reachable, installs a tenant on its own. ADMIN_DATABASE_URL and SECRETS_DIR come from with-postgres.
+// node_modules is reachable, installs a tenant on its own. ADMIN_DATABASE_URL and every password come from with-postgres,
+// which hands the passwords over as the variables the job's secret-name settings default to (ADR 0089).
 const BUILD = fileURLToPath(new URL('../../../../../../dist/apps/platform/db-migrate/app', import.meta.url));
 const TENANT = 'e2e';
 
@@ -45,8 +46,6 @@ test('the output holds the job and every domain migration, and no installed pack
 });
 
 test('installs a tenant from the output alone', () => {
-  const secrets = job(['secrets-init', '--tenant', TENANT]);
-  expect(secrets.status, secrets.stderr).toBe(0);
   const install = job(['install']);
   expect(install.status, install.stderr).toBe(0);
   const [created, ...applied] = install.stdout.trim().split('\n');

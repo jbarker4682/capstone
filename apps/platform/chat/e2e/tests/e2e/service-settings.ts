@@ -1,4 +1,3 @@
-import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 // The tenant the e2e target's setup steps install with the migration job, in the database with-postgres started
@@ -17,10 +16,9 @@ function fromEnv(name: string): string {
   return value;
 }
 
-// A file in this run's secrets folder for the tenant: a login's password (`<base>_lgn`) or the signing key
-const secretFile = (name: string) => join(fromEnv('SECRETS_DIR'), TENANT, name);
-
-// One URL with no password, naming the tenant's database; each service sets its own login (ADR 0043, ADR 0070)
+// One URL with no password, naming the tenant's database; each service sets its own login (ADR 0070). Each login's
+// password and the signing key are the variables with-postgres filled, which the services read through the env secret
+// source under their default secret names (ADR 0089), so no setting here names one
 function tenantUrl(): string {
   const url = new URL(fromEnv('ADMIN_DATABASE_URL'));
   url.pathname = `/${TENANT}`;
@@ -31,15 +29,14 @@ function tenantUrl(): string {
 export function chatSettings(port: number): Readonly<Record<string, string>> {
   return {
     DATABASE_URL: tenantUrl(),
-    CHAT_APP_PASSWORD_FILE: secretFile('chat_wrtr_lgn'),
-    FIN_READER_PASSWORD_FILE: secretFile('fin_rdr_lgn'),
-    CHAT_FIN_ORCHESTRATOR_PASSWORD_FILE: secretFile('chat_fin_orc_lgn'),
-    INTERNAL_CONTEXT_SECRET_FILE: secretFile('internal_context'),
     // The client signs the URL's path, and the data service answers only /mcp
     DATA_MCP_URL: `http://127.0.0.1:${DATA_MCP_PORT}/mcp`,
-    MODEL_PROVIDER: 'fake',
+    // The ollama provider's fake model, which is tools-test-e2e's fake Ollama server (ADR 0088)
+    AI_PROVIDER: 'ollama',
+    AI_MODEL: 'fake-model',
     OLLAMA_HOST: `http://127.0.0.1:${MODEL_PORT}`,
     PORT: String(port),
+    AUTH_MODE: 'local',
   };
 }
 
@@ -47,8 +44,6 @@ export function chatSettings(port: number): Readonly<Record<string, string>> {
 export function dataMcpSettings(): Readonly<Record<string, string>> {
   return {
     DATABASE_URL: tenantUrl(),
-    FIN_READER_PASSWORD_FILE: secretFile('fin_rdr_lgn'),
-    INTERNAL_CONTEXT_SECRET_FILE: secretFile('internal_context'),
     PORT: String(DATA_MCP_PORT),
   };
 }

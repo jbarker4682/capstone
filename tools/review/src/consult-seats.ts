@@ -48,9 +48,9 @@ function apiSeat(reviewer: Reviewer, model: string, effort: string | undefined):
     model,
     effort,
     efforts: reviewer.efforts,
-    preflight: (io) => {
-      const read = readApiKey(reviewer, io.env);
-      return Promise.resolve(read.ok ? { ok: true } : { ok: false, problem: `${reviewer.name}: ${read.problem}` });
+    preflight: async (io) => {
+      const read = await readApiKey(reviewer, io);
+      return read.ok ? { ok: true } : { ok: false, problem: `${reviewer.name}: ${read.problem}` };
     },
     ask: (io, root, input) => askReviewer(io, root, { ...input, reviewer, model, effort }),
   };

@@ -1,39 +1,65 @@
-import { readConfig, readSetting, type Setting } from '../config.ts';
+import {
+  FIN_READER_PASSWORD_SECRET,
+  INTERNAL_CONTEXT_CURRENT_SECRET,
+  INTERNAL_CONTEXT_PREVIOUS_SECRET,
+  LOG_LEVEL,
+  PORT,
+  readConfig,
+  SHUTDOWN_TIMEOUT_MS,
+  TABLE_ROW_LIMIT,
+} from '../config.ts';
 
-// The settings without a default; every case below starts from these
-const REQUIRED = {
-  DATABASE_URL: 'postgres://reader@db.example:5432/demo',
-  FIN_READER_PASSWORD_FILE: '/run/secrets/fin_rdr_lgn',
-  INTERNAL_CONTEXT_SECRET_FILE: '/run/secrets/internal_context',
-};
-
-const READ_REQUIRED = {
-  databaseUrl: REQUIRED.DATABASE_URL,
-  finReaderPasswordFile: REQUIRED.FIN_READER_PASSWORD_FILE,
-  internalContextSecretFile: REQUIRED.INTERNAL_CONTEXT_SECRET_FILE,
-};
+// The one setting without a default; every case below starts from it
+const REQUIRED = { DATABASE_URL: 'postgres://reader@db.example:5432/demo' };
 
 describe('readConfig', () => {
-  it('uses the defaults for everything else', () => {
+  it('uses the defaults for everything else, the secret names included', () => {
     expect(readConfig(REQUIRED)).toEqual({
       ok: true,
-      config: { port: 3000, shutdownTimeoutMs: 10_000, logLevel: 'info', tableRowLimit: 200, ...READ_REQUIRED },
+      config: {
+        port: PORT.default,
+        shutdownTimeoutMs: SHUTDOWN_TIMEOUT_MS.default,
+        logLevel: LOG_LEVEL.default,
+        tableRowLimit: TABLE_ROW_LIMIT.default,
+        databaseUrl: REQUIRED.DATABASE_URL,
+        finReaderPasswordSecret: FIN_READER_PASSWORD_SECRET.default,
+        contextSecret: INTERNAL_CONTEXT_CURRENT_SECRET.default,
+        contextPreviousSecret: undefined,
+      },
     });
   });
 
-  it('reads valid values', () => {
-    expect(readConfig({ ...REQUIRED, PORT: '8080', SHUTDOWN_TIMEOUT_MS: '0', LOG_LEVEL: 'debug', TABLE_ROW_LIMIT: '50' })).toEqual({
+  it('reads valid values, the secret names included', () => {
+    const env = {
+      ...REQUIRED,
+      PORT: '8080',
+      SHUTDOWN_TIMEOUT_MS: '0',
+      LOG_LEVEL: 'debug',
+      TABLE_ROW_LIMIT: '50',
+      [FIN_READER_PASSWORD_SECRET.name]: 'capstone-demo-fin-reader',
+      [INTERNAL_CONTEXT_CURRENT_SECRET.name]: 'capstone-demo-context-current',
+    };
+    expect(readConfig(env)).toEqual({
       ok: true,
-      config: { port: 8080, shutdownTimeoutMs: 0, logLevel: 'debug', tableRowLimit: 50, ...READ_REQUIRED },
+      config: {
+        port: 8080,
+        shutdownTimeoutMs: 0,
+        logLevel: 'debug',
+        tableRowLimit: 50,
+        databaseUrl: REQUIRED.DATABASE_URL,
+        finReaderPasswordSecret: 'capstone-demo-fin-reader',
+        contextSecret: 'capstone-demo-context-current',
+        contextPreviousSecret: undefined,
+      },
     });
   });
 
-  it('reads the previous context secret file when it is set (rotation), and leaves it undefined when not', () => {
-    const previous = '/tmp/secrets/context/previous';
-    const read = readConfig({ ...REQUIRED, INTERNAL_CONTEXT_PREVIOUS_SECRET_FILE: previous });
-    expect(read.ok && read.config.internalContextPreviousSecretFile).toBe(previous);
+  it('reads the previous context secret name when it is set (rotation), and leaves it undefined when not', () => {
+    const previous = 'capstone-demo-context-previous';
+    const read = readConfig({ ...REQUIRED, [INTERNAL_CONTEXT_PREVIOUS_SECRET.name]: previous });
+    expect(read.ok && read.config.contextPreviousSecret).toBe(previous);
     const unset = readConfig(REQUIRED);
-    expect(unset.ok && unset.config.internalContextPreviousSecretFile).toBeUndefined();
+    expect(unset.ok && unset.config.contextPreviousSecret).toBeUndefined();
   });
 
   it.each([
@@ -46,7 +72,9 @@ describe('readConfig', () => {
     ['LOG_LEVEL', 'trace'],
     ['TABLE_ROW_LIMIT', '0'],
     ['DATABASE_URL', 'mysql://db.example/demo'],
-    ['FIN_READER_PASSWORD_FILE', ' '],
+    [FIN_READER_PASSWORD_SECRET.name, ' '],
+    [INTERNAL_CONTEXT_CURRENT_SECRET.name, ' '],
+    [INTERNAL_CONTEXT_PREVIOUS_SECRET.name, ' '],
   ])('refuses %s=%s, naming it', (name, value) => {
     const result = readConfig({ ...REQUIRED, [name]: value });
     expect(result).toEqual({ ok: false, errors: [expect.stringContaining(`${name} must be`)] });
@@ -61,25 +89,6 @@ describe('readConfig', () => {
   it('reports every missing and invalid value together', () => {
     const result = readConfig({ PORT: 'x', SHUTDOWN_TIMEOUT_MS: '-1', LOG_LEVEL: 'loud' });
     expect(result.ok).toBe(false);
-    expect(!result.ok && result.errors.map((error) => error.split(' ')[0])).toEqual([
-      'PORT',
-      'SHUTDOWN_TIMEOUT_MS',
-      'LOG_LEVEL',
-      'DATABASE_URL',
-      'FIN_READER_PASSWORD_FILE',
-      'INTERNAL_CONTEXT_SECRET_FILE',
-    ]);
-  });
-});
-
-describe('readSetting', () => {
-  const API_KEY: Setting<string> = { name: 'API_KEY', parse: (raw) => raw || undefined, expected: 'a non-empty key' };
-
-  it('reports a missing required setting (no default)', () => {
-    expect(readSetting({}, API_KEY)).toEqual({ error: 'API_KEY is required (a non-empty key)' });
-  });
-
-  it('reads a required setting that is set', () => {
-    expect(readSetting({ API_KEY: 'k' }, API_KEY)).toEqual({ value: 'k' });
+    expect(!result.ok && result.errors.map((error) => error.split(' ')[0])).toEqual(['PORT', 'SHUTDOWN_TIMEOUT_MS', 'LOG_LEVEL', 'DATABASE_URL']);
   });
 });

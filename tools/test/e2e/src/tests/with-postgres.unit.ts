@@ -1,11 +1,8 @@
 import { randomUUID } from 'node:crypto';
-import { existsSync, statSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
-import { dirname, join } from 'node:path';
-import { parseWithPostgresArgs, WITH_POSTGRES_USAGE, withSecretsDir } from '../with-postgres.ts';
+import { childEnv, parseWithPostgresArgs, WITH_POSTGRES_USAGE } from '../with-postgres.ts';
 
-// A generated relative path, two levels deep like <tenant>/<file>
-const secretName = () => join(`t${randomUUID().slice(0, 4)}`, `s_${randomUUID().slice(0, 8)}`);
+// A generated variable name, as the apps' secret-name settings name their secrets
+const secretName = () => `S_${randomUUID().slice(0, 8).toUpperCase()}`;
 
 describe('parseWithPostgresArgs', () => {
   it('takes the command after --', () => {
@@ -48,98 +45,49 @@ describe('parseWithPostgresArgs', () => {
   });
 });
 
-describe('--url-env and --secrets-dir-env', () => {
-  it('names the variables that carry the URL and the secrets folder', () => {
-    expect(
-      parseWithPostgresArgs(['--url-env', 'ADMIN_DATABASE_URL', '--secrets-dir-env', 'SECRETS_DIR', '--', 'node']),
-    ).toEqual({ urlEnv: 'ADMIN_DATABASE_URL', secretsDirEnv: 'SECRETS_DIR', command: ['node'] });
+describe('--url-env, --admin-password-env and --secret-env', () => {
+  it('names the variables that carry the URL, the admin password and each secret', () => {
+    const secrets = [secretName(), secretName()];
+    const argv = ['--url-env', 'ADMIN_DATABASE_URL', '--admin-password-env', 'ADMIN_PASSWORD', ...secrets.flatMap((name) => ['--secret-env', name]), '--', 'node'];
+    expect(parseWithPostgresArgs(argv)).toEqual({ urlEnv: 'ADMIN_DATABASE_URL', adminPasswordEnv: 'ADMIN_PASSWORD', secretEnvs: secrets, command: ['node'] });
   });
 
   it.each([
     ['--url-env', 'admin_url'],
     ['--url-env', '1X'],
-    ['--secrets-dir-env', 'SECRETS-DIR'],
+    ['--admin-password-env', 'ADMIN-PASSWORD'],
+    ['--secret-env', 'fin_reader'],
   ])('refuses %s %s with the usage', (option, value) => {
     expect(() => parseWithPostgresArgs([option, value, '--', 'node'])).toThrow(WITH_POSTGRES_USAGE);
   });
-});
 
-describe('--secret', () => {
-  it('names files inside the secrets folder', () => {
-    const secrets = [secretName(), secretName()];
-    const argv = secrets.flatMap((secret) => ['--secret', secret]);
-    expect(parseWithPostgresArgs(['--secrets-dir-env', 'SECRETS_DIR', ...argv, '--', 'node'])).toMatchObject({ secrets });
-  });
-
-  it('needs --secrets-dir-env', () => {
-    expect(() => parseWithPostgresArgs(['--secret', secretName(), '--', 'node'])).toThrow(
-      `with-postgres: --secret needs --secrets-dir-env\n${WITH_POSTGRES_USAGE}`,
-    );
-  });
-
-  it.each([
-    ['absolute', () => join('/', secretName())],
-    ['above the folder', () => join('..', secretName())],
-    ['the folder itself', () => '.'],
-  ])('refuses a path %s', (_kind, path) => {
-    const secret = path();
-    expect(() => parseWithPostgresArgs(['--secrets-dir-env', 'SECRETS_DIR', '--secret', secret, '--', 'node'])).toThrow(
-      `with-postgres: --secret ${secret} must be a path inside the secrets folder\n${WITH_POSTGRES_USAGE}`,
-    );
+  it('refuses a variable named twice, so no secret replaces another', () => {
+    const name = secretName();
+    expect(() => parseWithPostgresArgs(['--secret-env', name, '--secret-env', name, '--', 'node'])).toThrow(`with-postgres: ${name} is named twice`);
+    expect(() => parseWithPostgresArgs(['--admin-password-env', name, '--secret-env', name, '--', 'node'])).toThrow(`with-postgres: ${name} is named twice`);
   });
 });
 
-describe('withSecretsDir', () => {
-  it('holds the password in admin, readable only by its owner, and removes the folder afterwards', async () => {
-    let seen = '';
-    const result = await withSecretsDir('pw-value', async (dir) => {
-      seen = dir;
-      expect(await readFile(join(dir, 'admin'), 'utf8')).toBe('pw-value');
-      expect(statSync(join(dir, 'admin')).mode & 0o777).toBe(0o600);
-      return 3;
-    });
-    expect(result).toBe(3);
-    expect(existsSync(seen)).toBe(false);
+describe('childEnv', () => {
+  const url = `postgres://test:${randomUUID()}@localhost:5432/test`;
+  const password = new URL(url).password;
+
+  it('hands over the URL as it is when no secret is asked for', () => {
+    expect(childEnv({ urlEnv: 'DATABASE_URL' }, url, password)).toEqual({ DATABASE_URL: url });
   });
 
-  it('writes a new random secret in each named file, readable only by its owner, and removes them afterwards', async () => {
-    const secrets = [secretName(), secretName()];
-    let seen = '';
-    const values = await withSecretsDir(
-      randomUUID(),
-      async (dir) => {
-        seen = dir;
-        return Promise.all(
-          secrets.map(async (secret) => {
-            const file = join(dir, secret);
-            expect(statSync(file).mode & 0o777).toBe(0o600);
-            expect(statSync(dirname(file)).mode & 0o777).toBe(0o700);
-            return readFile(file, 'utf8');
-          }),
-        );
-      },
-      secrets,
-    );
-    // Each holds at least the 32 bytes a signing key needs, and no two are the same
+  it('leaves the password out of the URL and puts it in the admin variable, read through the env secret source', () => {
+    const env = childEnv({ urlEnv: 'ADMIN_DATABASE_URL', adminPasswordEnv: 'ADMIN_PASSWORD' }, url, password);
+    expect(env).toEqual({ SECRET_SOURCE: 'env', ADMIN_DATABASE_URL: url.replace(`:${password}@`, '@'), ADMIN_PASSWORD: password });
+  });
+
+  it('gives each secret variable a new random value of at least 32 bytes, no two the same', () => {
+    const secrets = [secretName(), secretName(), secretName()];
+    const env = childEnv({ urlEnv: 'DATABASE_URL', secretEnvs: secrets }, url, password);
+    const values = secrets.map((name) => env[name] ?? '');
     for (const value of values) expect(Buffer.from(value, 'base64url').length).toBeGreaterThanOrEqual(32);
     expect(new Set(values).size).toBe(secrets.length);
-    expect(existsSync(seen)).toBe(false);
-  });
-
-  it('refuses a secret named twice rather than replacing it', async () => {
-    const secret = secretName();
-    await expect(withSecretsDir(randomUUID(), async () => 0, [secret, secret])).rejects.toMatchObject({ code: 'EEXIST' });
-  });
-
-  it('removes the folder when the work fails', async () => {
-    let seen = '';
-    await expect(
-      withSecretsDir('pw-value', async (dir) => {
-        seen = dir;
-        throw new Error('setup failed');
-      }),
-    ).rejects.toThrow('setup failed');
-    expect(seen).not.toBe('');
-    expect(existsSync(seen)).toBe(false);
+    expect(env['SECRET_SOURCE']).toBe('env');
+    expect(childEnv({ urlEnv: 'DATABASE_URL', secretEnvs: secrets }, url, password)[secrets[0] ?? '']).not.toBe(env[secrets[0] ?? '']);
   });
 });

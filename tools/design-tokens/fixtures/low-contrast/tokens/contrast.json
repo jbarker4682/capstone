@@ -1,0 +1,4 @@
+[
+  { "foreground": "theme.text", "background": "theme.surface", "usedBy": "body text" },
+  { "foreground": "theme.accent", "background": "theme.surface", "largeText": true, "usedBy": "focus ring" }
+]

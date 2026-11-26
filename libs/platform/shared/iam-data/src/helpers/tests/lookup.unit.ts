@@ -1,6 +1,6 @@
 import { getTableConfig, type PgColumnBuilderBase } from 'drizzle-orm/pg-core';
 import { generatedDomain, generatedNames, SEEDS } from '../../../tests/functional/support/generated-domain.ts';
-import { changesOf, lookup, lookupRows, lookupSql, table, text, type LookupRow } from '../index.ts';
+import { changesOf, lookup, lookupRows, lookupSql, table, text, type LookupKey, type LookupRow } from '../index.ts';
 
 const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
 
@@ -38,8 +38,17 @@ describe.each(SEEDS)('lookup, seed %i', (seed) => {
     expect(define([{ key, value }, { key: other, value }])).toThrow(TypeError);
   });
 
-  it('lists its declared rows', () => {
+  it('lists its declared rows, in declared order', () => {
     expect(lookupRows(defined)).toEqual(values);
+  });
+
+  it('carries its declared key type, leaving its rows as declared', () => {
+    // A key type narrower than string, as literal keys give; generated, so no real key is named
+    type Key = `${string}_key`;
+    const keyed: LookupRow<Key>[] = values.map((row) => ({ key: `${row.key}_key`, value: row.value }));
+    const typed = lookup(owner.domain, names.table(), { columns: columns(), value: label.key, values: keyed, grants: {} });
+    expectTypeOf<LookupKey<typeof typed>>().toEqualTypeOf<Key>();
+    expect(lookupRows(typed)).toEqual(keyed);
   });
 
   it('has no rows or SQL for a table that is not a lookup, or a change table, which tools-schema asks about too', () => {

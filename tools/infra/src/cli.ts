@@ -1,7 +1,12 @@
 import { execFile } from 'node:child_process';
-import { join } from 'node:path';
 import { parseArgs, promisify } from 'node:util';
 import { BudgetsClient, paginateDescribeBudgets, type Budget } from '@aws-sdk/client-budgets';
+import {
+  AdminCreateUserCommand,
+  AdminSetUserPasswordCommand,
+  CognitoIdentityProviderClient,
+  paginateListUsers,
+} from '@aws-sdk/client-cognito-identity-provider';
 import {
   CostExplorerClient,
   GetAnomalyMonitorsCommand,
@@ -10,26 +15,21 @@ import {
   type AnomalySubscription,
 } from '@aws-sdk/client-cost-explorer';
 import { InvokeCommand, LambdaClient } from '@aws-sdk/client-lambda';
-import { ParameterAlreadyExists, PutParameterCommand, SSMClient } from '@aws-sdk/client-ssm';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { z } from 'zod';
 import { checkAws, DEFAULT_PROFILE, type IdentityProbe, type McpProbe, type ProbeOutcome } from './aws-check.ts';
 import { ciBase } from './ci-base.ts';
 import { GITHUB_OIDC_STACK_POLICY } from './github-oidc-stack.ts';
-import { initSecrets } from './init-secrets.ts';
 import { invokeMigrate, parseMigrateEvent } from './invoke-migrate.ts';
-import { ACCOUNT, CONTEXT_SECRET_CURRENT, CONTEXT_SECRET_PREVIOUS, MIGRATE_FUNCTION_NAME, REGION, SECRETS_PREFIX } from './names.ts';
+import { ACCOUNT, DEMO_PERSONA_LOGINS, MIGRATE_FUNCTION_NAME, REGION } from './names.ts';
+import { generatePassword, parseProvisionArgs, provisionDemoUsers, type UserDirectory } from './provision-demo-users.ts';
 import { githubReads, verifiedPr } from './verified-pr.ts';
 import { verifyGuardrails } from './verify-guardrails.ts';
-import { WORKSPACE_ROOT } from './workflow.ts';
 
-export type Command = 'aws-check' | 'ci-base' | 'init-secrets' | 'invoke-migrate' | 'stack-policy' | 'verified-pr' | 'verify-guardrails';
+export type Command = 'aws-check' | 'ci-base' | 'invoke-migrate' | 'provision-demo-users' | 'stack-policy' | 'verified-pr' | 'verify-guardrails';
 
 const run = promisify(execFile);
-
-// The built job tools-infra:init-secrets depends on (platform-db-migrate-app:build)
-const MIGRATE_JOB = join(WORKSPACE_ROOT, 'dist/apps/platform/db-migrate/app/main.js');
 
 async function runCiBase(args: string[]): Promise<void> {
   const { values } = parseArgs({ args, options: { branch: { type: 'string' } } });
@@ -76,30 +76,6 @@ async function runVerifiedPr(args: string[]): Promise<void> {
   // key=value lines for $GITHUB_OUTPUT
   console.log(`verified=${String(result.verified)}`);
   console.log(`run-id=${result.runId ?? ''}`);
-}
-
-async function runInitSecrets(args: string[]): Promise<void> {
-  const { values } = parseArgs({ args, options: { tenant: { type: 'string', default: 'demo' } } });
-  const ssm = new SSMClient({ region: REGION });
-  const result = await initSecrets(
-    {
-      runSecretsInit: async (secretsDir, tenant) => {
-        await run(process.execPath, [MIGRATE_JOB, 'secrets-init', '--tenant', tenant], { env: { ...process.env, SECRETS_DIR: secretsDir } });
-      },
-      putParameter: async (name, value) => {
-        try {
-          await ssm.send(new PutParameterCommand({ Name: name, Value: value, Type: 'SecureString', KeyId: 'alias/aws/ssm', Overwrite: false }));
-          return 'created';
-        } catch (error) {
-          if (error instanceof ParameterAlreadyExists) return 'kept';
-          throw error;
-        }
-      },
-    },
-    { tenant: values.tenant, prefix: SECRETS_PREFIX, contextSecretNames: [CONTEXT_SECRET_CURRENT, CONTEXT_SECRET_PREVIOUS] },
-  );
-  for (const line of result.lines) console.log(line);
-  if (!result.ok) throw new Error('init-secrets: stopped at the failed parameter; the ones above it are in SSM');
 }
 
 async function listMonitors(client: CostExplorerClient): Promise<AnomalyMonitor[]> {
@@ -152,6 +128,34 @@ async function runInvokeMigrate(args: string[]): Promise<void> {
   }, event);
   for (const line of result.lines) console.log(line);
   if (!result.ok) throw new Error(`invoke-migrate: ${event.command} failed`);
+}
+
+// The demo's user pool through the AWS SDK: ListUsers, which Cognito does not bill as a detailed-attributes read (the
+// demo's few users fit in one page), AdminCreateUser with no invitation, AdminSetUserPassword with a permanent password
+function cognitoDirectory(client: CognitoIdentityProviderClient, userPoolId: string): UserDirectory {
+  return {
+    existing: async () => {
+      const names: string[] = [];
+      for await (const page of paginateListUsers({ client }, { UserPoolId: userPoolId })) {
+        for (const user of page.Users ?? []) if (user.Username !== undefined) names.push(user.Username);
+      }
+      return names;
+    },
+    create: async (login) => {
+      await client.send(new AdminCreateUserCommand({ UserPoolId: userPoolId, Username: login, MessageAction: 'SUPPRESS' }));
+    },
+    setPermanentPassword: async (login, password) => {
+      await client.send(new AdminSetUserPasswordCommand({ UserPoolId: userPoolId, Username: login, Password: password, Permanent: true }));
+    },
+  };
+}
+
+// Prints each new password once, to the owner's terminal only; it writes no file (ADR 0089)
+async function runProvisionDemoUsers(args: string[]): Promise<void> {
+  const { userPoolId, rotate } = parseProvisionArgs(args);
+  const directory = cognitoDirectory(new CognitoIdentityProviderClient({ region: REGION }), userPoolId);
+  const lines = await provisionDemoUsers(directory, DEMO_PERSONA_LOGINS, { rotate, newPassword: generatePassword });
+  for (const line of lines) console.log(line);
 }
 
 // The endpoint `aws configure agent-toolkit` writes into each developer's aws-mcp settings; the check starts the
@@ -250,8 +254,8 @@ function runStackPolicy(): Promise<void> {
 const COMMANDS: Record<Command, (args: string[]) => Promise<void>> = {
   'aws-check': runAwsCheck,
   'ci-base': runCiBase,
-  'init-secrets': runInitSecrets,
   'invoke-migrate': runInvokeMigrate,
+  'provision-demo-users': runProvisionDemoUsers,
   'stack-policy': runStackPolicy,
   'verified-pr': runVerifiedPr,
   'verify-guardrails': runVerifyGuardrails,

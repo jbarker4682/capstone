@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { expect, test, type APIRequestContext } from 'tools-test-e2e';
-import { secretFile } from './service-settings.ts';
-import { LOCAL_USER_ID, MCP_PATH, readSecret, signedHeaders } from './signed-request.ts';
+import { contextSecret } from './service-settings.ts';
+import { LOCAL_USER_ID, LOCAL_USER_ROLE, MCP_PATH, signedHeaders } from './signed-request.ts';
 
 // Spec 012 T034: the data service as the chat service calls it, over Streamable HTTP with JSON replies, on the tenant
 // with-postgres and the migration job set up for this run (seeded with the local user's sample expenses)
@@ -28,7 +28,7 @@ const rpc = (method: string, params?: Record<string, unknown>) =>
 const post = (request: APIRequestContext, body: string, headers: Record<string, string> = {}) =>
   request.post(MCP_PATH, { data: body, headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers } });
 
-const signed = (body: string) => signedHeaders(body, { secret: readSecret(secretFile('internal_context')), userId: LOCAL_USER_ID });
+const signed = (body: string) => signedHeaders(body, { secret: contextSecret(), userId: LOCAL_USER_ID, role: LOCAL_USER_ROLE });
 
 /** One signed JSON-RPC call, answered 200: its HTTP response and its `result`. */
 async function call(request: APIRequestContext, method: string, params?: Record<string, unknown>) {
@@ -49,7 +49,7 @@ test('refuses a call with no signed context, or one signed with another key, bef
   expect(unsigned.status()).toBe(401);
   expect(await unsigned.json()).toEqual({ error: 'missing_header' });
 
-  const forged = await post(request, body, signedHeaders(body, { secret: randomBytes(32), userId: LOCAL_USER_ID }));
+  const forged = await post(request, body, signedHeaders(body, { secret: randomBytes(32), userId: LOCAL_USER_ID, role: LOCAL_USER_ROLE }));
   expect(forged.status()).toBe(401);
   expect(await forged.json()).toEqual({ error: 'bad_signature' });
 });

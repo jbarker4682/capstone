@@ -10,11 +10,22 @@ export interface RegistryEntry {
   config?: Readonly<Record<string, string>>;
 }
 
+/**
+ * The host's sign-in option and its settings (spec 014), all public. `kind` is a key of the host's sign-in table;
+ * only the option it picks reads `settings` (contracts/auth-and-api.md section 1).
+ */
+export interface RegistryAuth {
+  kind: string;
+  settings?: unknown;
+}
+
 export interface Registry {
   version: 1;
   /** Shared libraries the host provides (name → version); informational. */
   shared: Record<string, string>;
   entries: RegistryEntry[];
+  /** Absent in local and non-auth e2e runs: the host then uses its default option, which shows the workspace ungated. */
+  auth?: RegistryAuth;
 }
 
 const ENTRY_FIELDS = ['id', 'name', 'path', 'location', 'description', 'config'] as const;
@@ -27,21 +38,37 @@ const documentSchema = z.strictObject({
   version: z.literal(1),
   shared: z.record(z.string(), z.string()).optional(),
   entries: z.array(z.unknown()),
+  auth: z.unknown().optional(),
 });
 
 function fail(message: string): never {
   throw new Error(`registry: ${message}`);
 }
 
+/** The value as an absolute http(s) URL, or undefined. */
+function httpUrl(value: string): URL | undefined {
+  try {
+    const url = new URL(value);
+    return url.protocol === 'https:' || url.protocol === 'http:' ? url : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 export function isLocation(value: string): boolean {
   if (!value.endsWith('/')) return false;
   if (value.startsWith('/')) return !value.startsWith('//');
-  try {
-    const url = new URL(value);
-    return url.protocol === 'https:' || url.protocol === 'http:';
-  } catch {
-    return false;
-  }
+  return httpUrl(value) !== undefined;
+}
+
+const authSchema = z.strictObject({ kind: z.string().regex(ID), settings: z.unknown().optional() });
+
+// Only the shape: the option that kind names checks its own settings (critique R5-C16)
+function parseAuth(raw: unknown): RegistryAuth {
+  const parsed = authSchema.safeParse(raw);
+  if (!parsed.success) return fail('auth must be { kind, settings }, kind matching [a-z0-9-]+');
+  const { kind, settings } = parsed.data;
+  return settings === undefined ? { kind } : { kind, settings };
 }
 
 function parseConfig(raw: unknown, prefix: string): Record<string, string> {
@@ -105,5 +132,6 @@ export function parseRegistry(raw: unknown): Registry {
       if (overlaps(entry.path, other.path)) fail(`entries '${entry.id}' and '${other.id}' own overlapping paths`);
     }
   });
-  return { version: 1, shared: parsed.data.shared ?? {}, entries };
+  const auth = parsed.data.auth === undefined ? undefined : parseAuth(parsed.data.auth);
+  return { version: 1, shared: parsed.data.shared ?? {}, entries, ...(auth !== undefined && { auth }) };
 }

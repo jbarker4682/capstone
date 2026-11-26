@@ -1,6 +1,8 @@
 # 0057. The migration job owns the history table and reads the secrets layout
 
-- Status: Accepted; amended by [0062](0062-aws-demo-hosting.md) (the layout on AWS comes from SSM Parameter Store)
+- Status: Accepted; amended by [0062](0062-aws-demo-hosting.md) (the layout on AWS comes from SSM Parameter Store);
+  the secrets layout superseded by [0089](0089-secrets-off-the-file-system.md) (the job reads each secret by name
+  through the secret source)
 - Date: 2026-11-09
 - Source: spec 011 critique R4-C8 (one owner for the history table); tasks T042 (secrets reader and test passwords)
   and T035 (`createTestTenant`); `specs/011-agent-chat-app/contracts/cli.md` (the job's settings); partly supersedes

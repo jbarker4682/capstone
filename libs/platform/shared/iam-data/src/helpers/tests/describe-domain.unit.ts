@@ -17,12 +17,21 @@ describe.each(SEEDS)('generated domains, seed %i', (seed) => {
     columns: { id: uuid('id').primaryKey() },
   });
   const userChanges = changesOf(users);
+  // A generated roles lookup in the base, whose one key the dependent domain gives access (ADR 0090)
+  const roleKey = names.word();
+  const roleLabel = names.column();
+  const roleColumns: Record<string, PgColumnBuilderBase> = { id: text('id').primaryKey(), [roleLabel.key]: text(roleLabel.name).notNull() };
+  const roles = lookup(base, names.table(), { columns: roleColumns, value: roleLabel.key, values: [{ key: roleKey, value: names.word() }], grants: {} });
 
   // The dependent domain grants its own group the base columns it reads; the base names no group of a domain that
   // depends on it (ADR 0073)
   const dependentName = names.domain();
   const [reader, writer] = [groupName(roleBase(dependentName, 'reader')), groupName(roleBase(dependentName, 'writer'))];
-  const dependent = domain(dependentName, { dependsOn: [base.name], reads: { [reader]: [{ table: users, select: ['id', 'deletedAt'] }] } });
+  const dependent = domain(dependentName, {
+    dependsOn: [base.name],
+    reads: { [reader]: [{ table: users, select: ['id', 'deletedAt'] }] },
+    access: { roles, by: { [roleKey]: { read: reader, write: writer } } },
+  });
   const label = names.column();
   const lookupName = names.table();
   const lookupColumns: Record<string, PgColumnBuilderBase> = { id: text('id').primaryKey(), [label.key]: text(label.name).notNull() };
@@ -56,7 +65,7 @@ describe.each(SEEDS)('generated domains, seed %i', (seed) => {
   });
 
   describe('describeDomain', () => {
-    it('derives name, dependsOn, migrations, sorted groups, user-data tables, and matched columns from exported record tables', () => {
+    it('derives name, dependsOn, migrations, sorted groups, user-data tables, matched columns and role access', () => {
       expect(baseDescriptor).toEqual({
         name: base.name,
         dependsOn: [],
@@ -65,6 +74,7 @@ describe.each(SEEDS)('generated domains, seed %i', (seed) => {
         writeGroups: [],
         userDataTables: [],
         matchedColumns: [{ table: `${base.name}.${usersName}`, columns: [] }],
+        access: new Map(),
       });
       expect(dependentDescriptor).toEqual({
         name: dependentName,
@@ -77,6 +87,7 @@ describe.each(SEEDS)('generated domains, seed %i', (seed) => {
           { table: `${dependentName}.${lookupName}`, columns: [label.name] },
           { table: `${dependentName}.${ownedName}`, columns: [dimension.name] },
         ],
+        access: new Map([[roleKey, { read: reader, write: writer }]]),
       });
     });
   });

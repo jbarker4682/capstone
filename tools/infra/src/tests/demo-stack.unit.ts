@@ -3,21 +3,44 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { App } from 'aws-cdk-lib';
 import { Annotations, Match, Template } from 'aws-cdk-lib/assertions';
-import { BEDROCK_ENABLED_CONTEXT, CapstoneDemoStack, CHAT_API_PATH, LWA_LAYER_ARN } from '../demo-stack.ts';
+import { OAuthScope } from 'aws-cdk-lib/aws-cognito';
+import { COGNITO_PROBE_HANDLER } from '../cognito-probe-handler.ts';
+import {
+  ACCESS_TOKEN_MINUTES,
+  BEDROCK_ENABLED_CONTEXT,
+  CapstoneDemoStack,
+  CHAT_API_PATH,
+  CHAT_SECRETS,
+  DATA_MCP_SECRETS,
+  DEMO_AUTH_KIND,
+  HOST_PAGE_PATH,
+  LWA_LAYER_ARN,
+  MIGRATE_SECRETS,
+  SECRET_SOURCE_KEY,
+  SIGN_IN_RETURN_URL,
+} from '../demo-stack.ts';
 import {
   ACCOUNT,
+  ADMIN_PASSWORD_SECRET_NAME,
+  ANTHROPIC_API_KEY_SECRET_NAME,
   BEDROCK_FOUNDATION_MODEL_ID,
   BEDROCK_MODEL_ID,
   BEDROCK_PROFILE_REGIONS,
+  CHAT_AI_MODEL,
+  CHAT_AI_PROVIDER,
   CHAT_FUNCTION_NAME,
-  CONTEXT_SECRET_CURRENT,
-  CONTEXT_SECRET_PREVIOUS,
+  COGNITO_DOMAIN_PREFIX,
+  COGNITO_PROBE_FUNCTION_NAME,
   DATA_MCP_FUNCTION_NAME,
+  DEMO_HOST_NAME,
   DEMO_TENANT,
+  DEMO_URL,
+  DEMO_ZONE_ID,
   MIGRATE_FUNCTION_NAME,
+  PRE_TOKEN_FUNCTION_NAME,
   REGION,
-  SECRETS_PREFIX,
 } from '../names.ts';
+import { PRE_TOKEN_HANDLER } from '../pre-token-handler.ts';
 
 // The demo stack's security, cost and wiring properties (spec 013 contract AWS 1.1 with Phase 4 plan P4, P5, P9,
 // P10; T019; spec 012 Phase 7 plan P5), read from the synthesized template; nothing is deployed and no app build is
@@ -48,13 +71,6 @@ afterAll(() => {
   rmSync(codeDir, { recursive: true, force: true });
 });
 
-const parameterArn = (name: string): string => `arn:aws:ssm:${REGION}:${ACCOUNT}:parameter${name}`;
-const loginParameter = (suffix: string): string => `${SECRETS_PREFIX}/${DEMO_TENANT}/${suffix}`;
-// Each login's name without its tenant, naming its password's parameter and file (ADR 0070); typed out, since a tool
-// project cannot import platform-shared-postgres's loginSuffix
-const CHAT_WRITER_LOGIN = 'chat_wrtr_lgn';
-const FIN_READER_LOGIN = 'fin_rdr_lgn';
-const CHAT_FIN_ORCHESTRATOR_LOGIN = 'chat_fin_orc_lgn';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -71,12 +87,52 @@ function functionEntry(name: string, from: Template = template): { id: string; p
 
 const functionNamed = (name: string): Record<string, unknown> => functionEntry(name).properties;
 
-function environmentOf(name: string): Record<string, unknown> {
+// A function's settings, or none: the pre-token trigger has no environment
+function settingsOf(name: string): Record<string, unknown> {
   const environment = functionNamed(name)['Environment'];
   const variables: unknown = isRecord(environment) ? environment['Variables'] : undefined;
-  if (!isRecord(variables)) throw new Error(`no environment on ${name}`);
+  return isRecord(variables) ? variables : {};
+}
+
+function environmentOf(name: string): Record<string, unknown> {
+  const variables = settingsOf(name);
+  if (Object.keys(variables).length === 0) throw new Error(`no environment on ${name}`);
   return variables;
 }
+
+// The one resource of a type, with its logical id
+function onlyResource(type: string): { id: string; properties: Record<string, unknown> } {
+  const found = Object.entries(template.findResources(type));
+  expect(found).toHaveLength(1);
+  const [id, resource] = found[0] ?? [];
+  const properties: unknown = resource?.['Properties'];
+  if (id === undefined || !isRecord(properties)) throw new Error(`no properties on ${type}`);
+  return { id, properties };
+}
+
+function resourceProperties(id: string): Record<string, unknown> {
+  const resources: unknown = template.toJSON()['Resources'];
+  const resource: unknown = isRecord(resources) ? resources[id] : undefined;
+  const properties: unknown = isRecord(resource) ? resource['Properties'] : undefined;
+  if (!isRecord(properties)) throw new Error(`no resource ${id}`);
+  return properties;
+}
+
+// A value as text, each CloudFormation reference written as <Ref id> or <GetAtt id.attribute>, so values that hold
+// the same references compare equal, and JSON built around them still parses
+function rendered(value: unknown): string {
+  if (typeof value === 'string') return value;
+  if (isRecord(value)) {
+    const join = value['Fn::Join'];
+    if (Array.isArray(join) && join[0] === '' && Array.isArray(join[1])) return join[1].map(rendered).join('');
+    if (typeof value['Ref'] === 'string') return `<Ref ${value['Ref']}>`;
+    const getAtt = value['Fn::GetAtt'];
+    if (Array.isArray(getAtt)) return `<GetAtt ${getAtt.map(String).join('.')}>`;
+  }
+  throw new Error(`cannot render ${JSON.stringify(value)}`);
+}
+
+const outputValue = (name: string): unknown => template.findOutputs(name)[name]?.['Value'];
 
 // Every string the template holds, at any depth
 function strings(value: unknown): string[] {
@@ -109,7 +165,9 @@ const resourcesFor = (name: string, action: string, from: Template = template): 
     .filter((statement) => statement.actions.includes(action))
     .flatMap((statement) => statement.resources);
 
-const FUNCTIONS = [MIGRATE_FUNCTION_NAME, CHAT_FUNCTION_NAME, DATA_MCP_FUNCTION_NAME];
+const FUNCTIONS = [MIGRATE_FUNCTION_NAME, CHAT_FUNCTION_NAME, DATA_MCP_FUNCTION_NAME, PRE_TOKEN_FUNCTION_NAME, COGNITO_PROBE_FUNCTION_NAME];
+// The probe is a diagnostic the owner runs by hand; its errors are its answer, not an incident
+const ALARMED_FUNCTIONS = FUNCTIONS.filter((name) => name !== COGNITO_PROBE_FUNCTION_NAME);
 
 describe('synthesis', () => {
   // A lookup CDK cannot answer without credentials is an error annotation; `cdk synth` then fails (Phase 4 plan P10)
@@ -184,7 +242,6 @@ describe('database', () => {
         DeletionProtection: true,
         BackupRetentionPeriod: 7,
         MasterUsername: 'postgres',
-        MasterUserPassword: `{{resolve:ssm-secure:${SECRETS_PREFIX}/admin}}`,
       }),
     });
   });
@@ -216,42 +273,65 @@ describe('migration function', () => {
 
   it("has the job's settings and no traces endpoint (Phase 4 plan P4, P5)", () => {
     const environment = environmentOf(MIGRATE_FUNCTION_NAME);
-    expect(Object.keys(environment).sort()).toEqual(['ADMIN_DATABASE_URL', 'LOG_LEVEL', 'SSM_PARAMETER_PREFIX']);
-    expect(environment['SSM_PARAMETER_PREFIX']).toBe(SECRETS_PREFIX);
-    expect(environment['LOG_LEVEL']).toBe('info');
+    expect(environment).toMatchObject({ LOG_LEVEL: 'info', SECRET_SOURCE: SECRET_SOURCE_KEY, ...MIGRATE_SECRETS });
+    expect(Object.keys(environment).sort()).toEqual(['ADMIN_DATABASE_URL', 'LOG_LEVEL', 'SECRET_SOURCE', ...Object.keys(MIGRATE_SECRETS)].sort());
     const url = strings(environment['ADMIN_DATABASE_URL']).join('');
     expect(url).toMatch(/^postgres:\/\/postgres@.*:5432\/postgres\?sslmode=verify-full&sslrootcert=\/var\/runtime\/ca-cert\.pem$/);
   });
 });
 
 describe('secrets', () => {
-  // Each function's SSM grant names exactly what it reads; only the migration job, which writes every login, reads the
-  // whole path (critique R2-C31; Phase 7 plan P5 step 2)
-  const chatParameters = [
-    loginParameter(CHAT_WRITER_LOGIN),
-    loginParameter(FIN_READER_LOGIN),
-    loginParameter(CHAT_FIN_ORCHESTRATOR_LOGIN),
-    CONTEXT_SECRET_CURRENT,
-  ];
-  const dataMcpParameters = [loginParameter(FIN_READER_LOGIN), CONTEXT_SECRET_CURRENT, CONTEXT_SECRET_PREVIOUS];
+  // Read when a test runs: the template is synthesized in beforeAll
+  const declared = () => Object.entries(template.findResources('AWS::SecretsManager::Secret'));
+  // A secret's logical id by its name, as the stack declares it
+  function secretId(name: string): string {
+    const found = declared().filter(([, resource]) => resource['Properties']?.Name === name).map(([id]) => id);
+    expect(found).toHaveLength(1);
+    return found[0] ?? '';
+  }
+  const idsOf = (settings: Readonly<Record<string, string>>): string[] => [...new Set(Object.values(settings))].map(secretId).sort();
+  const granted = (name: string, action: string): string[] =>
+    resourcesFor(name, action)
+      .map((resource) => (isRecord(resource) ? String(resource['Ref']) : String(resource)))
+      .sort();
 
-  it.each([
-    [MIGRATE_FUNCTION_NAME, [SECRETS_PREFIX, `${SECRETS_PREFIX}/*`]],
-    [CHAT_FUNCTION_NAME, chatParameters],
-    [DATA_MCP_FUNCTION_NAME, dataMcpParameters],
-  ])('%s reads exactly its own parameters', (name, parameters) => {
-    const resources = statementsOf(name).flatMap((statement) => strings(statement.resources).filter((value) => value.includes(':parameter')));
-    expect(resources.sort()).toEqual(parameters.map(parameterArn).sort());
+  it('declares exactly the secrets the functions name, each kept when the stack goes', () => {
+    const named = new Set([...Object.values(MIGRATE_SECRETS), ...Object.values(CHAT_SECRETS), ...Object.values(DATA_MCP_SECRETS)]);
+    expect(declared().map(([, resource]) => String(resource['Properties']?.Name)).sort()).toEqual([...named].sort());
+    for (const [, resource] of declared()) expect(resource['DeletionPolicy']).toBe('Retain');
+  });
+
+  // No value is ever in the template (ADR 0089): Secrets Manager generates each one, and the Claude key starts empty
+  it('holds no secret value: generated values, and an empty Claude API key', () => {
+    for (const [id, resource] of declared()) {
+      expect(resource['Properties']).not.toHaveProperty('SecretString');
+      if (id === secretId(ANTHROPIC_API_KEY_SECRET_NAME)) expect(resource['Properties']).not.toHaveProperty('GenerateSecretString');
+      else expect(resource['Properties']?.GenerateSecretString).toEqual({ PasswordLength: 32, ExcludePunctuation: true });
+    }
   });
 
   it.each([
-    [CHAT_FUNCTION_NAME, chatParameters],
-    [DATA_MCP_FUNCTION_NAME, dataMcpParameters],
-  ])('%s writes those parameters to files under /tmp/secrets at cold start, never by path', (name, parameters) => {
-    expect(resourcesFor(name, 'ssm:GetParametersByPath')).toEqual([]);
-    const files: unknown = JSON.parse(String(environmentOf(name)['SSM_SECRET_FILES']));
-    expect(isRecord(files) && Object.keys(files).sort()).toEqual([...parameters].sort());
-    for (const file of strings(files)) expect(file.startsWith('/tmp/secrets/')).toBe(true);
+    [MIGRATE_FUNCTION_NAME, MIGRATE_SECRETS],
+    [CHAT_FUNCTION_NAME, CHAT_SECRETS],
+    [DATA_MCP_FUNCTION_NAME, DATA_MCP_SECRETS],
+  ])('%s reads exactly its own secrets, by name, through the Secrets Manager source', (name, settings) => {
+    expect(granted(name, 'secretsmanager:GetSecretValue')).toEqual(idsOf(settings));
+    expect(environmentOf(name)).toMatchObject({ SECRET_SOURCE: SECRET_SOURCE_KEY, ...settings });
+  });
+
+  // A dynamic reference CloudFormation resolves at deploy, so the password is never in the template; the whole
+  // plain-text value, which the migration job also reads as the admin's password
+  it("sets the database's master password from the admin secret", () => {
+    const [instance] = Object.values(template.findResources('AWS::RDS::DBInstance'));
+    const password: unknown = instance?.['Properties']?.MasterUserPassword;
+    expect(password).toEqual({ 'Fn::Join': ['', ['{{resolve:secretsmanager:', { Ref: secretId(ADMIN_PASSWORD_SECRET_NAME) }, ':SecretString:::}}']] });
+  });
+
+  it('grants no SSM read and sets no secret file', () => {
+    for (const name of FUNCTIONS) {
+      expect(statementsOf(name).flatMap((statement) => statement.actions).filter((action) => action.startsWith('ssm:'))).toEqual([]);
+      expect(Object.keys(settingsOf(name)).filter((key) => key.endsWith('_FILE') || key.startsWith('SSM_'))).toEqual([]);
+    }
   });
 });
 
@@ -283,13 +363,9 @@ describe('chat function', () => {
       AWS_LWA_READINESS_CHECK_PATH: '/health',
       AWS_LWA_REMOVE_BASE_PATH: CHAT_API_PATH,
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `https://xray.${REGION}.amazonaws.com/v1/traces`,
-      CHAT_APP_PASSWORD_FILE: `/tmp/secrets/${DEMO_TENANT}/${CHAT_WRITER_LOGIN}`,
-      FIN_READER_PASSWORD_FILE: `/tmp/secrets/${DEMO_TENANT}/${FIN_READER_LOGIN}`,
-      CHAT_FIN_ORCHESTRATOR_PASSWORD_FILE: `/tmp/secrets/${DEMO_TENANT}/${CHAT_FIN_ORCHESTRATOR_LOGIN}`,
-      INTERNAL_CONTEXT_SECRET_FILE: '/tmp/secrets/context/current',
       DATA_MCP_AUTH: 'aws_iam',
-      MODEL_PROVIDER: 'bedrock',
-      BEDROCK_MODEL_ID,
+      AI_PROVIDER: CHAT_AI_PROVIDER,
+      AI_MODEL: CHAT_AI_MODEL,
       MODEL_TIMEOUT_MS: '120000',
     });
     expect(Object.keys(environment).sort()).toEqual(
@@ -302,16 +378,19 @@ describe('chat function', () => {
         'AWS_LWA_REMOVE_BASE_PATH',
         'OTEL_EXPORTER_OTLP_TRACES_ENDPOINT',
         'DATABASE_URL',
-        'CHAT_APP_PASSWORD_FILE',
-        'FIN_READER_PASSWORD_FILE',
-        'CHAT_FIN_ORCHESTRATOR_PASSWORD_FILE',
-        'INTERNAL_CONTEXT_SECRET_FILE',
         'DATA_MCP_URL',
         'DATA_MCP_AUTH',
-        'MODEL_PROVIDER',
-        'BEDROCK_MODEL_ID',
+        'AI_PROVIDER',
+        'AI_MODEL',
         'MODEL_TIMEOUT_MS',
-        'SSM_SECRET_FILES',
+        'AUTH_MODE',
+        'COGNITO_USER_POOL_ID',
+        'COGNITO_CLIENT_ID',
+        'COGNITO_REGION',
+        'COGNITO_DOMAIN',
+        'COGNITO_REDIRECT_URI',
+        'SECRET_SOURCE',
+        ...Object.keys(CHAT_SECRETS),
       ].sort(),
     );
     expect(strings(environment['DATABASE_URL']).join('')).toMatch(
@@ -323,6 +402,21 @@ describe('chat function', () => {
       ([id]) => id,
     );
     expect(environment['DATA_MCP_URL']).toEqual({ 'Fn::Join': ['', [{ 'Fn::GetAtt': [urlId, 'FunctionUrl'] }, 'mcp']] });
+  });
+
+  // Phase 3's sign-in option reads these; the stack picks the option by its registry key (spec 014 T012)
+  it("has the sign-in option's key and Cognito settings, and no issuer or signing keys of its own", () => {
+    const environment = environmentOf(CHAT_FUNCTION_NAME);
+    expect(environment['AUTH_MODE']).toBe(DEMO_AUTH_KIND);
+    expect(environment['COGNITO_REDIRECT_URI']).toBe(SIGN_IN_RETURN_URL);
+    expect(environment['COGNITO_REGION']).toBe(REGION);
+    expect(environment['COGNITO_USER_POOL_ID']).toEqual({ Ref: onlyResource('AWS::Cognito::UserPool').id });
+    expect(environment['COGNITO_CLIENT_ID']).toEqual({ Ref: onlyResource('AWS::Cognito::UserPoolClient').id });
+    expect(rendered(environment['COGNITO_DOMAIN'])).toBe(rendered(outputValue('CognitoUserPoolDomain')));
+    for (const name of FUNCTIONS) {
+      expect(settingsOf(name)).not.toHaveProperty('COGNITO_ISSUER');
+      expect(settingsOf(name)).not.toHaveProperty('COGNITO_JWKS_JSON');
+    }
   });
 
   it('is the only caller the data MCP Function URL allows', () => {
@@ -379,9 +473,8 @@ describe('data MCP function', () => {
       AWS_LWA_PORT: '3000',
       AWS_LWA_READINESS_CHECK_PATH: '/health',
       OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `https://xray.${REGION}.amazonaws.com/v1/traces`,
-      FIN_READER_PASSWORD_FILE: `/tmp/secrets/${DEMO_TENANT}/${FIN_READER_LOGIN}`,
-      INTERNAL_CONTEXT_SECRET_FILE: '/tmp/secrets/context/current',
-      INTERNAL_CONTEXT_PREVIOUS_SECRET_FILE: '/tmp/secrets/context/previous',
+      SECRET_SOURCE: SECRET_SOURCE_KEY,
+      ...DATA_MCP_SECRETS,
     });
     expect(environment).not.toHaveProperty('AWS_LWA_REMOVE_BASE_PATH');
     // The same tenant URL as the chat service: each names its own login
@@ -413,8 +506,11 @@ describe('logs and alarms', () => {
     }
   });
 
-  it('alarms on any error of each function', () => {
-    template.resourceCountIs('AWS::CloudWatch::Alarm', FUNCTIONS.length);
+  it('alarms on any error of each function but the probe', () => {
+    template.resourceCountIs('AWS::CloudWatch::Alarm', ALARMED_FUNCTIONS.length);
+    const alarmed = Object.values(template.findResources('AWS::CloudWatch::Alarm')).map((alarm) => JSON.stringify(alarm['Properties']?.Dimensions));
+    const expected = ALARMED_FUNCTIONS.map((name) => JSON.stringify([{ Name: 'FunctionName', Value: { Ref: functionEntry(name).id } }]));
+    expect(alarmed.sort()).toEqual(expected.sort());
     template.allResourcesProperties('AWS::CloudWatch::Alarm', {
       MetricName: 'Errors',
       Threshold: 1,
@@ -452,7 +548,7 @@ describe('web delivery', () => {
       DefaultCacheBehavior: { CachePolicyId: '658327ea-f89d-4fab-a63d-7e88639e58f6' },
       CacheBehaviors: [
         {
-          PathPattern: '/capstone*',
+          PathPattern: `${HOST_PAGE_PATH}*`,
           CachePolicyId: '658327ea-f89d-4fab-a63d-7e88639e58f6',
           FunctionAssociations: [expect.objectContaining({ EventType: 'viewer-request' })],
         },
@@ -472,32 +568,259 @@ describe('web delivery', () => {
   });
 });
 
-describe('identity and outputs', () => {
-  it('has a user pool without self sign-up and a code-flow client', () => {
-    template.hasResourceProperties('AWS::Cognito::UserPool', {
+// Password sign-in on Managed Login v2 with no self-service scope in any token, no self sign-up and no self-service
+// recovery (spec 014 D1, D2; ADR 0091). CloudFormation's own values (admin_only, V2_0, PASSWORD) are its published
+// contract, so they are written out
+describe('sign-in', () => {
+  const preTokenId = (): string => functionEntry(PRE_TOKEN_FUNCTION_NAME).id;
+
+  it('has a pool only an admin adds users to, with admin-only recovery, Essentials and password as the only first factor', () => {
+    const pool = onlyResource('AWS::Cognito::UserPool').properties;
+    expect(pool).toMatchObject({
       UserPoolName: 'capstone-demo-users',
       AdminCreateUserConfig: { AllowAdminCreateUserOnly: true },
+      UserPoolTier: 'ESSENTIALS',
+      Policies: { SignInPolicy: { AllowedFirstAuthFactors: ['PASSWORD'] } },
     });
-    template.hasResourceProperties('AWS::Cognito::UserPoolClient', {
+    expect(pool['AccountRecoverySetting']).toEqual({ RecoveryMechanisms: [{ Name: 'admin_only', Priority: 1 }] });
+    expect(pool['Policies']).toEqual({ SignInPolicy: { AllowedFirstAuthFactors: ['PASSWORD'] } });
+  });
+
+  // The live pool's sign-in attributes: the username stays the persona's login (spec 014 plan Risk R4)
+  it('keeps the username and the email alias as they are', () => {
+    const pool = onlyResource('AWS::Cognito::UserPool').properties;
+    expect(pool['AliasAttributes']).toEqual(['email']);
+    expect(pool).not.toHaveProperty('UsernameAttributes');
+  });
+
+  it('runs the pre-token trigger with event version V2_0, and lets only Cognito, from this pool, invoke it', () => {
+    const pool = onlyResource('AWS::Cognito::UserPool');
+    expect(pool.properties['LambdaConfig']).toEqual({
+      PreTokenGenerationConfig: { LambdaArn: { 'Fn::GetAtt': [preTokenId(), 'Arn'] }, LambdaVersion: 'V2_0' },
+    });
+    const permissions = Object.values(template.findResources('AWS::Lambda::Permission'))
+      .map((permission) => permission['Properties'])
+      .filter((properties) => JSON.stringify(properties?.FunctionName) === JSON.stringify({ 'Fn::GetAtt': [preTokenId(), 'Arn'] }));
+    expect(permissions).toEqual([
+      {
+        Action: 'lambda:InvokeFunction',
+        FunctionName: { 'Fn::GetAtt': [preTokenId(), 'Arn'] },
+        Principal: 'cognito-idp.amazonaws.com',
+        SourceArn: { 'Fn::GetAtt': [pool.id, 'Arn'] },
+      },
+    ]);
+  });
+
+  it('runs the trigger as inline code on Node.js 22 arm64, outside the VPC, with no settings and no grant', () => {
+    const trigger = functionNamed(PRE_TOKEN_FUNCTION_NAME);
+    expect(trigger).toMatchObject({
+      Handler: 'index.handler',
+      Runtime: 'nodejs22.x',
+      Architectures: ['arm64'],
+      MemorySize: 128,
+      Timeout: 5,
+      Code: { ZipFile: PRE_TOKEN_HANDLER },
+    });
+    expect(trigger).not.toHaveProperty('VpcConfig');
+    expect(trigger).not.toHaveProperty('Environment');
+    expect(statementsOf(PRE_TOKEN_FUNCTION_NAME)).toEqual([]);
+  });
+
+  it('has a public client with choice-based sign-in and refresh, the code flow, scope openid, and the fixed return URL', () => {
+    const client = onlyResource('AWS::Cognito::UserPoolClient').properties;
+    expect(client).toMatchObject({
       ClientName: 'capstone-demo-web-client',
       AllowedOAuthFlows: ['code'],
+      AllowedOAuthScopes: [OAuthScope.OPENID.scopeName],
       GenerateSecret: false,
+      PreventUserExistenceErrors: 'ENABLED',
+      CallbackURLs: [SIGN_IN_RETURN_URL],
+      LogoutURLs: [SIGN_IN_RETURN_URL],
+      AccessTokenValidity: ACCESS_TOKEN_MINUTES,
+      IdTokenValidity: ACCESS_TOKEN_MINUTES,
+      TokenValidityUnits: { AccessToken: 'minutes', IdToken: 'minutes' },
+    });
+    expect(list(client['ExplicitAuthFlows']).map(String).sort()).toEqual(['ALLOW_REFRESH_TOKEN_AUTH', 'ALLOW_USER_AUTH']);
+  });
+
+  it('has Managed Login v2 on the prefix domain, and a branding style for the client', () => {
+    const pool = onlyResource('AWS::Cognito::UserPool').id;
+    const domain = onlyResource('AWS::Cognito::UserPoolDomain');
+    expect(domain.properties).toEqual({ Domain: COGNITO_DOMAIN_PREFIX, ManagedLoginVersion: 2, UserPoolId: { Ref: pool } });
+    expect(onlyResource('AWS::Cognito::ManagedLoginBranding').properties).toEqual({
+      ClientId: { Ref: onlyResource('AWS::Cognito::UserPoolClient').id },
+      UserPoolId: { Ref: pool },
+      UseCognitoProvidedValues: true,
+    });
+    template.hasResource('AWS::Cognito::ManagedLoginBranding', { DependsOn: [domain.id] });
+  });
+});
+
+describe('demo domain', () => {
+  it('has one DNS-validated certificate for the demo name, in the existing zone, and creates no zone', () => {
+    expect(onlyResource('AWS::CertificateManager::Certificate').properties).toMatchObject({
+      DomainName: DEMO_HOST_NAME,
+      ValidationMethod: 'DNS',
+      DomainValidationOptions: [{ DomainName: DEMO_HOST_NAME, HostedZoneId: DEMO_ZONE_ID }],
+    });
+    template.resourceCountIs('AWS::Route53::HostedZone', 0);
+  });
+
+  it('serves the distribution on the demo name with that certificate over SNI', () => {
+    const distribution = onlyResource('AWS::CloudFront::Distribution').properties;
+    expect(distribution['DistributionConfig']).toMatchObject({
+      Aliases: [DEMO_HOST_NAME],
+      ViewerCertificate: { AcmCertificateArn: { Ref: onlyResource('AWS::CertificateManager::Certificate').id }, SslSupportMethod: 'sni-only' },
     });
   });
 
-  it('outputs what the deploy and smoke steps read', () => {
+  it('points one A and one AAAA alias record for the demo name at the distribution', () => {
+    const distribution = onlyResource('AWS::CloudFront::Distribution').id;
+    const records = Object.values(template.findResources('AWS::Route53::RecordSet')).map((record) => record['Properties']);
+    expect(records.map((record) => String(record?.Type)).sort()).toEqual(['A', 'AAAA']);
+    for (const record of records) {
+      expect(record).toMatchObject({
+        Name: `${DEMO_HOST_NAME}.`,
+        HostedZoneId: DEMO_ZONE_ID,
+        AliasTarget: { DNSName: { 'Fn::GetAtt': [distribution, 'DomainName'] } },
+      });
+    }
+  });
+});
+
+// The owner's in-subnet check (spec 014 T008a, D3)
+describe('Cognito probe', () => {
+  // The logical id of a function's one security group
+  const groupOf = (name: string): string => {
+    const vpcConfig = functionNamed(name)['VpcConfig'];
+    const groups = list(isRecord(vpcConfig) ? vpcConfig['SecurityGroupIds'] : undefined);
+    expect(groups).toHaveLength(1);
+    const getAtt = isRecord(groups[0]) ? groups[0]['Fn::GetAtt'] : undefined;
+    return Array.isArray(getAtt) ? String(getAtt[0]) : '';
+  };
+
+  it("runs inline code in the chat function's subnets with IPv6 out, a 30 s timeout, one setting and no grant", () => {
+    const probe = functionNamed(COGNITO_PROBE_FUNCTION_NAME);
+    const chatVpc = functionNamed(CHAT_FUNCTION_NAME)['VpcConfig'];
+    expect(probe).toMatchObject({
+      Handler: 'index.handler',
+      Runtime: 'nodejs22.x',
+      Architectures: ['arm64'],
+      MemorySize: 128,
+      Timeout: 30,
+      Code: { ZipFile: COGNITO_PROBE_HANDLER },
+      VpcConfig: { Ipv6AllowedForDualStack: true, SubnetIds: isRecord(chatVpc) ? chatVpc['SubnetIds'] : undefined },
+    });
+    expect(Object.keys(environmentOf(COGNITO_PROBE_FUNCTION_NAME))).toEqual(['PROBE_TARGETS']);
+    expect(statementsOf(COGNITO_PROBE_FUNCTION_NAME)).toEqual([]);
+  });
+
+  it("has its own group, with the chat group's way out and no way in", () => {
+    const group = groupOf(COGNITO_PROBE_FUNCTION_NAME);
+    const chatGroup = groupOf(CHAT_FUNCTION_NAME);
+    expect(group).not.toBe(chatGroup);
+    expect(resourceProperties(group)['SecurityGroupEgress']).toEqual(resourceProperties(chatGroup)['SecurityGroupEgress']);
+    expect(resourceProperties(group)).not.toHaveProperty('SecurityGroupIngress');
+    const rules = Object.values(template.findResources('AWS::EC2::SecurityGroupIngress')).map((rule) => JSON.stringify(rule['Properties']));
+    expect(rules.filter((rule) => rule.includes(group))).toEqual([]);
+  });
+
+  it('probes the token endpoint, the signing keys and Secrets Manager', () => {
+    const pool = onlyResource('AWS::Cognito::UserPool').id;
+    const targets: unknown = JSON.parse(rendered(environmentOf(COGNITO_PROBE_FUNCTION_NAME)['PROBE_TARGETS']));
+    expect(targets).toEqual([
+      { method: 'POST', url: `${rendered(outputValue('CognitoUserPoolDomain'))}/oauth2/token` },
+      { method: 'GET', url: `https://cognito-idp.${REGION}.amazonaws.com/${rendered({ Ref: pool })}/.well-known/jwks.json` },
+      { method: 'GET', url: `https://secretsmanager.${REGION}.amazonaws.com/` },
+    ]);
+  });
+});
+
+describe('dependencies', () => {
+  // Each resource's references: Ref and Fn::GetAtt at any depth, and DependsOn
+  function referencesIn(value: unknown): string[] {
+    if (Array.isArray(value)) return value.flatMap(referencesIn);
+    if (!isRecord(value)) return [];
+    const own: string[] = [];
+    if (typeof value['Ref'] === 'string') own.push(value['Ref']);
+    const getAtt = value['Fn::GetAtt'];
+    if (Array.isArray(getAtt) && typeof getAtt[0] === 'string') own.push(getAtt[0]);
+    return [...own, ...Object.values(value).flatMap(referencesIn)];
+  }
+
+  // A path that comes back to where it started, or none (depth-first search)
+  function findCycle(graph: ReadonlyMap<string, readonly string[]>): string[] {
+    const done = new Set<string>();
+    const path: string[] = [];
+    const visit = (node: string): string[] => {
+      const seen = path.indexOf(node);
+      if (seen !== -1) return [...path.slice(seen), node];
+      if (done.has(node)) return [];
+      path.push(node);
+      for (const next of graph.get(node) ?? []) {
+        const cycle = visit(next);
+        if (cycle.length > 0) return cycle;
+      }
+      path.pop();
+      done.add(node);
+      return [];
+    };
+    for (const node of graph.keys()) {
+      const cycle = visit(node);
+      if (cycle.length > 0) return cycle;
+    }
+    return [];
+  }
+
+  // The fixed return URL keeps the client off the distribution, which reaches the chat function, which reads the client
+  it('has no CloudFormation cycle', () => {
+    const resources: unknown = template.toJSON()['Resources'];
+    if (!isRecord(resources)) throw new Error('no resources');
+    const graph = new Map<string, string[]>();
+    for (const [id, resource] of Object.entries(resources)) {
+      const dependsOn = isRecord(resource) ? list(resource['DependsOn']).map(String) : [];
+      const properties = isRecord(resource) ? resource['Properties'] : undefined;
+      graph.set(id, [...new Set([...referencesIn(properties), ...dependsOn])].filter((target) => target in resources));
+    }
+    expect(findCycle(graph)).toEqual([]);
+  });
+});
+
+describe('outputs', () => {
+  it('outputs what the deploy and smoke steps, the host and the owner read', () => {
     expect(Object.keys(template.findOutputs('*')).sort()).toEqual(
       [
         'CdnBucketName',
         'ChatFunctionName',
         'CloudFrontUrl',
         'CognitoUserPoolClientId',
+        'CognitoUserPoolDomain',
         'CognitoUserPoolId',
         'DataMcpFunctionName',
         'DistributionId',
+        'HostAuth',
         'MigrateFunctionName',
       ].sort(),
     );
+  });
+
+  it('gives the demo URL as the public address', () => {
+    expect(outputValue('CloudFrontUrl')).toBe(DEMO_URL);
+  });
+
+  // The registry's auth value (spec 014 contracts/auth-and-api.md): the chat service's option key, and the settings
+  // only the host's cognito option reads
+  it("gives HostAuth: the chat service's sign-in key, and the domain, client and return URL", () => {
+    const hostAuth: unknown = JSON.parse(rendered(outputValue('HostAuth')));
+    if (!isRecord(hostAuth) || !isRecord(hostAuth['settings'])) throw new Error('HostAuth is not { kind, settings }');
+    expect(Object.keys(hostAuth).sort()).toEqual(['kind', 'settings']);
+    expect(hostAuth['kind']).toBe(environmentOf(CHAT_FUNCTION_NAME)['AUTH_MODE']);
+    expect(hostAuth['settings']).toEqual({
+      domain: rendered(outputValue('CognitoUserPoolDomain')),
+      clientId: rendered(outputValue('CognitoUserPoolClientId')),
+      redirectUri: SIGN_IN_RETURN_URL,
+      logoutUri: SIGN_IN_RETURN_URL,
+    });
   });
 
   it('has no em dash in any string', () => {

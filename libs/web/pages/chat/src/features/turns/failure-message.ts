@@ -16,6 +16,10 @@ const MESSAGES: Readonly<Record<Failure, string>> = {
   // Only a Form's action is refused so, and the Form shows the same words (FormView)
   conflict: 'This form was already completed.',
   internal: 'The chat service could not answer. Try again.',
+  unauthorized: 'Your sign-in has ended. Sign in again.',
+  // Only an Auditor is refused so: it reads every user's data and changes none (spec 014)
+  forbidden: 'You can look at this data but not change it.',
+  unavailable: "Sign-in can't be checked right now. Try again in a moment.",
   network: 'The chat service could not be reached. Try again.',
   invalid_response: 'The chat service could not answer. Try again.',
 };

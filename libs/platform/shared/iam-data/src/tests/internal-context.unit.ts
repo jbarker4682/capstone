@@ -1,11 +1,8 @@
-import { randomBytes } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
+import { createMemorySecretSource } from 'platform-shared-secrets';
 import { generatedNames } from '../../tests/functional/support/generated-domain.ts';
 import {
   CONTEXT_HEADER,
-  CONTEXT_SECRET_SETTING,
   CONTEXT_WINDOW_MS,
   createReplayCache,
   InternalContextError,
@@ -22,10 +19,12 @@ import {
 
 const secret = randomBytes(MIN_SECRET_BYTES);
 const now = Date.parse('2026-11-14T12:00:00Z');
-// The signature covers any request, so its path and body are generated words, never one real call
+// The signature covers any request, so its role, path and body are generated words, never one real call; the signer
+// checks a role's shape only, so no role row is needed
 const { random, word } = generatedNames(1);
 const request: SignedRequest = {
   userId: LOCAL_USER_ID,
+  role: word(),
   traceparent: `00-${'a'.repeat(32)}-${'b'.repeat(16)}-01`,
   method: 'POST',
   path: `/${word()}`,
@@ -54,8 +53,8 @@ const expectRefused = (run: () => unknown, reason: InternalContextReason, status
   expect(refusal(run)).toMatchObject({ reason, status });
 
 describe('signed internal context (spec 012 contracts/mcp-server.md)', () => {
-  it('verifies what it signed, giving back the user and the trace', () => {
-    expect(verify({ ...sign() })).toEqual({ userId: request.userId, traceparent: request.traceparent });
+  it('verifies what it signed, giving back the user, the role and the trace', () => {
+    expect(verify({ ...sign() })).toEqual({ userId: request.userId, role: request.role, traceparent: request.traceparent });
   });
 
   it.each([CONTEXT_HEADER, SIGNATURE_HEADER])('refuses a request without %s with 401', (name) => {
@@ -78,9 +77,26 @@ describe('signed internal context (spec 012 contracts/mcp-server.md)', () => {
     expectRefused(() => verify({ ...headers, [CONTEXT_HEADER]: forged[CONTEXT_HEADER] }), 'bad_signature', 401);
   });
 
-  it('refuses a signed context whose user or trace is malformed with 403', () => {
+  it('refuses a context whose role was changed after signing with 401', () => {
+    const headers = sign();
+    const forged = sign({ role: `${request.role}${word()}` });
+    expectRefused(() => verify({ ...headers, [CONTEXT_HEADER]: forged[CONTEXT_HEADER] }), 'bad_signature', 401);
+  });
+
+  it('refuses a signed context whose user, role or trace is malformed with 403', () => {
     expectRefused(() => verify({ ...sign({ userId: malformed }) }), 'malformed_context', 403);
+    expectRefused(() => verify({ ...sign({ role: malformed }) }), 'malformed_context', 403);
     expectRefused(() => verify({ ...sign({ traceparent: word() }) }), 'malformed_context', 403);
+  });
+
+  it('refuses a correctly signed context that carries no role with 403', () => {
+    // Signed by hand, since the signer's type needs a role
+    const { userId, traceparent, method, path, body } = request;
+    const bodyHash = createHash('sha256').update(body).digest('hex');
+    const payload = { userId, traceparent, ts: now, nonce: randomUUID(), method, path, bodyHash };
+    const context = Buffer.from(JSON.stringify(payload)).toString('base64url');
+    const signature = createHmac('sha256', secret).update(context).digest('hex');
+    expectRefused(() => verify({ [CONTEXT_HEADER]: context, [SIGNATURE_HEADER]: signature }), 'malformed_context', 403);
   });
 
   it(`accepts a context up to ${CONTEXT_WINDOW_MS} ms either side of the clock, and refuses one further with 403`, () => {
@@ -117,7 +133,11 @@ describe('signed internal context (spec 012 contracts/mcp-server.md)', () => {
 
     it('accepts a context signed with the previous key as well as the current one', () => {
       for (const key of [secret, previous]) {
-        expect(both(signInternalContext(request, { secret: key, now }))).toEqual({ userId: request.userId, traceparent: request.traceparent });
+        expect(both(signInternalContext(request, { secret: key, now }))).toEqual({
+          userId: request.userId,
+          role: request.role,
+          traceparent: request.traceparent,
+        });
       }
     });
 
@@ -137,30 +157,25 @@ describe('signed internal context (spec 012 contracts/mcp-server.md)', () => {
 });
 
 describe('readContextSecret', () => {
-  let folder: string;
+  // Generated names and values: the reader works for any secret the source holds (ADR 0089)
+  const nameOf = (): string => `CONTEXT_${randomBytes(6).toString('hex')}`;
 
-  beforeAll(async () => {
-    folder = await mkdtemp(join(tmpdir(), 'context-secret-'));
+  it('reads the secret by name from the secret source, as its bytes', async () => {
+    const [name, value] = [nameOf(), randomBytes(MIN_SECRET_BYTES).toString('base64url')];
+    const secret = await readContextSecret(createMemorySecretSource({ [name]: value }), name);
+    expect(secret.equals(Buffer.from(value, 'utf8'))).toBe(true);
   });
 
-  afterAll(async () => {
-    await rm(folder, { recursive: true, force: true });
-  });
-
-  it('reads the secret and drops one trailing newline', async () => {
-    const path = join(folder, 'ok');
-    const bytes = randomBytes(MIN_SECRET_BYTES);
-    await writeFile(path, Buffer.concat([bytes, Buffer.from('\n')]));
-    expect((await readContextSecret(path)).equals(bytes)).toBe(true);
-  });
-
-  it(`refuses a secret shorter than ${MIN_SECRET_BYTES} bytes, naming the setting and not the value`, async () => {
-    const path = join(folder, 'short');
-    const value = 'x'.repeat(MIN_SECRET_BYTES - 1);
-    await writeFile(path, `${value}\n`);
-    const error = await readContextSecret(path).catch((caught: unknown) => caught);
+  it(`refuses a secret shorter than ${MIN_SECRET_BYTES} bytes, naming the secret and not the value`, async () => {
+    const [name, value] = [nameOf(), 'x'.repeat(MIN_SECRET_BYTES - 1)];
+    const error = await readContextSecret(createMemorySecretSource({ [name]: value }), name).catch((caught: unknown) => caught);
     expect(error).toBeInstanceOf(Error);
-    expect(String(error)).toContain(CONTEXT_SECRET_SETTING);
+    expect(String(error)).toContain(name);
     expect(String(error)).not.toContain(value);
+  });
+
+  it("passes on the secret source's refusal", async () => {
+    const name = nameOf();
+    await expect(readContextSecret(createMemorySecretSource({}), name)).rejects.toThrow(name);
   });
 });

@@ -1,6 +1,8 @@
 # 0043. Secrets are injected as files; the store owns them
 
-- Status: Accepted; partly superseded by [0057](0057-migration-job-history-and-secrets-layout.md) (the migration job reads the secrets layout; test passwords in files); amended by [0062](0062-aws-demo-hosting.md) (on AWS the store is SSM Parameter Store)
+- Status: Superseded by [0089](0089-secrets-off-the-file-system.md) (secrets read through one injected secret source:
+  Bitwarden locally, AWS Secrets Manager on AWS, no files); before that partly superseded by
+  [0057](0057-migration-job-history-and-secrets-layout.md) and amended by [0062](0062-aws-demo-hosting.md)
 - Date: 2026-10-30
 - Source: spec 011 amendment (#90), analysis finding U4; FR-059; `docs/architecture/secrets.md`
 

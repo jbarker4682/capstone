@@ -14,6 +14,7 @@ export { failureFields, type FailureFields } from 'platform-shared-iam-data';
 export { listDataset, type ReadOptions } from './operations/list.ts';
 export { changesSince, recordHistory } from './operations/record-history.ts';
 export { summarizeDataset } from './operations/summary.ts';
+export { ROLE_KEYS, roleAccessOf, type ResolvedAccess } from './role-access-of.ts';
 export { FIN_READER, FIN_WRITER } from './schema/domain.ts';
 export { categories, categoryChanges, expenseChanges, expenses } from './schema/index.ts';
 

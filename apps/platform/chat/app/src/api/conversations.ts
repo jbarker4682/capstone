@@ -15,9 +15,9 @@ export type ChangesReader = (tx: Queryable, input: { readonly dataset: string; r
 
 export interface ConversationsRouteOptions {
   /** The `chat_wrtr_lgn` pool. */
-  readonly database: () => Database;
+  readonly database: () => Promise<Database>;
   /** The pool of the login that reads the change events that make a snapshot stale. */
-  readonly reader: () => Database;
+  readonly reader: () => Promise<Database>;
   /** The reader the composition point hands in. */
   readonly changesSince: ChangesReader;
   readonly appVersion: string;
@@ -97,7 +97,7 @@ export function conversationsRoutes(options: ConversationsRouteOptions): Route[]
   async function latestChanges(ownerId: string, ids: Ids, oldest: ReadonlyMap<string, string>): Promise<Map<string, string>> {
     const latest = new Map<string, string>();
     if (oldest.size === 0) return latest;
-    await inContext(options.reader(), ownerId, ids, async (tx) => {
+    await inContext(await options.reader(), ownerId, ids, async (tx) => {
       for (const [dataset, since] of oldest) {
         const last = (await options.changesSince(tx, { dataset, since })).at(-1);
         if (last !== undefined) latest.set(dataset, last.at);
@@ -110,27 +110,27 @@ export function conversationsRoutes(options: ConversationsRouteOptions): Route[]
     {
       method: 'GET',
       path: '/conversations',
-      handler: async (_request, response, { ownerId, ids }) => {
-        const conversations = await inContext(options.database(), ownerId, ids, (tx) => listConversations(tx));
+      handler: async (_request, response, { caller, ids }) => {
+        const conversations = await inContext(await options.database(), caller.userId, ids, (tx) => listConversations(tx));
         sendJson(response, 200, listConversationsResponse.parse({ conversations }));
       },
     },
     {
       method: 'GET',
       path: '/conversations/:id',
-      handler: async (_request, response, { ownerId, params, ids }) => {
-        const saved = await notFound(inContext(options.database(), ownerId, ids, (tx) => getConversation(tx, params['id'] ?? '')));
+      handler: async (_request, response, { caller, params, ids }) => {
+        const saved = await notFound(inContext(await options.database(), caller.userId, ids, (tx) => getConversation(tx, params['id'] ?? '')));
         if (saved === undefined) return sendJson(response, 404, { error: 'not_found' });
-        const latest = await latestChanges(ownerId, ids, oldestSnapshots(saved.turns));
+        const latest = await latestChanges(caller.userId, ids, oldestSnapshots(saved.turns));
         sendJson(response, 200, getConversationResponse.parse({ conversation: saved.conversation, turns: staleTurns(saved.turns, latest, options.surface) }));
       },
     },
     {
       method: 'DELETE',
       path: '/conversations/:id',
-      handler: async (_request, response, { ownerId, params, ids }) => {
+      handler: async (_request, response, { caller, params, ids }) => {
         // The change row is the database's: its trigger writes it in this transaction, with this request's trace
-        const deleted = await notFound(inContext(options.database(), ownerId, ids, (tx) => softDeleteConversation(tx, params['id'] ?? '').then(() => true)));
+        const deleted = await notFound(inContext(await options.database(), caller.userId, ids, (tx) => softDeleteConversation(tx, params['id'] ?? '').then(() => true)));
         if (deleted === undefined) return sendJson(response, 404, { error: 'not_found' });
         response.writeHead(204);
         response.end();

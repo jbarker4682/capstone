@@ -37,6 +37,72 @@ erDiagram
     text deleted_by_app_version
     text deleted_by_db_role
   }
+  iam_role_changes["iam.role_changes"] {
+    bigint id PK
+    text role_id FK
+    text kind
+    jsonb before
+    jsonb after
+    text trace_id
+    text span_id
+    timestamp_with_time_zone created_at
+    uuid created_by_user_id FK
+    text created_by_app_id
+    text created_by_app_version
+    text created_by_db_role
+  }
+  iam_roles["iam.roles"] {
+    text id PK
+    text label
+    timestamp_with_time_zone created_at
+    uuid created_by_user_id FK
+    text created_by_app_id
+    text created_by_app_version
+    text created_by_db_role
+    timestamp_with_time_zone updated_at
+    uuid updated_by_user_id FK
+    text updated_by_app_id
+    text updated_by_app_version
+    text updated_by_db_role
+    timestamp_with_time_zone deleted_at
+    uuid deleted_by_user_id FK
+    text deleted_by_app_id
+    text deleted_by_app_version
+    text deleted_by_db_role
+  }
+  iam_title_changes["iam.title_changes"] {
+    bigint id PK
+    text title_id FK
+    text kind
+    jsonb before
+    jsonb after
+    text trace_id
+    text span_id
+    timestamp_with_time_zone created_at
+    uuid created_by_user_id FK
+    text created_by_app_id
+    text created_by_app_version
+    text created_by_db_role
+  }
+  iam_titles["iam.titles"] {
+    text id PK
+    text label
+    timestamp_with_time_zone created_at
+    uuid created_by_user_id FK
+    text created_by_app_id
+    text created_by_app_version
+    text created_by_db_role
+    timestamp_with_time_zone updated_at
+    uuid updated_by_user_id FK
+    text updated_by_app_id
+    text updated_by_app_version
+    text updated_by_db_role
+    timestamp_with_time_zone deleted_at
+    uuid deleted_by_user_id FK
+    text deleted_by_app_id
+    text deleted_by_app_version
+    text deleted_by_db_role
+  }
   iam_user_changes["iam.user_changes"] {
     bigint id PK
     uuid user_id FK
@@ -68,6 +134,11 @@ erDiagram
   iam_user_profiles["iam.user_profiles"] {
     uuid user_id PK, FK
     text display_name
+    text login
+    text role_id FK
+    text title_id FK
+    text first_name
+    text last_name
     timestamp_with_time_zone created_at
     uuid created_by_user_id FK
     text created_by_app_id
@@ -105,15 +176,27 @@ erDiagram
     text deleted_by_db_role
   }
   iam_apps ||--o{ iam_app_changes : "app_id"
+  iam_roles ||--o{ iam_role_changes : "role_id"
+  iam_roles ||--o{ iam_user_profiles : "role_id"
+  iam_titles ||--o{ iam_title_changes : "title_id"
+  iam_titles ||--o{ iam_user_profiles : "title_id"
   iam_user_profiles ||--o{ iam_user_profile_changes : "user_profile_id"
   iam_users |o--o{ iam_apps : "deleted_by_user_id"
   iam_users |o--o{ iam_apps : "updated_by_user_id"
+  iam_users |o--o{ iam_roles : "deleted_by_user_id"
+  iam_users |o--o{ iam_roles : "updated_by_user_id"
+  iam_users |o--o{ iam_titles : "deleted_by_user_id"
+  iam_users |o--o{ iam_titles : "updated_by_user_id"
   iam_users |o--o{ iam_user_profiles : "deleted_by_user_id"
   iam_users |o--o{ iam_user_profiles : "updated_by_user_id"
   iam_users |o--o{ iam_users : "deleted_by_user_id"
   iam_users |o--o{ iam_users : "updated_by_user_id"
   iam_users ||--o{ iam_app_changes : "created_by_user_id"
   iam_users ||--o{ iam_apps : "created_by_user_id"
+  iam_users ||--o{ iam_role_changes : "created_by_user_id"
+  iam_users ||--o{ iam_roles : "created_by_user_id"
+  iam_users ||--o{ iam_title_changes : "created_by_user_id"
+  iam_users ||--o{ iam_titles : "created_by_user_id"
   iam_users ||--o{ iam_user_changes : "created_by_user_id"
   iam_users ||--o{ iam_user_changes : "user_id"
   iam_users ||--o{ iam_user_profile_changes : "created_by_user_id"

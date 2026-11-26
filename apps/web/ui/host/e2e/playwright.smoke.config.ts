@@ -6,15 +6,15 @@ import { createE2EConfig } from 'tools-test-e2e/config';
 const live = process.env['CLOUDFRONT_URL'];
 // Its own port, not lhci's 4371, so a smoke run never meets a chat API another target left running
 const CHAT_PORT = 4372;
-// Well-formed settings nothing listens on, and files nothing reads, as host-e2e:lhci passes them
+// Well-formed settings nothing listens on, as host-e2e:lhci passes them; the secret names are the defaults, which nothing
+// reads, since health and the trace relay reach no database (ADR 0089)
 const CHAT_SETTINGS = [
   'DATABASE_URL=postgres://e2e@127.0.0.1:1/e2e',
-  'CHAT_APP_PASSWORD_FILE=/nonexistent/chat_wrtr_lgn',
-  'FIN_READER_PASSWORD_FILE=/nonexistent/fin_rdr_lgn',
-  'CHAT_FIN_ORCHESTRATOR_PASSWORD_FILE=/nonexistent/chat_fin_orc_lgn',
-  'INTERNAL_CONTEXT_SECRET_FILE=/nonexistent/internal_context',
   'DATA_MCP_URL=http://127.0.0.1:1',
+  'AI_PROVIDER=ollama',
+  'AI_MODEL=fake-model',
   'OLLAMA_HOST=http://127.0.0.1:1',
+  'AUTH_MODE=local',
 ];
 const chatApi = {
   command: `${CHAT_SETTINGS.join(' ')} PORT=${CHAT_PORT} node ../../../../../dist/apps/platform/chat/app/main.js`,
@@ -22,11 +22,16 @@ const chatApi = {
   readyPath: '/health',
 };
 
+// The page checks follow the sign-in gate: the live registry.json carries `auth` (release-s3 copies HostAuth in), so a
+// visitor without a session is sent to sign in; the local test registry has none, so the workspace shows ungated
+const LIVE_TESTS = ['live.spec.ts', 'signed-out.spec.ts'];
+const LOCAL_TESTS = ['live.spec.ts', 'workspace.spec.ts'];
+
 export default live
-  ? createE2EConfig({ target: 'smoke', baseURL: live, overrides: { testDir: 'smoke' } })
+  ? createE2EConfig({ target: 'smoke', baseURL: live, overrides: { testDir: 'smoke', testMatch: LIVE_TESTS } })
   : createE2EConfig({
       target: 'smoke',
       cdn: { routes: { '/api/chat': `http://127.0.0.1:${CHAT_PORT}` } },
       services: [chatApi],
-      overrides: { testDir: 'smoke' },
+      overrides: { testDir: 'smoke', testMatch: LOCAL_TESTS },
     });

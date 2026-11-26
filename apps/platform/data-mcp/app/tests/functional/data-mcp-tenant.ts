@@ -3,7 +3,7 @@ import type { Server } from 'node:http';
 import { Writable } from 'node:stream';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { FIN_READER, FIN_WRITER, finDomain } from 'platform-shared-fin-data';
+import { FIN_READER, FIN_WRITER, finDomain, ROLE_KEYS, roleAccessOf } from 'platform-shared-fin-data';
 import {
   createReplayCache,
   groupsOf,
@@ -53,8 +53,8 @@ export interface DataMcpTenant {
   readonly url: URL;
   readonly secret: Uint8Array;
   /**
-   * An MCP client whose every request is signed for `userId`, as platform-chat-app signs them: `traceparent` (a fresh
-   * one when unset) both in the signed context and in the plain header.
+   * An MCP client whose every request is signed for `userId` acting as a role with access in fin, as platform-chat-app
+   * signs them: `traceparent` (a fresh one when unset) both in the signed context and in the plain header.
    */
   client(userId: string, traceparent?: string): Promise<Client>;
   /** How many times the service asked for its database pool, which it does only when a tool reads. */
@@ -107,9 +107,11 @@ export async function dataMcpTenant(options: DataMcpTenantOptions): Promise<Data
         secrets: async () => [secret],
         database: () => {
           databaseRequests += 1;
-          return reader;
+          return Promise.resolve(reader);
         },
         replayCache: createReplayCache(),
+        // As main.ts composes it: fin's role access, derived from its schema declaration
+        roleAccess: roleAccessOf,
         appVersion: '0.0.1',
         tableRowLimit: options.tableRowLimit,
         logger: options.logger ?? quiet(),
@@ -128,13 +130,15 @@ export async function dataMcpTenant(options: DataMcpTenantOptions): Promise<Data
     url,
     secret,
     async client(userId, traceparent = freshTraceparent()) {
+      const [role] = ROLE_KEYS;
+      if (role === undefined) throw new Error('fin gives no role access');
       // Signs the exact method, path and body of each request, as the chat service's signing fetch does
       const signing = (input: string | URL, init?: RequestInit): Promise<Response> => {
         const target = new URL(input);
         const body = typeof init?.body === 'string' ? init.body : '';
         const method = init?.method ?? 'GET';
         const headers = new Headers(init?.headers);
-        for (const [name, value] of Object.entries(signInternalContext({ userId, traceparent, method, path: target.pathname, body }, { secret }))) {
+        for (const [name, value] of Object.entries(signInternalContext({ userId, role, traceparent, method, path: target.pathname, body }, { secret }))) {
           headers.set(name, value);
         }
         // The plain header too, as the chat service sends it, so the service's server span joins the same trace

@@ -17,7 +17,9 @@ export const agentSteps = table(chat, 'agent_steps', {
       .notNull()
       .references(() => turns.id, { onDelete: 'restrict' }),
     stepNumber: column(integer('step_number').notNull(), { rules: { minValue: { value: '1', exclusive: false } } }),
-    provider: column(text('provider').notNull(), { rules: { oneOf: ['ollama', 'bedrock', 'fake'] } }),
+    // The AI_PROVIDER key that made the call, as free text: the provider registry lives outside the data, so a new
+    // provider needs no migration (ADR 0088)
+    provider: column(text('provider').notNull(), { rules: { minLength: 1 } }),
     model: text('model').notNull(),
     messagesSent: jsonb('messages_sent').notNull(),
     // Null when the call timed out or failed before a reply

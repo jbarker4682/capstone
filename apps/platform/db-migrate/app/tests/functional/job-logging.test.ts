@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
@@ -6,8 +6,7 @@ import { finDomain } from 'platform-shared-fin-data';
 import { iamDomain } from 'platform-shared-iam-data';
 import { DB_MIGRATOR_BASE } from 'platform-shared-postgres';
 import { runJob } from '../../src/job.ts';
-import { loginPasswordFile } from '../../src/secrets.ts';
-import { cleanUp, login, newTenant } from './installed-tenant.ts';
+import { cleanUp, jobSecretEnv, login, newTenant } from './installed-tenant.ts';
 
 // SC-008 and FR-052 for the migration job (T055): a run with a wrong password logs neither password nor the database
 // URL, and every line of its stderr carries the run's trace id (critique R6-C15).
@@ -48,11 +47,7 @@ beforeAll(async () => {
   const { tenant } = await newTenant();
   const migrator = login(tenant, DB_MIGRATOR_BASE);
   url = migrator.url;
-  realPassword = await readFile(migrator.passwordFile, 'utf8');
-  // The job's secrets layout, <SECRETS_DIR>/<tenant>/<base>_lgn, with the wrong password in the migrator's file
-  const secretsDir = await folder('db-migrate-logging-secrets-');
-  await mkdir(join(secretsDir, tenant.name), { mode: 0o700 });
-  await writeFile(loginPasswordFile(secretsDir, tenant.name, DB_MIGRATOR_BASE), WRONG_PASSWORD, { mode: 0o600 });
+  realPassword = migrator.password;
   // What sits beside main.js in the build output: the version and each domain's migrations
   const build = await folder('db-migrate-logging-build-');
   await writeFile(join(build, 'package.json'), JSON.stringify({ version: '0.1.0' }));
@@ -61,7 +56,8 @@ beforeAll(async () => {
   await symlink(finDomain.migrations, join(build, 'migrations', 'fin'));
   const out = captured();
   const err = captured();
-  const env = { MIGRATOR_DATABASE_URL: url, TENANT: tenant.name, SECRETS_DIR: secretsDir, LOG_LEVEL: 'debug' };
+  // The migrator's secret holds the wrong password
+  const env = { MIGRATOR_DATABASE_URL: url, TENANT: tenant.name, LOG_LEVEL: 'debug', ...jobSecretEnv({ [DB_MIGRATOR_BASE]: WRONG_PASSWORD }) };
   ({ exitCode } = await runJob(['migrate'], env, { folder: build, stdout: out.stream, stderr: err.stream }));
   stdout = out.text();
   stderr = err.text();

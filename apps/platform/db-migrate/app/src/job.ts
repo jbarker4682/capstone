@@ -2,13 +2,15 @@ import { join } from 'node:path';
 import type { Writable } from 'node:stream';
 import { createLogger, withRequestContext, type Logger } from 'platform-shared-logging';
 import { DatabaseQueryError } from 'platform-shared-postgres';
+import { readSecretSource } from 'platform-shared-secrets';
 import { startTracing, type Tracing } from 'platform-shared-telemetry';
 import { inSpan } from 'platform-shared-tracing';
+import type { Env } from 'runtime-agnostic-shared-config';
 import { parseJobArgs, type JobArgs } from './args.ts';
-import { APP_ID, droppedMessage, migratorUrl, readAppVersion, runBootstrap, runDrop, runMigrate, TENANT_LOGINS } from './commands.ts';
-import { readConfig, type Env, type JobConfig } from './config.ts';
-import { secretsInit } from './secrets.ts';
-import { runReset, runSeed } from './seed.ts';
+import { APP_ID, droppedMessage, migratorUrl, readAppVersion, runBootstrap, runDrop, runMigrate } from './commands.ts';
+import { readConfig, type JobConfig } from './config.ts';
+import { jobSecrets, type JobSecrets } from './login-secrets.ts';
+import { runReset, runSeed, type SeedInput } from './seed.ts';
 
 /** Where a run reads its version and migrations, and where it writes; `main.ts` passes the process's own. */
 export interface JobIo {
@@ -30,25 +32,31 @@ function needed(value: string | undefined, name: string): string {
   return value;
 }
 
+/** What one command run reads: its settings, its passwords, its trace id and its logger. */
+interface CommandRun {
+  readonly config: JobConfig;
+  readonly secrets: JobSecrets;
+  readonly traceId: string;
+  readonly logger: Logger;
+}
+
+// seed and reset print one line per persona; reset takes the persona the command line names, if any
+function sampleLines(args: JobArgs, input: SeedInput): Promise<string[]> {
+  return args.command === 'seed' ? runSeed(input) : runReset(input, args.persona);
+}
+
 /** Command output goes to stdout, one line each; log lines go to stderr. */
-async function runCommand(args: JobArgs, config: JobConfig, traceId: string, logger: Logger, io: JobIo): Promise<void> {
+async function runCommand(args: JobArgs, { config, secrets, traceId, logger }: CommandRun, io: JobIo): Promise<void> {
   const print = (line: string) => io.stdout.write(`${line}\n`);
-  const { secretsDir } = config;
-  if (args.command === 'secrets-init') {
-    const written = await secretsInit(secretsDir, args.tenant, TENANT_LOGINS);
-    for (const file of written) print(`wrote ${file}`);
-    if (written.length === 0) print('nothing to write');
-    return;
-  }
-  const tenant = needed(config.tenant, 'TENANT');
+  const { tenant } = config;
   if (args.command === 'seed' || args.command === 'reset') {
-    const input = { adminUrl: needed(config.adminUrl, 'ADMIN_DATABASE_URL'), tenant, secretsDir, traceId };
-    print(await (args.command === 'seed' ? runSeed(input) : runReset(input)));
+    const input = { adminUrl: needed(config.adminUrl, 'ADMIN_DATABASE_URL'), tenant, secrets, traceId };
+    for (const line of await sampleLines(args, input)) print(line);
     return;
   }
   if (args.command === 'recreate') {
     const now = io.now?.() ?? new Date();
-    const dropped = await runDrop({ adminUrl: needed(config.adminUrl, 'ADMIN_DATABASE_URL'), tenant, secretsDir, now });
+    const dropped = await runDrop({ adminUrl: needed(config.adminUrl, 'ADMIN_DATABASE_URL'), tenant, secrets, now });
     // The drop's own record: the database is gone, so no row can hold it (#254)
     logger.info('dropped', { tenant, ...dropped });
     print(droppedMessage(tenant, dropped));
@@ -56,7 +64,7 @@ async function runCommand(args: JobArgs, config: JobConfig, traceId: string, log
   // recreate goes on as install does
   const installs = args.command === 'install' || args.command === 'recreate';
   if (args.command === 'bootstrap' || installs) {
-    print(await runBootstrap({ adminUrl: needed(config.adminUrl, 'ADMIN_DATABASE_URL'), tenant, secretsDir }));
+    print(await runBootstrap({ adminUrl: needed(config.adminUrl, 'ADMIN_DATABASE_URL'), tenant, secrets }));
   }
   if (args.command === 'migrate' || installs) {
     const url = installs
@@ -64,7 +72,7 @@ async function runCommand(args: JobArgs, config: JobConfig, traceId: string, log
       : needed(config.migratorUrl, 'MIGRATOR_DATABASE_URL');
     const appVersion = await readAppVersion(io.folder);
     logger.info('migrating', { tenant, appVersion });
-    const applied = await runMigrate({ migratorUrl: url, tenant, secretsDir, migrationsDir: join(io.folder, 'migrations'), appVersion, traceId });
+    const applied = await runMigrate({ migratorUrl: url, secrets, migrationsDir: join(io.folder, 'migrations'), appVersion, traceId });
     for (const file of applied) print(file);
     if (applied.length === 0) print('nothing to apply');
   }
@@ -87,11 +95,14 @@ export async function runJob(argv: readonly string[], env: Env, io: JobIo): Prom
     return { exitCode: 1 };
   }
   const result = readConfig(args.command, env);
-  if (!result.ok) {
-    // Nothing runs until every setting the command uses is valid
-    for (const error of result.errors) printError(error);
+  // The passwords are read through the source SECRET_SOURCE picks: the environment locally, Secrets Manager on AWS
+  const secretSource = readSecretSource(env);
+  if (!result.ok || 'errors' in secretSource) {
+    // Nothing runs until every setting the command uses is valid, every error at once
+    for (const error of [...(result.ok ? [] : result.errors), ...('errors' in secretSource ? secretSource.errors : [])]) printError(error);
     return { exitCode: 1 };
   }
+  const secrets = jobSecrets(secretSource.source, result.config.secretNames);
   const logger = createLogger({ name: APP_ID, level: result.config.logLevel, stream: io.stderr });
   let tracing: Tracing;
   try {
@@ -112,7 +123,7 @@ export async function runJob(argv: readonly string[], env: Env, io: JobIo): Prom
         logger.info('run', { command });
         const { traceId } = span;
         try {
-          await runCommand(args, result.config, traceId, logger, io);
+          await runCommand(args, { config: result.config, secrets, traceId, logger }, io);
           return { exitCode: 0, traceId };
         } catch (error) {
           // Library errors redact URLs and never hold a password (FR-009); the database's code says why without values

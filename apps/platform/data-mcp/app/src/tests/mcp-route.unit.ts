@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import type { Server } from 'node:http';
 import { Writable } from 'node:stream';
+import { ROLE_KEYS, roleAccessOf } from 'platform-shared-fin-data';
 import { createReplayCache, signInternalContext, type InternalContextHeaders } from 'platform-shared-iam-data';
 import { createLogger } from 'platform-shared-logging';
 import type { Database } from 'platform-shared-postgres';
@@ -11,6 +12,9 @@ const SECRET = randomBytes(32);
 const USER = '00000000-0000-4000-8000-000000000100';
 const TRACEPARENT = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
 const NOW = 1_800_000_000_000;
+// A role with access in fin, and a generated word that fits the role key rule but has none
+const [ROLE] = ROLE_KEYS;
+const NOT_A_ROLE = `role_${randomBytes(4).toString('hex')}`;
 const INITIALIZE = JSON.stringify({
   jsonrpc: '2.0',
   id: 1,
@@ -29,11 +33,13 @@ beforeEach(async () => {
   const route = mcpRoute({
     secrets: async () => [SECRET],
     // Every refusal below happens before a tool runs, so the database is never reached
-    database: (): Database => {
+    database: (): Promise<Database> => {
       databaseUsed = true;
-      throw new Error('the database was used');
+      return Promise.reject(new Error('the database was used'));
     },
     replayCache: createReplayCache(),
+    // As main.ts composes it: fin's role access, derived from its schema declaration
+    roleAccess: roleAccessOf,
     appVersion: '0.0.1',
     tableRowLimit: 3,
     logger: quiet(),
@@ -51,8 +57,10 @@ afterEach(() => {
   server.close();
 });
 
-const sign = (body: string, options: { now?: number; nonce?: string } = {}): InternalContextHeaders =>
-  signInternalContext({ userId: USER, traceparent: TRACEPARENT, method: 'POST', path: MCP_PATH, body }, { secret: SECRET, now: NOW, ...options });
+const sign = (body: string, options: { now?: number; nonce?: string; role?: string } = {}): InternalContextHeaders => {
+  const { role = ROLE ?? '', ...signing } = options;
+  return signInternalContext({ userId: USER, role, traceparent: TRACEPARENT, method: 'POST', path: MCP_PATH, body }, { secret: SECRET, now: NOW, ...signing });
+};
 
 const post = (body: string, headers: Record<string, string>) =>
   fetch(`${base}${MCP_PATH}`, { method: 'POST', body, headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...headers } });
@@ -94,6 +102,17 @@ describe('POST /mcp refusals', () => {
     const response = await post('{not json', { ...sign('{not json') });
     expect(response.status).toBe(400);
     expect(await response.json()).toEqual({ error: 'invalid_input' });
+  });
+
+  it.each(ROLE_KEYS)('lets a context signed for %s, a role with access, through the role check', async (role) => {
+    expect((await post(INITIALIZE, { ...sign(INITIALIZE, { role }) })).status).toBe(200);
+  });
+
+  it('refuses a role with no access with 403 unknown_role', async () => {
+    expect(roleAccessOf(NOT_A_ROLE)).toBeUndefined();
+    const response = await post(INITIALIZE, { ...sign(INITIALIZE, { role: NOT_A_ROLE }) });
+    expect(response.status).toBe(403);
+    expect(await response.json()).toEqual({ error: 'unknown_role' });
   });
 
   it('refuses a body over the limit with 413', async () => {

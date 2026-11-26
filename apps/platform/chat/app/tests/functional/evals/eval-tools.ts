@@ -8,7 +8,6 @@ import type { ChatResponse, ModelClient, ToolDefinition } from 'runtime-agnostic
 import { z } from 'zod';
 import type { DataTools, ToolOutcome } from '../../../src/agent/data-tools.ts';
 import { PLAN_PROMPT, TOOLS_PROMPT } from '../../../src/agent/prompts.ts';
-import type { Model } from '../../../src/model.ts';
 
 // The eval's own data tools (Phase 7 plan Q8): platform-data-mcp-app's three read tools (its src/data-tools.ts), read
 // in-process on the fin_rdr_lgn login, with the descriptions and schemas that service lists. Moving that tool table
@@ -118,7 +117,7 @@ export interface RecordedReply {
 export interface Recording {
   readonly caseId: string;
   readonly evalSetVersion: number;
-  readonly provider: Model['provider'];
+  readonly provider: string;
   readonly model: string;
   /** `YYYY-MM-DD`. */
   readonly recordedOn: string;

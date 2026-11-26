@@ -4,9 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { groupsOf, REQUIRED_EXTENSIONS, SYSTEM_DB_MIGRATE_USER_ID, type DomainDescriptor } from 'platform-shared-iam-data';
 import { AUDIT_READER, baseOfGroup, bootstrapTenant, createDatabase, DB_MIGRATOR_BASE, migrate, tenantRoleNames, type Database } from 'platform-shared-postgres';
+import { createMemorySecretSource } from 'platform-shared-secrets';
+import type { Env } from 'runtime-agnostic-shared-config';
 import { createTestTenant, type TenantLogin, type TestTenant } from 'tools-test-isolated/postgres';
 import { APP_ID, REGISTERED_DOMAINS, runMigrate, TENANT_ORCHESTRATIONS } from '../../src/commands.ts';
-import { loginPasswordFile } from '../../src/secrets.ts';
+import { ADMIN_PASSWORD_SECRET, jobSecrets, LOGIN_PASSWORD_SECRETS, type JobSecrets } from '../../src/login-secrets.ts';
 
 // Tenants get random names so test files can run in parallel; bootstrap is bootstrapTenant with the injected domains' groups.
 
@@ -41,7 +43,31 @@ export async function expectedMigrations(): Promise<string[]> {
 
 export interface Installed {
   readonly tenant: TestTenant;
-  readonly secretsDir: string;
+  /** The tenant's login passwords, as the job's steps read them. */
+  readonly secrets: JobSecrets;
+  /** The same passwords as a job run's settings: each secret-name setting and the secret it names (`SECRET_SOURCE=env`). */
+  readonly secretEnv: Env;
+}
+
+/**
+ * A job run's secret settings for these passwords (by login base) and the admin's: each secret-name setting points at a
+ * generated name, and that name holds the password, as the env secret source reads it (ADR 0089). Bases the job has no
+ * secret for (a fixture domain's) are left out.
+ */
+export function jobSecretEnv(passwords: Readonly<Record<string, string>>, admin?: string): Env {
+  const run = randomBytes(4).toString('hex');
+  const env: Record<string, string> = {};
+  const add = (setting: string, password: string) => {
+    const name = `TEST_${run}_${setting}`;
+    env[setting] = name;
+    env[name] = password;
+  };
+  for (const [base, password] of Object.entries(passwords)) {
+    const setting = LOGIN_PASSWORD_SECRETS[base];
+    if (setting !== undefined) add(setting.name, password);
+  }
+  if (admin !== undefined) add(ADMIN_PASSWORD_SECRET.name, admin);
+  return env;
 }
 
 let migrationsDir: Promise<string> | undefined;
@@ -78,9 +104,8 @@ function migrations(): Promise<string> {
   return migrationsDir;
 }
 
-// The job reads <SECRETS_DIR>/<tenant>/<base>_lgn; the test tenant names its password files by base alone, so each is
-// linked in under the job's name. Every caller installs the registered domains or more, so each tenant gets the
-// job's orchestrators, as an install does
+// The job reads each login's password from the secret source; the test tenant's passwords are handed to it in memory.
+// Every caller installs the registered domains or more, so each tenant gets the job's orchestrators, as an install does
 export async function newTenant(domains: readonly DomainDescriptor[] = INSTALLED_DOMAINS): Promise<Installed> {
   const tenant = await createTestTenant({
     groups: groupsOf(domains),
@@ -88,22 +113,19 @@ export async function newTenant(domains: readonly DomainDescriptor[] = INSTALLED
     bootstrap: bootstrapTenant,
     names: tenantRoleNames,
   });
-  const secretsDir = await mkdtemp(join(tmpdir(), 'db-migrate-install-'));
-  await mkdir(join(secretsDir, tenant.name));
-  for (const [base, { passwordFile }] of Object.entries(tenant.logins)) {
-    await symlink(passwordFile, loginPasswordFile(secretsDir, tenant.name, base));
-  }
-  const entry = { tenant, secretsDir };
+  const passwords = Object.fromEntries(Object.entries(tenant.logins).map(([base, { password }]) => [base, password]));
+  const byBase = Object.fromEntries(Object.keys(passwords).map((base) => [base, base]));
+  const secrets = jobSecrets(createMemorySecretSource(passwords), { admin: ADMIN_PASSWORD_SECRET.name, logins: byBase });
+  const entry = { tenant, secrets, secretEnv: jobSecretEnv(passwords) };
   installed.push(entry);
   return entry;
 }
 
 /** Runs the job's migrate step for the tenant; returns the files it applied. */
-export async function migrateTenant({ tenant, secretsDir }: Installed, traceId = newTraceId()): Promise<string[]> {
+export async function migrateTenant({ tenant, secrets }: Installed, traceId = newTraceId()): Promise<string[]> {
   return runMigrate({
     migratorUrl: login(tenant, DB_MIGRATOR_BASE).url,
-    tenant: tenant.name,
-    secretsDir,
+    secrets,
     migrationsDir: await migrations(),
     appVersion: APP_VERSION,
     traceId,
@@ -152,10 +174,7 @@ export async function migrateFixtureDomain(
 /** Closes every opened database, drops every tenant, and removes the temporary folders; for `afterAll`. */
 export async function cleanUp(): Promise<void> {
   await Promise.all(databases.map((database) => database.close()));
-  for (const { tenant, secretsDir } of installed) {
-    await tenant.drop();
-    await rm(secretsDir, { recursive: true, force: true });
-  }
+  for (const { tenant } of installed) await tenant.drop();
   for (const dir of tempDirs) {
     await rm(dir, { recursive: true, force: true });
   }

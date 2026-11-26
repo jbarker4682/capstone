@@ -36,11 +36,6 @@ export class DatabaseConnectionError extends Error {
   }
 }
 
-/** Reading the passwords from SSM failed, or a parameter is outside the layout; names parameters, never values. */
-export class SsmSecretsError extends Error {
-  override readonly name = 'SsmSecretsError';
-}
-
 /** Failed or mismatched migration; names the migration file (FR-014, FR-015). */
 export class MigrationError extends Error {
   override readonly name = 'MigrationError';

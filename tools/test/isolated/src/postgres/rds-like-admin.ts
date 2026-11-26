@@ -1,7 +1,4 @@
 import { randomBytes } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { Client } from 'pg';
 import { inject } from 'vitest';
 import { ADMIN_URL_KEY } from './provided.ts';
@@ -11,7 +8,7 @@ import { loginUrl, type TenantLogin } from './test-tenant.ts';
 export interface RdsLikeAdmin extends TenantLogin {
   /** The login's name; `url` connects as it to the run's admin database. */
   readonly name: string;
-  /** Removes the databases the login owns, their `<database>_*` logins, the login, and its password file. */
+  /** Removes the databases the login owns, their `<database>_*` logins, and the login. */
   drop(): Promise<void>;
 }
 
@@ -72,30 +69,21 @@ async function dropOwned(client: Client, name: string): Promise<void> {
 /**
  * Creates, in the run's PostgreSQL container, a login like RDS's master user, for tests of code that must work
  * without a superuser (spec 013 FR-014). `groups` must already exist. `password` is random unless given (e.g. the
- * admin password a job's `secrets-init` wrote).
+ * admin password a test hands the migration job).
  */
 export async function createRdsLikeAdmin(options: { groups: readonly string[]; password?: string }): Promise<RdsLikeAdmin> {
   const adminUrl = inject(ADMIN_URL_KEY);
   if (!adminUrl) throw new Error(MISSING_DATABASE_OPTION);
   const name = rdsLikeAdminName();
   const password = options.password ?? randomBytes(18).toString('base64url');
-  const folder = await mkdtemp(join(tmpdir(), `${name}-`));
-  const passwordFile = join(folder, 'password');
-  const drop = async () => {
-    try {
-      await asSuperuser(adminUrl, (client) => dropOwned(client, name));
-    } finally {
-      await rm(folder, { recursive: true, force: true });
-    }
-  };
+  const drop = () => asSuperuser(adminUrl, (client) => dropOwned(client, name));
   try {
-    await writeFile(passwordFile, password, { mode: 0o600 });
     await asSuperuser(adminUrl, async (client) => {
       for (const statement of rdsLikeAdminDdl({ name, groups: options.groups, passwordLiteral: client.escapeLiteral(password) })) {
         await client.query(statement);
       }
     });
-    return { name, url: loginUrl(adminUrl, new URL(adminUrl).pathname.slice(1), name), passwordFile, drop };
+    return { name, url: loginUrl(adminUrl, new URL(adminUrl).pathname.slice(1), name), password, drop };
   } catch (error) {
     await drop();
     throw error;

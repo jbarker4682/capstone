@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import type { Ai } from 'platform-shared-ai';
 import {
   checkPlanAccepts,
   presentationPlan,
@@ -11,7 +12,6 @@ import {
 import type { ActionMetadata, ToolResult } from 'runtime-agnostic-shared-data-contracts';
 import { ModelTimeoutError, ModelUnavailableError, type ChatMessage, type ChatResponse, type ToolCall } from 'runtime-agnostic-shared-model-contracts';
 import { labelOf } from '../a2ui/build-surface.ts';
-import type { Model } from '../model.ts';
 import type { PublishedActions } from '../published-actions.ts';
 import type { DataTools, ToolOutcome } from './data-tools.ts';
 import { PLAN_PROMPT, TOOLS_PROMPT } from './prompts.ts';
@@ -20,7 +20,7 @@ import { PLAN_PROMPT, TOOLS_PROMPT } from './prompts.ts';
 export interface StepRecord {
   readonly id: string;
   readonly stepNumber: number;
-  readonly provider: Model['provider'];
+  readonly provider: Ai['provider'];
   readonly model: string;
   readonly messagesSent: ChatMessage[];
   readonly rawReply: string | null;
@@ -45,7 +45,7 @@ export interface ToolCallRecord {
 export type ViewResult = { readonly ok: true; readonly messages: A2uiServerMessage[] } | { readonly ok: false; readonly issues: string[] };
 
 export interface TurnInput {
-  readonly model: Model;
+  readonly model: Ai;
   readonly tools: DataTools;
   readonly prompt: string;
   /** The actions a plan's components may name: the ones the datasets publish (ADR 0069), by name. */

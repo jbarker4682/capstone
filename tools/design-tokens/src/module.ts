@@ -4,15 +4,17 @@ export function variableName(id: string): string {
   return `--ds-${id.replaceAll('.', '-')}`;
 }
 
-export function renderModule(css: string, ids: readonly string[]): string {
+// Shared by every option: the variable names do not change between options, only their values
+export function renderTokensModule(ids: readonly string[]): string {
   const vars = [...ids].sort().map((id) => `  '${id}': 'var(${variableName(id)})',`);
+  return [HEADER, 'export const vars = {', ...vars, '} as const;', 'export type TokenId = keyof typeof vars;', ''].join('\n');
+}
+
+// One option's complete configuration object, which the library's option registry imports
+export function renderOptionModule(key: string, label: string, css: string): string {
   return [
     HEADER,
-    `export const tokensCss = ${JSON.stringify(css)};`,
-    'export const vars = {',
-    ...vars,
-    '} as const;',
-    'export type TokenId = keyof typeof vars;',
+    `export const option = { key: ${JSON.stringify(key)}, label: ${JSON.stringify(label)}, tokensCss: ${JSON.stringify(css)} };`,
     '',
   ].join('\n');
 }

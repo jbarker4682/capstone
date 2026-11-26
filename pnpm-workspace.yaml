@@ -14,16 +14,21 @@ allowBuilds:
   unrs-resolver: false
 
 catalog:
+  # The Claude API provider's SDK, the demo's model provider while Bedrock's quotas are zero (#272, ADR 0088)
+  '@anthropic-ai/sdk': 1.12.0
   '@arethetypeswrong/cli': 0.18.5
-  # AWS clients for the deploy tools (spec 013 Phase 4 P11), at client-ssm's version so one @smithy set is installed
+  # AWS clients for the deploy tools (spec 013 Phase 4 P11), at one version so one @smithy set is installed
   '@aws-sdk/client-budgets': 3.1166.0
   '@aws-sdk/client-cloudfront': 3.1166.0
+  # provision-demo-users creates the demo's Cognito personas (spec 014 T013)
+  '@aws-sdk/client-cognito-identity-provider': 3.1166.0
   '@aws-sdk/client-cost-explorer': 3.1166.0
   '@aws-sdk/client-lambda': 3.1166.0
   '@aws-sdk/client-s3': 3.1166.0
-  '@aws-sdk/client-ssm': 3.1166.0
-  # Bedrock model calls (spec 012 research R1), at client-ssm's version so one @smithy set is installed
+  # Bedrock model calls (spec 012 research R1), at that one version so one @smithy set is installed
   '@aws-sdk/client-bedrock-runtime': 3.1166.0
+  # Secrets Manager reads for the secret source (ADR 0089), at that one version so one @smithy set is installed
+  '@aws-sdk/client-secrets-manager': 3.1166.0
   '@aws-sdk/credential-provider-node': 3.972.96
   '@axe-core/playwright': 4.14.0
   '@lhci/cli': 0.16.0
@@ -62,6 +67,8 @@ catalog:
   # Infrastructure as code for the AWS demo (spec 013 Phase 4 P11): the library, its peer and the cdk CLI
   aws-cdk: 2.1148.1
   aws-cdk-lib: 2.276.0
+  # Cognito access token checks in the chat service (spec 014 T008)
+  aws-jwt-verify: 5.2.1
   axe-core: 4.14.0
   constructs: 10.8.1
   css-tree: 3.2.1

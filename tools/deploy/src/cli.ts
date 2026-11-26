@@ -23,19 +23,26 @@ interface StackOutputs {
   readonly bucket: string | undefined;
   readonly distributionId: string | undefined;
   readonly cloudfrontUrl: string | undefined;
+  /** The registry's `auth` as JSON text; release-s3 copies it unread (spec 014 T014). */
+  readonly hostAuth: string | undefined;
 }
 
 // tools-infra:deploy writes { "CapstoneDemoStack": { "CdnBucketName": ..., ... } } (contract AWS 1.1)
 function readStackOutputs(root: string): StackOutputs {
   const file = join(root, 'dist/tools/infra/cdk-outputs.json');
-  if (!existsSync(file)) return { bucket: undefined, distributionId: undefined, cloudfrontUrl: undefined };
+  if (!existsSync(file)) return { bucket: undefined, distributionId: undefined, cloudfrontUrl: undefined, hostAuth: undefined };
   const outputs: unknown = JSON.parse(readFileSync(file, 'utf8'));
   const stack: unknown = typeof outputs === 'object' && outputs !== null && 'CapstoneDemoStack' in outputs ? outputs.CapstoneDemoStack : {};
   const value = (key: string): string | undefined => {
     const found: unknown = typeof stack === 'object' && stack !== null ? Reflect.get(stack, key) : undefined;
     return typeof found === 'string' ? found : undefined;
   };
-  return { bucket: value('CdnBucketName'), distributionId: value('DistributionId'), cloudfrontUrl: value('CloudFrontUrl') };
+  return {
+    bucket: value('CdnBucketName'),
+    distributionId: value('DistributionId'),
+    cloudfrontUrl: value('CloudFrontUrl'),
+    hostAuth: value('HostAuth'),
+  };
 }
 
 function required(value: string | undefined, flag: string, command: string): string {
@@ -110,13 +117,18 @@ async function runPublishS3(args: string[], cwd: string): Promise<void> {
   for (const line of lines) console.log(line);
 }
 
-function releaseInput(values: Record<string, string | undefined>, pairs: readonly string[] | undefined, root: string): ReleaseInput {
+function releaseInput(
+  values: Record<string, string | undefined>,
+  pairs: readonly string[] | undefined,
+  root: string,
+  hostAuth: string | undefined,
+): ReleaseInput {
   const forms = [values['registry'], pairs, values['restore']].filter((form) => form !== undefined);
   if (forms.length !== 1) throw new Error('release-s3: give exactly one of --registry, --registry-override, --restore');
   if (values['registry'] !== undefined) {
     const registry: unknown = JSON.parse(readFileSync(resolve(root, values['registry']), 'utf8'));
     const versionSuffix = required(values['version-suffix'], '--version-suffix', 'release-s3');
-    return { kind: 'registry', registry, versionSuffix, hostVersion: packageVersion(join(root, HOST_PROJECT)) };
+    return { kind: 'registry', registry, versionSuffix, hostVersion: packageVersion(join(root, HOST_PROJECT)), hostAuth };
   }
   if (pairs !== undefined) return { kind: 'overrides', overrides: parseOverridePairs(pairs) };
   return { kind: 'restore', dir: resolve(root, required(values['restore'], '--restore', 'release-s3')) };
@@ -151,6 +163,7 @@ async function runReleaseS3(args: string[], cwd: string): Promise<void> {
       { registry: values.registry, 'version-suffix': values['version-suffix'], restore: values.restore },
       values['registry-override'],
       root,
+      outputs.hostAuth,
     ),
     { snapshotDir: resolve(root, values.snapshot ?? 'dist/tools/deploy/previous') },
   );

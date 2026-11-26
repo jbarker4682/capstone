@@ -13,7 +13,7 @@ import {
   type Orchestration,
 } from 'platform-shared-iam-data';
 import { bootstrapTenant, createDatabase, DB_MIGRATOR_BASE, dropTenant, loginBases, loginName, migrate } from 'platform-shared-postgres';
-import { adminPasswordFile, loginPasswordFile, readLoginPasswords } from './secrets.ts';
+import type { JobSecrets } from './login-secrets.ts';
 
 /** The app id every row this job writes records (iam.apps). */
 export const APP_ID = 'platform-db-migrate-app';
@@ -68,13 +68,20 @@ export function migratorUrl(adminUrl: string, tenant: string): string {
 export interface BootstrapInput {
   adminUrl: string;
   tenant: string;
-  secretsDir: string;
+  secrets: JobSecrets;
 }
 
-export async function runBootstrap({ adminUrl, tenant, secretsDir }: BootstrapInput): Promise<'created' | 'exists'> {
-  const logins = await readLoginPasswords(secretsDir, tenant, TENANT_LOGINS);
+/** Each login's password, by login base, for `bootstrapTenant`. */
+async function loginPasswords(secrets: JobSecrets): Promise<Record<string, string>> {
+  const passwords: Record<string, string> = {};
+  for (const base of TENANT_LOGINS) passwords[base] = await secrets.login(base);
+  return passwords;
+}
+
+export async function runBootstrap({ adminUrl, tenant, secrets }: BootstrapInput): Promise<'created' | 'exists'> {
+  const logins = await loginPasswords(secrets);
   const { created } = await bootstrapTenant(
-    { url: adminUrl, passwordFile: adminPasswordFile(secretsDir) },
+    { url: adminUrl, password: await secrets.admin() },
     { tenant, groups: TENANT_GROUPS, orchestrations: TENANT_ORCHESTRATIONS, logins },
   );
   return created ? 'created' : 'exists';
@@ -97,7 +104,7 @@ export function beforeGoLive(now: Date): boolean {
 export interface DropInput {
   adminUrl: string;
   tenant: string;
-  secretsDir: string;
+  secrets: JobSecrets;
   now: Date;
 }
 
@@ -109,9 +116,9 @@ export interface Dropped {
 }
 
 /** `recreate`'s first step: refused from go-live; else drops the tenant's database and its logins as the admin. */
-export async function runDrop({ adminUrl, tenant, secretsDir, now }: DropInput): Promise<Dropped> {
+export async function runDrop({ adminUrl, tenant, secrets, now }: DropInput): Promise<Dropped> {
   if (!beforeGoLive(now)) throw new Error(GO_LIVE_REFUSAL);
-  return dropTenant({ url: adminUrl, passwordFile: adminPasswordFile(secretsDir) }, tenant);
+  return dropTenant({ url: adminUrl, password: await secrets.admin() }, tenant);
 }
 
 /** The line `recreate` prints for its drop. */
@@ -122,8 +129,7 @@ export function droppedMessage(tenant: string, { database, logins }: Dropped): s
 
 export interface MigrateInput {
   migratorUrl: string;
-  tenant: string;
-  secretsDir: string;
+  secrets: JobSecrets;
   /** Holds one folder per domain: `migrations/<domain>` beside main.js. */
   migrationsDir: string;
   appVersion: string;
@@ -132,10 +138,7 @@ export interface MigrateInput {
 
 /** Applies every domain's migrations as the migration job's system user; returns the files applied, in order. */
 export async function runMigrate(input: MigrateInput): Promise<string[]> {
-  const database = createDatabase({
-    url: input.migratorUrl,
-    passwordFile: loginPasswordFile(input.secretsDir, input.tenant, DB_MIGRATOR_BASE),
-  });
+  const database = createDatabase({ url: input.migratorUrl, password: await input.secrets.login(DB_MIGRATOR_BASE) });
   const identity = { userId: SYSTEM_DB_MIGRATE_USER_ID, appId: APP_ID, appVersion: input.appVersion, traceId: input.traceId };
   const applied: string[] = [];
   try {

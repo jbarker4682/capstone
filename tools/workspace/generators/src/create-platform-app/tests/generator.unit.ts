@@ -42,7 +42,7 @@ describe('createPlatformAppGenerator', () => {
       expect(app.nx.tags).toEqual(['scope:order-book', 'type:app', 'runtime:node']);
       expect(Object.keys(app.scripts)).toEqual(['lint', 'typecheck', 'typecheck-unit', 'unit', 'build']);
       expect(app.scripts['build']).toBe('build node');
-      expect(app.dependencies).toEqual({ 'platform-shared-logging': 'workspace:*' });
+      expect(app.dependencies).toEqual({ 'platform-shared-logging': 'workspace:*', 'runtime-agnostic-shared-config': 'workspace:*' });
       expect(Object.keys(app.devDependencies)).toEqual(['tools-build', 'tools-lint', 'tools-test-isolated']);
 
       for (const file of ['config.ts', 'server.ts', 'main.ts', 'tests/config.unit.ts', 'tests/server.unit.ts']) {

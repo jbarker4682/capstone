@@ -61,14 +61,18 @@ function audit(query: unknown): Promise<AuditEvent[]> {
   return withDataContext(auditor, context, (tx: Queryable) => auditIam(tx, query));
 }
 
-test("by the migration job's user: the seed rows' created events, with the run's trace and the job's identity", async () => {
+test("by the migration job's user: the seed rows' events, with the run's trace and the job's identity", async () => {
   const events = await audit({ userId: SYSTEM_DB_MIGRATE_USER_ID });
-  expect(new Set(events.map((event) => event.table))).toEqual(new Set(['apps', 'user_profiles', 'users']));
+  expect(new Set(events.map((event) => event.table))).toEqual(new Set(['apps', 'roles', 'titles', 'user_profiles', 'users']));
+  // Every seed row is created; the profiles the first seed inserted are also updated, once, by the persona migration
+  const backfilled = [SYSTEM_DB_MIGRATE_USER_ID, SYSTEM_AUDIT_USER_ID, LOCAL_USER_ID].map((id) => `user_profiles ${id}`);
+  const updated = events.filter((event) => event.action === 'updated').map((event) => `${event.table} ${event.recordId}`);
+  expect(updated.sort()).toEqual(backfilled.sort());
   for (const event of events) {
     expect(auditEvent.parse(event)).toEqual(event);
+    expect(['created', 'updated']).toContain(event.action);
     expect(event).toMatchObject({
       schema: 'iam',
-      action: 'created',
       traceId: migrationTrace,
       spanId: null,
       // The migrator's sessions stay its login, which owns what its migrations create (ADR 0070)

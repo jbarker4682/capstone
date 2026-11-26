@@ -10,10 +10,10 @@ export {
   type DomainDescriptor,
   type Orchestration,
 } from './describe-domain.ts';
-export { domain, type Domain } from './domain.ts';
+export { domain, type Domain, type RoleAccess } from './domain.ts';
 export { type HelperKey, type HelperObject } from './helper-objects.ts';
 export { domainHelperObjects, helperObjects, readHelperObjects } from './helper-sql.ts';
-export { lookup, lookupRows, lookupSql, type LookupOptions } from './lookup.ts';
+export { lookup, lookupRows, lookupSql, type LookupKey, type LookupKeys, type LookupOptions } from './lookup.ts';
 export { matchedColumns } from './matched-columns.ts';
 export { matcher, type Matcher } from './matcher.ts';
 export { datasetMetadata } from './metadata.ts';

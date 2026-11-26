@@ -1,4 +1,4 @@
-import { HEADER, renderModule, variableName } from './module.ts';
+import { HEADER, renderOptionModule, renderTokensModule, variableName } from './module.ts';
 
 describe('variableName', () => {
   it('prefixes and dashes token ids', () => {
@@ -6,12 +6,11 @@ describe('variableName', () => {
   });
 });
 
-describe('renderModule', () => {
-  it('exports the CSS text, a sorted typed vars map, and the id type', () => {
-    expect(renderModule('a { --x: 1; }', ['theme.text', 'color.blue.600'])).toBe(
+describe('renderTokensModule', () => {
+  it('exports a sorted typed vars map and the id type', () => {
+    expect(renderTokensModule(['theme.text', 'color.blue.600'])).toBe(
       [
         HEADER,
-        'export const tokensCss = "a { --x: 1; }";',
         'export const vars = {',
         "  'color.blue.600': 'var(--ds-color-blue-600)',",
         "  'theme.text': 'var(--ds-theme-text)',",
@@ -19,6 +18,14 @@ describe('renderModule', () => {
         'export type TokenId = keyof typeof vars;',
         '',
       ].join('\n'),
+    );
+  });
+});
+
+describe('renderOptionModule', () => {
+  it('exports one option object with its key, label and CSS text', () => {
+    expect(renderOptionModule('a', 'Option "A"', 'a { --x: 1; }')).toBe(
+      [HEADER, 'export const option = { key: "a", label: "Option \\"A\\"", tokensCss: "a { --x: 1; }" };', ''].join('\n'),
     );
   });
 });

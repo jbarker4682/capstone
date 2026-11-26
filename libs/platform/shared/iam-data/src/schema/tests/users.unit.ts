@@ -1,6 +1,10 @@
-import { datasetMetadata } from '../../helpers/index.ts';
+import { datasetMetadata, lookupRows } from '../../helpers/index.ts';
 import { columnRoles } from '../../helpers/roles.ts';
+import { roles } from '../roles.ts';
+import { titles } from '../titles.ts';
 import { userProfiles, users } from '../users.ts';
+
+const metadataOf = (key: string) => datasetMetadata(userProfiles).columns.find((item) => item.key === key);
 
 describe('iam user profiles', () => {
   it('show the display name as a text dimension marked possibly personal', () => {
@@ -10,6 +14,15 @@ describe('iam user profiles', () => {
       pii: 'possible',
       constraints: { required: true },
     });
+  });
+
+  it('mark the login and the first and last names as possibly personal text', () => {
+    for (const key of ['login', 'firstName', 'lastName']) expect(metadataOf(key)).toMatchObject({ type: 'text', pii: 'possible' });
+  });
+
+  it("show a role reference as the role's label and a title reference as the title's label", () => {
+    expect(metadataOf('roleId')).toMatchObject({ type: 'text', values: lookupRows(roles).map((row) => row.value) });
+    expect(metadataOf('titleId')).toMatchObject({ type: 'text', values: lookupRows(titles).map((row) => row.value) });
   });
 
   it("keep the user id a key, out of the profile's metadata", () => {

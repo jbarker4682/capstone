@@ -36,7 +36,10 @@ Refused: a registry id that exists, or a path that equals or overlaps another en
 ### `create-platform-app <name> [--e2e]`
 
 A Node service on `node:http`: validated configuration (`PORT`, `SHUTDOWN_TIMEOUT_MS`, `LOG_LEVEL`; every bad value
-reported at once, exit 1 before listening), `GET /health`, a request ID on every request and log line
+reported at once, exit 1 before listening), read with the shared settings reader `runtime-agnostic-shared-config` (a
+dependency of every generated app); its `config.ts` notes that a secret is never a setting's value, only named by a
+`*_SECRET` setting and read at run time through the secret source
+([ADR 0089](../../../docs/adr/0089-secrets-off-the-file-system.md)); `GET /health`, a request ID on every request and log line
 (`x-request-id`), JSON logs through `platform-shared-logging`, and graceful shutdown on SIGTERM/SIGINT. Its
 `build.config.ts` sets `bundleDependencies: true`, like every platform app, so `main.js` carries the npm packages its
 libraries import (OpenTelemetry through `platform-shared-logging`) and `node dist/apps/platform/<name>/app/main.js`
@@ -98,9 +101,9 @@ no diagram of its own yet, #14).
     affected lint, typecheck, unit, functional, e2e and Lighthouse, ..." in
     [5. Cloud, CI and CD](../../../docs/competencies.md#5-cloud-ci-and-cd).
   - A generated platform app is a Node HTTP service with a health check and typed config whose `build.config.ts`
-    bundles its npm packages, so `main.js` runs with no install: Built (spec 012 Phase 1, with a unit test). Row:
-    "Node HTTP service with health check and typed config" in
-    [3. Backend and API](../../../docs/competencies.md#3-backend-and-api).
+    bundles its npm packages, so `main.js` runs with no install: Built (spec 012 Phase 1, with a unit test); since
+    #272 commit 4 its config is read with the shared settings reader. Row: "Node HTTP service with health check and
+    typed config" in [3. Backend and API](../../../docs/competencies.md#3-backend-and-api).
   - Complexity limits in lint and type-aware rules in typecheck (every generated project's `typecheck` runs
     `eslint-typed`): Built (#255 commit 1). Row: "Complexity limits in lint and type-aware rules in typecheck, on
     production and tooling code" in
@@ -114,4 +117,6 @@ no diagram of its own yet, #14).
   import shows.
 - **Affected:** Nx running tasks only for projects changed between two commits, and the projects that depend on them.
 - **Type-aware rules, suppressions file:** see the [glossary](../../../docs/glossary.md).
+- **Secret source, secret-name setting:** see the [glossary](../../../docs/glossary.md); the one interface every secret
+  is read through, and a `*_SECRET` setting that names a secret in it, never the secret.
 - More terms: [docs/glossary.md](../../../docs/glossary.md).

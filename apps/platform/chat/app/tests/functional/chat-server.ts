@@ -2,18 +2,19 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { Writable } from 'node:stream';
 import { auditChat, CHAT_WRITER, chatDomain } from 'platform-shared-chat-data';
-import { changesSince, FIN_READER, FIN_WRITER, finDatasets, finDomain, recordHistory } from 'platform-shared-fin-data';
+import { changesSince, FIN_READER, FIN_WRITER, finDatasets, finDomain, recordHistory, ROLE_KEYS } from 'platform-shared-fin-data';
 import {
   groupsOf,
   iamDomain,
-  LOCAL_USER_ID,
   orchestrationsOf,
   orderDomains,
   REQUIRED_EXTENSIONS,
   SYSTEM_AUDIT_USER_ID,
   SYSTEM_DB_MIGRATE_USER_ID,
+  titles,
   withDataContext,
 } from 'platform-shared-iam-data';
+import { lookupRows } from 'platform-shared-iam-data/schema';
 import { createLogger, type Logger } from 'platform-shared-logging';
 import {
   AUDIT_READER,
@@ -27,21 +28,26 @@ import {
   withSettings,
   type Database,
 } from 'platform-shared-postgres';
+import type { MeResponse } from 'runtime-agnostic-chat-contracts';
 import type { AuditEvent, ColumnMetadata, RowsResult } from 'runtime-agnostic-shared-data-contracts';
 import type { ChatRequest, ChatResponse, ModelClient } from 'runtime-agnostic-shared-model-contracts';
 import { createTestTenant, type TestTenant } from 'tools-test-isolated/postgres';
+import { z } from 'zod';
 import type { SurfaceOptions } from '../../src/a2ui/build-surface.ts';
 import { actionsRoute } from '../../src/api/actions.ts';
 import { conversationsRoutes } from '../../src/api/conversations.ts';
 import { historyRoute } from '../../src/api/history.ts';
-import { ownerFromSetting } from '../../src/api/owner.ts';
+import { meRoute } from '../../src/api/me.ts';
 import { rateLimited, type RateLimiter } from '../../src/api/rate-limit.ts';
 import { refreshRoute } from '../../src/api/refresh.ts';
-import { turnsRoute, type TurnsRouteOptions } from '../../src/api/turns.ts';
+import type { PublicRoute, Route } from '../../src/api/router.ts';
+import { tracesRoute } from '../../src/api/traces.ts';
+import { turnsRoute, type DataSigning, type TurnsRouteOptions } from '../../src/api/turns.ts';
 import type { DataTools, ToolOutcome } from '../../src/agent/data-tools.ts';
-import type { Model } from '../../src/model.ts';
+import type { AuthStrategy } from '../../src/auth/auth-strategy.ts';
+import { createLocalAuth, LOCAL_OWNER_LOGIN } from '../../src/auth/local/local-auth.ts';
 import { publishedActions } from '../../src/published-actions.ts';
-import { createAppServer } from '../../src/server.ts';
+import { createAppServer, DEFAULT_ROUTES } from '../../src/server.ts';
 
 const traceId = (): string => randomBytes(16).toString('hex');
 
@@ -100,10 +106,17 @@ export async function chatTenant(): Promise<ChatTenant> {
     await migrate(migrator, { folder: domain.migrations, domain: domain.name, identity: { ...MIGRATION, traceId: traceId() }, extensions: REQUIRED_EXTENSIONS });
   }
   const otherUser = randomUUID();
+  // A role with access in fin and any declared title: the profile's role_id and title_id must name a row
+  const [role] = ROLE_KEYS;
+  const [title] = lookupRows(titles);
+  if (role === undefined || title === undefined) throw new Error('fin gives no role access, or iam declares no title');
   const context = { 'ctx.user_id': MIGRATION.userId, 'ctx.app_id': MIGRATION.appId, 'ctx.app_version': MIGRATION.appVersion, 'ctx.trace_id': traceId() };
   await withSettings(migrator, context, async (tx) => {
     await tx.execute(sql`INSERT INTO iam.users (id, kind) VALUES (${otherUser}::uuid, 'person')`);
-    await tx.execute(sql`INSERT INTO iam.user_profiles (user_id, display_name) VALUES (${otherUser}::uuid, 'Second user')`);
+    await tx.execute(
+      sql`INSERT INTO iam.user_profiles (user_id, display_name, login, role_id, title_id)
+        VALUES (${otherUser}::uuid, 'Second user', 'second.user', ${role}, ${title.key})`,
+    );
   });
   return {
     tenant,
@@ -190,6 +203,36 @@ export function scriptedTools(outcome: ToolOutcome = { outcome: 'ok', content: J
   };
 }
 
+const profileRow = z.object({ login: z.string(), first_name: z.string(), last_name: z.string(), role_id: z.string(), label: z.string() });
+
+/** A person's profile as `GET /me` answers it, read from the migrated iam tables, so no test restates a persona. */
+export async function profileOf(chat: ChatTenant, userId: string): Promise<MeResponse> {
+  const [row] = await chat.finReader.query(
+    sql`SELECT p.login, p.first_name, p.last_name, p.role_id, t.label FROM iam.user_profiles p JOIN iam.titles t ON t.id = p.title_id
+      WHERE p.user_id = ${userId}::uuid`,
+    (value) => profileRow.parse(value),
+  );
+  if (row === undefined) throw new Error('the user has no profile');
+  return { userId, login: row.login, firstName: row.first_name, lastName: row.last_name, role: row.role_id, title: row.label };
+}
+
+/** A user's login, a system user's included, read from the migrated iam tables. */
+export async function loginOf(chat: ChatTenant, userId: string): Promise<string> {
+  const [row] = await chat.finReader.query(sql`SELECT login FROM iam.user_profiles WHERE user_id = ${userId}::uuid`, (value) =>
+    z.object({ login: z.string() }).parse(value),
+  );
+  if (row === undefined) throw new Error('the user has no profile');
+  return row.login;
+}
+
+/**
+ * The `local` option `AUTH_MODE=local` picks, with `OWNER_ID`'s default: every request acts as the seeded local
+ * developer, found through the same active-person lookup as a signed-in session (spec 014 T008b).
+ */
+export function localAuthOf(chat: ChatTenant, logger: Logger = quiet()): AuthStrategy {
+  return createLocalAuth({ login: LOCAL_OWNER_LOGIN }, { people: () => Promise.resolve(chat.finReader), logger });
+}
+
 export interface ChatServer {
   readonly url: URL;
   close(): Promise<void>;
@@ -201,7 +244,7 @@ type ServeOptions = Partial<Pick<TurnsRouteOptions, 'promptMaxLength' | 'agentMa
   /** Limits the route as cli.ts does; unlimited when unset. */
   readonly limiter?: RateLimiter;
   /** What each step records as its provider and model; `fake` and `fake-model` when unset (a live eval names the real one). */
-  readonly provider?: Model['provider'];
+  readonly provider?: string;
   readonly modelName?: string;
 };
 
@@ -209,7 +252,7 @@ type ServeOptions = Partial<Pick<TurnsRouteOptions, 'promptMaxLength' | 'agentMa
 export async function serveTurns(chat: ChatTenant, options: ServeOptions): Promise<ChatServer> {
   const tools = options.tools ?? scriptedTools();
   const route = turnsRoute({
-    database: () => chat.chatApp,
+    database: () => Promise.resolve(chat.chatApp),
     model: () => ({ client: options.model, provider: options.provider ?? 'fake', model: options.modelName ?? 'fake-model' }),
     dataTools: options.dataTools ?? (async () => tools),
     appVersion: '0.0.1',
@@ -221,7 +264,7 @@ export async function serveTurns(chat: ChatTenant, options: ServeOptions): Promi
   });
   const server: Server = createAppServer({
     logger: quiet(),
-    ownerOf: ownerFromSetting(LOCAL_USER_ID),
+    resolveCaller: localAuthOf(chat).resolve,
     routes: [options.limiter === undefined ? route : rateLimited(route, options.limiter)],
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -248,11 +291,11 @@ export async function serveActions(chat: ChatTenant, options: ActionsServeOption
   const orchestrator = options.orchestrator ?? chat.orchestrator;
   const server: Server = createAppServer({
     logger: quiet(),
-    ownerOf: ownerFromSetting(LOCAL_USER_ID),
+    resolveCaller: localAuthOf(chat).resolve,
     routes: [
       actionsRoute({
-        database: () => chat.chatApp,
-        orchestrator: () => orchestrator,
+        database: () => Promise.resolve(chat.chatApp),
+        orchestrator: () => Promise.resolve(orchestrator),
         dataTools: async () => options.tools,
         appVersion: '0.0.1',
         surface: SURFACE_OPTIONS,
@@ -275,41 +318,58 @@ export async function serveActions(chat: ChatTenant, options: ActionsServeOption
 type ChatServeOptions = {
   /** The tools both a turn and a Refresh read through. */
   readonly tools: DataTools;
+  /** Builds the tools for each signed call; `tools` for anyone when unset. Session tests spy on the signing here. */
+  readonly dataTools?: (signing: DataSigning) => Promise<DataTools>;
   readonly model?: ModelClient;
   readonly logger?: Logger;
+  /** The sign-in option; the `local` one when unset. Its session routes are registered too. */
+  readonly auth?: AuthStrategy;
+  /** The server's own log, where its refusals go; quiet when unset. */
+  readonly serverLogger?: Logger;
 };
 
+/** A server on every chat route, with the route table it registered, so a test can derive what it covers. */
+export interface FullChatServer extends ChatServer {
+  readonly routes: readonly (Route | PublicRoute)[];
+}
+
 /**
- * Every chat route on one free port, for the seeded local developer, as the service wires them (cli.ts): turns,
- * conversations, Refresh, and row history, on fin's datasets and readers. `url` is the server's root.
+ * Every chat route on one free port, as the service wires them (cli.ts): health and the trace relay (relaying
+ * nowhere), the sign-in option's session routes, `GET /me`, turns, conversations, Refresh and row history, on fin's
+ * datasets and readers. The caller is the seeded local developer unless `auth` is another option. `url` is the
+ * server's root.
  */
-export async function serveChat(chat: ChatTenant, options: ChatServeOptions): Promise<ChatServer> {
+export async function serveChat(chat: ChatTenant, options: ChatServeOptions): Promise<FullChatServer> {
   const logger = options.logger ?? quiet();
   const base = { appVersion: '0.0.1', logger };
-  const server: Server = createAppServer({
-    logger: quiet(),
-    ownerOf: ownerFromSetting(LOCAL_USER_ID),
-    routes: [
-      turnsRoute({
-        ...base,
-        database: () => chat.chatApp,
-        model: () => ({ client: options.model ?? scripted([]), provider: 'fake', model: 'fake-model' }),
-        dataTools: async () => options.tools,
-        promptMaxLength: 2000,
-        agentMaxSteps: 3,
-        modelTimeoutMs: 5000,
-        surface: SURFACE_OPTIONS,
-      }),
-      ...conversationsRoutes({ database: () => chat.chatApp, reader: () => chat.finReader, changesSince, appVersion: base.appVersion, surface: SURFACE_OPTIONS }),
-      refreshRoute({ ...base, database: () => chat.chatApp, dataTools: async () => options.tools, surface: SURFACE_OPTIONS }),
-      historyRoute({ ...base, reader: () => chat.finReader, datasets: finDatasets, readHistory: recordHistory }),
-    ],
-  });
+  const auth = options.auth ?? localAuthOf(chat);
+  const dataTools = options.dataTools ?? (async () => options.tools);
+  const routes: readonly (Route | PublicRoute)[] = [
+    ...DEFAULT_ROUTES,
+    tracesRoute({ relay: () => Promise.resolve() }),
+    ...auth.routes,
+    meRoute(),
+    turnsRoute({
+      ...base,
+      database: () => Promise.resolve(chat.chatApp),
+      model: () => ({ client: options.model ?? scripted([]), provider: 'fake', model: 'fake-model' }),
+      dataTools,
+      promptMaxLength: 2000,
+      agentMaxSteps: 3,
+      modelTimeoutMs: 5000,
+      surface: SURFACE_OPTIONS,
+    }),
+    ...conversationsRoutes({ database: () => Promise.resolve(chat.chatApp), reader: () => Promise.resolve(chat.finReader), changesSince, appVersion: base.appVersion, surface: SURFACE_OPTIONS }),
+    refreshRoute({ ...base, database: () => Promise.resolve(chat.chatApp), dataTools, surface: SURFACE_OPTIONS }),
+    historyRoute({ ...base, reader: () => Promise.resolve(chat.finReader), datasets: finDatasets, readHistory: recordHistory }),
+  ];
+  const server: Server = createAppServer({ logger: options.serverLogger ?? quiet(), resolveCaller: auth.resolve, routes });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   if (address === null || typeof address === 'string') throw new Error('expected a TCP address');
   return {
     url: new URL(`http://127.0.0.1:${address.port}/`),
+    routes,
     async close() {
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));

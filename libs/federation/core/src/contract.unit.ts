@@ -10,6 +10,16 @@ describe('MicroFrontendModule', () => {
     expectTypeOf<MountProps>().toHaveProperty('config');
   });
 
+  it('takes an optional onUnauthorized for a host with sign-in, called with nothing', () => {
+    // A host with no sign-in passes none
+    const withoutSignIn: MountProps = { basePath: '/capstone/a', path: '/capstone/a', navigate: () => {}, onError: () => {}, config: {} };
+    expectTypeOf<MountProps>().toHaveProperty('onUnauthorized');
+    expectTypeOf<MountProps['onUnauthorized']>().toEqualTypeOf<(() => void) | undefined>();
+    // @ts-expect-error onUnauthorized takes no arguments
+    const wrongCallback: MountProps = { ...withoutSignIn, onUnauthorized: (_reason: string) => {} };
+    expect([withoutSignIn, wrongCallback]).toHaveLength(2);
+  });
+
   it('rejects incomplete modules and wrong props', () => {
     // @ts-expect-error unmount is required
     const missing: MicroFrontendModule = { mount: () => {} };

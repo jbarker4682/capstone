@@ -8,5 +8,5 @@ export {
   type Overrides,
   type ParsedOverrides,
 } from './overrides.ts';
-export { isLocation, parseRegistry, type Registry, type RegistryEntry } from './registry.ts';
+export { isLocation, parseRegistry, type Registry, type RegistryAuth, type RegistryEntry } from './registry.ts';
 export { resolve, SITE_ROOT, type Resolution } from './resolve.ts';

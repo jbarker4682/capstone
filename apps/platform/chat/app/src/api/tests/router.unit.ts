@@ -1,22 +1,30 @@
-import { matchRoute, type Route, type RouteHandler } from '../router.ts';
+import { matchRoute, type PublicRoute, type Route, type RouteHandler } from '../router.ts';
 
 const handler: RouteHandler = () => undefined;
-const routes: Route[] = [
-  { method: 'GET', path: '/conversations', handler },
+const open: PublicRoute = { method: 'POST', path: '/session', public: true, handler: () => undefined };
+const list: Route = { method: 'GET', path: '/conversations', handler };
+const refresh: Route = { method: 'POST', path: '/turns/:id/refresh', handler };
+const routes: (Route | PublicRoute)[] = [
+  list,
   { method: 'GET', path: '/conversations/:id', handler },
   { method: 'DELETE', path: '/conversations/:id', handler },
-  { method: 'POST', path: '/turns/:id/refresh', handler },
+  refresh,
+  open,
 ];
 
 describe('matchRoute', () => {
   it('matches a literal path', () => {
-    expect(matchRoute(routes, 'GET', '/conversations')).toEqual({ kind: 'found', handler, params: {}, path: '/conversations' });
+    expect(matchRoute(routes, 'GET', '/conversations')).toEqual({ kind: 'found', route: list, params: {}, path: '/conversations' });
+  });
+
+  it('gives the matched route itself, so a public one is told apart', () => {
+    expect(matchRoute(routes, 'POST', '/session')).toEqual({ kind: 'found', route: open, params: {}, path: '/session' });
   });
 
   it('matches a pattern and decodes its parameters', () => {
     expect(matchRoute(routes, 'POST', '/turns/a%20b/refresh')).toEqual({
       kind: 'found',
-      handler,
+      route: refresh,
       params: { id: 'a b' },
       path: '/turns/:id/refresh',
     });

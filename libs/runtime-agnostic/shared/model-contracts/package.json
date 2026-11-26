@@ -18,7 +18,15 @@
     "unit": "vitest run --passWithNoTests"
   },
   "nx": {
-    "tags": ["scope:shared", "type:contracts", "runtime:agnostic"]
+    "tags": [
+      "scope:shared",
+      "type:contracts",
+      "runtime:agnostic"
+    ]
+  },
+  "dependencies": {
+    "runtime-agnostic-shared-config": "workspace:*",
+    "runtime-agnostic-shared-secret-contracts": "workspace:*"
   },
   "devDependencies": {
     "tools-lint": "workspace:*",

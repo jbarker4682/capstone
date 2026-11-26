@@ -13,17 +13,41 @@ export const CDN_BUCKET_NAME = `capstone-demo-cdn-${ACCOUNT}-${REGION}`;
 export const MIGRATE_FUNCTION_NAME = 'capstone-demo-db-migrate';
 export const CHAT_FUNCTION_NAME = 'capstone-demo-chat-api';
 export const DATA_MCP_FUNCTION_NAME = 'capstone-demo-data-mcp';
+export const PRE_TOKEN_FUNCTION_NAME = 'capstone-demo-cognito-pre-token';
+export const COGNITO_PROBE_FUNCTION_NAME = 'capstone-demo-cognito-probe';
+// The Route 53 zone was made by hand on 2026-11-24, outside CDK, so it outlives the stack; the stack only looks it up
+// by these two values, which needs no AWS call at synth
+export const DEMO_ZONE_ID = '<hosted-zone-id>';
+export const DEMO_ZONE_NAME = '<demo-root-domain>';
+/** The demo's public name, served by the CloudFront distribution with its own ACM certificate (ADR 0091). */
+export const DEMO_HOST_NAME = `demo.${DEMO_ZONE_NAME}`;
+export const DEMO_URL = `https://${DEMO_HOST_NAME}`;
+/** Managed Login's prefix domain: `<prefix>.auth.us-east-1.amazoncognito.com` (ADR 0091). */
+export const COGNITO_DOMAIN_PREFIX = 'capstone-demo-users';
+/**
+ * The demo personas' logins, which are also their Cognito usernames (spec 014 data-model.md, the persona rows of
+ * iam-data); typed out, since a tool project cannot import a library.
+ */
+export const DEMO_PERSONA_LOGINS: readonly string[] = ['avery.collins', 'jordan.patel', 'riley.morgan'];
 /** The tenant the demo serves: its database, and the first part of its logins' names (`demo_chat_wrtr_lgn`). */
 export const DEMO_TENANT = 'demo';
-/** The SSM folder the passwords live under (ADR 0057 layout below it). */
-export const SECRETS_PREFIX = '/capstone/demo/secrets';
+/** The AWS Secrets Manager folder of the demo's secrets (ADR 0089); the functions read them by these names. */
+export const SECRET_NAME_PREFIX = 'capstone/demo';
+/** The RDS master user's password, plain text, so the secret source hands the job the password itself (ADR 0089). */
+export const ADMIN_PASSWORD_SECRET_NAME = `${SECRET_NAME_PREFIX}/postgres/admin`;
+/** A tenant login's password, by the login's name without its tenant (`fin_rdr_lgn`, ADR 0070). */
+export const loginPasswordSecretName = (suffix: string): string => `${SECRET_NAME_PREFIX}/postgres/${DEMO_TENANT}_${suffix}`;
 /**
- * The SSM folder of the internal context secret: `current` signs and verifies, `previous` is still verified while it
- * rotates (Phase 7 plan P5 step 5, Q10).
+ * The internal context secret: `current` signs and verifies, `previous` is still verified while it rotates (Phase 7
+ * plan P5 step 5, Q10).
  */
-export const CONTEXT_SECRET_PREFIX = '/capstone/demo/context';
-export const CONTEXT_SECRET_CURRENT = `${CONTEXT_SECRET_PREFIX}/current`;
-export const CONTEXT_SECRET_PREVIOUS = `${CONTEXT_SECRET_PREFIX}/previous`;
+export const CONTEXT_SECRET_CURRENT = `${SECRET_NAME_PREFIX}/context/current`;
+export const CONTEXT_SECRET_PREVIOUS = `${SECRET_NAME_PREFIX}/context/previous`;
+/** The Claude API key: created empty; the owner pastes the key in the Secrets Manager console (ADR 0089). */
+export const ANTHROPIC_API_KEY_SECRET_NAME = `${SECRET_NAME_PREFIX}/anthropic-api-key`;
+/** The chat service's model on AWS while Bedrock's quotas are zero (#272): the AI_PROVIDER and AI_MODEL keys. */
+export const CHAT_AI_PROVIDER = 'claude-api';
+export const CHAT_AI_MODEL = 'claude-haiku-5-5';
 /** The chat service's model: the US cross-Region inference profile for Claude Haiku 5.5 and its foundation model. */
 export const BEDROCK_MODEL_ID = 'us.anthropic.claude-haiku-5-5';
 export const BEDROCK_FOUNDATION_MODEL_ID = 'anthropic.claude-haiku-5-5';

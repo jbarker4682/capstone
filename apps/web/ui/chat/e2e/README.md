@@ -13,8 +13,8 @@ itself (routing, loading, failures, release) is tested in `host-e2e`. Its build,
 flowchart LR
   NX["Nx chat-e2e:e2e<br/>(apps/web/ui/chat/e2e)"] --> WP["with-postgres<br/>(tools-test-e2e)"]
   WP --> PG[("PostgreSQL container")]
-  WP --> SEC["secret files: admin, internal_context<br/>(tools-test-e2e)"]
-  WP --> JOB["secrets-init, install, seed<br/>(platform-db-migrate-app main.js)"]
+  WP --> SEC["generated secrets as environment variables:<br/>admin password, login passwords, signing key<br/>(tools-test-e2e)"]
+  WP --> JOB["install, seed<br/>(platform-db-migrate-app main.js)"]
   JOB --> PG
   WP --> PW["playwright test<br/>(tools-test-e2e createE2EConfig)"]
   PW --> CDN["serve-cdn :4350, /api/chat route<br/>(tools-deploy)"]
@@ -36,12 +36,14 @@ Each run builds its own world from nothing:
 
 1. `e2e-deploy` publishes `chat-app` and `host-app` into the test CDN.
 2. The `e2e` script runs `playwright test` inside `with-postgres` (see `tools/test/e2e/README.md`). It starts a
-   throwaway PostgreSQL container and makes the run's secrets folder (`SECRETS_DIR`): the admin password in `admin`,
-   and `e2e/internal_context`, a new random signing key (`--secret`), since nothing local writes that one.
-3. Three `--setup` steps run the migration job's build output (`dist/apps/platform/db-migrate/app/main.js`) in
-   order: `secrets-init --tenant e2e` writes one password file per tenant login under `e2e/`; `install` (with
-   `TENANT=e2e`, set through `env` since the steps run without a shell) bootstraps the tenant database and runs every
-   domain's migrations; `seed` writes the local user's sample expenses.
+   throwaway PostgreSQL container and hands the run its secrets as environment variables, never files
+   ([ADR 0089](../../../../../docs/adr/0089-secrets-off-the-file-system.md)): the admin password in
+   `POSTGRES_ADMIN_PASSWORD` (`--admin-password-env`), and a new random value for each login's password
+   (`LOCAL_DB_MIGRATOR_PASSWORD` to `LOCAL_CHAT_FIN_ORCHESTRATOR_PASSWORD`) and for the signing key
+   (`INTERNAL_CONTEXT_SECRET_CURRENT`), one `--secret-env` each, with `SECRET_SOURCE=env`.
+3. Two `--setup` steps run the migration job's build output (`dist/apps/platform/db-migrate/app/main.js`) in
+   order: `install` (with `TENANT=e2e`, set through `env` since the steps run without a shell) bootstraps the tenant
+   database with those passwords and runs every domain's migrations; `seed` writes the local user's sample expenses.
 4. Playwright starts the servers (`playwright.config.ts`, settings in `tests/e2e/service-settings.ts`), each from its
    build output with the settings production passes:
 
@@ -50,16 +52,17 @@ Each run builds its own world from nothing:
 | 4350 | `serve-cdn` on the test CDN, the tests' `baseURL`; it forwards `/api/chat` to the chat service | `/registry.json` answers |
 | 4361 | the data service (`platform-data-mcp-app`), on the tenant's fin reader login | `/health` answers |
 | 4362 | `fake-ollama --replies fixtures/model-replies.json` | `/` answers |
-| 4360 | the chat service (`platform-chat-app`), `MODEL_PROVIDER=fake`, `OLLAMA_HOST` the fake model | `/health` answers |
+| 4360 | the chat service (`platform-chat-app`), `AI_PROVIDER=ollama`, `AI_MODEL=fake-model`, `OLLAMA_HOST` the fake model (`FAKE_AI`), `AUTH_MODE=local` | `/health` answers |
 
 The services start in that order, after the CDN. Both services get `DATABASE_URL` as the admin URL with no password
-and the database `/e2e` (each service sets its own login) and their password files from the secrets folder (the
-chat service: `e2e/chat_wrtr_lgn`, `e2e/fin_rdr_lgn`, `e2e/chat_fin_orc_lgn`; the data service: `e2e/fin_rdr_lgn`),
-and both read the same signing key, `e2e/internal_context`. The chat service calls the data service at
+and the database `/e2e` (each service sets its own login), and no secret setting: each reads its login passwords
+(the chat service: `chat_wrtr_lgn`, `fin_rdr_lgn`, `chat_fin_orc_lgn`; the data service: `fin_rdr_lgn`) and the one
+signing key both share from those variables, under its default secret names. The chat service calls the data service at
 `http://127.0.0.1:4361/mcp`: the client signs the URL's path, and the data service answers only `/mcp`. Its
 `TIME_ZONE` is set to `America/New_York`, not left to the default, so a test computes "today" in the same zone the
-service checks an expense's date in. `workers: 1`: every test works on one owner's data, so a count read before a
-change must not see another test's change.
+service checks an expense's date in. It runs with `AUTH_MODE=local`, the local sign-in option, and no `OWNER_ID`, so
+every request acts as the default login `local.developer` (`e2e-real` too). `workers: 1`: every test works on that
+one person's data, so a count read before a change must not see another test's change.
 
 `service-settings.ts` is a second copy of `platform-chat-e2e`'s settings, since one e2e project cannot import
 another's files. Run outside the target, it throws `<NAME> is not set; run the e2e target, which starts
@@ -74,8 +77,8 @@ published `addExpense` action. "Show my expenses" waits 1.5 s before its first r
 tests read titles, action names and component ids from this file (`tests/e2e/scripted-plan.ts`) rather than restating
 them; a component's id is its place in the plan, `c1` first.
 
-A run needs Docker and leaves nothing behind: the container and the secrets folder are removed however it ends, and
-the next run starts from a new database. Only the test CDN and the reports stay, under `dist/reports/`.
+A run needs Docker and leaves nothing behind: the container is removed however it ends, no secret is written to a
+file, and the next run starts from a new database with new secrets. Only the test CDN and the reports stay, under `dist/reports/`.
 
 ## What it checks
 
@@ -143,17 +146,19 @@ pnpm nx run chat-e2e:typecheck-e2e
 pnpm nx run chat-e2e:e2e
 ```
 
-The real-model check, by hand, with a local Ollama up (`pnpm ollama:hydrate` loads and keeps the model warm):
+The real-model check, by hand: with a local Ollama up (`pnpm ollama:hydrate` loads and keeps the model warm), or on
+the Claude API under `bws run`, which puts the key in the run's environment (ADR 0089):
 
 ```bash
-pnpm nx run chat-e2e:e2e-real
-OLLAMA_HOST=http://127.0.0.1:11434 OLLAMA_MODEL=qwen3.6:27b pnpm nx run chat-e2e:e2e-real
+AI_PROVIDER=ollama AI_MODEL=qwen3.6:27b OLLAMA_HOST=http://127.0.0.1:11434 pnpm nx run chat-e2e:e2e-real
+bws run -- env AI_PROVIDER=claude-api AI_MODEL=claude-haiku-5-5 pnpm nx run chat-e2e:e2e-real
 ```
 
 | Variable | Effect on `e2e-real` |
 |---|---|
-| `OLLAMA_HOST` | the Ollama the chat service calls; default `http://127.0.0.1:11434` |
-| `OLLAMA_MODEL` | the model; default the chat service's own (`qwen3.6:27b`) |
+| `AI_PROVIDER` | required: the provider the chat service calls (`ollama`, `bedrock`, `claude-api`) |
+| `AI_MODEL` | required: a model that provider lists |
+| the provider's own settings | passed through from the run's environment, e.g. `OLLAMA_HOST` for `ollama`; a key reaches the service the same way, and the service reads it with `SECRET_SOURCE=env` |
 
 A real model takes minutes for a few turns, so `e2e-real` allows 300 s per answer and 600 s per test.
 
@@ -182,10 +187,11 @@ host app's "How it works" in [apps/web/ui/host/app/README.md](../../host/app/REA
     live on `qwen3.6:27b` (2026-11-19): Built, spec 012 T034, Phase 8 (#246). Diagram: "How the stack is built" above (`fake-ollama` replaced).
     Row: "Small AI eval set and prompt-injection red-team suite" in
     [10. Testing](../../../../../docs/competencies.md#10-testing).
-  - The services run on password files and a signing key from the run's secrets folder, with no password in any
-    setting: Built, spec 012 Phase 8 (#246). Diagram: "How the stack is built" above (secret
-    files). Row: "Secrets injected as files, never committed" in
-    [8. Security](../../../../../docs/competencies.md#8-security).
+  - The services run with no password in any setting: Built, spec 012 Phase 8 (#246); since #272 commit 4 on
+    passwords and a signing key `with-postgres` generates into environment variables, read through the `env` secret
+    source, nothing written to a file. Diagram: "How the stack is built" above (the generated secrets). Rows:
+    "Secrets never committed and never in a file" (Built) and "Secrets read through one injected secret source"
+    (12-1) in [8. Security](../../../../../docs/competencies.md#8-security).
   - Picked by `nx affected` whenever an app it drives changes (implicit dependencies, #127): Built (spec 013
     Phase 1). No row of its own.
   - Every test kind runs in CI, as part of the required `verify` check: Built (spec 013; required since spec 013's
@@ -210,14 +216,23 @@ host app's "How it works" in [apps/web/ui/host/app/README.md](../../host/app/REA
 - **Docker:** the program that runs containers; `with-postgres` starts the PostgreSQL container through it.
 - **`with-postgres`, `fake-ollama`:** `tools-test-e2e` bins: the throwaway database around a command, and the
   stand-in model that answers from a replies file; see `tools/test/e2e/README.md`.
-- **Ollama:** a program that runs AI models on the developer's own machine; `e2e-real` uses it in place of
+- **Ollama:** a program that runs AI models on the developer's own machine; `e2e-real` can use it in place of
   `fake-ollama`.
+- **Claude API:** Anthropic's own Messages API, the demo's model provider; `e2e-real` can use it too.
+- **`AI_PROVIDER`, `AI_MODEL`:** the chat service's settings that pick the provider, then one of its models
+  ([ADR 0088](../../../../../docs/adr/0088-ai-library-providers-and-models.md)).
+- **`AUTH_MODE`, the `local` option:** the chat service's setting that picks how it learns who is calling; `local`
+  has no sign-in and acts as the login `OWNER_ID` names (default `local.developer`), looked up like a signed-in
+  person (see the chat service's
+  [Sign-in and session](../../../../platform/chat/app/README.md#sign-in-and-session)).
+- **`bws run`, secret source:** see [docs/glossary.md](../../../../../docs/glossary.md); `bws run` starts a command
+  with the project's secrets in its environment, and only the developer runs it.
 - **`baseURL`:** the address Playwright puts in front of a relative path such as `page.goto('/capstone')`.
 - **Workers (Playwright):** the test processes Playwright runs side by side; one worker runs the tests one at a time.
 - **Pager:** the table's previous and next buttons with its range ("1-20 of 61").
 - **Tool phase, presentation plan:** the agent loop's first phase, in which the model calls the data tools, and the
   answer it writes after (glossary: "Agent loop", "Presentation plan").
 - **Row cap:** the most rows one data query returns (`TABLE_ROW_LIMIT`, 200).
-- **Secrets folder, result placeholder (`<result:N>`), landmark, migration job, tenant, tenant login, published
+- **Secret-name setting, result placeholder (`<result:N>`), landmark, migration job, tenant, tenant login, published
   action, Form state, stale (answer), Refresh, row selection details, SSE, shape-only reply, micro-frontend, host app,
   affected:** see [docs/glossary.md](../../../../../docs/glossary.md).

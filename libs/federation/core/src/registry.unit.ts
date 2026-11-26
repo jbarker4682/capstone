@@ -1,3 +1,4 @@
+import { randomSource } from 'tools-test-isolated/generate';
 import { isLocation, parseRegistry } from './registry.ts';
 
 const entry = (overrides: Record<string, unknown> = {}) => ({
@@ -65,6 +66,33 @@ describe('parseRegistry', () => {
       "registry: entries 'chat' and 'admin' own overlapping paths",
     );
     expect(() => parseRegistry(doc(entry(), entry({ id: 'chats', path: '/capstone/chats' })))).not.toThrow();
+  });
+});
+
+// federation-core checks only { kind, settings }: the settings belong to the option kind names, so any value passes
+// through unread (critique R5-C16)
+describe.each([1, 2, 3])('parseRegistry auth (seed %i)', (seed) => {
+  const random = randomSource(seed);
+  const kind = random.word(3, 10);
+  const settings = Object.fromEntries(Array.from({ length: random.int(0, 4) }, () => [random.key(), random.pick([random.word(), random.int(0, 9), random.bool(), null])]));
+  const withAuth = (value: unknown) => ({ ...doc(entry()), auth: value });
+  const refusal = 'registry: auth must be { kind, settings }, kind matching [a-z0-9-]+';
+
+  it('keeps kind and settings unchanged, settings may be absent, and leaves auth out when the document has none', () => {
+    expect(parseRegistry(withAuth({ kind, settings })).auth).toEqual({ kind, settings });
+    expect(parseRegistry(withAuth({ kind })).auth).toEqual({ kind });
+    expect(parseRegistry(doc(entry()))).not.toHaveProperty('auth');
+  });
+
+  it.each([
+    ['text', `${kind}=x`],
+    ['a list', [{ kind, settings }]],
+    ['no kind', { settings }],
+    ['a kind that is not text', { kind: random.int(0, 9), settings }],
+    ['a kind outside [a-z0-9-]+', { kind: kind.toUpperCase(), settings }],
+    ['an unknown field', { kind, settings, [random.key()]: random.word() }],
+  ])('refuses %s', (_case, raw) => {
+    expect(() => parseRegistry(withAuth(raw))).toThrow(refusal);
   });
 });
 

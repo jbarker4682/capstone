@@ -1,5 +1,4 @@
 import { randomBytes, randomInt } from 'node:crypto';
-import { readFile } from 'node:fs/promises';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Client } from 'pg';
 import { createRdsLikeAdmin, createTestDatabase, type TestDatabase } from 'tools-test-isolated/postgres';
@@ -154,7 +153,7 @@ test('an admin that is not a superuser bootstraps a tenant, and again changes no
   await bootstrapTenant(adminConfig(), tenantOptions());
   const rdsAdmin = await createRdsLikeAdmin({ groups: [...GROUPS, ORCHESTRATOR_GROUP] });
   const options = tenantOptions();
-  const config = { url: rdsAdmin.url, passwordFile: rdsAdmin.passwordFile };
+  const config = { url: rdsAdmin.url, password: rdsAdmin.password };
   try {
     expect(await bootstrapTenant(config, options)).toEqual({ created: true });
     expect(await bootstrapTenant(config, options)).toEqual({ created: false });
@@ -184,10 +183,10 @@ async function valuesOf(statement: SqlStatement): Promise<unknown[]> {
  * A login named the pre-spec-012 way, `<tenant>_migrator`, with CONNECT on the tenant's database, made by `admin` as
  * the RDS master user made the old ones (#254). Plain driver calls: role DDL takes no parameters.
  */
-async function addOldStyleLogin(admin: { url: string; passwordFile: string }, tenant: string): Promise<string> {
+async function addOldStyleLogin(admin: { url: string; password: string }, tenant: string): Promise<string> {
   const name = `${tenant}_migrator`;
   const url = new URL(admin.url);
-  url.password = encodeURIComponent((await readFile(admin.passwordFile, 'utf8')).trimEnd());
+  url.password = encodeURIComponent(admin.password);
   const client = new Client({ connectionString: url.href });
   await client.connect();
   try {
@@ -203,7 +202,7 @@ test("dropTenant, as an admin that is not a superuser, drops the tenant's databa
   // As in the bootstrap test above: the group roles exist before the RDS-like admin is given ADMIN on them
   await bootstrapTenant(adminConfig(), tenantOptions());
   const rdsAdmin = await createRdsLikeAdmin({ groups: [...GROUPS, ORCHESTRATOR_GROUP] });
-  const config = { url: rdsAdmin.url, passwordFile: rdsAdmin.passwordFile };
+  const config = { url: rdsAdmin.url, password: rdsAdmin.password };
   const [dropped, kept] = [tenantOptions(), tenantOptions()];
   try {
     await bootstrapTenant(config, dropped);

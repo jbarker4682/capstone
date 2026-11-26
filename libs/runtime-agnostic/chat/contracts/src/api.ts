@@ -69,9 +69,47 @@ export type PostActionRequest = z.infer<typeof postActionRequest>;
 export const postActionResponse = z.strictObject({ messages: z.array(a2uiServerMessage) });
 export type PostActionResponse = z.infer<typeof postActionResponse>;
 
+/** `GET /me`: the signed-in user, resolved from the verified session (spec 014). */
+export const meResponse = z.strictObject({
+  userId: z.uuid(),
+  login: z.string().min(1),
+  firstName: z.string().min(1),
+  lastName: z.string().min(1),
+  /**
+   * A role key with access in fin, checked by the chat service. Text, not a list of role names: the roles are declared
+   * in the database schema (ADR 0090), which this runtime-agnostic library cannot import.
+   */
+  role: z.string().min(1),
+  title: z.string().min(1),
+});
+export type MeResponse = z.infer<typeof meResponse>;
+
+/**
+ * `POST /session`: the PKCE callback the host forwards, which the chat service trades at Cognito's token endpoint for
+ * the session cookie (spec 014 Option 2b; the AAAA check on #265 chose it), so no token reaches page script.
+ */
+export const sessionRequest = z.strictObject({
+  code: z.string().min(1),
+  codeVerifier: z.string().min(1),
+  redirectUri: z.url(),
+});
+export type SessionRequest = z.infer<typeof sessionRequest>;
+
 export const errorBody = z.strictObject({
   // conflict: the component's action was already taken, so its state is recorded (409)
-  error: z.enum(['invalid_prompt', 'invalid_input', 'not_found', 'conflict', 'rate_limit_exceeded', 'internal']),
+  // unauthorized: no valid session (401); forbidden: an Auditor's finance write (403);
+  // unavailable: the sign-in checks cannot run, such as Cognito's keys out of reach (503)
+  error: z.enum([
+    'invalid_prompt',
+    'invalid_input',
+    'not_found',
+    'conflict',
+    'rate_limit_exceeded',
+    'internal',
+    'unauthorized',
+    'forbidden',
+    'unavailable',
+  ]),
   /** Each refused field's refusal, as user-facing text the page formats (#239). */
   fieldErrors: z.record(z.string(), messageDescriptor).optional(),
 });

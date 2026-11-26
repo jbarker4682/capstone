@@ -13,7 +13,7 @@ export type RowHistoryReader = (tx: Queryable, input: { readonly dataset: string
 
 export interface HistoryRouteOptions {
   /** The pool of the login that reads the change tables: row-level security keeps the events to the owner's records. */
-  readonly reader: () => Database;
+  readonly reader: () => Promise<Database>;
   /** The datasets, by name: only one whose metadata keeps a history is served. */
   readonly datasets: Datasets;
   /** The reader the composition point hands in. */
@@ -33,12 +33,12 @@ export function historyRoute(options: HistoryRouteOptions): Route {
   return {
     method: 'GET',
     path: '/datasets/:historySource/rows/:ref/history',
-    handler: async (_request, response, { ownerId, params, ids }) => {
+    handler: async (_request, response, { caller, params, ids }) => {
       const dataset = params['historySource'] ?? '';
       if (!Object.hasOwn(datasets, dataset) || datasets[dataset]?.history !== true) return sendJson(response, 404, { error: 'not_found' });
       let events: HistoryEvent[];
       try {
-        events = await withDataContext(options.reader(), { userId: ownerId, appId: APP_ID, appVersion, ...ids }, (tx) =>
+        events = await withDataContext(await options.reader(), { userId: caller.userId, appId: APP_ID, appVersion, ...ids }, (tx) =>
           options.readHistory(tx, { dataset, ref: params['ref'] ?? '' }),
         );
       } catch (error) {

@@ -1,6 +1,7 @@
 # 0064. The GitHub deploy role, the OIDC stack's protection, and owner-only secret and data writes
 
-- Status: Accepted
+- Status: Accepted; item 5 amended by [0089](0089-secrets-off-the-file-system.md) (the demo stack creates the
+  secrets in AWS Secrets Manager; the owner only pastes the Claude key; no `init-secrets`)
 - Date: 2026-11-11
 - Source: spec 013 (FR-013, `contracts/aws-infra-and-cli.md` 1.1, research R5); contentions `C5`, `C7`, `D3`, `D6`
   in [round-1-revision-contentions-gemini.md](../../specs/013-ci-deploy/reviews/round-1-revision-contentions-gemini.md);

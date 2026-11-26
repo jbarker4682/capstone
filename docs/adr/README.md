@@ -72,7 +72,7 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0040](0040-migration-job.md) | Migrations are applied by a dedicated job | Accepted; partly superseded by 0057 | 2026-10-30 |
 | [0041](0041-mcp-tools-through-an-agent-host.md) | The model chooses operations as read-only MCP tools through an agent host | Accepted | 2026-10-30 |
 | [0042](0042-generic-results-and-presentational-table.md) | Generic tool results, catalog accepts rules, and a presentational table | Accepted | 2026-10-30 |
-| [0043](0043-secrets-injected-as-files.md) | Secrets are injected as files; the store owns them | Accepted; partly superseded by 0057; amended by 0062 | 2026-10-30 |
+| [0043](0043-secrets-injected-as-files.md) | Secrets are injected as files; the store owns them | Superseded by 0089 | 2026-10-30 |
 | [0044](0044-critique-covers-design-documents.md) | The plan critique covers a spec's design documents | Accepted | 2026-10-31 |
 | [0045](0045-side-issues-branch-from-the-spec-branch.md) | Side issues branch from the spec branch in progress | Accepted; refined by 0054 | 2026-10-31 |
 | [0046](0046-schema-sync-names-migrations.md) | Schema sync writes migrations named after the change; a pre-commit hook enforces it | Accepted; amended by 0055 | 2026-10-31 |
@@ -86,18 +86,18 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0054](0054-hand-off-per-branch.md) | One hand-off per branch; issue branches stack on their parent | Accepted | 2026-11-06 |
 | [0055](0055-helper-objects-keyed-and-fingerprinted.md) | Helper SQL as keyed, fingerprinted objects; every migration file recorded | Accepted | 2026-11-08 |
 | [0056](0056-records-updated-in-place.md) | Records are updated in place, and each update is recorded | Accepted | 2026-11-04 |
-| [0057](0057-migration-job-history-and-secrets-layout.md) | The migration job owns the history table and reads the secrets layout | Accepted; amended by 0062 | 2026-11-09 |
+| [0057](0057-migration-job-history-and-secrets-layout.md) | The migration job owns the history table and reads the secrets layout | Accepted; amended by 0062; secrets layout superseded by 0089 | 2026-11-09 |
 | [0058](0058-repo-agent-settings-tracked.md) | Repo-specific agent settings are tracked; one hook script per guard serves every agent | Accepted | 2026-11-11 |
 | [0059](0059-agent-exchange-through-watched-files.md) | Claude Code and Gemini trade review turns through watched files; the owner is pushed only for judgment | Accepted; amended by 0060, 0061 and 0066 | 2026-11-11 |
 | [0060](0060-one-spec-workflow.md) | One spec workflow: Gemini authors the spec, Claude Code plans and implements each phase | Accepted; amended by 0066 | 2026-11-11 |
 | [0061](0061-exchange-standby-and-hand-over.md) | Agents stay on standby after an exchange; a moved turn hands the next one over | Accepted | 2026-11-11 |
-| [0062](0062-aws-demo-hosting.md) | AWS demo hosting: CloudFront in front, the chat API behind OAC, an IPv6-only VPC, and passwords from SSM | Accepted; partly superseded by 0068 | 2026-11-10 |
+| [0062](0062-aws-demo-hosting.md) | AWS demo hosting: CloudFront in front, the chat API behind OAC, an IPv6-only VPC, and passwords from SSM | Accepted; partly superseded by 0068; amended by 0089 | 2026-11-10 |
 | [0063](0063-tracing-manual-spans-and-browser-relay.md) | Tracing: manual OpenTelemetry spans, a SigV4-signed OTLP exporter to X-Ray, and a same-origin browser relay | Accepted; partly superseded by 0068; refined by 0079 | 2026-11-11 |
-| [0064](0064-deploy-role-and-oidc-stack-protection.md) | The GitHub deploy role, the OIDC stack's protection, and owner-only secret and data writes | Accepted | 2026-11-11 |
+| [0064](0064-deploy-role-and-oidc-stack-protection.md) | The GitHub deploy role, the OIDC stack's protection, and owner-only secret and data writes | Accepted; amended by 0089 | 2026-11-11 |
 | [0065](0065-github-actions-ci-and-cd.md) | CI and CD on GitHub Actions: a hand-started PR gate, a required `verify` status, and a two-job deploy | Accepted; amended by 0084 | 2026-11-11 |
 | [0066](0066-agent-gates-and-rules-card.md) | Agents stop at open gates: a gate hook, a rules card after every reset, and tracked reporting rules | Accepted | 2026-11-12 |
 | [0067](0067-append-only-user-data-tables.md) | Append-only user-data tables are a schema-helpers option, with no change table | Accepted | 2026-11-14 |
-| [0068](0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) | Chat in the VPC with Bedrock and X-Ray endpoints, a data-mcp service behind an `AWS_IAM` URL, and secrets by name | Accepted; amended by 0070 | 2026-11-15 |
+| [0068](0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) | Chat in the VPC with Bedrock and X-Ray endpoints, a data-mcp service behind an `AWS_IAM` URL, and secrets by name | Accepted; amended by 0070 and 0089 | 2026-11-15 |
 | [0069](0069-action-driven-forms-and-turn-events.md) | Action-driven forms and append-only turn events | Accepted; amended by 0070 and 0074 | 2026-11-16 |
 | [0070](0070-unit-of-work-orchestrator.md) | Unit-of-work orchestrator for atomic cross-domain writes | Accepted | 2026-11-17 |
 | [0071](0071-owner-decides-issue-branches.md) | The owner decides whether an issue found mid-work gets its own branch | Accepted | 2026-11-17 |
@@ -105,14 +105,19 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0073](0073-dependent-domains-declare-their-reads.md) | Dependent domains declare their reads; the platform groups belong to platform-shared-postgres | Accepted | 2026-11-17 |
 | [0074](0074-chat-catalog-registry-and-message-descriptors.md) | Chat's catalog registry, domain metadata handed in, message descriptors, and tests on generated data | Accepted | 2026-11-18 |
 | [0075](0075-chat-turns-stream-as-server-sent-events.md) | Chat turns stream as server-sent events: friendly progress, a heartbeat, and one final event | Accepted | 2026-11-13 |
-| [0076](0076-one-model-client-with-ollama-and-bedrock-adapters.md) | One model client interface, with an Ollama adapter and an Amazon Bedrock Converse adapter | Accepted; amended by 0081 | 2026-11-13 |
-| [0077](0077-signed-internal-context-between-services.md) | A signed internal context between the chat and data services: HMAC headers checked before any tool runs | Accepted | 2026-11-13 |
+| [0076](0076-one-model-client-with-ollama-and-bedrock-adapters.md) | One model client interface, with an Ollama adapter and an Amazon Bedrock Converse adapter | Accepted; amended by 0081 and 0088 | 2026-11-13 |
+| [0077](0077-signed-internal-context-between-services.md) | A signed internal context between the chat and data services: HMAC headers checked before any tool runs | Accepted; amended by 0089; amended 2026-11-24 (role key, spec 014) | 2026-11-13 |
 | [0078](0078-shape-only-replies-red-team-and-eval-set.md) | Shape-only tool replies, bounded steps, a red-team suite per service, and a recorded eval set | Accepted | 2026-11-13 |
 | [0079](0079-browser-web-vitals-and-gen-ai-spans.md) | Browser Web Vitals and turn spans through the relay, and gen_ai model spans with no text | Accepted | 2026-11-13 |
 | [0080](0080-code-analysis-next-to-greptile.md) | Code analysis next to Greptile: complexity limits in lint, type-aware rules in typecheck, recorded suppressions, coverage, knip and SonarQube Cloud | Accepted; amended by 0084 and 0085 | 2026-11-19 |
-| [0081](0081-pluggable-by-injection.md) | Pluggable by injection: interfaces with injected options, one composition module per layer, AI paths as provider, harness and model | Accepted | 2026-11-21 |
+| [0081](0081-pluggable-by-injection.md) | Pluggable by injection: interfaces with injected options, one composition module per layer, AI paths as provider, harness and model | Accepted; amended by 0088 | 2026-11-21 |
 | [0083](0083-dependents-fingerprint-tools-through-tool-inputs.md) | Dependents fingerprint tools through tool inputs, not tool source | Accepted | 2026-11-22 |
 | [0084](0084-split-ci-sonar-gate-and-verified-merges.md) | Split CI jobs, SonarQube Cloud's gate in verify, and deploys that skip already-verified files | Accepted | 2026-11-22 |
 | [0085](0085-coverage-counts-code-with-logic.md) | Coverage counts code with logic: entry points, launchers and tool configs are left out | Accepted | 2026-11-22 |
 | [0086](0086-login-check-before-commands.md) | A login check before commands that need an account: account options, an agent hook, a per-terminal cache | Accepted | 2026-11-22 |
 | [0087](0087-approve-lines-and-approval-queue.md) | Approve lines in a longer message, several in order through an approval queue | Accepted | 2026-11-22 |
+| [0088](0088-ai-library-providers-and-models.md) | One AI library, provider adapters that declare their models, and provider-then-model selection | Accepted | 2026-11-23 |
+| [0089](0089-secrets-off-the-file-system.md) | Secrets off the file system: one secret source, Bitwarden locally, AWS Secrets Manager on AWS | Accepted | 2026-11-23 |
+| [0090](0090-roles-declared-in-the-schema-dsl.md) | Roles declared once in the schema DSL: `iam.roles` says which roles exist, each domain's `domain()` says what they may do | Accepted | 2026-11-24 |
+| [0091](0091-demo-domain-and-cognito-sign-in.md) | The demo on its own domain, and Cognito password sign-in with the self-service scope removed by a trigger | Accepted | 2026-11-24 |
+| [0092](0092-design-system-options-chosen-at-run-time.md) | Design-system options chosen at run time | Accepted | 2026-11-25 |

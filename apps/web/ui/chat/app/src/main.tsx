@@ -38,7 +38,8 @@ export const mount: MicroFrontendModule['mount'] = (container, props) => {
   root.render(
     <StrictMode>
       <DesignSystemRoot>
-        <ChatPage basePath={props.basePath} path={props.path} apiUrl={apiUrl} />
+        {/* Called on props, as the method it is declared as; a host with no sign-in passes none, so nothing happens */}
+        <ChatPage basePath={props.basePath} path={props.path} apiUrl={apiUrl} onUnauthorized={() => props.onUnauthorized?.()} />
       </DesignSystemRoot>
     </StrictMode>,
   );

@@ -1,11 +1,10 @@
-import { readFileSync } from 'node:fs';
 import { DatabaseConfigError } from './errors.ts';
 
 export interface DatabaseConfig {
-  /** Never holds a password when `passwordFile` is given. */
+  /** Never holds a password when `password` is given. */
   url: string;
-  /** File holding the login's password; one trailing newline is removed (ADR 0043, spec 011 FR-059). */
-  passwordFile?: string;
+  /** The login's password, read by the caller through its secret source (ADR 0089, spec 011 FR-059). */
+  password?: string;
   /** Default 10. */
   maxConnections?: number;
   /** Default 5000. */
@@ -20,8 +19,8 @@ export interface DatabaseConfig {
   readOnly?: boolean;
 }
 
-/** `url` is the connection URL, with the password file's password in it when one was given. Internal only. */
-export type CheckedConfig = Required<Omit<DatabaseConfig, 'passwordFile'>>;
+/** `url` is the connection URL, with the password in it when one was given. Internal only. */
+export type CheckedConfig = Required<Omit<DatabaseConfig, 'password'>>;
 
 const DEFAULTS = { maxConnections: 10, connectTimeoutMs: 5000, statementTimeoutMs: 30000 };
 
@@ -45,33 +44,24 @@ function checkLimit(setting: keyof typeof DEFAULTS, value: number): void {
   }
 }
 
-function readPassword(file: string): string {
-  let text: string;
-  try {
-    text = readFileSync(file, 'utf8');
-  } catch {
-    throw new DatabaseConfigError('passwordFile could not be read', '', 'passwordFile');
+// pg lets a connection string's empty password override a separate `password` option, so the password goes into the
+// connection URL itself. Percent-encoded first: the URL setter keeps `%XX` as is and pg decodes it. Every library
+// error redacts this URL's password, so the password is covered too (FR-009).
+function withPassword(url: string, password: string): string {
+  if (password === '') throw new DatabaseConfigError('password must not be empty', '', 'password');
+  const withIt = new URL(url);
+  if (withIt.password !== '') {
+    throw new DatabaseConfigError('url must not hold a password when password is given', '', 'password');
   }
-  return text.endsWith('\n') ? text.slice(0, -1) : text;
-}
-
-// pg lets a connection string's empty password override a separate `password` option, so the file's password goes
-// into the connection URL itself. Percent-encoded first: the URL setter keeps `%XX` as is and pg decodes it. Every
-// library error redacts this URL's password, so the file's contents are covered too (FR-009).
-function withPasswordFile(url: string, file: string): string {
-  const withPassword = new URL(url);
-  if (withPassword.password !== '') {
-    throw new DatabaseConfigError('url must not hold a password when passwordFile is given', '', 'passwordFile');
-  }
-  withPassword.password = encodeURIComponent(readPassword(file));
-  return withPassword.href;
+  withIt.password = encodeURIComponent(password);
+  return withIt.href;
 }
 
 /** Checks the settings and fills in defaults (FR-003). */
 export function checkConfig(config: DatabaseConfig): CheckedConfig {
   checkUrl(config.url);
   const checked = {
-    url: config.passwordFile === undefined ? config.url : withPasswordFile(config.url, config.passwordFile),
+    url: config.password === undefined ? config.url : withPassword(config.url, config.password),
     maxConnections: config.maxConnections ?? DEFAULTS.maxConnections,
     connectTimeoutMs: config.connectTimeoutMs ?? DEFAULTS.connectTimeoutMs,
     statementTimeoutMs: config.statementTimeoutMs ?? DEFAULTS.statementTimeoutMs,

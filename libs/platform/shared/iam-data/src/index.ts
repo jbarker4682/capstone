@@ -8,7 +8,14 @@ export { auditIam } from './audit-iam.ts';
 export { groupsOf, orchestrationsOf, orderDomains, type DomainDescriptor, type Orchestration } from './helpers/index.ts';
 export { REQUIRED_EXTENSIONS } from './helpers/matcher.ts';
 export { RequestContextError, withDataContext, type RequestContext } from './context.ts';
-export { LOCAL_USER_ID, SYSTEM_AUDIT_USER_ID, SYSTEM_DB_MIGRATE_USER_ID } from './ids.ts';
+export {
+  DEMO_AUDITOR_USER_ID,
+  DEMO_CEO_USER_ID,
+  DEMO_MANAGER_USER_ID,
+  LOCAL_USER_ID,
+  SYSTEM_AUDIT_USER_ID,
+  SYSTEM_DB_MIGRATE_USER_ID,
+} from './ids.ts';
 export {
   CONTEXT_HEADER,
   CONTEXT_SECRET_SETTING,
@@ -40,8 +47,21 @@ export { addRecord, checkedValues, softDeleteRecord, updateRecord, type RecordVa
 export { UnknownActionError, withUnitOfWork, type UnitOfWorkOperation } from './unit-of-work.ts';
 export { asText, rawRow, rowFields, toRow, wireValue, type DatasetRow, type RawRow } from './operations/row-by-key.ts';
 export { decodeRowRef, encodeRowRef } from './operations/row-ref.ts';
-export { appChanges, apps, userChanges, userProfileChanges, userProfiles, users } from './schema/index.ts';
-export { CONTEXT_READS, USER_NAME_READS } from './schema/reads.ts';
+export {
+  appChanges,
+  apps,
+  roleChanges,
+  roles,
+  titleChanges,
+  titles,
+  userChanges,
+  userProfileChanges,
+  userProfiles,
+  users,
+} from './schema/index.ts';
+export { CONTEXT_READS, LOGIN_READS, USER_NAME_READS } from './schema/reads.ts';
+export { ROLE_KEY_RULE, type RoleKey } from './schema/roles.ts';
+export { LOGIN_RULE } from './schema/users.ts';
 
 /**
  * Schema-derived descriptor for `iam` (name, `dependsOn`, source migrations folder, granted group roles, user-data

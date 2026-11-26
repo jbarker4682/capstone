@@ -1,6 +1,13 @@
-import { randomBytes } from 'node:crypto';
-import { finDatasets } from 'platform-shared-fin-data';
-import { CONTEXT_HEADER, InternalContextError, LOCAL_USER_ID, signInternalContext, type InternalContextReason } from 'platform-shared-iam-data';
+import { createHmac, randomBytes } from 'node:crypto';
+import { finDatasets, ROLE_KEYS, roleAccessOf } from 'platform-shared-fin-data';
+import {
+  CONTEXT_HEADER,
+  InternalContextError,
+  LOCAL_USER_ID,
+  SIGNATURE_HEADER,
+  signInternalContext,
+  type InternalContextReason,
+} from 'platform-shared-iam-data';
 import { rowsResult } from 'runtime-agnostic-shared-data-contracts';
 import { z } from 'zod';
 import { MCP_PATH } from '../../src/mcp-route.ts';
@@ -99,19 +106,39 @@ const REQUESTS = {
 };
 const TRACEPARENT = `00-${randomBytes(16).toString('hex')}-${randomBytes(8).toString('hex')}-01`;
 
-const sign = (body: string, now = Date.now()) =>
-  signInternalContext({ userId: LOCAL_USER_ID, traceparent: TRACEPARENT, method: 'POST', path: MCP_PATH, body }, { secret: mcp.secret, now });
+// A role with access in fin, and a generated word that fits the role key rule but has none
+const [ROLE = ''] = ROLE_KEYS;
+const NOT_A_ROLE = `role_${randomBytes(4).toString('hex')}`;
 
-// The signed context with another user put in after signing; the signature is left as it was
+const sign = (body: string, now = Date.now(), role = ROLE) =>
+  signInternalContext({ userId: LOCAL_USER_ID, role, traceparent: TRACEPARENT, method: 'POST', path: MCP_PATH, body }, { secret: mcp.secret, now });
+
+const contextOf = (headers: Record<string, string>) =>
+  z.record(z.string(), z.unknown()).parse(JSON.parse(Buffer.from(headers[CONTEXT_HEADER] ?? '', 'base64url').toString('utf8')));
+const encoded = (context: Record<string, unknown>) => Buffer.from(JSON.stringify(context)).toString('base64url');
+
+// The signed context with another user, or another role, put in after signing; the signature is left as it was
 function tampered(body: string): Record<string, string> {
   const headers = sign(body);
-  const context = z.record(z.string(), z.unknown()).parse(JSON.parse(Buffer.from(headers[CONTEXT_HEADER], 'base64url').toString('utf8')));
-  return { ...headers, [CONTEXT_HEADER]: Buffer.from(JSON.stringify({ ...context, userId: mcp.otherUser })).toString('base64url') };
+  return { ...headers, [CONTEXT_HEADER]: encoded({ ...contextOf(headers), userId: mcp.otherUser }) };
+}
+
+function tamperedRole(body: string): Record<string, string> {
+  const headers = sign(body);
+  return { ...headers, [CONTEXT_HEADER]: encoded({ ...contextOf(headers), role: NOT_A_ROLE }) };
+}
+
+// A context with no role, correctly signed with the service's secret: signed by hand, since the signer's type needs a role
+function withoutRole(body: string): Record<string, string> {
+  const context = encoded(Object.fromEntries(Object.entries(contextOf(sign(body))).filter(([key]) => key !== 'role')));
+  return { [CONTEXT_HEADER]: context, [SIGNATURE_HEADER]: createHmac('sha256', mcp.secret).update(context).digest('hex') };
 }
 
 const FORGERIES: [InternalContextReason, (body: string) => Record<string, string>][] = [
   ['missing_header', () => ({})],
   ['bad_signature', tampered],
+  ['bad_signature', tamperedRole],
+  ['malformed_context', withoutRole],
   // One second past the window the service accepts (contracts/mcp-server.md: |now - ts| <= 60 000 ms)
   ['expired', (body) => sign(body, Date.now() - 61_000)],
 ];
@@ -127,6 +154,20 @@ describe.each(Object.entries(REQUESTS))('D4: %s on the real service', (_method, 
     });
 
     expect([reply.status, await reply.json()]).toEqual([new InternalContextError(reason).status, { error: reason }]);
+    expect(mcp.databaseRequests()).toBe(before);
+  });
+
+  it('is refused as unknown_role, correctly signed for a role with no access in fin, before any database use', async () => {
+    expect(roleAccessOf(NOT_A_ROLE)).toBeUndefined();
+    const before = mcp.databaseRequests();
+
+    const reply = await fetch(mcp.url, {
+      method: 'POST',
+      body,
+      headers: { 'content-type': 'application/json', accept: 'application/json, text/event-stream', ...sign(body, Date.now(), NOT_A_ROLE) },
+    });
+
+    expect([reply.status, await reply.json()]).toEqual([403, { error: 'unknown_role' }]);
     expect(mcp.databaseRequests()).toBe(before);
   });
 });

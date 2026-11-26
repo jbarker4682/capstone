@@ -15,7 +15,8 @@
     "tags": [<%- tags.map((tag) => JSON.stringify(tag)).join(", ") %>]
   },
   "dependencies": {
-    "platform-shared-logging": "workspace:*"
+    "platform-shared-logging": "workspace:*",
+    "runtime-agnostic-shared-config": "workspace:*"
   },
   "devDependencies": {
     "tools-build": "workspace:*",

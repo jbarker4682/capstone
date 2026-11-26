@@ -1,3 +1,4 @@
+import { randomBytes } from 'node:crypto';
 import type { Account, LoginStatus, Probe } from '../account.ts';
 import { checkLogins } from '../check-logins.ts';
 import type { CacheEntries, LoginCache } from '../login-cache.ts';
@@ -132,5 +133,32 @@ describe('checkLogins', () => {
     await checkLogins([{ key: 'a', env: { HOST_X: 'from-command' } }], deps);
     await checkLogins(needs('a'), { ...deps, cache: memoryCache() });
     expect(childEnv).toEqual(['from-command', 'from-hook']);
+  });
+
+  it("keeps a call's own environment exactly, and gives a call that names none the merged one", async () => {
+    const name = (prefix: string) => `${prefix}_${randomBytes(4).toString('hex').toUpperCase()}`;
+    const [hookName, commandName, ownName] = [name('HOOK'), name('COMMAND'), name('OWN')];
+    const own = { [ownName]: randomBytes(8).toString('hex') };
+    const seen: (Probe['env'] | undefined)[] = [];
+    const probe: Probe = {
+      ...PROBE,
+      env: { [hookName]: 'from-hook' },
+      run: (_command, _args, options) => {
+        seen.push(options.env);
+        return Promise.resolve({ code: 0, stdout: '', stderr: '' });
+      },
+    };
+    const account = {
+      title: 'generated',
+      fix: { say: 'fix it' },
+      recheckAfterMinutes: 30,
+      async check(given: Probe): Promise<LoginStatus> {
+        await given.run('tool-x', ['own'], { timeoutMs: 1, env: own });
+        await given.run('tool-x', ['shared'], { timeoutMs: 1 });
+        return PASS;
+      },
+    };
+    await checkLogins([{ key: 'a', env: { [commandName]: 'from-command' } }], { accounts: { a: account }, probe, cache: memoryCache(), now: () => NOW, terminalKey: KEY });
+    expect(seen).toEqual([own, { [hookName]: 'from-hook', [commandName]: 'from-command' }]);
   });
 });

@@ -1,9 +1,19 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { FIN_READER, FIN_WRITER } from 'platform-shared-fin-data';
-import { LOCAL_USER_ID, SYSTEM_AUDIT_USER_ID, SYSTEM_DB_MIGRATE_USER_ID } from 'platform-shared-iam-data';
+import { FIN_READER, FIN_WRITER, ROLE_KEYS } from 'platform-shared-fin-data';
+import {
+  DEMO_AUDITOR_USER_ID,
+  DEMO_CEO_USER_ID,
+  DEMO_MANAGER_USER_ID,
+  LOCAL_USER_ID,
+  roles,
+  SYSTEM_AUDIT_USER_ID,
+  SYSTEM_DB_MIGRATE_USER_ID,
+  titles,
+} from 'platform-shared-iam-data';
+import { lookupRows } from 'platform-shared-iam-data/schema';
 import {
   baseOfGroup,
   DatabaseQueryError,
@@ -18,12 +28,14 @@ import { captureLogLines } from 'tools-observability';
 import { createRdsLikeAdmin, type RdsLikeAdmin } from 'tools-test-isolated/postgres';
 import { APP_ID, droppedMessage, GO_LIVE_DATE, TENANT_GROUPS, TENANT_LOGINS, TENANT_ORCHESTRATIONS } from '../../src/commands.ts';
 import { runJob } from '../../src/job.ts';
+import { PERSONA_LOGINS, personaOf } from '../../src/personas.ts';
 import {
   APP_VERSION,
   AUDITOR,
   cleanUp,
   expectedMigrations,
   INSTALLED_DOMAINS,
+  jobSecretEnv,
   login,
   migrateTenant,
   newTenant,
@@ -91,14 +103,16 @@ describe('install', () => {
     );
   });
 
-  it('seeds seven categories, the three users with their profiles, and the three apps', async () => {
+  it('seeds seven categories, the roles and titles, the six users with their profiles, and the apps', async () => {
     // Generated from the lookup's declared rows; display order is the UI's, so they are compared by id
     expect(await column(auditor, sql`SELECT id FROM fin.categories ORDER BY id`, 'id')).toEqual(
       ['food', 'transport', 'housing', 'utilities', 'entertainment', 'health', 'other'].sort(),
     );
-    expect(await column(auditor, sql`SELECT id::text AS id FROM iam.users ORDER BY id`, 'id')).toEqual(
-      [SYSTEM_DB_MIGRATE_USER_ID, SYSTEM_AUDIT_USER_ID, LOCAL_USER_ID].sort(),
-    );
+    // Role and title rows come from their lookups' declared rows
+    expect(await column(auditor, sql`SELECT id FROM iam.roles ORDER BY id`, 'id')).toEqual(lookupRows(roles).map((row) => row.key).sort());
+    expect(await column(auditor, sql`SELECT id FROM iam.titles ORDER BY id`, 'id')).toEqual(lookupRows(titles).map((row) => row.key).sort());
+    const userIds = [SYSTEM_DB_MIGRATE_USER_ID, SYSTEM_AUDIT_USER_ID, LOCAL_USER_ID, DEMO_CEO_USER_ID, DEMO_MANAGER_USER_ID, DEMO_AUDITOR_USER_ID];
+    expect(await column(auditor, sql`SELECT id::text AS id FROM iam.users ORDER BY id`, 'id')).toEqual(userIds.sort());
     expect(await column(auditor, sql`SELECT system_name FROM iam.users WHERE system_name IS NOT NULL ORDER BY 1`, 'system_name')).toEqual([
       'audit',
       'db-migrate',
@@ -106,7 +120,14 @@ describe('install', () => {
     expect(
       await column(auditor, sql`SELECT user_id::text || ' ' || display_name AS profile FROM iam.user_profiles ORDER BY user_id`, 'profile'),
     ).toEqual(
-      [`${SYSTEM_DB_MIGRATE_USER_ID} Migration job`, `${SYSTEM_AUDIT_USER_ID} Audit export`, `${LOCAL_USER_ID} Local developer`].sort(),
+      [
+        `${SYSTEM_DB_MIGRATE_USER_ID} Migration job`,
+        `${SYSTEM_AUDIT_USER_ID} Audit export`,
+        `${LOCAL_USER_ID} Local developer`,
+        `${DEMO_CEO_USER_ID} Avery Collins`,
+        `${DEMO_MANAGER_USER_ID} Jordan Patel`,
+        `${DEMO_AUDITOR_USER_ID} Riley Morgan`,
+      ].sort(),
     );
     expect(await column(auditor, sql`SELECT id FROM iam.apps ORDER BY id`, 'id')).toEqual([
       'platform-audit-app',
@@ -126,9 +147,13 @@ describe('install', () => {
       sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM iam.users`,
       sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM iam.user_profiles`,
       sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM iam.apps`,
+      sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM iam.roles`,
+      sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM iam.titles`,
       sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM fin.categories`,
       sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM iam.user_changes`,
       sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM iam.user_profile_changes`,
+      sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM iam.role_changes`,
+      sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM iam.title_changes`,
       sql`SELECT created_by_user_id::text AS user_id, created_by_app_id AS app_id, created_by_app_version AS app_version, created_by_db_role AS db_role FROM fin.category_changes`,
     ];
     for (const statement of statements) {
@@ -141,6 +166,35 @@ describe('install', () => {
     expect(
       await column(auditor, sql`SELECT trace_id FROM iam.user_changes WHERE user_id = ${LOCAL_USER_ID}::uuid AND kind = 'created'`, 'trace_id'),
     ).toEqual([traceId]);
+  });
+
+  // The job's persona registry and iam's persona migration name the same users, so they cannot drift (spec 014 T007)
+  it('has a live profile for each persona the job seeds, with its login and user id', async () => {
+    const profiles = await auditor.query(
+      sql`SELECT p.login, p.user_id::text AS user_id FROM iam.user_profiles p JOIN iam.users u ON u.id = p.user_id WHERE p.deleted_at IS NULL AND u.deleted_at IS NULL`,
+      (row) => ({ login: text(row, 'login'), userId: text(row, 'user_id') }),
+    );
+    for (const persona of PERSONA_LOGINS) expect(profiles).toContainEqual({ login: persona, userId: personaOf(persona).userId });
+  });
+
+  // Here, not in iam-data, since iam cannot import the domains that declare access (fin depends on iam); the job
+  // depends on all of them (ADR 0090). Kinds are users.kind's fixed contract; no role is named
+  it('every role row is person-assignable or held only by system users (ADR 0090)', async () => {
+    // Person-assignable: a role with access in at least one installed domain, derived from every domain's declaration
+    const assignable = new Set(INSTALLED_DOMAINS.flatMap((domain) => [...domain.access.keys()]));
+    const liveRoles = await column(auditor, sql`SELECT id FROM iam.roles WHERE deleted_at IS NULL ORDER BY id`, 'id');
+    const holders = await auditor.query(
+      sql`SELECT p.role_id, u.kind FROM iam.user_profiles p JOIN iam.users u ON u.id = p.user_id WHERE p.deleted_at IS NULL AND u.deleted_at IS NULL`,
+      (row) => ({ role: text(row, 'role_id'), kind: text(row, 'kind') }),
+    );
+    expect(assignable.size).toBeGreaterThan(0);
+    for (const role of assignable) expect(liveRoles).toContain(role);
+    for (const role of liveRoles.filter((key) => !assignable.has(key))) {
+      expect(new Set(holders.filter((holder) => holder.role === role).map((holder) => holder.kind))).toEqual(new Set(['system']));
+    }
+    for (const { role } of holders.filter((holder) => holder.kind === 'person')) expect(assignable.has(role)).toBe(true);
+    // fin is the only domain declaring access today
+    expect(new Set(ROLE_KEYS)).toEqual(assignable);
   });
 
   it("lets the fin logins use the matcher's operator in sys (ADR 0049)", async () => {
@@ -185,7 +239,7 @@ describe('two installs', () => {
     const intruder = login(a.tenant, baseOfGroup(FIN_WRITER));
     const url = new URL(intruder.url);
     url.pathname = `/${b.tenant.name}`;
-    const crossed = open({ url: url.href, passwordFile: intruder.passwordFile });
+    const crossed = open({ url: url.href, password: intruder.password });
     // The same login and password reach its own database, so the refusal is the other tenant's CONNECT grant
     await expect(open(intruder).execute(sql`SELECT 1`)).resolves.toBe(1);
     await expect(crossed.execute(sql`SELECT 1`)).rejects.toThrow();
@@ -196,11 +250,10 @@ describe('two installs', () => {
 // the job connects to ADMIN_DATABASE_URL's database first, then to the tenant's
 describe('install as an admin that is not a superuser', () => {
   let rdsAdmin: RdsLikeAdmin;
-  let secretsDir: string;
   let build: string;
   // `r` and four hex digits: within the tenant rule (ADR 0070), and never a test tenant's `t` name
   const tenant = `r${randomBytes(2).toString('hex')}`;
-  let env: Record<string, string>;
+  let env: Readonly<Record<string, string | undefined>>;
 
   // The last millisecond before go-live, so recreate runs whatever the date of the test run
   const beforeGoLive = new Date(Date.parse(`${GO_LIVE_DATE}T00:00:00Z`) - 1);
@@ -221,24 +274,20 @@ describe('install as an admin that is not a superuser', () => {
   beforeAll(async () => {
     // A superuser-bootstrapped tenant first, so the server-wide group roles exist, as RDS's admin would have made them
     await newTenant();
-    secretsDir = await mkdtemp(join(tmpdir(), 'db-migrate-rds-secrets-'));
     build = await mkdtemp(join(tmpdir(), 'db-migrate-rds-build-'));
     await writeFile(join(build, 'package.json'), JSON.stringify({ version: APP_VERSION }));
     await mkdir(join(build, 'migrations'));
     for (const domain of INSTALLED_DOMAINS) await symlink(domain.migrations, join(build, 'migrations', domain.name));
-    const quiet = captureLogLines().stream;
-    expect(await runJob(['secrets-init', '--tenant', tenant], { SECRETS_DIR: secretsDir }, { folder: build, stdout: quiet, stderr: quiet })).toMatchObject({ exitCode: 0 });
-    // The admin login's password is the one secrets-init wrote, as the job reads it from SECRETS_DIR
-    const adminPassword = (await readFile(join(secretsDir, 'admin'), 'utf8')).trimEnd();
     // ADMIN on the orchestrator groups too: the bootstrap grants each to its tenant's orchestrator login
-    rdsAdmin = await createRdsLikeAdmin({ groups: [...TENANT_GROUPS, ...TENANT_ORCHESTRATIONS.map(({ group }) => group)], password: adminPassword });
-    env = { ADMIN_DATABASE_URL: rdsAdmin.url, TENANT: tenant, SECRETS_DIR: secretsDir };
+    rdsAdmin = await createRdsLikeAdmin({ groups: [...TENANT_GROUPS, ...TENANT_ORCHESTRATIONS.map(({ group }) => group)] });
+    // A new password for each of the tenant's logins, generated here as the developer's Bitwarden project holds them
+    const passwords = Object.fromEntries(TENANT_LOGINS.map((base) => [base, randomBytes(24).toString('base64url')]));
+    env = { ADMIN_DATABASE_URL: rdsAdmin.url, TENANT: tenant, ...jobSecretEnv(passwords, rdsAdmin.password) };
   });
 
   afterAll(async () => {
     // The tenant's database and logins, then the admin that owns and granted them
     await rdsAdmin.drop();
-    await rm(secretsDir, { recursive: true, force: true });
     await rm(build, { recursive: true, force: true });
   });
 

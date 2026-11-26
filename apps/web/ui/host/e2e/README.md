@@ -17,15 +17,27 @@ audit and the post-deploy smoke test. Its build, deploy and serve steps are `too
 
 ## Smoke test
 
-`smoke/live.spec.ts` checks that a deploy works end to end (spec 013 US3, T028). Five tests:
+The smoke test checks that a deploy works end to end (spec 013 US3, T028). Its files:
 
-1. `/capstone` renders the host's home page with no page error, no console error and no WCAG 2.2 AA violation.
-2. `/capstone/chat` mounts the chat micro-frontend, with no loading status left, no error and no violation.
-3. `/registry.json` answers with at least one entry, and every entry's `mf-manifest.json` answers 200.
-4. `GET /api/chat/health` answers `{"status":"ok"}` with an `x-request-id` header and a `traceparent` that carries
-   the caller's trace id.
-5. `POST /api/chat/traces` with one browser span and its `x-amz-content-sha256` body hash answers 202
-   `{"status":"accepted","relayed":1}`.
+- `smoke/live.spec.ts`, on every site:
+  1. `/registry.json` answers with at least one entry, and every entry's `mf-manifest.json` answers 200.
+  2. `GET /api/chat/health` answers `{"status":"ok"}` with an `x-request-id` header and a `traceparent` that carries
+     the caller's trace id.
+  3. `POST /api/chat/traces` with one browser span and its `x-amz-content-sha256` body hash answers 202
+     `{"status":"accepted","relayed":1}`.
+- `smoke/signed-out.spec.ts`, on the live site, whose `registry.json` carries `auth` (spec 014):
+  1. `/capstone` and `/capstone/chat`, opened with no session, leave the host for the sign-in page.
+  2. `GET /api/chat/me` with no session answers `401`.
+- `smoke/workspace.spec.ts`, on the local test CDN, whose registry has no `auth`:
+  1. `/capstone` renders the host's home page with no page error, no console error and no WCAG 2.2 AA violation.
+
+  The chat-page check left the local run in spec 014 (#323): its chat API has no database, and since spec 014 the
+  local sign-in option looks the acting person up in the database before every protected route, so the page's first
+  call answers `503`. `chat-e2e`'s `tests/e2e/app.spec.ts` checks the same page on a real database.
+
+`playwright.smoke.config.ts` picks the files with `testMatch`: `live.spec.ts` with `signed-out.spec.ts` on the live
+site, `live.spec.ts` with `workspace.spec.ts` locally. Signing a persona in during the smoke test would need a
+persona password in a GitHub secret, which ADR 0089 rules out, so the live run checks the gate from outside.
 
 Each run makes one random trace id, sends it in both chat API calls, and prints it as a `traceId` test annotation, so
 the same id can be looked up in CloudWatch Logs and Transaction Search afterwards.
@@ -41,8 +53,10 @@ the same id can be looked up in CloudWatch Logs and Transaction Search afterward
 
 - **Local:** without it, it serves the test CDN on port 4350 with `/api/chat` forwarded to the chat API, started
   from its build on port 4372 (its own port, so it never meets a chat API `lhci` left running). The API's settings
-  point nowhere, as `lhci` passes them: database, data service and model addresses nothing listens on, and password
-  and signing key files that do not exist. Health and the trace relay need none of them.
+  point nowhere, as `lhci` passes them: database, data service and model addresses nothing listens on. Health and
+  the trace relay need none of them. Both also pass
+  `AUTH_MODE=local`, the local sign-in option (`OWNER_ID` left at its default, `local.developer`), since the service
+  refuses to start without an `AUTH_MODE`; health and the trace relay are public routes, so no caller is looked up.
 
   ```bash
   pnpm nx run host-e2e:smoke-local
@@ -56,7 +70,8 @@ Reports go to `dist/reports/apps/web/ui/host/e2e/smoke/`, apart from the e2e run
 On the live site a failed smoke test on a normal deploy makes `deploy.yml` restore the pre-release snapshot. In T030
 (2026-11-13) it ran against the live site by hand after each of two releases and after the pointer rollback, 5 of 5
 each time; since spec 013's merge `deploy.yml` runs it after every deploy (first passes: runs 43466627004, attempt
-3, and 43477875504).
+3, and 43477875504). A `rollback_registry` dispatch also runs it: pointing `registry.json` back to a release from
+before spec 014's sign-in would fail the signed-out tests, since that release has no gate.
 
 ## How to run and test
 
@@ -101,6 +116,11 @@ its own yet, #14).
 - **`x-amz-content-sha256`:** the SHA-256 hash of a request body; CloudFront's origin access control needs it to
   sign a POST to the chat Lambda's URL.
 - **WCAG 2.2 AA:** the web accessibility standard level the tests check with axe.
+- **`AUTH_MODE`, the `local` option:** the chat API's setting that picks how it learns who is calling; `local` has no
+  sign-in and acts as the login `OWNER_ID` names (see the chat service's
+  [Sign-in and session](../../../../platform/chat/app/README.md#sign-in-and-session)).
+- **Public route:** a chat API route that needs no signed-in caller (`GET /health`, `POST /traces` and the session
+  routes); see "Deny by default, public allow-list" in the glossary.
 - **Smoke test, pre-release snapshot, stack outputs, deploy workflow, micro-frontend, registry, host app, Lighthouse
   CI (LHCI), trace ID, `traceparent`, Transaction Search, CloudFront, OAC, CDK, OIDC:** see
   [docs/glossary.md](../../../../../docs/glossary.md).

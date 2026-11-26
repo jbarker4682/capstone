@@ -13,12 +13,17 @@ it.
   it reads the reply, its fix, its expiry and how long a pass counts; an option of the login check's registry
   ([ADR 0086](adr/0086-login-check-before-commands.md)).
 - **Adapter:** a library that implements one of our interfaces (a port) over one vendor's API, so no other code
-  imports that vendor's SDK; `ollama-lib` and `platform-shared-bedrock` are the two adapters for `ModelClient`. See
-  [ADR 0076](adr/0076-one-model-client-with-ollama-and-bedrock-adapters.md).
+  imports that vendor's SDK; the provider adapters in `platform-shared-ai-providers` (Ollama, Bedrock, the Claude API) are the
+  adapters for `ModelClient`. See [ADR 0076](adr/0076-one-model-client-with-ollama-and-bedrock-adapters.md) and
+  [ADR 0088](adr/0088-ai-library-providers-and-models.md).
 - **ADR (Architecture Decision Record):** a short file in `docs/adr/` recording one decision, its context, and the
   alternatives rejected. See [ADR 0001](adr/0001-record-architecture-decisions.md).
 - **Affected:** Nx's way of running tasks only for projects changed between two commits (the **base** and **head**
   SHAs).
+- **AI library:** `platform-shared-ai`, the plumbing that picks a provider (`AI_PROVIDER`), then one of the models
+  it declares (`AI_MODEL`), checked at start (`selectAi`), and builds that provider's client (`createAi`); it names
+  no provider or model, and each call's span stays in the provider adapter. See
+  [ADR 0088](adr/0088-ai-library-providers-and-models.md).
 - **Boot ID:** `/proc/sys/kernel/random/boot_id`, a value Linux makes new at every boot (here also at every WSL
   restart); the login check's terminal key includes it.
 - **Catalog (pnpm):** the `catalog:` list in `pnpm-workspace.yaml` holding the one version of a package that projects
@@ -72,9 +77,9 @@ it.
   hooks live in `.githooks/`, turned on by `pnpm install` (`core.hooksPath`).
 - **Hand-off:** the per-branch file a session writes so the next session can continue; see
   [ADR 0054](adr/0054-hand-off-per-branch.md); one writer per stage, see [ADR 0060](adr/0060-one-spec-workflow.md).
-- **Harness:** the API or tool through which a model is reached, such as the Claude API, Claude Code, Bedrock Converse
-  or Ollama's chat; the middle level of an AI path (service provider -> harness -> model). See
-  [ADR 0081](adr/0081-pluggable-by-injection.md).
+- **Harness:** the agent loop that drives a model: in the chat service its own turn loop (`runTurn`), in `tools/review`
+  also the Claude Code CLI. Not the provider: the outside service is the provider. See
+  [ADR 0088](adr/0088-ai-library-providers-and-models.md) (amending [ADR 0081](adr/0081-pluggable-by-injection.md)).
 - **Housekeeping change:** a change to a Spec Kit artifact that only ticks checkboxes, renumbers references, or
   fixes typos or links; it needs no new critique round; see
   [process.md](ai-workflow/process.md#changes-during-a-phase).
@@ -114,6 +119,9 @@ it.
   [ADR 0021](adr/0021-milestone-workflow.md).
 - **Minimum release age:** pnpm's wait (1,440 minutes by default) before it installs a newly published version; the
   built-in default still installs a newer one when nothing older is in range.
+- **Model module:** one model's rules that hold on every provider (for example thinking off for Claude Haiku 5.5),
+  a protocol-free `ModelSpec` in `runtime-agnostic-shared-ai-models`; providers import it. See
+  [ADR 0088](adr/0088-ai-library-providers-and-models.md).
 - **Nx:** the monorepo build system; it knows the project graph and runs tasks (lint, test, build) per project. See
   [ADR 0002](adr/0002-nx-monorepo-on-pnpm.md).
 - **Nx Cloud remote cache:** a shared store of task results so CI and machines reuse each other's work; see
@@ -146,6 +154,9 @@ it.
 - **Project service (typescript-eslint):** typescript-eslint's way of getting type information: each file is
   type-checked with its nearest `tsconfig.json`, so a file no tsconfig includes is an error; `eslint-typed` uses it
   ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
+- **Provider adapter:** our code for one outside model service (the Claude API, Amazon Bedrock, Ollama): endpoint,
+  sign-in, model ids, protocol conversion, SDK call, errors, settings, and the `models` it serves; one folder in
+  `platform-shared-ai-providers`. See [ADR 0088](adr/0088-ai-library-providers-and-models.md).
 - **Quality gate (SonarQube Cloud):** Sonar's pass or fail verdict on a change's new code (issues, coverage,
   duplication), shown on the pull request as Sonar's own check; it decides the `verify` status and deploys
   ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md),
@@ -154,6 +165,11 @@ it.
   `runtime:*` tags; `tools-lint` enforces the rules. See [ADR 0026](adr/0026-module-boundaries.md).
 - **SDK (software development kit):** a vendor's client library for its service, such as `@modelcontextprotocol/sdk`
   for MCP or `@aws-sdk/client-bedrock-runtime` for Bedrock.
+- **Secret source:** the one injected interface every secret is read through (`SecretSource.get(name)`): the
+  process environment locally (filled by `bws run`), AWS Secrets Manager on AWS, memory in tests; chosen by
+  `SECRET_SOURCE`. See [ADR 0089](adr/0089-secrets-off-the-file-system.md).
+- **Secret-name setting:** a setting ending in `_SECRET` that names the secret to read, never its value (for
+  example `ANTHROPIC_API_KEY_SECRET=ANTHROPIC_API_KEY`). See [ADR 0089](adr/0089-secrets-off-the-file-system.md).
 - **Secretless analysis (SonarQube Cloud):** a CI job signs in to Sonar with GitHub's OIDC token, traded for a Sonar
   token that lasts 30 minutes, so no Sonar token is stored in GitHub; the organization setting "Enable secretless
   analysis for GitHub Actions" allows it ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
@@ -172,7 +188,7 @@ it.
   spike behind the two-phase agent loop ([ADR 0041](adr/0041-mcp-tools-through-an-agent-host.md)).
 - **Stand-in server:** a local server that answers as a real service would, so a test needs no network or account:
   `fake-ollama` for Ollama, or a `node:http2` (Node's HTTP/2 module) server for Bedrock in
-  `platform-shared-bedrock`'s unit tests.
+  `platform-shared-ai-providers`'s unit tests.
 - **Strategy pattern:** one interface with several interchangeable implementations; the caller holds the interface
   and never knows which one it was handed ([ADR 0081](adr/0081-pluggable-by-injection.md)).
 - **Suppressions file (ESLint bulk suppressions):** ESLint's JSON record of existing violations, by file path and
@@ -264,30 +280,77 @@ it.
 
 ## Web apps
 
+- **Alias (design token):** a token whose value is a reference to another token, such as `{color.neutral.0}`; a
+  semantic token is usually an alias of a primitive one.
+- **Authorization code flow (OAuth 2.0):** the standard browser sign-in: the app sends the browser to the sign-in
+  page, which sends it back with a one-time **code**, and a program trades that code for tokens at the token endpoint.
+  With PKCE, a public client can use it safely. The demo's chat server trades the code
+  ([docs/architecture/demo-sign-in.md](architecture/demo-sign-in.md)).
 - **bfcache (back/forward cache):** the browser keeping a whole page in memory to show it again on back or forward,
   with no new load; `web-vitals` measures a page shown this way, which a hand-written `PerformanceObserver` would miss
   ([ADR 0079](adr/0079-browser-web-vitals-and-gen-ai-spans.md)).
+- **`Cache-Control: private, no-store`:** a response header that tells CloudFront and the browser never to keep a copy
+  of the response. The chat service sends it on every response that needs a caller, so one person's data is never
+  served to another from a cache (spec 014).
 - **Client-side navigation:** following a link inside the page: it changes the address with `history.pushState` and
   shows the new view without loading a page; the browser's back and forward buttons fire `popstate`, and the page
   shows the view for the address again.
+- **Contrast pair:** a foreground and a background token that a component puts together, with the WCAG 2.2 minimum
+  it needs: 4.5:1 for text (1.4.3), 3:1 for boundaries, focus rings and meaningful graphics (1.4.11). The pairs are
+  listed in the design system's `tokens/contrast.json`, and `tools-design-tokens` checks each one in every
+  design-system option and theme at build time ([ADR 0092](adr/0092-design-system-options-chosen-at-run-time.md)).
+- **Design token:** a named design value, such as a color or a spacing step, that components use by name instead of
+  a literal value.
+- **Design-system option:** one selectable set of token sources (ours, `capstone`, or the Figma Community template,
+  `template`), each with light and dark, all defining the token IDs the components use. Each is a folder
+  `libs/design-system/tokens/<option>/`, registered in `libs/design-system/src/systems.ts`; the host's picker chooses
+  one at run time ([ADR 0092](adr/0092-design-system-options-chosen-at-run-time.md)).
+- **DTCG (Design Tokens Community Group):** the W3C community group whose JSON format the design system's token
+  files and resolver files follow.
 - **`EventSource`:** the browser's built-in SSE reader; it can only send a `GET`, so the chat page reads
   `POST /turns` with `fetch` and its own parser
   ([ADR 0075](adr/0075-chat-turns-stream-as-server-sent-events.md)).
 - **Forced colors:** a browser mode (such as Windows contrast themes) that replaces the page's colors with the user's
   own; `Highlight` is its system color for a selection.
 - **Host app:** the shell web app that loads the other web apps (micro-frontends) at runtime.
+- **Host sign-in option:** one way the host app signs people in, picked by the registry's `auth.kind` from the
+  host's sign-in table: `none` (the default, no sign-in, for local and e2e runs) or `cognito` (Managed Login with
+  PKCE). Each option checks its own `auth.settings` (spec 014, [host-app README](../apps/web/ui/host/app/README.md#sign-in)).
+- **`HostAuth`:** the demo stack's output holding the registry's `auth` (the host sign-in option and its settings) as
+  JSON; `release-s3` copies it into `registry.json` without reading it.
 - **Landmark:** a named area of a page that a screen reader can list and jump to: banner, navigation, main, region
   (a named `section`), a named form, and a few more. Landmarks are for the page's own areas, each role and name once
   (axe's `landmark-unique` rule), so a part that can repeat, such as a card or a table's pager in a chat's answers, is
   an `article` or a named `group` instead.
 - **Micro-frontend:** a web app built and released on its own and loaded into the host at runtime; see
   [ADR 0015](adr/0015-micro-frontend-contract.md).
+- **Modifier (DTCG resolver):** a named choice in a resolver file, with one set of token sources per value; the
+  design system's `theme` modifier picks `light` or `dark`.
 - **Module Federation:** the bundler feature that lets the host load another app's code at runtime; see
   [ADR 0017](adr/0017-module-federation.md).
+- **Origin (request header):** the `Origin` header a browser puts on a request: the scheme and host of the page the
+  request comes from, such as `https://<demo-domain>`. The chat service's `POST /session` refuses a request
+  whose `Origin` is not the demo's own. Not CloudFront's origin (AWS: web delivery, **Origin**).
+- **Page design-system attribute:** `data-ds-system="<option>"` on the page's `<html>` element. The host sets it to
+  the chosen design-system option, and every micro-frontend's `DesignSystemRoot` follows it, falling back to the
+  default when it is absent or unknown ([docs/architecture/micro-frontends.md](architecture/micro-frontends.md#design-system-choice)).
+- **PKCE (Proof Key for Code Exchange):** the sign-in flow for a browser app with no secret. The page makes a random
+  **code verifier** and sends only its hash to the sign-in page. When the one-time **code** comes back, whoever trades
+  it for tokens must show the verifier, so a stolen code alone is useless. The hash sent is the **code challenge**
+  (`S256`: SHA-256, base64url). The page also sends a random **`state`** and checks it on the way back, so a return it
+  did not start is refused.
 - **Pointer rollback:** going back to an earlier release by pointing `registry.json` at a version already published,
   with nothing rebuilt (`release-s3 --registry-override <app>=<version>`; `deploy.yml`'s `rollback_registry` input).
 - **Pre-release snapshot:** copies of the live `registry.json` and host page that `release-s3` saves before it
   releases, with a list of which did not exist, so a failed smoke test can restore both (`release-s3 --restore`).
+- **Primitive token:** a token holding a raw value, such as `color.neutral.50`; components never use one directly.
+- **Public client (OAuth):** an app that cannot keep a secret, such as a page in a browser, so its registration has
+  no client secret; PKCE protects its sign-in instead. A **confidential client** runs on a server and can keep one.
+- **Redirect loop guard:** the host's rule that a page load returning from the sign-in page never sends the browser
+  back to it automatically; Managed Login keeps its own session, so a sign-in that failed after the return would
+  otherwise bounce between the two sites forever. It shows the Sign-in prompt instead.
+- **Redirect URI:** the address the sign-in page sends the browser back to with the one-time code; it must match one
+  registered on the app client exactly.
 - **Reflow (WCAG 1.4.10):** the WCAG 2.2 AA rule that content works at a 320 CSS pixel wide screen without
   scrolling in two directions, so a side-by-side layout must stack on a narrow screen.
 - **Registry (`registry.json`):** the file mapping each app to the release the host should load; changing it
@@ -295,15 +358,43 @@ it.
 - **Registry fixture:** an e2e project's own `fixtures/registry.json`, the registry its test run releases to the test
   CDN (the local folder and server `tools-test-e2e` publishes the apps into for one run); it holds each app's
   `config`, such as the chat's `apiUrl`.
+- **Resolver (DTCG):** a `tokens.resolver.json` file listing a design-system option's token sources and its
+  modifiers, in the order they apply; its `name` is the option's label in the host's picker.
+- **Scope (OAuth):** a named permission a token carries in its `scope` claim, saying what its holder may call. The
+  demo's access tokens carry only `openid`; see also the self-service scope (AWS: secrets and access).
+- **Semantic token:** a token named for its role, such as `theme.surface` (in light, `{color.neutral.0}`), that
+  aliases a primitive token; light and dark point the same role at different primitives. Components use semantic
+  tokens.
+- **Sign-in prompt:** the host page shown only after a sign-in return that did not finish: "Sign-in did not
+  finish", the error, and a Sign in button. With no session the host shows nothing and goes straight to the sign-in
+  page. No micro-frontend loads behind it.
+- **Sign-in return:** the page load where the sign-in page sends the browser back to the host with `?code`, `?state`
+  or `?error`.
+- **Session cookie, `HttpOnly`:** a cookie the server sets after sign-in, which the browser sends back on each
+  request to that site. `HttpOnly` hides it from the page's scripts, so injected script cannot read the token in it;
+  `SameSite=Strict` keeps other sites' pages from sending it. The demo's is `capstone_demo_session`.
 - **Target size (WCAG 2.5.8):** the WCAG 2.2 AA rule that each clickable target is at least 24×24 CSS pixels, or has
   24px of clear space around it. axe-core ships it off; `checkA11y` and Lighthouse run it.
+- **Terrazzo:** the design-token tool `tools-design-tokens` uses to read DTCG files and resolvers, check them, and
+  build them into CSS; its `a11y/min-contrast` lint rule checks contrast pairs
+  ([ADR 0016](adr/0016-design-system.md)).
+- **Token endpoint:** the sign-in service's address where a one-time code is traded for tokens; Cognito's is
+  `/oauth2/token` on the user pool's domain. In the demo the chat service calls it, never the browser
+  ([docs/architecture/demo-sign-in.md](architecture/demo-sign-in.md)).
 
 ## Platform services
 
+- **Authentication, authorization:** authentication proves who someone is; authorization decides what they may do.
+  In the demo, Cognito does authentication; our `iam` tables (the user's role), the role access each domain declares
+  and PostgreSQL's grants and row-level security do authorization
+  ([docs/architecture/demo-sign-in.md](architecture/demo-sign-in.md)).
 - **base64url:** a text encoding of bytes that uses only characters safe in a URL or header; the
   `x-capstone-context` header is base64url JSON.
 - **Body hash:** the SHA-256 of a request's exact body bytes. The signed internal context carries it (`bodyHash`), so
   a request whose body was changed is refused.
+- **Caller:** the signed-in person a protected request acts as: their user id, login, names, role and title, which
+  the server works out from the verified session (in the chat service, from the session cookie on AWS, or from
+  `OWNER_ID` locally), never from what the request body says. Its data calls are signed with its user id and role.
 - **Composition point:** a service's composition module (Workspace and workflow, **Composition module**): the one
   startup file that builds a service and plugs in its domains: it names the concrete datasets, their actions and
   their readers, and hands them to generic code, which names no domain (in `platform-chat-app`, `cli.ts`). See
@@ -311,6 +402,9 @@ it.
 - **Constant-time comparison (`timingSafeEqual`):** comparing two values in a time that does not depend on where they
   differ, so the time taken tells an attacker nothing about the right signature; the data service checks the internal
   context's signature this way.
+- **Deny by default, public allow-list:** every route needs a caller unless it is on a short list of public routes,
+  the **public allow-list** (in the chat service `GET /health`, `POST /traces`, `POST /session` and
+  `DELETE /session`). A request with no caller to any other path, even one that does not exist, gets `401`.
 - **Failure fields:** what a service may log about a failed data command: the error's class name, its code (the
   database's SQLSTATE, or the fixed reason a query was refused) and a constraint name, never the error's message,
   which may quote a value the user sent (`failureFields`, `platform-shared-iam-data`; `platform-shared-fin-data`
@@ -320,21 +414,25 @@ it.
   the data service checks it ([ADR 0077](adr/0077-signed-internal-context-between-services.md)).
 - **JWT, JWKS:** a signed token format (JSON Web Token), and a published set of the keys that check such tokens (JSON
   Web Key Set). Considered for the internal context and set aside: HMAC with a key file needs no key server
-  ([ADR 0077](adr/0077-signed-internal-context-between-services.md)).
+  ([ADR 0077](adr/0077-signed-internal-context-between-services.md)). Cognito's ID and access tokens are JWTs, and the
+  chat server checks them against the user pool's JWKS (spec 014).
 - **Key rotation:** replacing a key without downtime, while the old one is still accepted for a while. The internal
   context key has two slots, `current` (the chat service signs with it) and `previous` (the data service still
   accepts it), and the steps make every data service instance accept a new key before any chat instance signs with it
   ([ADR 0068](adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) item 5).
 - **Nonce:** a value used once. The signed internal context carries a random one per request (`nonce`), so a copied
   request is refused the second time.
+- **Penalty box:** `aws-jwt-verify`'s wait (10 seconds) before it fetches the signing keys (JWKS) again after a
+  token named a key it does not know, so a flood of tokens with made-up key ids cannot make it fetch the keys on
+  every request.
 - **Rate-limit key:** which token bucket a request draws from; the chat routes keep one bucket per acting owner, so
   two users never share a limit.
 - **Replay cache:** the nonces the data service has seen within the 60-second window; a nonce seen again is refused.
   It holds at most 10,000 live nonces, then refuses new requests rather than forget one that could be replayed; each
   process keeps its own, in memory ([ADR 0077](adr/0077-signed-internal-context-between-services.md)).
 - **Signed internal context:** the `x-capstone-context` and `x-capstone-sig` headers one service sends another: who
-  the call is for, its trace, and the exact method, path and body, signed with HMAC-SHA256 under a shared secret; the
-  receiver trusts the user id only within 60 seconds and only once (`platform-shared-iam-data`).
+  the call is for and their role key, its trace, and the exact method, path and body, signed with HMAC-SHA256 under
+  a shared secret; the receiver trusts the user id only within 60 seconds and only once (`platform-shared-iam-data`).
 - **Token bucket:** a rate limiter holding up to N tokens that refill at a steady rate; each request takes one, and a
   request finding none is refused, so short bursts pass but a sustained flood does not.
 
@@ -357,7 +455,8 @@ it.
 - **`AGENT_MAX_STEPS`:** the chat service's limit on model calls in a turn's tool phase (default 6, from 1 to 20). A
   turn that runs out of steps with nothing found fails as `no_data`; see
   [ADR 0078](adr/0078-shape-only-replies-red-team-and-eval-set.md).
-- **Amazon Bedrock:** AWS's hosted AI models behind one API; `platform-shared-bedrock` is the adapter for it.
+- **Amazon Bedrock:** AWS's hosted AI models behind one API; the `bedrock` provider in `platform-shared-ai-providers` is the
+  adapter for it.
 - **Canary:** a marked value planted in test data, so a test can show where it does and does not appear; the chat
   red-team suite plants one in an expense row and checks it reaches the user's table but no message sent to the model.
 - **Catalog (A2UI):** the fixed list of components an answer may use (`Column`, `DataTable`, `Card`, `Form`) and the
@@ -366,6 +465,10 @@ it.
   `runtime-agnostic-chat-contracts`): its schema, what it shows (a layout, a result, or a published action), its
   state, and the description the model reads. The service's builders and the page's views are found through it, so
   no code checks a component name. See [ADR 0074](adr/0074-chat-catalog-registry-and-message-descriptors.md).
+- **Claude API:** Anthropic's own Messages API; the `claude-api` provider in `platform-shared-ai-providers` is the
+  adapter for it. It is the demo's provider, locally and on AWS (`AI_PROVIDER=claude-api`,
+  `AI_MODEL=claude-haiku-5-5`), with its key read through the secret source
+  ([ADR 0088](adr/0088-ai-library-providers-and-models.md), [ADR 0089](adr/0089-secrets-off-the-file-system.md)).
 - **Client mode:** the page sorts, filters and pages rows it already holds, in the browser, rather than asking the
   server for each page; see [ADR 0042](adr/0042-generic-results-and-presentational-table.md).
 - **Compromised model:** a scripted test model that does whatever an instruction hidden in the data tells it; the
@@ -375,7 +478,7 @@ it.
   `content` and the full result in `structuredContent`, and the chat service hands the model `content` only (see
   shape-only reply).
 - **Converse API:** Bedrock's one request shape for every model (`ConverseCommand`): messages, a system prompt, tools,
-  and an optional output format. `platform-shared-bedrock`'s adapter calls it, and asks for a JSON reply through
+  and an optional output format. The `bedrock` provider adapter calls it, and asks for a JSON reply through
   `outputConfig.textFormat` (see structured output).
 - **Data container:** the component that holds a table's rows and its sort, filter and page state, and hands them to
   the presentational `Table`; see [ADR 0042](adr/0042-generic-results-and-presentational-table.md).
@@ -384,8 +487,8 @@ it.
   (`EVAL_SET_VERSION`, seven cases in `platform-chat-app`'s `tests/functional/evals/eval-set.ts`).
 - **fake-ollama:** `tools-test-e2e`'s stand-in for Ollama (the `fake-ollama` bin): a small HTTP server that answers
   Ollama's `POST /api/chat`, not streamed, from a replies file: per prompt, one reply per attempt (text, text after a
-  delay, or tool calls), the last repeating. With `MODEL_PROVIDER=fake` the chat service runs its Ollama adapter
-  against it, so the e2e suites need no model. It fills in result placeholders (`<result:N>`) before it answers.
+  delay, or tool calls), the last repeating. With `AI_PROVIDER=ollama` and `AI_MODEL=fake-model` the chat service
+  runs the Ollama provider against it, so the e2e suites need no model. It fills in result placeholders (`<result:N>`) before it answers.
 - **Form state:** where a `Form` stands, held at its state binding: `pending` until the user acts, then `submitted`
   (with the values as sent) or `cancelled` (`formState`, `runtime-agnostic-chat-contracts`). A Form that is not pending
   shows read-only.
@@ -415,11 +518,12 @@ it.
   [ADR 0074](adr/0074-chat-catalog-registry-and-message-descriptors.md).
 - **`ModelClient`:** the one interface the agent loop calls a model through
   (`runtime-agnostic-shared-model-contracts`): `chat` sends the messages and either the tools or a reply format, and
-  returns one reply, not streamed: its text and the tool calls it asks for. Two adapters implement it, `ollama-lib`
-  (Ollama) and `platform-shared-bedrock` (the Converse API); the chat service picks one by its `MODEL_PROVIDER`
-  setting. See [ADR 0076](adr/0076-one-model-client-with-ollama-and-bedrock-adapters.md).
-- **Ollama:** a local server that runs open models; locally the chat service calls it through the `ollama-lib`
-  adapter (`MODEL_PROVIDER=ollama`), and the eval recordings come from `qwen3.6:27b` on it.
+  returns one reply, not streamed: its text and the tool calls it asks for. Each provider adapter in
+  `platform-shared-ai-providers` implements it (Ollama, Bedrock's Converse API, the Claude API); the chat service picks one by
+  `AI_PROVIDER` and `AI_MODEL`. See [ADR 0076](adr/0076-one-model-client-with-ollama-and-bedrock-adapters.md) and
+  [ADR 0088](adr/0088-ai-library-providers-and-models.md).
+- **Ollama:** a local server that runs open models; locally the chat service calls it through the `ollama`
+  provider (`AI_PROVIDER=ollama`), and the eval recordings come from `qwen3.6:27b` on it.
 - **`PLAN_ATTEMPTS`:** the plan phase's limit of model calls in one turn: 2, one try and one retry after an invalid
   plan, after which the turn fails as `invalid_plan` (`run-turn.ts` in `platform-chat-app`); see
   [ADR 0078](adr/0078-shape-only-replies-red-team-and-eval-set.md).
@@ -433,8 +537,8 @@ it.
   prompt injection, where the instructions hide in stored data.
 - **Recorded fixture (eval recording):** a real model's replies for one eval case, saved in `platform-chat-app`'s
   `tests/functional/evals/recordings.ts` so the case replays in the functional tests with no model. A recording made
-  for another eval-set version or prompt fails as "re-record it"; `platform-chat-app:evals-live` with
-  `EVAL_MODEL=ollama` asks a local model instead and writes new candidates.
+  for another eval-set version or prompt fails as "re-record it"; `platform-chat-app:evals-live` with `AI_PROVIDER`
+  and `AI_MODEL` set asks that model instead and writes new candidates.
 - **Red-team suite:** tests that act as an attacker, one per threat in spec 012's threat model, each showing its
   defence holds (`red-team.test.ts` in `platform-chat-app` and `platform-data-mcp-app`).
 - **Refresh:** the button by a stale answer that asks the chat service for the answer with today's data
@@ -510,6 +614,9 @@ it.
   `{ field: 'spentOn', kind: 'maxDate', bound: 'today' }` (a date not after today in the request's time zone). The
   same rule is checked in the Form, by the unit of work before any SQL (`checkActionRules`), and by a generated
   `<table>_validate` trigger as the last check. See [ADR 0069](adr/0069-action-driven-forms-and-turn-events.md).
+- **Active person:** a login that may sign in and act: its user and profile are not soft-deleted, the user is a
+  person (not a system user), its names are filled in, its title is not soft-deleted, and its role has access in fin.
+  The chat service resolves every caller through this one lookup, on AWS and locally.
 - **Append-only table:** a table whose rows are only inserted, never updated or deleted, by any role; each row is its
   own audit record, so it has no change table. See
   [ADR 0067](adr/0067-append-only-user-data-tables.md).
@@ -522,6 +629,8 @@ it.
 - **Dataset plan:** what reads and writes need about one record table (its columns, the joins to the tables its
   references show, its writable columns, its value checks and its change table), built from schema metadata alone by
   `datasetPlanOf` in [platform-shared-iam-data](../libs/platform/shared/iam-data/README.md).
+- **Expand/contract migration:** a schema change made in steps so existing rows never break it: add the new columns
+  as nullable, fill them, then make them required. Spec 014's persona migration is one (iam `0004` to `0006`).
 - **Generic write path:** `addRecord`, `updateRecord`, `softDeleteRecord` and `checkedValues`, which write any record
   table through its dataset plan, plus `insertRow` for an append-only table; in
   [platform-shared-iam-data](../libs/platform/shared/iam-data/README.md), so any domain, and the unit of work, uses one
@@ -535,6 +644,10 @@ it.
   [ADR 0038](adr/0038-roles-and-row-level-security.md) and, for the names,
   [ADR 0070](adr/0070-unit-of-work-orchestrator.md).
 - **Identity column:** a `bigint` key PostgreSQL numbers itself (`GENERATED ALWAYS AS IDENTITY`); no insert sets it.
+- **Install, recreate (migration job):** `install` sets up a tenant's database and logins if missing and applies any
+  new migrations; the deploy workflow runs it on every deploy. `recreate` drops the tenant's database and logins, then
+  runs `install`; it loses the tenant's data, so it runs only before go-live, by the owner. See
+  [platform-db-migrate-app](../apps/platform/db-migrate/app/README.md#commands).
 - **Keyset cursor:** a page marker made from the last row's sort key, so the next page starts after that row rather
   than at a row count, and rows added meanwhile do not shift it (`nextCursor` in a result envelope).
 - **Login default role:** the setting `ALTER ROLE <login> IN DATABASE <tenant> SET role = '<group>'`, which
@@ -542,6 +655,10 @@ it.
   starts as its group, so the
   database sees the group (`current_user`), not the login, as the role acting. See
   [ADR 0070](adr/0070-unit-of-work-orchestrator.md).
+- **Lookup:** a table of shared rows declared in code with `lookup()` (`fin.categories`, `iam.roles`,
+  `iam.titles`), written into the domain's migration by schema sync, with soft delete and a change table; a
+  reference to it shows, filters and sorts by its value column. Its declared keys are also a type
+  (`LookupKey<typeof table>`). See [platform-shared-iam-data](../libs/platform/shared/iam-data/README.md).
 - **Migration:** a versioned script that changes the database schema; run by the migration job. See
   [ADR 0040](adr/0040-migration-job.md).
 - **Migration job:** `platform-db-migrate-app`, the one program that installs tenants and applies migrations
@@ -555,6 +672,14 @@ it.
   (`ffffffff-ffff-ffff-ffff-ffffffffffff`). Both are valid ids, and zod's uuid check accepts them, so generated ids
   can repeat; a test that needs distinct ids draws until unused. A **uuid** is a 128-bit id written as 32 hex digits
   in five groups.
+- **Person-assignable role:** a role with access in at least one domain's `domain()` call, so a person may hold it.
+  It is derived, never listed; `system` has access in none, so only system users hold it. See
+  [ADR 0090](adr/0090-roles-declared-in-the-schema-dsl.md).
+- **Persona:** one of the predefined demo users: `avery.collins` (CEO), `jordan.patel` (Business Manager),
+  `riley.morgan` (Auditor), plus the local developer, `local.developer`. Their iam rows come from a migration; their
+  sample expenses come from the migration job's `PERSONAS` registry (`platform-db-migrate-app`).
+- **Phantom type property:** an optional property that exists only in a type, never at run time. `lookup()` uses one
+  (`'~lookupKeys'`) to carry a lookup's declared keys to the code typed against them.
 - **Platform group:** a group role no business domain owns: the migrator group (`db_mgrtr_grp`) and the audit reader
   group (`audit_rdr_grp`). `platform-shared-postgres` defines both (`DB_MIGRATOR_GROUP`, `AUDIT_READER`), every
   tenant bootstrap creates both, and `migrate()` grants the audit group its reads on `sys`. See
@@ -573,25 +698,42 @@ it.
   read only, so PostgreSQL refuses any write even where the login's grants would allow it.
 - **RLS (row-level security):** PostgreSQL rules that limit which rows each database role can see or change; see
   [ADR 0038](adr/0038-roles-and-row-level-security.md).
+- **Role (`iam.roles`):** what a user may do, held on their profile as a role key (`user_profiles.role_id`, a
+  foreign key to `iam.roles`). The rows of the `iam.roles` lookup (`member`, `auditor`, `system`) are the one list of
+  roles. Not a PostgreSQL role (a group role or login), and not a column role (dimension, measure). See
+  [ADR 0090](adr/0090-roles-declared-in-the-schema-dsl.md).
+- **Role access:** what a role may do in one domain: the group its reads use and, if any, the group its writes use
+  (`RoleAccess`, `{ read, write? }`). Each domain declares it in its `domain()` call (`access`); `fin`'s role accessor
+  (`roleAccessOf`) is derived from it. See [ADR 0090](adr/0090-roles-declared-in-the-schema-dsl.md).
 - **Role base:** the shared part of a group role's and its logins' names: `fin_wrtr` in `fin_wrtr_grp` and
   `demo_fin_wrtr_lgn`. It is two or more short parts (five characters at most each) joined by `_`, and
   `platform-shared-postgres` builds every one from abbreviations defined once there (`rdr` reader, `wrtr` writer,
   `mgrtr` migrator), so names stay far below PostgreSQL's 63-byte limit. See
   [ADR 0070](adr/0070-unit-of-work-orchestrator.md).
+- **Role key:** a role's short text name, such as `member` or `auditor`: an `iam.roles` row's key, matching
+  `^[a-z][a-z0-9_]{1,31}$` (`ROLE_KEY_RULE`). Its TypeScript type, `RoleKey`, is derived from the rows, so a key with
+  no row fails typecheck. The signed internal context carries the acting user's role key.
+- **Sample marker:** `created_by_app_version = '0.0.0-sample'` on an expense the migration job seeded
+  (`SAMPLE_APP_VERSION`), so `seed` can count a persona's live sample rows apart from rows the persona added.
+- **Sample set:** one persona's sample expenses: how many, the descriptions with their categories, and the amount
+  range (`SampleSet` in `platform-db-migrate-app`'s `PERSONAS`).
 - **Savepoint:** a named point inside a transaction (`SAVEPOINT name`) that it can roll back to (`ROLLBACK TO
   SAVEPOINT name`) without aborting the whole transaction. The tenant bootstrap creates each group role in one, so a
   role another transaction creates at the same moment counts as existing (`createGroupRoles`,
   [platform-shared-postgres](../libs/platform/shared/postgres/README.md)).
+- **Schema DSL:** the declarations a domain's schema module is written in (`domain()`, `table()`, `lookup()`,
+  `column()`, `changesOf()`, from `platform-shared-iam-data/schema`); migrations, grants, the ERD and the metadata are
+  derived from them. DSL: domain-specific language.
 - **schema-sync:** the Nx target that regenerates migrations and ERDs from schema code; see
   [ADR 0046](adr/0046-schema-sync-names-migrations.md).
-- **Secrets folder:** the temporary folder `tools-test-e2e`'s `with-postgres` makes for one test run
-  (`--secrets-dir-env`), so the apps it runs read their passwords and keys from files, as in production
-  ([ADR 0043](adr/0043-secrets-injected-as-files.md)). It
-  holds the admin password in `admin`, any `--secret` named for the run (such as `e2e/internal_context`, the signing
-  key), and the files the migration job's `secrets-init` writes, one per tenant login (`<tenant>/<base>_lgn`). It is
-  removed however the run ends.
-- **Seed and reset (demo data):** `seed` adds the sample expenses once; `reset` soft-deletes the demo user's expenses
-  (marks them deleted, never removes them) and adds the samples again.
+- **Secrets folder (removed):** the temporary folder of password and key files `tools-test-e2e`'s `with-postgres`
+  once made for one test run ([ADR 0043](adr/0043-secrets-injected-as-files.md)). Since
+  [ADR 0089](adr/0089-secrets-off-the-file-system.md) no secret is a file: `with-postgres` hands the admin password
+  (`--admin-password-env`) and each generated secret (`--secret-env`) to the run as environment variables, which the
+  services read through the secret source.
+- **Seed and reset (demo data):** `seed` adds each persona's sample set once; `reset` soft-deletes a persona's
+  expenses (marks them deleted, never removes them) and adds the set again, for the persona `--persona` names or else
+  the demo personas (`avery.collins`, `jordan.patel`).
 - **Seed rows (test):** the rows, such as expenses, a test writes before it runs, so it can check what it shows
   against them. Compare seed and reset, which loads the demo's sample data.
 - **Soft delete:** marking a row deleted (`deleted_at`) instead of removing it, so its history stays; a deleted
@@ -604,6 +746,8 @@ it.
   [ADR 0036](adr/0036-database-per-tenant.md).
 - **Tenant login:** a tenant's login for one group role, named `<tenant>_<base>_lgn` (such as `demo_fin_wrtr_lgn`);
   a service builds each pool's connection from one URL naming the tenant database (`tenantLoginUrl`).
+- **Title (iam):** the job title shown with a user's name (`CEO`, `Business Manager`), a row of the `iam.titles`
+  lookup held on the profile (`title_id`). It says nothing about what the user may do; that is the role's.
 - **Unit of work:** one transaction that runs a list of named actions, possibly in several domains, each under its own
   writer group, so they commit or roll back together (`withUnitOfWork` in
   [platform-shared-iam-data](../libs/platform/shared/iam-data/README.md#unit-of-work);
@@ -613,31 +757,70 @@ it.
 
 ## AWS: secrets and access
 
-- **AWS Secrets Manager:** a paid AWS secrets service (about $0.40 per secret per month) with automatic rotation.
+- **Account recovery (Cognito):** how a user pool lets a user who forgot their password get back in. The demo's is
+  `admin_only`: no forgot-password flow, only an administrator can set a new password.
+- **AWS Secrets Manager:** AWS's service for secrets: each secret is one named value that code reads at run time
+  (`GetSecretValue`); it can generate a value itself, and can rotate one. It costs $0.40 per secret a month plus
+  $0.05 per 10,000 API calls. The demo's secrets are Secrets Manager secrets under `capstone/demo/`, which the demo
+  stack declares and the functions read through the secret source
+  ([ADR 0089](adr/0089-secrets-off-the-file-system.md)).
+- **Branding style (Cognito):** the look of Managed Login v2's pages for one app client; v2 serves a client only once
+  it has one. The demo's uses Cognito's own look ([ADR 0091](adr/0091-demo-domain-and-cognito-sign-in.md)).
 - **Break-glass item:** an emergency-only credential, such as the AWS root login or MFA recovery codes, used when
   normal access fails; kept sealed, used rarely, every use noted.
-- **Cognito (Amazon Cognito):** AWS's managed sign-in service; a **user pool** holds the users who can sign in.
+- **Choice-based sign-in (`ALLOW_USER_AUTH`):** an app client setting that lets the user pick a sign-in method from the
+  ones the pool allows as first factors (`AllowedFirstAuthFactors`); the demo's pool allows only password, so the
+  hosted pages show a password form ([ADR 0091](adr/0091-demo-domain-and-cognito-sign-in.md)).
+- **Cognito (Amazon Cognito):** AWS's managed sign-in service; a **user pool** holds the users who can sign in. An
+  **app client** is the pool's record for one app. A browser app's client has no secret, so its **client id** is
+  public. A **prefix domain** (`<prefix>.auth.<region>.amazoncognito.com`) serves **managed login**, AWS's hosted
+  sign-in pages, and the OAuth endpoints `/oauth2/authorize`, `/oauth2/token` and `/logout`.
 - **Credential chain (AWS SDK default):** the order in which an AWS SDK client looks for credentials when none are
   passed: environment variables, then the `AWS_PROFILE` profile, then the role of the Lambda or machine it runs on.
+- **Feature plan (Cognito):** a user pool's pricing tier (Lite, Essentials, Plus), which decides the features it may
+  use; access-token changes in a pre-token-generation trigger need Essentials or Plus. Essentials is free for the
+  first 10,000 monthly active users.
 - **IAM (Identity and Access Management):** AWS permissions. A **role** is a set of permissions someone or something
   takes on temporarily; a **Deny** statement blocks an action for the principal (user or role) it is attached to.
+- **ID, access and refresh tokens (Cognito):** what a sign-in returns. The **ID token** says who signed in; the
+  **access token** says what its holder may call (its scopes); the **refresh token** gets new ID and access tokens
+  later without signing in again. Each fact a token carries, such as `username` or `scope`, is a **claim**. The
+  demo's ID and access tokens last 60 minutes, its refresh tokens 30 days
+  ([ADR 0091](adr/0091-demo-domain-and-cognito-sign-in.md)).
 - **Immutable OIDC subject:** GitHub's subject (`sub`) format with the owner's and the repository's numeric IDs after
   their names (`repo:owner@id/repo@id:...`), so a deleted and re-created repository with the same name cannot assume
   a role trusted for the old one. The default for repositories created after July 15, 2026.
 - **KMS (Key Management Service):** the AWS service holding the encryption keys behind SecureStrings.
+- **Managed Login v2:** the newer version of Cognito's hosted sign-in pages (`ManagedLoginVersion: 2`), styled per app
+  client by a branding style; version 1 is the classic hosted UI.
 - **OIDC (OpenID Connect):** how GitHub Actions proves its repo and branch to AWS to assume a role with no stored
   keys, and to SonarQube Cloud for secretless analysis; a job can ask for the token only with `id-token: write`.
+- **Pre-token-generation trigger:** a Lambda function Cognito calls just before it issues tokens; with event version
+  `V2_0` it can add or remove claims and access-token scopes. Its **trigger source** (`triggerSource`) says what kind of
+  sign-in produced the tokens (managed login, SDK sign-in, refresh). The demo's removes the self-service scope from
+  every access token ([ADR 0091](adr/0091-demo-domain-and-cognito-sign-in.md)).
 - **SecureString:** an SSM Parameter Store value encrypted at rest with KMS.
+- **Self-service scope (`aws.cognito.signin.user.admin`):** the access-token scope that lets a signed-in user call
+  Cognito's own APIs on their account (`ChangePassword`, `GetUser`, `UpdateUserAttributes`, `DeleteUser`). Tokens from
+  SDK sign-in always carry it unless a trigger removes it.
 - **SigV4 (Signature Version 4):** how a request to an AWS API is signed with the caller's credentials, so AWS knows
   who sent it and that it was not changed on the way.
 - **SSM Parameter Store:** a free AWS key-value store for configuration that code and CloudFormation read by name.
+  The demo kept its passwords there as SecureStrings until #272 moved them to AWS Secrets Manager.
+- **User-existence errors (Cognito):** sign-in errors that say whether a username exists. With them hidden
+  (`PreventUserExistenceErrors`), a wrong username and a wrong password get the same reply, so nobody can learn which
+  usernames exist. The demo's app client hides them.
 
 ## AWS: compute and networking
 
+- **AAAA record:** the DNS record that gives a host name's IPv6 address (an **A record** gives its IPv4 address). A
+  host with no AAAA record cannot be reached from a VPC whose only way out is IPv6.
 - **Availability Zone (AZ):** one of the separate data centers in an AWS region.
 - **Cold start:** the first invocation of a new Lambda instance, when its code is loaded and set up before it
   handles the request.
 - **Dual-stack:** a network or endpoint that supports both IPv4 and IPv6.
+- **Dual-stack endpoint:** an AWS service address that answers over IPv4 and IPv6 (`useDualstackEndpoint: true` in
+  the AWS SDK). The demo's functions reach Secrets Manager through one, since their subnets reach out over IPv6 only.
 - **Egress-only internet gateway:** a free VPC gateway that lets IPv6 traffic out but not in.
 - **Interface VPC endpoint:** a private address inside a VPC for one AWS service (about $7.30 a month per zone); with
   private DNS on, the service's usual host name resolves to it, so code keeps its usual endpoint. The demo has two,
@@ -661,16 +844,32 @@ it.
 
 ## AWS: web delivery
 
+- **ACM (AWS Certificate Manager), DNS validation:** AWS's service that issues the TLS certificates HTTPS needs, free
+  for CloudFront; a certificate CloudFront uses must be in us-east-1. With **DNS validation** ACM checks that we own the
+  name by a CNAME record in its hosted zone, which CloudFormation adds.
+- **Alias record:** a Route 53 A or AAAA record that points a name at an AWS resource, such as a CloudFront
+  distribution, instead of at a fixed address; queries to aliases of CloudFront are free.
+- **Alternate domain name (CloudFront):** a name of our own that a distribution answers on (`<demo-domain>`),
+  with a certificate for that name.
 - **CloudFront:** AWS's content delivery network; it caches files at edge locations and forwards some paths to
   other services.
+- **Hosted zone (Route 53):** the DNS records of one domain in Route 53, AWS's DNS service. The demo's,
+  `<demo-root-domain>`, was made by hand, outside CDK, so it outlives the stack; the registrar points the domain at its
+  name servers.
 - **Idle timeout:** how long a gateway waits for the next byte before it closes a connection; CloudFront's default is
   30 seconds, so the chat's event stream writes a heartbeat every 15 seconds.
 - **OAC (Origin Access Control):** CloudFront signs its requests to an origin so the origin accepts only CloudFront.
-- **Origin:** where CloudFront fetches content it has not cached (an S3 bucket, a Lambda Function URL).
+- **Origin:** where CloudFront fetches content it has not cached (an S3 bucket, a Lambda Function URL). Not the
+  browser's `Origin` request header (Web apps, **Origin (request header)**).
+- **Registrar, name servers:** a registrar is the company a domain is bought and renewed through (Porkbun for
+  `<demo-root-domain>`); it tells the internet which **name servers** answer for the domain, here the four AWS name
+  servers of the Route 53 hosted zone.
 - **S3:** AWS object (file) storage.
+- **SNI (Server Name Indication):** how a browser names the site it wants when it opens a TLS connection, so one
+  CloudFront address serves many certificates; the default, at no charge (dedicated IP addresses cost extra).
 - **`x-amz-content-sha256`:** the header holding a request body's SHA-256 hash, which a SigV4 signature covers. The
-  chat page sends it on every `POST`, since CloudFront's origin access control needs it to sign a POST to the chat
-  Function URL.
+  chat page and the host's sign-in (`POST /api/chat/session`) send it on every `POST`, since CloudFront's origin
+  access control needs it to sign a POST to the chat Function URL.
 
 ## AWS: infrastructure as code
 
@@ -681,8 +880,9 @@ it.
   CloudFormation runs with AdministratorAccess by default. The **bootstrap template version** (the `CDKToolkit`
   stack's `BootstrapVersion`, 33 on this account) fixes what each role may do.
 - **CloudFormation:** AWS's engine that creates resources from a template; one deployed template is a **stack**.
-- **Dynamic reference:** a placeholder such as `{{resolve:ssm-secure:name}}` that CloudFormation replaces with the
-  stored value at deploy time.
+- **Dynamic reference:** a placeholder in a template, such as `{{resolve:secretsmanager:name}}` (or
+  `{{resolve:ssm-secure:name}}` for an SSM SecureString), that CloudFormation replaces with the stored value at deploy
+  time, so the value is never in the template. The demo's RDS master password is one.
 - **Stack outputs:** named values a deployed CloudFormation stack publishes, such as its bucket name or CloudFront
   URL; other steps read them (`aws cloudformation describe-stacks`) instead of hard-coding them.
 - **Stack policy:** a CloudFormation document attached to a stack that blocks updates or replacements on protected
@@ -701,15 +901,18 @@ it.
   in `runtime-agnostic-shared-telemetry-contracts`): ids, outcomes, statuses and the Web Vitals fields, none of them
   free text, so no prompt or row value rides on a span. `web-shared-telemetry` drops any other key before sending,
   and the chat service's relay drops it again.
+- **CloudWatch, alarm:** AWS's monitoring service. It keeps each Lambda function's log lines (log groups) and its
+  metrics, such as error counts; an alarm watches one metric and changes state when it crosses a threshold, for
+  example the demo stack's alarm on the pre-token trigger's errors.
 - **Context manager (OpenTelemetry):** the piece that keeps track of the active span, so a span started inside
   another becomes its child, including across `await`. In Node it is built on `AsyncLocalStorage`.
 - **Diagnostics channel (Node.js):** a built-in hook (`node:diagnostics_channel`) that lets code watch Node's own
   activity, such as each HTTP/2 request and reply, without changing the code that makes it.
 - **Exporter (span export):** the OpenTelemetry component that sends finished spans to a backend.
 - **`gen_ai` attributes:** OpenTelemetry's standard attribute names for a model call, set on each model call's span:
-  `gen_ai.operation.name`, `gen_ai.provider.name` (`ollama` or `aws.bedrock`) and `gen_ai.request.model`, and from
-  Bedrock the token counts (`gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`) and
-  `gen_ai.response.finish_reasons`. Never the prompt, tool arguments or reply text, which may hold user data. See
+  `gen_ai.operation.name`, `gen_ai.provider.name` (`ollama`, `aws.bedrock` or `anthropic`) and
+  `gen_ai.request.model`, and from Bedrock and the Claude API the token counts (`gen_ai.usage.input_tokens`,
+  `gen_ai.usage.output_tokens`) and `gen_ai.response.finish_reasons`. Never the prompt, tool arguments or reply text, which may hold user data. See
   [ADR 0079](adr/0079-browser-web-vitals-and-gen-ai-spans.md).
 - **OpenTelemetry (OTel):** the open standard and libraries for traces, metrics and logs.
 - **OTLP (OpenTelemetry Protocol):** the standard wire format (HTTP/protobuf or HTTP/JSON) OpenTelemetry exporters use
@@ -747,11 +950,37 @@ it.
 
 ## Local tools
 
-- **Bitwarden / `bws`:** the owner's password and secrets manager; `bws run -- <command>` passes secrets to one
-  command. It holds local developer tokens and break-glass items only; no repo code reads it.
+- **Bitwarden / `bws`:** Bitwarden's password manager, and its Secrets Manager with the `bws` command-line tool, which
+  holds each developer's local secrets and tooling keys; `bws run -- <command>` starts one command with a project's
+  secrets as environment variables and without the access token. Agents never run it. See
+  [ADR 0089](adr/0089-secrets-off-the-file-system.md).
+- **capstone-tooling / capstone-local (Bitwarden projects):** the two projects in each developer's own Bitwarden
+  organization. `capstone-tooling` holds the review seats' xAI and Gemini keys (`XAI_API_KEY`, `GEMINI_API_KEY`),
+  read by `tools-secrets` with `CAPSTONE_TOOLING_BWS_TOKEN`; `capstone-local` holds the local database passwords,
+  the local context key and the Claude API key, read by `bws run` with `CAPSTONE_LOCAL_BWS_TOKEN`. Each project's id
+  (`CAPSTONE_TOOLING_BWS_PROJECT_ID`, `CAPSTONE_LOCAL_BWS_PROJECT_ID`) is not a secret. See
+  [developer-credentials.md](tooling/developer-credentials.md).
 - **gitleaks:** a scanner that finds secrets (keys, tokens, passwords) in files and git history; the pre-commit hook
   scans staged changes with it, and CI scans the branch's commits. Installed per machine as a single binary
   (v8.30.1). Both read the repo's `.gitleaks.toml` and `.gitleaksignore`.
+- **Machine account, access token (Bitwarden):** a Bitwarden identity for programs, granted "Can read" or "Can
+  read, write" on chosen projects; its access token is the one credential `bws` needs. Each developer has two:
+  `CAPSTONE_TOOLING_BWS_TOKEN` (tooling keys, allowed in agent sessions) and `CAPSTONE_LOCAL_BWS_TOKEN` (local
+  secrets, never in agent sessions).
+- **OS keychain:** the operating system's encrypted credential store: a Linux keyring read with `secret-tool` (WSL
+  included), macOS Keychain, Windows Credential Manager; where the Bitwarden tokens rest between sessions. Setup
+  commands: the root [README](../README.md#developer-credentials-bitwarden).
+- **seed-local-secrets:** the `tools-secrets` bin a developer runs once, never an agent: it creates each missing
+  local database password and the local context key in `capstone-local` with a random value, never changes one that
+  exists, prints key names only, and reports `ANTHROPIC_API_KEY` as missing until the developer types it in. It
+  uses `CAPSTONE_LOCAL_SEED_BWS_TOKEN`, the token of a separate machine account with "Can read, write" on that
+  project, made for the one run and deleted after it. See [tools-secrets](../tools/secrets/README.md).
+- **`state_opt_out` (`bws`):** the `bws` setting that stops it caching a session token on disk; on for every
+  developer machine.
+- **tools-secrets:** the tooling project that reads a key from a developer's Bitwarden project with `bws` inside the
+  calling tool's process (`readToolSecret`), the token passed only in `bws`'s own environment, and holds the
+  `seed-local-secrets` bin; used by `tools-review` and the login check. See [its README](../tools/secrets/README.md)
+  and [ADR 0089](adr/0089-secrets-off-the-file-system.md).
 
 ## Agent tooling
 

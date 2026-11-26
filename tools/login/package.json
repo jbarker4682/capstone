@@ -22,12 +22,19 @@
     "login-check": "node bin/login-check.js"
   },
   "nx": {
-    "tags": ["scope:tooling", "type:tool", "runtime:node"],
+    "tags": [
+      "scope:tooling",
+      "type:tool",
+      "runtime:node"
+    ],
     "targets": {
       "login-check": {
         "cache": false
       }
     }
+  },
+  "dependencies": {
+    "tools-secrets": "workspace:*"
   },
   "devDependencies": {
     "tools-lint": "workspace:*",

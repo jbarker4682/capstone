@@ -1,6 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
 import { checkConfig } from '../config.ts';
 import { DatabaseConfigError } from '../errors.ts';
 
@@ -51,52 +49,37 @@ describe('checkConfig', () => {
     expect(configError(() => checkConfig({ url: 'mysql://app:secret@localhost/app' })).message).not.toContain('secret');
   });
 
-  describe('passwordFile', () => {
-    let folder: string;
+  describe('password', () => {
+    // A generated value, so the test holds for any password, special characters included
+    const generated = (): string => `p%41ss'\\"${randomBytes(12).toString('base64')}`;
 
-    beforeEach(() => {
-      folder = mkdtempSync(join(tmpdir(), 'password-file-'));
-    });
-
-    afterEach(() => {
-      rmSync(folder, { recursive: true, force: true });
-    });
-
-    function passwordFile(contents: string): string {
-      const file = join(folder, 'password');
-      writeFileSync(file, contents);
-      return file;
-    }
-
-    it('connects with the file contents, one trailing newline removed', () => {
-      const file = passwordFile('p%41ss\'\\"\n\n');
-      const checked = checkConfig({ url: 'postgres://app@localhost:5432/app', passwordFile: file });
-      expect(decodeURIComponent(new URL(checked.url).password)).toBe('p%41ss\'\\"\n');
+    it('connects with the password, percent-encoded into the url', () => {
+      const password = generated();
+      const checked = checkConfig({ url: 'postgres://app@localhost:5432/app', password });
+      expect(decodeURIComponent(new URL(checked.url).password)).toBe(password);
     });
 
     // TLS on AWS is set in the URL (sslmode, sslrootcert), which pg reads; adding the password must keep it
     it('keeps the url query parameters', () => {
       const checked = checkConfig({
         url: 'postgres://app@db.example:5432/app?sslmode=verify-full&sslrootcert=/var/runtime/ca-cert.pem',
-        passwordFile: passwordFile('pw'),
+        password: generated(),
       });
       const url = new URL(checked.url);
       expect(url.searchParams.get('sslmode')).toBe('verify-full');
       expect(url.searchParams.get('sslrootcert')).toBe('/var/runtime/ca-cert.pem');
     });
 
-    it('refuses a url that already holds a password, without naming the file contents', () => {
-      const error = configError(() => checkConfig({ url: URL_OK, passwordFile: passwordFile('from-the-file') }));
-      expect(error.setting).toBe('passwordFile');
-      expect(error.message).not.toContain('from-the-file');
+    it('refuses a url that already holds a password, without naming either password', () => {
+      const password = generated();
+      const error = configError(() => checkConfig({ url: URL_OK, password }));
+      expect(error.setting).toBe('password');
+      expect(error.message).not.toContain(password);
       expect(error.message).not.toContain('secret');
     });
 
-    it('refuses a file that cannot be read', () => {
-      const error = configError(() =>
-        checkConfig({ url: 'postgres://app@localhost/app', passwordFile: join(folder, 'missing') }),
-      );
-      expect(error.setting).toBe('passwordFile');
+    it('refuses an empty password', () => {
+      expect(configError(() => checkConfig({ url: 'postgres://app@localhost/app', password: '' })).setting).toBe('password');
     });
   });
 

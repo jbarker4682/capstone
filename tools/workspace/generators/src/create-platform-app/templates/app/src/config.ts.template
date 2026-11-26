@@ -1,35 +1,8 @@
 import { isLogLevel, type LogLevel } from 'platform-shared-logging';
+import { integer, readSetting, type Env, type Setting, type SettingResult } from 'runtime-agnostic-shared-config';
 
-export type Env = Record<string, string | undefined>;
-
-export interface Setting<T> {
-  name: string;
-  /** Used when the variable is unset; a setting without one is required. */
-  default?: T;
-  /** The value, or undefined when the raw text is invalid. */
-  parse: (raw: string) => T | undefined;
-  /** What a valid value looks like, for the error message. */
-  expected: string;
-}
-
-export type SettingResult<T> = { value: T } | { error: string };
-
-export function readSetting<T>(env: Env, setting: Setting<T>): SettingResult<T> {
-  const raw = env[setting.name];
-  if (raw === undefined) {
-    return setting.default === undefined
-      ? { error: `${setting.name} is required (${setting.expected})` }
-      : { value: setting.default };
-  }
-  const value = setting.parse(raw);
-  return value === undefined ? { error: `${setting.name} must be ${setting.expected}, got "${raw}"` } : { value };
-}
-
-function integer(raw: string, min: number, max: number): number | undefined {
-  if (!/^\d+$/.test(raw)) return undefined;
-  const value = Number(raw);
-  return value >= min && value <= max ? value : undefined;
-}
+// Settings are read through the shared settings reader. A secret is never a setting's value: a `*_SECRET` setting names
+// it, and the app reads it at run time through the injected secret source (platform-shared-secrets, ADR 0089)
 
 // Spec 009 data model "Platform app configuration"
 export const PORT: Setting<number> = {

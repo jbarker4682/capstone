@@ -1,0 +1,4 @@
+{ "theme": { "$type": "color",
+  "accent": { "$value": "{color.blue.300}" },
+  "surface": { "$value": "{color.neutral.900}" },
+  "text": { "$value": "{color.neutral.0}" } } }

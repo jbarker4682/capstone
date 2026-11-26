@@ -1,6 +1,3 @@
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { LOCAL_USER_ID, withDataContext } from 'platform-shared-iam-data';
 import { createLogger, withRequestContext } from 'platform-shared-logging';
@@ -21,20 +18,17 @@ const WRONG_PASSWORD = 'wrong-password-for-the-logging-test';
 let fin: FinTestTenant;
 let writerLogin: TenantLogin;
 let writerPassword: string;
-let wrongPasswordDir: string;
 
 beforeAll(async () => {
   fin = await finTestTenant();
   const found = fin.tenant.logins[baseOfGroup(FIN_WRITER)];
   if (found === undefined) throw new Error(`the test tenant lacks a ${FIN_WRITER} login`);
   writerLogin = found;
-  writerPassword = await readFile(found.passwordFile, 'utf8');
-  wrongPasswordDir = await mkdtemp(join(tmpdir(), 'fin-logging-'));
+  writerPassword = found.password;
 });
 
 afterAll(async () => {
   await fin.close();
-  await rm(wrongPasswordDir, { recursive: true, force: true });
 });
 
 /** Every own property of an error, its stack and message included, so a value anywhere in it reaches the line. */
@@ -117,9 +111,7 @@ test('a database error in the middle of a transaction keeps its code and constra
 });
 
 test('a refused connection holds neither the wrong nor the real password (SC-008 test reports)', async () => {
-  const passwordFile = join(wrongPasswordDir, baseOfGroup(FIN_WRITER));
-  await writeFile(passwordFile, WRONG_PASSWORD, { mode: 0o600 });
-  const refused = createDatabase({ url: writerLogin.url, passwordFile });
+  const refused = createDatabase({ url: writerLogin.url, password: WRONG_PASSWORD });
   const trace = traceId();
   try {
     const logged = await logFailure(trace, () => refused.execute(sql`SELECT 1`));

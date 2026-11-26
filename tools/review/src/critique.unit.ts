@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { run, type Io } from './cli.ts';
 import type { RunResult } from './exec.ts';
 import { field, gitBlobHash, parseRecord } from './record.ts';
+import { fakeVault, TOOLING_ENV, TOOLING_TOKEN } from './tests/fake-vault.unit.ts';
 
 type Request = { url: string; headers: Record<string, string>; body: string; idleMs: number };
 
@@ -87,9 +88,8 @@ function setup(spec = '008-sample') {
   const root = mkdtempSync(join(tmpdir(), 'review-repo-'));
   mkdirSync(join(root, '.specify/memory'), { recursive: true });
   writeFileSync(join(root, '.specify/memory/constitution.md'), '# Constitution\n\n**Version**: 1.7.0 | **Ratified**: x\n');
-  const keyFiles = { Grok: join(root, 'xai-api-key'), Gemini: join(root, 'gemini-api-key') };
-  writeFileSync(keyFiles.Grok, `${KEYS.Grok}\n`);
-  writeFileSync(keyFiles.Gemini, `${KEYS.Gemini}\n`);
+  // The reviewers' keys in the developer's Bitwarden tooling project, read through a fake bws (ADR 0089)
+  const vault = fakeVault({ XAI_API_KEY: KEYS.Grok, GEMINI_API_KEY: KEYS.Gemini });
   const dirArg = `specs/${spec}`;
   const dir = join(root, dirArg);
   mkdirSync(dir, { recursive: true });
@@ -121,7 +121,8 @@ function setup(spec = '008-sample') {
 
   const io: Io = {
     cwd: root,
-    env: { ...PARENT_ENV, XAI_API_KEY_FILE: keyFiles.Grok, GEMINI_API_KEY_FILE: keyFiles.Gemini },
+    env: { ...PARENT_ENV, ...TOOLING_ENV },
+    bws: vault.bws,
     now: () => new Date('2026-10-22T12:00:00Z'),
     sleep: (ms) => {
       slept.push(ms);
@@ -187,7 +188,7 @@ function setup(spec = '008-sample') {
     const at = args.indexOf(flag);
     return at < 0 ? undefined : args[at + 1];
   };
-  return { root, dir, dirArg, keyFiles, state, requests, out, err, slept, io, record, writeRecord, writeSpecFile, sentTo, body, grokMessage, userMessage, claudeArg };
+  return { root, dir, dirArg, vault, state, requests, out, err, slept, io, record, writeRecord, writeSpecFile, sentTo, body, grokMessage, userMessage, claudeArg };
 }
 
 // Design documents, and files in the spec folder a critique does not cover.
@@ -475,15 +476,15 @@ describe('critique-run', () => {
 
   it('refuses before any call, the lock or the run folder when a seat cannot run, naming every problem', async () => {
     const t = setup();
-    rmSync(t.keyFiles.Grok);
-    writeFileSync(t.keyFiles.Gemini, '\n');
+    t.vault.secrets.delete('XAI_API_KEY');
+    t.vault.secrets.set('GEMINI_API_KEY', '\n');
     t.state.claudeVersion = { code: 1, stdout: '', stderr: 'not logged in\n' };
     expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
     expect(t.requests).toEqual([]);
     expect(t.state.claudeCalls).toEqual([]);
     expect(t.err).toEqual([
-      `Grok: API key not found: ${t.keyFiles.Grok} (ENOENT); set XAI_API_KEY_FILE (default ~/.config/capstone/xai-api-key)`,
-      `Gemini: API key not found: ${t.keyFiles.Gemini} is empty; set GEMINI_API_KEY_FILE (default ~/.config/capstone/gemini-api-key)`,
+      'Grok: API key not readable: the Bitwarden project in CAPSTONE_TOOLING_BWS_PROJECT_ID has no secret XAI_API_KEY',
+      'Gemini: API key not readable: the secret GEMINI_API_KEY in the Bitwarden project in CAPSTONE_TOOLING_BWS_PROJECT_ID is empty',
       'Claude: claude --version exited 1: not logged in',
     ]);
     expect(existsSync(join(t.dir, 'critique.md'))).toBe(false);
@@ -491,26 +492,25 @@ describe('critique-run', () => {
     expect(existsSync(join(t.root, RUN))).toBe(false);
   });
 
-  it('refuses before any call when a key file cannot be read, and says why', async () => {
+  it('refuses before any call when the tooling token is not set, and runs no bws', async () => {
     const t = setup();
-    rmSync(t.keyFiles.Gemini);
-    mkdirSync(t.keyFiles.Gemini);
+    t.io.env = { ...PARENT_ENV, ...TOOLING_ENV, CAPSTONE_TOOLING_BWS_TOKEN: '' };
     expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
     expect(t.requests).toEqual([]);
-    expect(t.err).toEqual([`Gemini: API key not readable: ${t.keyFiles.Gemini} (EISDIR); set GEMINI_API_KEY_FILE (default ~/.config/capstone/gemini-api-key)`]);
+    expect(t.vault.calls).toEqual([]);
+    expect(t.err).toEqual(['Grok', 'Gemini'].map((name) => expect.stringContaining(`${name}: API key not readable: CAPSTONE_TOOLING_BWS_TOKEN is not set`)));
     expect(existsSync(join(t.root, RUN))).toBe(false);
   });
 
-  it('reads the keys from ~/.config/capstone when the settings are not set', async () => {
+  it('reads the keys from the tooling project, handing bws the token only in its own environment', async () => {
     const t = setup();
-    const home = mkdtempSync(join(tmpdir(), 'review-home-'));
-    mkdirSync(join(home, '.config/capstone'), { recursive: true });
-    writeFileSync(join(home, '.config/capstone/xai-api-key'), 'home-xai\n');
-    writeFileSync(join(home, '.config/capstone/gemini-api-key'), 'home-gemini\n');
-    t.io.env = { ...PARENT_ENV, HOME: home };
     expect(await run(['critique-run', t.dirArg], t.io)).toBe(0);
-    expect(t.sentTo(GROK_URL)[0]?.headers['Authorization']).toBe('Bearer home-xai');
-    expect(t.sentTo(GEMINI_URL)[0]?.headers['x-goog-api-key']).toBe('home-gemini');
+    expect(t.sentTo(GROK_URL)[0]?.headers['Authorization']).toBe(`Bearer ${KEYS.Grok}`);
+    expect(t.sentTo(GEMINI_URL)[0]?.headers['x-goog-api-key']).toBe(KEYS.Gemini);
+    for (const call of t.vault.calls) {
+      expect(call.env['BWS_ACCESS_TOKEN']).toBe(TOOLING_TOKEN);
+      expect(call.args.join(' ')).not.toContain(TOOLING_TOKEN);
+    }
   });
 
   it('never prints or saves a key', async () => {

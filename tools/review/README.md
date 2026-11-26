@@ -23,6 +23,8 @@ node tools/review/bin/review.js <command> [args]
 - **Greptile:** the GitHub app that reviews pull requests.
 - **Lock:** `critique.md.lock` or `consult.lock`, the file that keeps two runs apart; while a critique lock exists,
   the agents' gate hook refuses edits ([ADR 0066](../../docs/adr/0066-agent-gates-and-rules-card.md)).
+- **Bitwarden / `bws`, machine account, access token, capstone-tooling, tools-secrets:** see the
+  [glossary](../../docs/glossary.md) (Local tools).
 - More terms: [glossary](../../docs/glossary.md).
 
 ## Competencies
@@ -34,6 +36,9 @@ Implemented (rows in [docs/competencies.md](../../docs/competencies.md)):
   [How a consult works](#how-a-consult-works).
 - Milestones, one issue per change, reviewed merges (section 12): `pr-check`, `pr-findings`.
 - Agents stop at open gates, with a checked triage format (section 12): `critique-verify`'s `kept` reason check.
+- Tooling keys read from Bitwarden inside the tool's process (section 8, 12-1; #272 commit 5, on its issue branch
+  until the PR merges): the Grok and Gemini keys through `tools-secrets`, with no key file; diagram:
+  [How the critique calls the reviewers](#how-the-critique-calls-the-reviewers) (its preflight).
 
 Planned: none in this project; the register lists the AI dev workflow items still to come.
 
@@ -74,7 +79,7 @@ all three answer:
 
 ```mermaid
 flowchart LR
-  A["uncommitted check"] --> B["round-cap check"] --> C["preflight: every seat (key files, claude --version)"]
+  A["uncommitted check"] --> B["round-cap check"] --> C["preflight: every seat (keys from Bitwarden, claude --version)"]
   C --> D["lock and run folder: critique-runs/TIME/"]
   D --> E["Grok, Gemini and Claude in parallel (consult-seats.ts: ask-reviewer.ts, ask-claude.ts)"]
   E --> F{"all three answered?"}
@@ -88,8 +93,8 @@ flowchart LR
 
 | Seat | Endpoint | Key | Default model and effort |
 |---|---|---|---|
-| Grok | `https://api.x.ai/v1/responses` (Responses API; the schema in `text.format`) | `XAI_API_KEY_FILE`, or `~/.config/capstone/xai-api-key`, in `Authorization` | `grok-4.7`, `high`, temperature 0.7, top_p 0.95, a `prompt_cache_key` per seat and run (output cap 128,000 visible tokens; #134) |
-| Gemini | `https://generativelanguage.googleapis.com/v1beta/interactions` (Interactions API; the schema in `response_format`) | `GEMINI_API_KEY_FILE`, or `~/.config/capstone/gemini-api-key`, in `x-goog-api-key` | `gemini-4-argon`, thinking level `high`, seed 42 (output cap 65,536 tokens, thinking included) |
+| Grok | `https://api.x.ai/v1/responses` (Responses API; the schema in `text.format`) | `XAI_API_KEY` from the Bitwarden tooling project, in `Authorization` | `grok-4.7`, `high`, temperature 0.7, top_p 0.95, a `prompt_cache_key` per seat and run (output cap 128,000 visible tokens; #134) |
+| Gemini | `https://generativelanguage.googleapis.com/v1beta/interactions` (Interactions API; the schema in `response_format`) | `GEMINI_API_KEY` from the Bitwarden tooling project, in `x-goog-api-key` | `gemini-4-argon`, thinking level `high`, seed 42 (output cap 65,536 tokens, thinking included) |
 | Claude | `claude -p`, blind, on the owner's subscription ([The blind Claude seat](#how-a-consult-works)) | none | `claude-opus-5-5`, `high` |
 
 - **Why the Responses API for Grok**: Grok's chat completions send nothing while it reasons (about 15
@@ -99,13 +104,16 @@ flowchart LR
   too.
 - **Timeouts**: there is no wall-clock round deadline; a request with no data for 15 minutes fails (Google's and xAI's documented read timeouts; #134), and every socket has TCP keep-alive (30 s). A run stopped with Ctrl-C, SIGTERM or SIGHUP records `outcome: "interrupted"` in `run.json` and removes the lock.
 - **Preflight**, before the lock, the run folder or any call, every problem printed at once: every artifact and
-  design document committed (`commit the artifacts first: <name>`), both key files readable, and `claude
-  --version` starting with the Claude seat's own environment (its output goes in `run.json` as
-  `claude_version`). A key file that cannot be used prints the file checked (`~` for HOME) and why, for example
-  `<Seat>: API key not found: ~/.config/capstone/xai-api-key (ENOENT); set <setting> (default <file>)`,
-  `API key not readable: <file> (EACCES)` or `<file> is empty`.
-- **Keys** come from files (ADR 0043) and are sent only in their request header, never printed or
-  saved. Keep the files at mode 600, outside the repository.
+  design document committed (`commit the artifacts first: <name>`), both keys readable from the Bitwarden tooling
+  project, and `claude --version` starting with the Claude seat's own environment (its output goes in `run.json` as
+  `claude_version`). A key that cannot be read prints `<Seat>: API key not readable: <why>`, where the reason names
+  a setting that is not set (`CAPSTONE_TOOLING_BWS_TOKEN`, `CAPSTONE_TOOLING_BWS_PROJECT_ID`), what `bws` said
+  (its first stderr line, the token masked), or a key that is missing, held twice or empty; never a value.
+- **Keys** come from the developer's Bitwarden tooling project, read with `bws` inside this process by
+  [`tools-secrets`](../secrets/README.md) (`readApiKey` in `src/reviewers.ts`, ADR 0089): the token reaches `bws`
+  only as `BWS_ACCESS_TOKEN` in its own environment, and no key is read from a file or from this process's
+  environment. A key is sent only in its request header, never printed or saved. Setup: the root
+  [README](../../README.md#developer-credentials-bitwarden).
 - **Prompt**: the review instructions as the system message (Gemini's `system_instruction`, Claude's
   `--system-prompt`); every file in full as the user message (Claude's stdin), each under a line
   `=== <path> (<n> lines) ===`, every line numbered `n→text`, so findings cite real lines. The models have no
@@ -207,7 +215,7 @@ flowchart TD
   (ADR 0053, constitution Principle V).
 - **Preflight**, before the lock, the run folder or any call, every problem printed at once: `consult.json`,
   `brief.md` and every scope file committed (`commit the bundle first: <path>`), so the record's commit holds
-  exactly what was sent; each asked API seat's key file readable; and, when the Claude seat is asked,
+  exactly what was sent; each asked API seat's key readable from the Bitwarden tooling project; and, when the Claude seat is asked,
   `claude --version` starting with the seat's own environment (its output goes in `run.json` as
   `claude_version`). A calibration checks only the seats it asks.
 - **Seats** (`src/consult-seats.ts`), each with up to 5 attempts, retried as in
@@ -305,5 +313,5 @@ killed run can be diagnosed from its folder (#134, `specs/011-agent-chat-app/rev
 pnpm nx run tools-review:unit --skip-nx-cache
 ```
 
-Unit tests use a fake process runner and a fake HTTP request; `src/tests/exec.unit.ts` runs the real request against a local server, and the real `git hash-object --stdin` to check that input reaches a process on stdin. The PR tests run on PR #36's real Greptile comments
+Unit tests use a fake process runner, a fake HTTP request, and a fake `bws` that lists a Bitwarden project's keys (`src/tests/fake-vault.unit.ts`), so no test reads a real key; `src/tests/exec.unit.ts` runs the real request against a local server, and the real `git hash-object --stdin` to check that input reaches a process on stdin. The PR tests run on PR #36's real Greptile comments
 (`tests/unit/fixtures/pr-36-*.json`), so the parser follows Greptile's actual format.

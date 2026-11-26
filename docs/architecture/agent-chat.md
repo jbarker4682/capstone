@@ -3,7 +3,8 @@
 Amended 2026-10-30 (#90). Spec 011, [Data foundations for the agent](../../specs/011-agent-chat-app/spec.md), builds
 the data layer; spec 012, [Agent chat on MCP](../../specs/012-agent-chat-mcp/spec.md), builds the chat page, the agent
 host, and the model's tools on it. Decisions: ADRs [0035](../adr/0035-schema-as-code.md) to
-[0042](../adr/0042-generic-results-and-presentational-table.md), [0043](../adr/0043-secrets-injected-as-files.md),
+[0042](../adr/0042-generic-results-and-presentational-table.md), [0043](../adr/0043-secrets-injected-as-files.md)
+(superseded by [0089](../adr/0089-secrets-off-the-file-system.md)),
 [0046](../adr/0046-schema-sync-names-migrations.md), [0048](../adr/0048-column-roles-and-value-resolution.md),
 [0049](../adr/0049-swappable-fuzzy-matcher.md), [0055](../adr/0055-helper-objects-keyed-and-fingerprinted.md),
 [0056](../adr/0056-records-updated-in-place.md), and [0057](../adr/0057-migration-job-history-and-secrets-layout.md);
@@ -19,10 +20,11 @@ flowchart LR
   subgraph host["platform-chat-app (agent host)"]
     API["HTTP API"]
     LOOP["agent loop"]
-    MC["ModelClient, adapter chosen by MODEL_PROVIDER"]
+    MC["ModelClient, provider chosen by AI_PROVIDER, model by AI_MODEL"]
   end
   O["Ollama + Qwen (local runs, e2e)"]
-  B["Amazon Bedrock + Claude Haiku 5.5 (AWS)"]
+  B["Amazon Bedrock + Claude Haiku 5.5 (AWS, off by default)"]
+  C["Claude API + Claude Haiku 5.5 (the demo, local and on AWS)"]
   MCP["platform-data-mcp-app (read-only MCP tools, spec 012)"]
   CTX["platform-shared-iam-data: withDataContext, withUnitOfWork"]
   FIN["platform-shared-fin-data"]
@@ -31,8 +33,9 @@ flowchart LR
   P -- "question" --> API
   API --> LOOP
   LOOP <-- "phase 1: tool calls / phase 2: presentation plan" --> MC
-  MC -- "ollama-lib" --> O
-  MC -- "platform-shared-bedrock: Converse API" --> B
+  MC -- "ollama provider" --> O
+  MC -- "bedrock provider: Converse API" --> B
+  MC -- "claude-api provider: Messages API" --> C
   LOOP -- "MCP call + user, trace headers" --> MCP
   MCP -- "model path, fin_rdr_lgn login" --> CTX
   MCP -- "full result to the host, its shape only to the model" --> LOOP
@@ -57,11 +60,18 @@ flowchart LR
   no route to a write.
 - Both paths open a request context first (`withDataContext`: user, app, app version, trace), so the database
   fills identity columns, applies row-level security, and writes change records with the trace.
-- **Model:** the agent loop calls the model through `ModelClient` (`runtime-agnostic-shared-model-contracts`), and
-  the chat service picks the adapter by `MODEL_PROVIDER`: `ollama-lib` for local runs and the e2e suites (`fake` is
-  the same adapter against `tools-test-e2e`'s fake-ollama), `platform-shared-bedrock` on AWS, where the stack grants
-  Bedrock only when `bedrockEnabled` is set ([0068](../adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md),
-  [0076](../adr/0076-one-model-client-with-ollama-and-bedrock-adapters.md)).
+- **Model:** the agent loop calls the model through `ModelClient` (`runtime-agnostic-shared-model-contracts`).
+  `platform-shared-ai` picks the provider by `AI_PROVIDER`, then one of the models it lists by `AI_MODEL`, from the
+  registry in `platform-shared-ai-providers` ([0088](../adr/0088-ai-library-providers-and-models.md)): `ollama` for
+  local runs and the e2e suites (`AI_MODEL=fake-model` is `tools-test-e2e`'s fake-ollama), `claude-api` for the demo,
+  its key read through the secret source (locally from the developer's `capstone-local` Bitwarden project, under
+  `bws run`; on AWS from the Secrets Manager secret `capstone/demo/anthropic-api-key`, which the owner fills in;
+  [0089](../adr/0089-secrets-off-the-file-system.md)), and `bedrock`. The demo stack runs the chat Lambda with
+  `AI_PROVIDER=claude-api` and `AI_MODEL=claude-haiku-5-5` (synthesized, not yet deployed), and grants Bedrock only
+  when `bedrockEnabled` is set, so a Bedrock turn on AWS needs that flag and `AI_PROVIDER=bedrock`
+  ([0068](../adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md),
+  [0076](../adr/0076-one-model-client-with-ollama-and-bedrock-adapters.md)). Its database passwords and context key
+  also come from Secrets Manager, by name, on AWS.
 
 ## Tables in a tenant database
 
@@ -247,8 +257,10 @@ flowchart TD
   iam["platform-shared-iam-data"]
   pg["platform-shared-postgres"]
   dc["runtime-agnostic-shared-data-contracts"]
-  ollama["ollama-lib"]
-  bedrock["platform-shared-bedrock"]
+  ai["platform-shared-ai"]
+  providers["platform-shared-ai-providers"]
+  models["runtime-agnostic-shared-ai-models"]
+  secrets["platform-shared-secrets"]
   mc["runtime-agnostic-shared-model-contracts"]
   schema["tools-schema"]
 
@@ -257,8 +269,9 @@ flowchart TD
   chat --> iam
   chat --> pg
   chat --> dc
-  chat --> ollama
-  chat --> bedrock
+  chat --> ai
+  chat --> providers
+  chat --> secrets
   chat --> mc
   mcp --> fin
   mcp --> iam
@@ -280,16 +293,18 @@ flowchart TD
   fin --> dc
   iam --> pg
   iam --> dc
-  ollama --> mc
-  bedrock --> mc
+  ai --> mc
+  providers --> mc
+  providers --> models
   schema -. "generates migrations + ERD (schema sync)" .-> fin
   schema -. "generates migrations + ERD" .-> iam
   schema -. "generates migrations + ERD" .-> chatdata
 ```
 
 Every dependency between the projects drawn, as `pnpm nx graph` lists it; logging, tracing, telemetry, the chat and
-telemetry contracts and the tools projects other than `tools-schema` are left out. The two model adapters,
-`ollama-lib` and `platform-shared-bedrock`, implement `ModelClient` from `runtime-agnostic-shared-model-contracts`.
+telemetry contracts, the settings reader, the secret contracts and the tools projects other than `tools-schema` are
+left out. The provider adapters in `platform-shared-ai-providers` implement `ModelClient` from
+`runtime-agnostic-shared-model-contracts`, each for the model modules in `runtime-agnostic-shared-ai-models` it serves.
 
 Each service holds only the logins it needs: the migration job the migrator ([0040](../adr/0040-migration-job.md)),
 the audit app the audit reader ([0038](../adr/0038-roles-and-row-level-security.md)), and, from spec 012, the chat app
@@ -399,13 +414,16 @@ erDiagram
 - **Agent loop, MCP (Model Context Protocol), A2UI, presentation plan, tool call, signed internal context, tenant,
   login, group role, change table and change event, soft delete, RLS, migration, migration job,
   schema-sync, trace, trace ID, span, ADR, unit of work, orchestrator, published action, turn event, shape-only
-  reply, `ModelClient`, Converse API, Amazon Bedrock, fake-ollama, append-only table:** see
+  reply, `ModelClient`, Converse API, Amazon Bedrock, fake-ollama, append-only table, AI library, provider adapter,
+  model module, secret source, Bitwarden / `bws`, capstone-tooling / capstone-local, AWS Secrets Manager:** see
   [docs/glossary.md](../glossary.md).
-- **`MODEL_PROVIDER`:** the chat service setting that picks the model adapter: `ollama` (the default), `fake` (the
-  Ollama adapter against a stand-in) or `bedrock`.
-- **Claude Haiku 5.5:** the Anthropic model the chat service calls on Bedrock.
+- **`AI_PROVIDER`, `AI_MODEL`:** the chat service settings that pick the provider (`ollama`, `bedrock`,
+  `claude-api`) and then one of the models it lists; see [ADR 0088](../adr/0088-ai-library-providers-and-models.md).
+- **Claude Haiku 5.5:** the Anthropic model the chat service calls on the Claude API, and on Bedrock once its quotas
+  allow.
+- **Claude API:** Anthropic's own Messages API, the demo's model provider, on AWS too.
 - **`bedrockEnabled`:** the CDK context flag (`-c bedrockEnabled=true`) that grants the chat function Bedrock; off by
-  default.
+  default. It does not change the provider: the chat function still runs `AI_PROVIDER=claude-api`.
 - **Agent host:** the service that runs the agent loop and offers the model its tools (`platform-chat-app`).
 - **Model path, user path:** the two ways a request reaches the data: the model's read-only tool calls, and the
   user's own commands, the only writes.

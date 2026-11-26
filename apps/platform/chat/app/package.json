@@ -15,25 +15,35 @@
     "build": "build node"
   },
   "nx": {
-    "tags": ["scope:chat", "type:app", "runtime:node"],
+    "tags": [
+      "scope:chat",
+      "type:app",
+      "runtime:node"
+    ],
     "targets": {
-      "evals-live": { "cache": false }
+      "evals-live": {
+        "cache": false
+      }
     }
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "catalog:",
-    "ollama-lib": "workspace:*",
-    "platform-shared-bedrock": "workspace:*",
+    "aws-jwt-verify": "catalog:",
+    "platform-shared-ai": "workspace:*",
+    "platform-shared-ai-providers": "workspace:*",
     "platform-shared-chat-data": "workspace:*",
     "platform-shared-fin-data": "workspace:*",
     "platform-shared-iam-data": "workspace:*",
     "platform-shared-logging": "workspace:*",
     "platform-shared-postgres": "workspace:*",
+    "platform-shared-secrets": "workspace:*",
     "platform-shared-telemetry": "workspace:*",
     "platform-shared-tracing": "workspace:*",
     "runtime-agnostic-chat-contracts": "workspace:*",
+    "runtime-agnostic-shared-config": "workspace:*",
     "runtime-agnostic-shared-data-contracts": "workspace:*",
     "runtime-agnostic-shared-model-contracts": "workspace:*",
+    "runtime-agnostic-shared-secret-contracts": "workspace:*",
     "runtime-agnostic-shared-telemetry-contracts": "workspace:*",
     "zod": "catalog:"
   },

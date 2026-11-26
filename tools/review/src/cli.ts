@@ -2,14 +2,17 @@ import { parseArgs } from 'node:util';
 import { consultRun, MAX_ROUNDS } from './consult-run.ts';
 import { CONSULT_SEATS } from './consult-seats.ts';
 import { critiqueRun, critiqueSkip, critiqueVerify } from './critique.ts';
+import { runBws, type BwsRun } from 'tools-secrets';
 import { postRequest, runProcess, type Poster, type Runner } from './exec.ts';
 import { prCheck, prFindings, prSkip } from './pr.ts';
 
 export type Io = {
   cwd: string;
-  // The parent environment, for git and gh, and for the reviewers' key-file settings.
+  // The parent environment, for git and gh, and for the Bitwarden tooling project's settings.
   env: NodeJS.ProcessEnv;
   run: Runner;
+  // bws, which reads the reviewers' keys from the tooling project (tools-secrets, ADR 0089).
+  bws: BwsRun;
   // The critique's requests to the reviewers' APIs.
   post: Poster;
   now: () => Date;
@@ -149,6 +152,7 @@ export async function main(): Promise<void> {
     cwd: process.cwd(),
     env: process.env,
     run: runProcess,
+    bws: runBws,
     post: postRequest,
     now: () => new Date(),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),

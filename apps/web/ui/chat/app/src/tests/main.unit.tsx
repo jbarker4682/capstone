@@ -43,6 +43,21 @@ describe('chat-app', () => {
     }
   });
 
+  it("hands the host's onUnauthorized to the page, which calls it when the chat API answers 401", async () => {
+    vi.stubGlobal('fetch', async () => new Response(JSON.stringify({ error: 'unauthorized' }), { status: 401, headers: { 'content-type': 'application/json' } }));
+    const onUnauthorized = vi.fn();
+    const container = document.createElement('div');
+    document.body.append(container);
+    try {
+      mount(container, { ...props({ apiUrl: '/api/chat' }), onUnauthorized });
+      await vi.waitFor(() => expect(onUnauthorized).toHaveBeenCalled());
+    } finally {
+      unmount(container);
+      container.remove();
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('reports a missing or invalid apiUrl to the host and renders nothing', () => {
     const container = document.createElement('div');
     const onError = vi.fn();

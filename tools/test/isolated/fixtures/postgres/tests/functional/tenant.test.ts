@@ -1,5 +1,3 @@
-import { existsSync, readFileSync } from 'node:fs';
-import { dirname } from 'node:path';
 import { Client } from 'pg';
 import { createTestTenant, type TenantBootstrap, type TenantLogin, type TenantRoleNames } from '../../../../src/postgres/index.ts';
 
@@ -45,10 +43,10 @@ const bootstrap: TenantBootstrap = async (admin, { tenant, groups, logins }) => 
 };
 
 function connectAs(login: TenantLogin, text: string): Promise<unknown[]> {
-  return run(login.url, text, readFileSync(login.passwordFile, 'utf8'));
+  return run(login.url, text, login.password);
 }
 
-test('each login connects with its password file and a URL that holds no password; drop removes the tenant', async () => {
+test('each login connects with its password and a URL that holds no password; drop removes the tenant', async () => {
   const tenant = await createTestTenant({ groups: GROUPS, bootstrap, names });
   expect(Object.keys(tenant.logins).sort()).toEqual([...names.loginBases(GROUPS)].sort());
   for (const [base, login] of Object.entries(tenant.logins)) {
@@ -60,8 +58,6 @@ test('each login connects with its password file and a URL that holds no passwor
 
   const reader = tenant.logins[READER];
   if (!reader) throw new Error('the reader login is missing');
-  const readerPassword = readFileSync(reader.passwordFile, 'utf8');
   await tenant.drop();
-  await expect(run(reader.url, 'SELECT 1', readerPassword)).rejects.toThrow();
-  expect(existsSync(dirname(reader.passwordFile))).toBe(false);
+  await expect(run(reader.url, 'SELECT 1', reader.password)).rejects.toThrow();
 });

@@ -1,23 +1,31 @@
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createAi, selectAi, type Ai, type AiChoice } from 'platform-shared-ai';
+import { providers } from 'platform-shared-ai-providers';
 import { CHAT_WRITER, chatDomain } from 'platform-shared-chat-data';
 import { changesSince, FIN_READER, finDatasets, finDomain, recordHistory } from 'platform-shared-fin-data';
 import { readContextSecret } from 'platform-shared-iam-data';
 import { createLogger, type Logger } from 'platform-shared-logging';
-import { baseOfGroup, createDatabase, materializeSsmFiles, orchestratorBase, tenantLoginUrl, type Database } from 'platform-shared-postgres';
+import { baseOfGroup, lazyDatabase, orchestratorBase, tenantLoginUrl, type Database, type LazyDatabase } from 'platform-shared-postgres';
+import { readSecretSource } from 'platform-shared-secrets';
 import { relayedSpan, relayResource, sigv4Fetch, startTracing, type SignedFetch, type Tracing } from 'platform-shared-telemetry';
+import type { Env } from 'runtime-agnostic-shared-config';
+import type { SecretSource } from 'runtime-agnostic-shared-secret-contracts';
 import { actionsRoute } from './api/actions.ts';
 import { conversationsRoutes } from './api/conversations.ts';
 import { historyRoute } from './api/history.ts';
-import { ownerFromSetting } from './api/owner.ts';
+import { meRoute } from './api/me.ts';
 import { createRateLimiter, rateLimited, type RateLimiter } from './api/rate-limit.ts';
 import { refreshRoute } from './api/refresh.ts';
 import { tracesRoute } from './api/traces.ts';
-import { turnsRoute } from './api/turns.ts';
+import { turnsRoute, type DataSigning } from './api/turns.ts';
 import { createMcpDataTools } from './agent/data-tools.ts';
 import { readAppVersion } from './app-version.ts';
-import { readConfig, type AppConfig, type Env } from './config.ts';
-import { createModel, type Model } from './model.ts';
+import type { AuthInputs, AuthOption, AuthStrategy } from './auth/auth-strategy.ts';
+import { cognitoAuth } from './auth/cognito/cognito-auth.ts';
+import { localAuth } from './auth/local/local-auth.ts';
+import { selectAuth } from './auth/select-auth.ts';
+import { readConfig, type AppConfig } from './config.ts';
 import { publishedActions } from './published-actions.ts';
 import { createAppServer, DEFAULT_ROUTES, shutdown } from './server.ts';
 
@@ -35,31 +43,57 @@ export const SERVICE_NAME = 'platform-chat-app';
 // Relayed browser spans are named after the browser app, so X-Ray shows them as their own service
 const BROWSER = relayResource('capstone-browser');
 
+/** The checked provider and model choice, and the secret source its provider and the pools read from. */
+interface AiWiring {
+  readonly choice: AiChoice;
+  readonly secrets: SecretSource;
+}
+
+/**
+ * The sign-in options, by `AUTH_MODE` value: the one place they are named (Principle VII, ADR 0081). The demo stack
+ * picks `cognito`; local runs, the functional harnesses and the e2e servers pick `local`.
+ */
+export const AUTH_OPTIONS = { cognito: cognitoAuth, local: localAuth } satisfies Readonly<Record<string, AuthOption>>;
+
+/** A tenant login's pool, made on first use, with its password from the secret source (ADR 0089). */
+function poolOf(config: AppConfig, secrets: SecretSource) {
+  return (login: string, passwordSecret: string, readOnly = false): LazyDatabase =>
+    lazyDatabase(async () => ({ url: tenantLoginUrl(config.databaseUrl, login), password: await secrets.get(passwordSecret), readOnly }));
+}
+
 // The pools, the secret, and the model are made on first use: start checks only the settings, so the service runs (and
-// answers /health and /traces) where none of them is reachable yet, as the e2e and smoke starters run it until they
-// get real secrets (T033). Each pool connects as its own tenant login, named from DATABASE_URL's database.
+// answers /health and /traces) where none of them is reachable yet (T033). Each pool connects as its own tenant login,
+// named from DATABASE_URL's database, with the password the secret source holds for it (ADR 0089).
 // This is the composition point: the only module that names a domain. It hands the routes the domain's datasets, the
-// actions they publish and its readers, so the rest of the service works on any datasets (#222)
-function chatRoutes(config: AppConfig, logger: Logger, appVersion: string, limit: () => RateLimiter, dataMcpFetch: SignedFetch | undefined) {
-  let chatApp: Database | undefined;
-  let orchestrator: Database | undefined;
-  let finReader: Database | undefined;
-  let model: Model | undefined;
+// actions they publish and its readers, so the rest of the service works on any datasets (#222). The model provider
+// is chosen by AI_PROVIDER and AI_MODEL from the provider registry, so no provider is named here (ADR 0088). `reader`
+// is the fin reader's pool, which the sign-in lookup shares
+function chatRoutes(
+  config: AppConfig,
+  ai: AiWiring,
+  reader: () => Promise<Database>,
+  logger: Logger,
+  appVersion: string,
+  limit: () => RateLimiter,
+  dataMcpFetch: SignedFetch | undefined,
+) {
+  let model: Ai | undefined;
   let secret: Promise<Uint8Array> | undefined;
   const contextSecret = (): Promise<Uint8Array> => {
-    // A failed read is not kept, so the next request tries the file again
-    secret ??= readContextSecret(config.internalContextSecretFile).catch((error: unknown) => {
+    // A failed read is not kept, so the next request tries the secret source again
+    secret ??= readContextSecret(ai.secrets, config.contextSecret).catch((error: unknown) => {
       secret = undefined;
       throw error;
     });
     return secret;
   };
-  const database = () =>
-    (chatApp ??= createDatabase({ url: tenantLoginUrl(config.databaseUrl, baseOfGroup(CHAT_WRITER)), passwordFile: config.chatAppPasswordFile }));
-  // Read-only like the MCP server's pool of the same login: it reads change events, never writes
-  const reader = () =>
-    (finReader ??= createDatabase({ url: tenantLoginUrl(config.databaseUrl, baseOfGroup(FIN_READER)), passwordFile: config.finReaderPasswordFile, readOnly: true }));
-  const dataTools = async (signing: { readonly userId: string; readonly traceparent: string }, signal?: AbortSignal) =>
+  const pool = poolOf(config, ai.secrets);
+  const chatApp = pool(baseOfGroup(CHAT_WRITER), config.chatAppPasswordSecret);
+  // The one login that may switch to both the fin and the chat writer group, for a submit's unit of work (ADR 0070)
+  const orchestrator = pool(orchestratorBase([chatDomain.name, finDomain.name]), config.chatFinOrchestratorPasswordSecret);
+  const database = () => chatApp.get();
+  // The user and role signed into each data service call are the server-resolved caller's (spec 014 FR-011)
+  const dataTools = async (signing: DataSigning, signal?: AbortSignal) =>
     createMcpDataTools(config.dataMcpUrl, { ...signing, secret: await contextSecret(), ...(dataMcpFetch !== undefined && { fetch: dataMcpFetch }) }, signal);
   // The same object describe_datasets returns, so every check agrees with what the model was offered
   const surface = { currency: config.currency, timeZone: config.timeZone, datasets: finDatasets, actions: publishedActions(finDatasets) };
@@ -72,7 +106,7 @@ function chatRoutes(config: AppConfig, logger: Logger, appVersion: string, limit
     rateLimited(
       turnsRoute({
         database,
-        model: () => (model ??= createModel(config.model)),
+        model: () => (model ??= createAi(ai.choice, { secrets: ai.secrets, timeoutMs: config.modelTimeoutMs })),
         dataTools,
         appVersion,
         promptMaxLength: config.promptMaxLength,
@@ -86,12 +120,7 @@ function chatRoutes(config: AppConfig, logger: Logger, appVersion: string, limit
     rateLimited(
       actionsRoute({
         database,
-        // The one login that may switch to both the fin and the chat writer group, for a submit's unit of work (ADR 0070)
-        orchestrator: () =>
-          (orchestrator ??= createDatabase({
-            url: tenantLoginUrl(config.databaseUrl, orchestratorBase([chatDomain.name, finDomain.name])),
-            passwordFile: config.chatFinOrchestratorPasswordFile,
-          })),
+        orchestrator: () => orchestrator.get(),
         dataTools,
         appVersion,
         surface,
@@ -102,13 +131,32 @@ function chatRoutes(config: AppConfig, logger: Logger, appVersion: string, limit
   ];
 }
 
-function serve(config: AppConfig, logger: Logger, tracing: Tracing, appVersion: string, dataMcpFetch: SignedFetch | undefined): void {
+/** Every checked setting, ready to start the service. */
+export interface Settings {
+  readonly config: AppConfig;
+  readonly ai: AiWiring;
+  /** The sign-in option `AUTH_MODE` picked, built once the logger and the pools exist. */
+  readonly auth: (inputs: AuthInputs) => AuthStrategy;
+}
+
+function serve({ config, ai, auth: buildAuth }: Settings, logger: Logger, tracing: Tracing, appVersion: string, dataMcpFetch: SignedFetch | undefined): void {
   const limit = (): RateLimiter => createRateLimiter({ capacity: config.rateLimitBurst, refillPerSecond: config.rateLimitPerMinute / 60 });
   const traces = rateLimited(tracesRoute({ relay: (spans) => tracing.exportSpans(spans.map((span) => relayedSpan(span, BROWSER))) }), limit());
+  // Read-only like the MCP server's pool of the same login: it reads change events and the sign-in lookup, never writes
+  const finReader = poolOf(config, ai.secrets)(baseOfGroup(FIN_READER), config.finReaderPasswordSecret, true);
+  const reader = () => finReader.get();
+  const auth = buildAuth({ people: reader, logger });
   const server = createAppServer({
     logger,
-    ownerOf: ownerFromSetting(config.ownerId),
-    routes: [...DEFAULT_ROUTES, traces, ...chatRoutes(config, logger, appVersion, limit, dataMcpFetch)],
+    resolveCaller: (request) => auth.resolve(request),
+    routes: [
+      ...DEFAULT_ROUTES,
+      traces,
+      // The sign-in option's session routes, each on its own bucket shared by all anonymous callers (Phase 3 D6)
+      ...auth.routes.map((route) => rateLimited(route, limit())),
+      meRoute(),
+      ...chatRoutes(config, ai, reader, logger, appVersion, limit, dataMcpFetch),
+    ],
     flush: () => tracing.forceFlush(),
   });
   let stopping = false;
@@ -127,6 +175,26 @@ function serve(config: AppConfig, logger: Logger, tracing: Tracing, appVersion: 
   server.listen(config.port, () => logger.info('listening', { port: config.port }));
 }
 
+/**
+ * The service's settings, the secret source, the AI choice and the sign-in option, with every error from the four at
+ * once (FR-012a).
+ */
+export function readSettings(env: Env): Settings | { errors: string[] } {
+  const result = readConfig(env);
+  const secrets = readSecretSource(env);
+  const ai = selectAi(env, providers);
+  const auth = selectAuth(env, AUTH_OPTIONS);
+  if (result.ok && 'source' in secrets && 'choice' in ai && auth.ok) return { config: result.config, ai: { choice: ai.choice, secrets: secrets.source }, auth: auth.build };
+  return {
+    errors: [
+      ...(result.ok ? [] : result.errors),
+      ...('errors' in secrets ? secrets.errors : []),
+      ...('errors' in ai ? ai.errors : []),
+      ...(auth.ok ? [] : auth.errors),
+    ],
+  };
+}
+
 function exitWith(errors: readonly string[]): never {
   for (const error of errors) console.error(error);
   process.exit(1);
@@ -137,20 +205,14 @@ export async function main(args: readonly string[], env: Env): Promise<void> {
     console.error(USAGE);
     process.exit(1);
   }
-  // On AWS the password and context secret files come from SSM before anything reads them, so they exist before the
-  // web adapter's readiness check passes; unset locally, where the files are already there (Phase 7 plan P5 step 4)
-  try {
-    await materializeSsmFiles({ env });
-  } catch (error) {
-    exitWith([error instanceof Error ? error.message : String(error)]);
-  }
   // Nothing runs until the settings are valid (spec 009 data model "Platform app lifecycle")
-  const result = readConfig(env);
-  if (!result.ok) exitWith(result.errors);
+  const result = readSettings(env);
+  if ('errors' in result) exitWith(result.errors);
+  const { config } = result;
   // The data service's AWS_IAM Function URL takes SigV4 for the lambda service, in the Region Lambda gives this function
   const region = env['AWS_REGION'];
-  if (result.config.dataMcpAuth === 'aws_iam' && (region === undefined || region === '')) exitWith(['AWS_REGION is required when DATA_MCP_AUTH is aws_iam']);
-  const dataMcpFetch = result.config.dataMcpAuth === 'aws_iam' && region !== undefined ? sigv4Fetch({ service: 'lambda', region }) : undefined;
+  if (config.dataMcpAuth === 'aws_iam' && (region === undefined || region === '')) exitWith(['AWS_REGION is required when DATA_MCP_AUTH is aws_iam']);
+  const dataMcpFetch = config.dataMcpAuth === 'aws_iam' && region !== undefined ? sigv4Fetch({ service: 'lambda', region }) : undefined;
   let tracing: Tracing;
   let appVersion: string;
   try {
@@ -159,5 +221,5 @@ export async function main(args: readonly string[], env: Env): Promise<void> {
   } catch (error) {
     exitWith([error instanceof Error ? error.message : String(error)]);
   }
-  serve(result.config, createLogger({ name: SERVICE_NAME, level: result.config.logLevel }), tracing, appVersion, dataMcpFetch);
+  serve(result, createLogger({ name: SERVICE_NAME, level: config.logLevel }), tracing, appVersion, dataMcpFetch);
 }

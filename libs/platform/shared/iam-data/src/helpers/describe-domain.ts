@@ -1,7 +1,7 @@
 import { is } from 'drizzle-orm';
 import { PgTable } from 'drizzle-orm/pg-core';
 import { groupName, orchestratorBase } from 'platform-shared-postgres';
-import type { Domain } from './domain.ts';
+import type { Domain, RoleAccess } from './domain.ts';
 import { rolesWhere, type Privilege } from './grants.ts';
 import { helperObjects } from './helper-sql.ts';
 import { isChangeTable } from './history.ts';
@@ -18,6 +18,8 @@ export interface DomainDescriptor {
   readonly writeGroups: readonly string[];
   readonly userDataTables: readonly string[];
   readonly matchedColumns: readonly { readonly table: string; readonly columns: readonly string[] }[];
+  /** By role key, what each role may do in the domain, as its `domain()` call declares (ADR 0090). */
+  readonly access: ReadonlyMap<string, RoleAccess>;
 }
 
 /** One orchestrator group for a set of domains: its base, its name, and the write groups it may switch to. */
@@ -64,6 +66,7 @@ export function describeDomain(
     writeGroups,
     userDataTables,
     matchedColumns: matchedColumns(ownTables),
+    access: domain.access,
   };
 }
 

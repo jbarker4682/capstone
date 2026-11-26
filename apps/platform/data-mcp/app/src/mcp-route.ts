@@ -1,6 +1,7 @@
 import type { IncomingHttpHeaders, IncomingMessage } from 'node:http';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
+import type { ResolvedAccess } from 'platform-shared-fin-data';
 import { InternalContextError, verifyInternalContext, type ReplayCache } from 'platform-shared-iam-data';
 import type { Logger } from 'platform-shared-logging';
 import type { Database } from 'platform-shared-postgres';
@@ -20,8 +21,13 @@ export interface McpRouteOptions {
    */
   readonly secrets: () => Promise<readonly Uint8Array[]>;
   /** The read-only `fin_rdr_lgn` pool, created on first use. */
-  readonly database: () => Database;
+  readonly database: () => Promise<Database>;
   readonly replayCache: ReplayCache;
+  /**
+   * What a signed role may do in the data this service reads; undefined for a role with no access there. Handed in by
+   * the composition module, so this route names no role (ADR 0090).
+   */
+  readonly roleAccess: (role: string) => ResolvedAccess | undefined;
   readonly appVersion: string;
   readonly tableRowLimit: number;
   readonly logger: Logger;
@@ -66,12 +72,13 @@ function parseJson(body: Buffer): { ok: true; value: unknown } | { ok: false } {
 
 /**
  * `POST /mcp`: stateless Streamable HTTP (spec 012 contracts/mcp-server.md). The signed internal context is checked
- * first, so a missing, forged, expired, or replayed one never reaches a tool or the database; then each request gets
+ * first, so a missing, forged, expired, or replayed one never reaches a tool or the database, and then its role, so a
+ * role with no access gets 403 `unknown_role` (spec 014); then each request gets
  * its own server, whose tools read for the user that context names. `GET` and `DELETE` (the session stream and
  * session end) get 405: the server keeps no session.
  */
 export function mcpRoute(options: McpRouteOptions): Handler {
-  const { secrets, database, replayCache, appVersion, tableRowLimit, logger, now = Date.now } = options;
+  const { secrets, database, replayCache, roleAccess, appVersion, tableRowLimit, logger, now = Date.now } = options;
   return async (request, response) => {
     if (request.method !== 'POST') {
       response.setHeader('allow', 'POST');
@@ -83,7 +90,7 @@ export function mcpRoute(options: McpRouteOptions): Handler {
       sendJson(response, 413, { error: 'payload too large' });
       return;
     }
-    let signed: { userId: string; traceparent: string };
+    let signed: { userId: string; role: string; traceparent: string };
     try {
       signed = verifyInternalContext(request.headers, { method: 'POST', path: MCP_PATH, body }, { secrets: await secrets(), replayCache, now: now() });
     } catch (error) {
@@ -93,13 +100,20 @@ export function mcpRoute(options: McpRouteOptions): Handler {
       sendJson(response, error.status, { error: error.reason });
       return;
     }
+    // The signed traceparent, not the raw header, which anyone could set: the reads join the caller's turn
+    const traceId = signed.traceparent.split('-')[1] ?? '';
+    // A role row is not access: a role with none here (a system role, say) is refused before any tool or database use.
+    // The role itself is not logged; the trace id finds the turn that signed it
+    if (roleAccess(signed.role) === undefined) {
+      logger.warn('internal context refused', { reason: 'unknown_role', traceId });
+      sendJson(response, 403, { error: 'unknown_role' });
+      return;
+    }
     const message = parseJson(body);
     if (!message.ok) {
       sendJson(response, 400, { error: 'invalid_input' });
       return;
     }
-    // The signed traceparent, not the raw header, which anyone could set: the reads join the caller's turn
-    const traceId = signed.traceparent.split('-')[1] ?? '';
     await inSpan('mcp.request', { parent: { traceparent: signed.traceparent }, attributes: { 'app.id': APP_ID } }, async () => {
       const server = new McpServer({ name: APP_ID, version: appVersion });
       registerDataTools(server, { database, userId: signed.userId, traceId, appVersion, tableRowLimit, logger });

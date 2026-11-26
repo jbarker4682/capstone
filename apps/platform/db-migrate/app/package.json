@@ -21,15 +21,51 @@
     "db-recreate": "sh dev/db.sh recreate"
   },
   "nx": {
-    "tags": ["scope:db-migrate", "type:app", "runtime:node"],
+    "tags": [
+      "scope:db-migrate",
+      "type:app",
+      "runtime:node"
+    ],
     "targets": {
-      "db-up": { "cache": false, "dependsOn": ["build"] },
-      "db-install": { "cache": false, "dependsOn": ["build"] },
-      "db-seed": { "cache": false, "dependsOn": ["build"] },
-      "db-reset": { "cache": false, "dependsOn": ["build"] },
-      "db-down": { "cache": false },
-      "db-quickstart": { "cache": false, "dependsOn": ["build"] },
-      "db-recreate": { "cache": false, "dependsOn": ["build"] }
+      "db-up": {
+        "cache": false,
+        "dependsOn": [
+          "build"
+        ]
+      },
+      "db-install": {
+        "cache": false,
+        "dependsOn": [
+          "build"
+        ]
+      },
+      "db-seed": {
+        "cache": false,
+        "dependsOn": [
+          "build"
+        ]
+      },
+      "db-reset": {
+        "cache": false,
+        "dependsOn": [
+          "build"
+        ]
+      },
+      "db-down": {
+        "cache": false
+      },
+      "db-quickstart": {
+        "cache": false,
+        "dependsOn": [
+          "build"
+        ]
+      },
+      "db-recreate": {
+        "cache": false,
+        "dependsOn": [
+          "build"
+        ]
+      }
     }
   },
   "dependencies": {
@@ -38,8 +74,11 @@
     "platform-shared-iam-data": "workspace:*",
     "platform-shared-logging": "workspace:*",
     "platform-shared-postgres": "workspace:*",
+    "platform-shared-secrets": "workspace:*",
     "platform-shared-telemetry": "workspace:*",
-    "platform-shared-tracing": "workspace:*"
+    "platform-shared-tracing": "workspace:*",
+    "runtime-agnostic-shared-config": "workspace:*",
+    "runtime-agnostic-shared-secret-contracts": "workspace:*"
   },
   "devDependencies": {
     "tools-build": "workspace:*",

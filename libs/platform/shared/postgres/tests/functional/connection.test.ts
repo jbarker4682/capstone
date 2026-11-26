@@ -1,6 +1,3 @@
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { createTestDatabase, type TestDatabase } from 'tools-test-isolated/postgres';
 import {
   createDatabase,
@@ -103,23 +100,16 @@ test('a query error message does not contain the password', async () => {
   expect(String(error)).not.toContain(password);
 });
 
-test('a password file connects with a url that holds no password, and errors never show it', async () => {
-  const folder = await mkdtemp(join(tmpdir(), 'password-file-'));
-  try {
-    const url = new URL(testDatabase.url);
-    const password = decodeURIComponent(url.password);
-    url.password = '';
-    const passwordFile = join(folder, 'password');
-    await writeFile(passwordFile, `${password}\n`, { mode: 0o600 });
-    const db = createDatabase({ url: url.href, passwordFile });
-    expect(await db.query(sql`SELECT 1 AS value`, parseValue)).toEqual([1]);
-    const error = await rejectionOf(db.execute(sql`SELEC 1`));
-    expect(error).toBeInstanceOf(DatabaseQueryError);
-    expect(String(error)).not.toContain(password);
-    await db.close();
-  } finally {
-    await rm(folder, { recursive: true, force: true });
-  }
+test('a password connects with a url that holds no password, and errors never show it', async () => {
+  const url = new URL(testDatabase.url);
+  const password = decodeURIComponent(url.password);
+  url.password = '';
+  const db = createDatabase({ url: url.href, password });
+  expect(await db.query(sql`SELECT 1 AS value`, parseValue)).toEqual([1]);
+  const error = await rejectionOf(db.execute(sql`SELEC 1`));
+  expect(error).toBeInstanceOf(DatabaseQueryError);
+  expect(String(error)).not.toContain(password);
+  await db.close();
 });
 
 test('a read-only pool reads but refuses a write, inside a transaction too', async () => {

@@ -194,7 +194,7 @@ async function attempt<T>(io: Io, ask: Ask<T>, request: { key: string; body: str
 // retry. Every attempt sends the same request.
 export async function askReviewer<T>(io: Io, root: string, ask: Ask<T>): Promise<Answer<T>> {
   const { reviewer } = ask;
-  const read = readApiKey(reviewer, io.env);
+  const read = await readApiKey(reviewer, io);
   if (!read.ok) {
     io.err(`${reviewer.name}: ${read.problem}`);
     return { reviewer, attempts: [], ok: false, problem: read.problem };

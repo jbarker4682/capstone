@@ -2,7 +2,9 @@
 
 - Status: Accepted; amended by [0070](0070-unit-of-work-orchestrator.md) (item 4's parameters are named after each
   login: chat reads `demo/{chat_wrtr_lgn,fin_rdr_lgn,chat_fin_orc_lgn}`, the orchestrator login in place of the fin
-  writer's, and data-mcp `demo/fin_rdr_lgn`)
+  writer's, and data-mcp `demo/fin_rdr_lgn`); items 4 and 5 amended by [0089](0089-secrets-off-the-file-system.md)
+  (each secret is an AWS Secrets Manager secret its function may read by name; the two context keys are generated
+  by Secrets Manager)
 - Date: 2026-11-15
 - Source: spec 012 Phase 7 (issue #221), task T032a; plan
   [phase-7-plan/01-claude.md](../../specs/012-agent-chat-mcp/reviews/phase-7-plan/01-claude.md) P5, Q10-Q12, agreed in

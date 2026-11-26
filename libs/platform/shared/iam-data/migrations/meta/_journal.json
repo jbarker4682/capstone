@@ -29,6 +29,27 @@
       "when": 1795003796679,
       "tag": "0003_update_iam_apps_and_user_profiles_and_users_tables_helpers",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1795585811710,
+      "tag": "0004_update_iam_roles_and_titles_and_user_profiles_tables",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1795585840206,
+      "tag": "0005_seed_persona_users_and_profiles",
+      "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1795585848134,
+      "tag": "0006_alter_login_and_role_id_and_title_id_columns_in_iam_user_profiles_table",
+      "breakpoints": true
     }
   ]
 }

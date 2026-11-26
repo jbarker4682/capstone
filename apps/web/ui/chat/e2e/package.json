@@ -8,18 +8,31 @@
     "lint": "eslint .",
     "typecheck-e2e": "tsc -p tsconfig.json --pretty false",
     "e2e-deploy": "e2e-deploy",
-    "e2e": "with-postgres --url-env ADMIN_DATABASE_URL --secrets-dir-env SECRETS_DIR --secret e2e/internal_context --setup 'node ../../../../../dist/apps/platform/db-migrate/app/main.js secrets-init --tenant e2e' --setup 'env TENANT=e2e node ../../../../../dist/apps/platform/db-migrate/app/main.js install' --setup 'env TENANT=e2e node ../../../../../dist/apps/platform/db-migrate/app/main.js seed' -- playwright test",
-    "e2e-real": "with-postgres --url-env ADMIN_DATABASE_URL --secrets-dir-env SECRETS_DIR --secret e2e/internal_context --setup 'node ../../../../../dist/apps/platform/db-migrate/app/main.js secrets-init --tenant e2e' --setup 'env TENANT=e2e node ../../../../../dist/apps/platform/db-migrate/app/main.js install' --setup 'env TENANT=e2e node ../../../../../dist/apps/platform/db-migrate/app/main.js seed' -- playwright test --config playwright.real.config.ts"
+    "e2e": "with-postgres --url-env ADMIN_DATABASE_URL --admin-password-env POSTGRES_ADMIN_PASSWORD --secret-env LOCAL_DB_MIGRATOR_PASSWORD --secret-env LOCAL_AUDIT_READER_PASSWORD --secret-env LOCAL_CHAT_WRITER_PASSWORD --secret-env LOCAL_FIN_READER_PASSWORD --secret-env LOCAL_FIN_WRITER_PASSWORD --secret-env LOCAL_CHAT_FIN_ORCHESTRATOR_PASSWORD --secret-env INTERNAL_CONTEXT_SECRET_CURRENT --setup 'env TENANT=e2e node ../../../../../dist/apps/platform/db-migrate/app/main.js install' --setup 'env TENANT=e2e node ../../../../../dist/apps/platform/db-migrate/app/main.js seed' -- playwright test",
+    "e2e-real": "with-postgres --url-env ADMIN_DATABASE_URL --admin-password-env POSTGRES_ADMIN_PASSWORD --secret-env LOCAL_DB_MIGRATOR_PASSWORD --secret-env LOCAL_AUDIT_READER_PASSWORD --secret-env LOCAL_CHAT_WRITER_PASSWORD --secret-env LOCAL_FIN_READER_PASSWORD --secret-env LOCAL_FIN_WRITER_PASSWORD --secret-env LOCAL_CHAT_FIN_ORCHESTRATOR_PASSWORD --secret-env INTERNAL_CONTEXT_SECRET_CURRENT --setup 'env TENANT=e2e node ../../../../../dist/apps/platform/db-migrate/app/main.js install' --setup 'env TENANT=e2e node ../../../../../dist/apps/platform/db-migrate/app/main.js seed' -- playwright test --config playwright.real.config.ts"
   },
   "nx": {
-    "tags": ["scope:chat", "type:e2e", "runtime:node"],
-    "implicitDependencies": ["chat-app", "host-app", "platform-chat-app", "platform-data-mcp-app", "platform-db-migrate-app"],
+    "tags": [
+      "scope:chat",
+      "type:e2e",
+      "runtime:node"
+    ],
+    "implicitDependencies": [
+      "chat-app",
+      "host-app",
+      "platform-chat-app",
+      "platform-data-mcp-app",
+      "platform-db-migrate-app"
+    ],
     "targets": {
       "e2e-deploy": {
         "cache": false,
         "dependsOn": [
           {
-            "projects": ["chat-app", "host-app"],
+            "projects": [
+              "chat-app",
+              "host-app"
+            ],
             "target": "build"
           }
         ]
@@ -29,7 +42,11 @@
           "typecheck-e2e",
           "e2e-deploy",
           {
-            "projects": ["platform-chat-app", "platform-data-mcp-app", "platform-db-migrate-app"],
+            "projects": [
+              "platform-chat-app",
+              "platform-data-mcp-app",
+              "platform-db-migrate-app"
+            ],
             "target": "build"
           }
         ]
@@ -40,7 +57,11 @@
           "typecheck-e2e",
           "e2e-deploy",
           {
-            "projects": ["platform-chat-app", "platform-data-mcp-app", "platform-db-migrate-app"],
+            "projects": [
+              "platform-chat-app",
+              "platform-data-mcp-app",
+              "platform-db-migrate-app"
+            ],
             "target": "build"
           }
         ]

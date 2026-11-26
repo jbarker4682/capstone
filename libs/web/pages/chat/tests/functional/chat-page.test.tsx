@@ -585,6 +585,65 @@ describe(`ChatPage (seed ${SEED})`, () => {
     await expect.element(grid(screen, answer)).toBeVisible();
     await expect.element(screen.getByRole('group', { name: `${answer.table.component.title}: selected row`, exact: true })).not.toBeInTheDocument();
   });
+
+  // Spec 014 T010: the session cookie goes with every chat API call, and a 401 reaches the host, which signs out
+  test('a 401 from the conversation list tells the host once that the session ended, and the page says the list failed', async () => {
+    const onUnauthorized = vi.fn();
+    const { send } = apiFetch((request) => (request.method === 'GET' && request.path === '/api/chat/conversations' ? json(401, { error: 'unauthorized' }) : undefined));
+    const screen = await render(
+      <DesignSystemRoot>
+        <ChatPage basePath={BASE} path={BASE} apiUrl="/api/chat" fetch={send} onUnauthorized={onUnauthorized} />
+      </DesignSystemRoot>,
+    );
+    await expect.element(screen.getByRole('alert')).toHaveTextContent("Error: Your conversations couldn't be loaded.");
+    expect(onUnauthorized).toHaveBeenCalledOnce();
+  });
+
+  test("every request the page sends carries credentials 'same-origin': list, open, row history, Refresh, turn, action and delete", async () => {
+    const source = generated(SEED);
+    const historySource = source.fresh();
+    const saved = savedConversations(source, { stale: true, historySource });
+    const { first } = saved;
+    const id = first.summary.id;
+    const [row] = first.answer.table.rows;
+    if (row === undefined) throw new Error('expected a row');
+    const historyRoute = `/api/chat/datasets/${encodeURIComponent(historySource)}/rows/${encodeURIComponent(String(row['ref']))}/history`;
+    saved.replies.set(`GET ${historyRoute}`, () => json(200, historyOf(source, first.answer.table, row).history));
+    const refreshPath = `/api/chat/turns/${first.answer.surfaceId}/refresh`;
+    saved.replies.set(`POST ${refreshPath}`, () => json(200, { turn: { ...savedTurn(answerOf(source, { rows: 3, surfaceId: first.answer.surfaceId }), first.prompt), asOf: LATER } }));
+    saved.replies.set(`DELETE /api/chat/conversations/${id}`, () => json(204));
+    const { form, answer } = answerWithForm(source);
+    const prompt = wordsOf(source);
+    const asked = actionFetch(answerEvent(prompt, answer), [{ status: 200, body: { messages: [formStateMessage(answer, form, { status: 'cancelled' })] } }]);
+    const isTurnOrAction = (input: RequestInfo | URL) => String(input).endsWith('/turns') || String(input).endsWith('/actions');
+    const { wrapped, requests } = recording((input, init) => (init?.method === 'POST' && isTurnOrAction(input) ? asked.send(input, init) : saved.send(input, init)));
+    window.history.replaceState(null, '', `${BASE}/${id}`);
+    const screen = await page(wrapped, `${BASE}/${id}`);
+
+    await screen.getByRole('rowheader', { name: String(row[first.answer.table.name.key]), exact: true }).click();
+    await expect.element(screen.getByRole('list', { name: say({ id: KEYS.history.Label }), exact: true })).toBeVisible();
+    await screen.getByRole('button', { name: 'Refresh' }).click();
+    await expect.element(screen.getByText('1-3 of 3')).toBeVisible();
+    await ask(screen, prompt);
+    await cancelButton(screen).click();
+    await expect.element(screen.getByText(say({ id: KEYS.form.Cancelled }), { exact: true })).toBeVisible();
+    await screen.getByRole('button', { name: 'Delete conversation' }).click();
+    await screen.getByRole('button', { name: 'Delete', exact: true }).click();
+    await vi.waitFor(() => expect(window.location.pathname).toBe(BASE));
+
+    expect(requests.map(({ path, init }) => `${init?.method ?? 'GET'} ${path}`)).toEqual(
+      expect.arrayContaining([
+        'GET /api/chat/conversations',
+        `GET /api/chat/conversations/${id}`,
+        `GET ${historyRoute}`,
+        `POST ${refreshPath}`,
+        'POST /api/chat/turns',
+        'POST /api/chat/actions',
+        `DELETE /api/chat/conversations/${id}`,
+      ]),
+    );
+    expect(requests.map(({ init }) => init?.credentials)).toEqual(requests.map(() => 'same-origin'));
+  });
 });
 
 // SC-008, browser hop: the page's spans reach a relay of their own, whose POSTs the stubbed global fetch records (the

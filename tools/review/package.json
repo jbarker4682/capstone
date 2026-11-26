@@ -15,7 +15,14 @@
     "unit": "vitest run --passWithNoTests"
   },
   "nx": {
-    "tags": ["scope:tooling", "type:tool", "runtime:node"]
+    "tags": [
+      "scope:tooling",
+      "type:tool",
+      "runtime:node"
+    ]
+  },
+  "dependencies": {
+    "tools-secrets": "workspace:*"
   },
   "devDependencies": {
     "tools-lint": "workspace:*",

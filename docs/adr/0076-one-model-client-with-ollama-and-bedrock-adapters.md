@@ -8,7 +8,8 @@
   `MODEL_PROVIDER=bedrock`); the Bedrock grant and its default in
   [ADR 0068](0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) item 6
 - Amended by [0081](0081-pluggable-by-injection.md): item 4's branched `MODEL_PROVIDER` setting gives way to an
-  injected configuration object per model path (#272).
+  injected configuration object per model path (#272); and by [0088](0088-ai-library-providers-and-models.md): the
+  adapters move into `platform-shared-ai-providers`, chosen by `AI_PROVIDER` then `AI_MODEL`.
 
 ## Terms
 

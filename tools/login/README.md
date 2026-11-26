@@ -8,7 +8,8 @@ It runs two ways:
 - Both agents run it from an agent hook before every shell call.
 
 A passing result is cached per terminal session, so most shell calls cost one start of Node (about 0.1 s). The tool is
-tooling only: nothing in it ships in an app, and it has no third-party dependencies.
+tooling only: nothing in it ships in an app, and it has no third-party dependencies; it runs `bws` through
+[`tools-secrets`](../secrets/README.md).
 
 ## How it fits together
 
@@ -49,10 +50,14 @@ pnpm nx run tools-login:login-check                      # every account, throug
 | `github-cli` | `gh auth status --active --hostname github.com --json hosts` | the entry's `state` is `success` | 30 minutes |
 | `github-ssh` | `ssh -T -o BatchMode=yes git@github.com` | GitHub's "successfully authenticated" greeting (exit 1) | 30 minutes |
 | `nx-cloud` | `pnpm nx login --status` | a `✔` line for `(this workspace)` (it exits 0 either way) | 30 minutes |
-| `xai-api-key` | `GET https://api.x.ai/v1/api-key` with the key from `XAI_API_KEY_FILE` | HTTP 200 and none of `api_key_blocked`, `api_key_disabled`, `team_blocked` | 60 minutes |
-| `gemini-api-key` | `GET …/v1beta/models?pageSize=1` with the key from `GEMINI_API_KEY_FILE` | HTTP 200 (the key exists; billing is not checked) | 60 minutes |
+| `bitwarden-tooling` | `bws --version` (no token), then `bws secret list <CAPSTONE_TOOLING_BWS_PROJECT_ID> --output json` through `tools-secrets`, the token `CAPSTONE_TOOLING_BWS_TOKEN` only in `bws`'s environment | the installed `bws` is `tools-secrets`' `BWS_VERSION` (else it fails, naming both versions, before listing), and the project lists; the identity is "the project in CAPSTONE_TOOLING_BWS_PROJECT_ID (N secrets)", with a warning added when `~/.config/bws/config` does not set `state_opt_out` to `true` or `1` (it still passes); a failure names the missing setting or what `bws` said | 60 minutes |
 | `docker` | `docker info` | exit 0 | checked every time |
 | `ollama` | `GET ${OLLAMA_HOST}/api/tags` | HTTP 200 | checked every time |
+
+`bitwarden-tooling` stands for the Grok and Gemini review seats, whose keys are in the developer's Bitwarden tooling
+project ([ADR 0089](../../docs/adr/0089-secrets-off-the-file-system.md)). It checks that the project can be listed and
+keeps no value; it does not call the xAI or Gemini APIs to test the keys. Its fix: export the token and project id
+from the keychain and install `bws` ([developer-credentials.md](../../docs/tooling/developer-credentials.md)).
 
 ### Which commands need which accounts
 
@@ -70,8 +75,9 @@ stops it, so neither is checked.
 
 Two more things shape what a command needs and how it is checked (#297):
 
-- A rule can pick its accounts from the command's words: `consult-run --seats gemini` needs only the Gemini key,
-  and with no `--seats` it needs all three seats.
+- A rule can pick its accounts from the command's words: `consult-run --seats claude` needs only
+  `claude-subscription`, `--seats grok` or `--seats gemini` only `bitwarden-tooling` (both keys are in the tooling
+  project), and with no `--seats` it needs every seat's account.
 - A command's leading `NAME=value` assignments are used for its own checks. `OLLAMA_HOST=http://<host>:11434 pnpm
   nx run platform-chat-app:evals-live` checks that host, and `AWS_PROFILE=x aws …` checks profile `x`. The
   programs a check starts get them too (`DOCKER_HOST=… pnpm nx run x:e2e` runs `docker info` against that host).
@@ -123,6 +129,10 @@ decision: [ADR 0086](../../docs/adr/0086-login-check-before-commands.md).
   - Logins checked before the commands that need them, with an expiry-aware cache per terminal, for both agents:
     Built ([diagram](#how-it-fits-together); the row of the same name in
     [12. Leadership and process](../../docs/competencies.md#12-leadership-and-process), Built).
+  - The review seats' keys checked through the Bitwarden tooling project (`bitwarden-tooling`), with no key file:
+    the row "Tooling keys read from Bitwarden inside the tool's process" in
+    [8. Security](../../docs/competencies.md#8-security), 12-1 (#272 commit 5, on its issue branch until the PR
+    merges).
 - Planned:
   - Where the tool lives, and one source for the AWS sign-in probe it shares with `tools-infra`'s `aws-check`:
     Backlog, #296.
@@ -138,3 +148,5 @@ decision: [ADR 0086](../../docs/adr/0086-login-check-before-commands.md).
 - **Simple command:** one command of a shell line, between separators such as `;`, `&&`, `||` and `|`.
 - **Composition module, option registry:** see the [glossary](../../docs/glossary.md);
   [ADR 0081](../../docs/adr/0081-pluggable-by-injection.md).
+- **Bitwarden / `bws`, machine account, access token, `state_opt_out`, capstone-tooling, tools-secrets, OS
+  keychain:** see the [glossary](../../docs/glossary.md) (Local tools).

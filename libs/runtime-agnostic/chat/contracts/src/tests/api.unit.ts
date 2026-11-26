@@ -1,6 +1,18 @@
-import { generate, randomSource } from 'tools-test-isolated/generate';
+import { generate, randomSource, type RandomSource } from 'tools-test-isolated/generate';
 import type { ZodType } from 'zod';
-import { A2UI_VERSION, errorBody, formAction, messageDescriptor, postActionRequest, postTurnRequest, rowHistoryResponse, turnStatus, turnView } from '../index.ts';
+import {
+  A2UI_VERSION,
+  errorBody,
+  formAction,
+  meResponse,
+  messageDescriptor,
+  postActionRequest,
+  postTurnRequest,
+  rowHistoryResponse,
+  sessionRequest,
+  turnStatus,
+  turnView,
+} from '../index.ts';
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
 
@@ -55,6 +67,26 @@ describe.each(SEEDS)('HTTP API bodies (seed %i)', (seed) => {
 
   it('refuses an unlisted error code', () => {
     expect(errorBody.safeParse({ error: unlisted() }).success).toBe(false);
+  });
+
+  it('describes the signed-in user by login, first and last name, role key and title', () => {
+    const me = make(meResponse, seed);
+    expect(meResponse.parse(me)).toEqual(me);
+    const { firstName: _firstName, ...unnamed } = me;
+    const { lastName: _lastName, ...noLastName } = me;
+    const { login: _login, ...noLogin } = me;
+    const { title: _title, ...untitled } = me;
+    for (const partial of [unnamed, noLastName, noLogin, untitled]) expect(meResponse.safeParse(partial).success).toBe(false);
+  });
+
+  it('takes the sign-in code exchange and nothing else, so no token rides along', () => {
+    // generate has no URL format, so the redirect URI comes in as an override
+    const redirectUri = (source: RandomSource) => `https://${source.word()}.example/capstone`;
+    const request = sessionRequest.parse(generate(sessionRequest, { seed, overrides: { '/redirectUri': redirectUri } }));
+    expect(sessionRequest.parse(request)).toEqual(request);
+    expect(sessionRequest.safeParse({ ...request, code: '' }).success).toBe(false);
+    expect(sessionRequest.safeParse({ ...request, redirectUri: random.word() }).success).toBe(false);
+    expect(sessionRequest.safeParse({ ...request, accessToken: random.key() }).success).toBe(false);
   });
 
   it('carries each refused field as a message descriptor the page formats, never as finished text', () => {

@@ -104,9 +104,12 @@ The demo's release (contract AWS 6.2); the only command that writes the live ent
 `--distribution-id` and `--cloudfront-url` default to the stack outputs file.
 
 - `--registry <file> --version-suffix <s>`: each same-origin location `/<app-id>/<v>/` becomes `/<app-id>/<v>-<s>/`;
-  the host page released is `host-app`'s package version plus the suffix.
+  the host page released is `host-app`'s package version plus the suffix. The registry's `auth` is the stack output
+  `HostAuth` from the stack outputs file, copied without reading it (spec 014 T014): the host's sign-in option and
+  its settings. With no `HostAuth`, or one that is not JSON or not `{ kind, settings }`, nothing is released.
 - `--registry-override chat-app=0.0.1-git-abc1234` (repeat it for more apps): a pointer rollback applied to the live
-  `registry.json`; ids are the S3 folder names; `host-app` picks the host page, and without it the live page stays.
+  `registry.json`, which keeps its `auth`; ids are the S3 folder names; `host-app` picks the host page, and without
+  it the live page stays.
   Pairs, not JSON, because Nx drops the double quotes from a JSON argument it forwards after `--`.
 - `--restore <dir>`: puts back a snapshot (the automatic rollback when the smoke test fails).
 
@@ -140,6 +143,10 @@ decisions: [ADR 0018](../../docs/adr/0018-registry-and-immutable-releases.md) (r
     (spec 013 Phase 4, tested with an in-memory bucket); run against AWS in T030 (2026-11-13): versions
     `0.0.1-git-0b7a98c` and `0.0.1-git-2b094d0` released, then a pointer rollback of `chat-app` to the first, served
     by the edge in 1.19 s.
+  - The demo release carries the host's sign-in option: `release-s3 --registry` copies the stack output `HostAuth`
+    into `registry.json`'s `auth`, unread, and refuses without it; spec 014 Phase 4 (#310), on the spec branch. The
+    registry part of "Login as a predefined demo user (Amazon Cognito)"; diagram: the overview in
+    docs/competencies.md. Row: the same name in [8. Security](../../docs/competencies.md#8-security).
 - Planned:
   - Real package publishing through `nx release`: Backlog (#184).
 
@@ -151,5 +158,8 @@ decisions: [ADR 0018](../../docs/adr/0018-registry-and-immutable-releases.md) (r
   restores both.
 - **Invalidation:** asking CloudFront to drop its cached copies of a path, so the next request reaches S3.
 - **Immutable version folder:** a `<app-id>/<version>/` prefix that is written once and never changed.
+- **`HostAuth`:** the demo stack's output naming the host's sign-in option and its settings, as JSON; see
+  [docs/glossary.md](../../docs/glossary.md).
+- **Host sign-in option, Amazon Cognito:** see [docs/glossary.md](../../docs/glossary.md).
 - **CDN, CloudFront, S3, micro-frontend, pointer rollback, smoke test, deploy workflow:** see
   [docs/glossary.md](../../docs/glossary.md).

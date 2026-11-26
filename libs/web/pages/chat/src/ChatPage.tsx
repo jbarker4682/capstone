@@ -1,5 +1,5 @@
-import { Alert, Button, ConfirmDialog, NavList, ProgressIndicator, TextField, vars } from 'design-system';
-import { useCallback, useEffect, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { Alert, Button, ConfirmDialog, NavList, ProgressIndicator, Stack, TextField, vars } from 'design-system';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
 import type { ConversationSummary, FormAction, Messages, ProgressEvent, TurnView } from 'runtime-agnostic-chat-contracts';
 import { sessionId, startSpan, traceRelay, type SpanAttributes, type TraceRelay } from 'web-shared-telemetry';
 import { postAction, type ActionResult } from './features/actions/action-client.ts';
@@ -13,6 +13,7 @@ import { deleteConversation, getConversation, listConversations, refreshTurn } f
 import { conversationIdOf, conversationPath } from './features/conversations/conversation-path.ts';
 import { getRowHistory } from './features/history/history-client.ts';
 import { rowHistoryMessages } from './features/history/RowHistory.tsx';
+import { sessionFetch } from './features/session/session-fetch.ts';
 import { failureMessage } from './features/turns/failure-message.ts';
 import { promptIssue } from './features/turns/prompt-issue.ts';
 import { postTurn } from './features/turns/turn-client.ts';
@@ -30,6 +31,8 @@ export interface ChatPageProps {
   telemetry?: TraceRelay;
   /** Text by message key, over the views' defaults: an app replaces any wording it wants to (#239). */
   messages?: Messages;
+  /** Called when a chat API call answers `401`: the session ended, and the host signs out. */
+  onUnauthorized?: () => void;
 }
 
 /** Every message the answers' views show, in `en-US`: the shared checks' and the catalog's, then each view's own. */
@@ -67,7 +70,7 @@ const PHASE_LABELS: Readonly<Record<ProgressEvent['phase'], string>> = {
 const column: CSSProperties = { display: 'flex', flexDirection: 'column' };
 
 // The host already shows the app name as the page's h1, so the page starts at h2
-export function ChatPage({ basePath, path, apiUrl, fetch: send, telemetry, messages }: ChatPageProps) {
+export function ChatPage({ basePath, path, apiUrl, fetch: send, telemetry, messages, onUnauthorized }: ChatPageProps) {
   // One relay per URL for the page's lifetime (web-shared-telemetry), so this is a lookup after the first render
   const relay = telemetry ?? traceRelay(`${apiUrl}/traces`);
   const [entries, setEntries] = useState<readonly Entry[]>([]);
@@ -88,8 +91,16 @@ export function ChatPage({ basePath, path, apiUrl, fetch: send, telemetry, messa
   // Counts the user's moves between conversations, so a turn or load that ends after one changes nothing on the screen
   // now shown
   const navigation = useRef(0);
+  // Read through a ref, so a host that passes a new callback on each render never makes the page fetch again
+  const unauthorized = useRef(onUnauthorized);
+  useEffect(() => {
+    unauthorized.current = onUnauthorized;
+  }, [onUnauthorized]);
 
-  const options = send === undefined ? {} : { fetch: send };
+  // Every chat API call, but not the trace relay's posts to the public /traces route; the browser's fetch is looked up
+  // at each call, as the clients do without one
+  const api = useMemo(() => sessionFetch(send ?? ((input, init) => fetch(input, init)), () => unauthorized.current?.()), [send]);
+  const options = { fetch: api };
   const update = (key: number, entry: Entry) => setEntries((current) => current.map((item) => (item.key === key ? entry : item)));
 
   /** Shows a conversation, or a new chat for none, and asks for its turns. */
@@ -119,7 +130,7 @@ export function ChatPage({ basePath, path, apiUrl, fetch: send, telemetry, messa
 
   useEffect(() => {
     let current = true;
-    void listConversations(apiUrl, send === undefined ? {} : { fetch: send }).then((result) => {
+    void listConversations(apiUrl, { fetch: api }).then((result) => {
       if (!current) return;
       setListFailed(result.kind === 'failed');
       if (result.kind === 'ok') setConversations(result.value.conversations);
@@ -127,13 +138,13 @@ export function ChatPage({ basePath, path, apiUrl, fetch: send, telemetry, messa
     return () => {
       current = false;
     };
-  }, [apiUrl, send, listVersion]);
+  }, [apiUrl, api, listVersion]);
 
   useEffect(() => {
     const { id } = loadRequest;
     if (id === undefined) return undefined;
     let current = true;
-    void getConversation(apiUrl, id, send === undefined ? {} : { fetch: send }).then((result) => {
+    void getConversation(apiUrl, id, { fetch: api }).then((result) => {
       if (!current) return;
       setLoading(false);
       if (result.kind === 'failed') {
@@ -153,12 +164,9 @@ export function ChatPage({ basePath, path, apiUrl, fetch: send, telemetry, messa
     return () => {
       current = false;
     };
-  }, [apiUrl, send, loadRequest]);
+  }, [apiUrl, api, loadRequest]);
 
-  const loadHistory = useCallback(
-    (historySource: string, ref: string) => getRowHistory(apiUrl, historySource, ref, send === undefined ? {} : { fetch: send }),
-    [apiUrl, send],
-  );
+  const loadHistory = useCallback((historySource: string, ref: string) => getRowHistory(apiUrl, historySource, ref, { fetch: api }), [apiUrl, api]);
 
   // Live sync (FR-005): the action's updateDataModel messages join the turn's, so the surface applies them in order:
   // the component shows its new state, and the turn's other components the new data, without a new turn
@@ -265,112 +273,117 @@ export function ChatPage({ basePath, path, apiUrl, fetch: send, telemetry, messa
 
   return (
     <MessagesProvider value={{ ...chatPageMessages, ...messages }}>
-      <div style={{ padding: vars['space.4'], ...column, gap: vars['space.4'] }}>
+      {/* The host's page container pads the sides */}
+      <Stack gap="space.4">
         <h2>{'Chat'}</h2>
         {/* The list beside the conversation; it moves above it when the two don't fit side by side (WCAG 1.4.10) */}
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: vars['space.4'] }}>
-          <div style={{ flex: '0 1 16rem', minWidth: 0, ...column, gap: vars['space.2'] }}>
-            <div>
-              <Button variant="secondary" onPress={() => go(undefined)}>
-                New chat
-              </Button>
-            </div>
-            {listFailed ? (
-              <Alert tone="error">Your conversations couldn&apos;t be loaded.</Alert>
-            ) : conversations.length === 0 ? (
-              <p style={{ margin: 0, color: vars['theme.text-muted'] }}>No conversations yet.</p>
-            ) : (
-              <NavList
-                label="Conversations"
-                items={conversations.map((conversation) => ({
-                  id: conversation.id,
-                  href: conversationPath(basePath, conversation.id),
-                  label: conversation.title,
-                  ...(conversation.id === openId && { current: true }),
-                }))}
-                onNavigate={(href) => go(conversationIdOf(basePath, href))}
-              />
-            )}
-          </div>
-          <div style={{ flex: '1 1 30rem', minWidth: 0, ...column, gap: vars['space.4'] }}>
-            {open !== undefined && (
-              <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: vars['space.2'] }}>
-                <h3 style={{ margin: 0 }}>{open.title}</h3>
-                <ConfirmDialog
-                  title="Delete this conversation?"
-                  message="It will no longer be listed. Its record is kept for the audit trail."
-                  confirmLabel="Delete"
-                  onConfirm={() => void remove(open.id)}
-                >
-                  <Button variant="secondary" isDisabled={pending}>
-                    Delete conversation
-                  </Button>
-                </ConfirmDialog>
-              </div>
-            )}
-            {deleteIssue !== undefined && <Alert tone="error">{deleteIssue}</Alert>}
-            {loading && <ProgressIndicator label="Loading the conversation" />}
-            {loadIssue !== undefined && <Alert tone="error">{loadIssue}</Alert>}
-            <ol aria-label="Conversation" style={{ listStyle: 'none', padding: 0, margin: 0, ...column, gap: vars['space.4'] }}>
-              {entries.map((entry) => (
-                <li key={entry.key} style={{ ...column, gap: vars['space.2'] }}>
-                  <p style={{ margin: 0, fontWeight: vars['font.weight.medium'] }}>{entry.prompt}</p>
-                  {entry.state === 'pending' && <ProgressIndicator label={entry.phase === undefined ? 'Sending' : PHASE_LABELS[entry.phase]} />}
-                  {entry.state === 'answered' && (
-                    <>
-                      {entry.turn.stale && (
-                        // Said in words, not by colour alone (FR-007a)
-                        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: vars['space.2'] }}>
-                          <p style={{ margin: 0 }}>
-                            {entry.turn.asOf === null ? 'This data may have changed.' : `This data may have changed since ${formatAsOf(entry.turn.asOf)}.`}
-                          </p>
-                          <Button variant="secondary" isDisabled={entry.refresh === 'pending'} onPress={() => void refresh(entry.key, entry.turn)}>
-                            Refresh
-                          </Button>
-                        </div>
-                      )}
-                      {entry.refresh === 'failed' && <Alert tone="error">The data couldn&apos;t be refreshed. Try again.</Alert>}
-                      {/* A saved turn with nothing left to show, such as a Form never acted on, comes with no messages and
-                          is its prompt alone (the chat service's historySurface); Surface reads no messages as invalid */}
-                      {entry.turn.messages.length > 0 && (
-                        <Surface
-                          messages={entry.turn.messages}
-                          asOf={entry.turn.asOf}
-                          onAction={(componentId, name, kind, context) => act(entry.key, entry.turn, componentId, name, kind, context)}
-                          loadHistory={loadHistory}
-                        />
-                      )}
-                    </>
-                  )}
-                  {entry.state === 'failed' && (
-                    <Alert tone="error" {...(!pending && { action: { label: 'Resend', onPress: () => void submit(entry.prompt) } })}>
-                      {entry.message}
-                    </Alert>
-                  )}
-                </li>
-              ))}
-            </ol>
-            <form onSubmit={onSubmit} aria-busy={pending} style={{ ...column, gap: vars['space.2'] }}>
-              <TextField
-                label="Your question"
-                value={prompt}
-                onChange={setPrompt}
-                isDisabled={pending}
-                isInvalid={issue !== undefined}
-                // Shown through ARIA only: native validation would mark the input invalid and the browser would then block
-                // every later submit, so a corrected prompt could never be sent
-                validationBehavior="aria"
-                {...(issue !== undefined && { errorMessage: issue })}
-              />
+          <div style={{ flex: '0 1 16rem', minWidth: 0 }}>
+            <Stack gap="space.2">
               <div>
-                <Button type="submit" isDisabled={pending}>
-                  Ask
+                <Button variant="secondary" onPress={() => go(undefined)}>
+                  New chat
                 </Button>
               </div>
-            </form>
+              {listFailed ? (
+                <Alert tone="error">Your conversations couldn&apos;t be loaded.</Alert>
+              ) : conversations.length === 0 ? (
+                <p style={{ margin: 0, color: vars['theme.text-muted'] }}>No conversations yet.</p>
+              ) : (
+                <NavList
+                  label="Conversations"
+                  items={conversations.map((conversation) => ({
+                    id: conversation.id,
+                    href: conversationPath(basePath, conversation.id),
+                    label: conversation.title,
+                    ...(conversation.id === openId && { current: true }),
+                  }))}
+                  onNavigate={(href) => go(conversationIdOf(basePath, href))}
+                />
+              )}
+            </Stack>
+          </div>
+          <div style={{ flex: '1 1 30rem', minWidth: 0 }}>
+            <Stack gap="space.4">
+              {open !== undefined && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: vars['space.2'] }}>
+                  <h3 style={{ margin: 0 }}>{open.title}</h3>
+                  <ConfirmDialog
+                    title="Delete this conversation?"
+                    message="It will no longer be listed. Its record is kept for the audit trail."
+                    confirmLabel="Delete"
+                    onConfirm={() => void remove(open.id)}
+                  >
+                    <Button variant="secondary" isDisabled={pending}>
+                      Delete conversation
+                    </Button>
+                  </ConfirmDialog>
+                </div>
+              )}
+              {deleteIssue !== undefined && <Alert tone="error">{deleteIssue}</Alert>}
+              {loading && <ProgressIndicator label="Loading the conversation" />}
+              {loadIssue !== undefined && <Alert tone="error">{loadIssue}</Alert>}
+              <ol aria-label="Conversation" style={{ listStyle: 'none', padding: 0, margin: 0, ...column, gap: vars['space.4'] }}>
+                {entries.map((entry) => (
+                  <li key={entry.key} style={{ ...column, gap: vars['space.2'] }}>
+                    <p style={{ margin: 0, fontWeight: vars['font.weight.medium'] }}>{entry.prompt}</p>
+                    {entry.state === 'pending' && <ProgressIndicator label={entry.phase === undefined ? 'Sending' : PHASE_LABELS[entry.phase]} />}
+                    {entry.state === 'answered' && (
+                      <>
+                        {entry.turn.stale && (
+                          // Said in words, not by colour alone (FR-007a)
+                          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: vars['space.2'] }}>
+                            <p style={{ margin: 0 }}>
+                              {entry.turn.asOf === null ? 'This data may have changed.' : `This data may have changed since ${formatAsOf(entry.turn.asOf)}.`}
+                            </p>
+                            <Button variant="secondary" isDisabled={entry.refresh === 'pending'} onPress={() => void refresh(entry.key, entry.turn)}>
+                              Refresh
+                            </Button>
+                          </div>
+                        )}
+                        {entry.refresh === 'failed' && <Alert tone="error">The data couldn&apos;t be refreshed. Try again.</Alert>}
+                        {/* A saved turn with nothing left to show, such as a Form never acted on, comes with no messages and
+                            is its prompt alone (the chat service's historySurface); Surface reads no messages as invalid */}
+                        {entry.turn.messages.length > 0 && (
+                          <Surface
+                            messages={entry.turn.messages}
+                            asOf={entry.turn.asOf}
+                            onAction={(componentId, name, kind, context) => act(entry.key, entry.turn, componentId, name, kind, context)}
+                            loadHistory={loadHistory}
+                          />
+                        )}
+                      </>
+                    )}
+                    {entry.state === 'failed' && (
+                      <Alert tone="error" {...(!pending && { action: { label: 'Resend', onPress: () => void submit(entry.prompt) } })}>
+                        {entry.message}
+                      </Alert>
+                    )}
+                  </li>
+                ))}
+              </ol>
+              <form onSubmit={onSubmit} aria-busy={pending} style={{ ...column, gap: vars['space.2'] }}>
+                <TextField
+                  label="Your question"
+                  value={prompt}
+                  onChange={setPrompt}
+                  isDisabled={pending}
+                  isInvalid={issue !== undefined}
+                  // Shown through ARIA only: native validation would mark the input invalid and the browser would then block
+                  // every later submit, so a corrected prompt could never be sent
+                  validationBehavior="aria"
+                  {...(issue !== undefined && { errorMessage: issue })}
+                />
+                <div>
+                  <Button type="submit" isDisabled={pending}>
+                    Ask
+                  </Button>
+                </div>
+              </form>
+            </Stack>
           </div>
         </div>
-      </div>
+      </Stack>
     </MessagesProvider>
   );
 }

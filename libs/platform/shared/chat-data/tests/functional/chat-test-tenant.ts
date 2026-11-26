@@ -1,5 +1,16 @@
 import { randomBytes, randomUUID } from 'node:crypto';
-import { groupsOf, iamDomain, insertRow, orderDomains, REQUIRED_EXTENSIONS, SYSTEM_DB_MIGRATE_USER_ID, withDataContext } from 'platform-shared-iam-data';
+import {
+  groupsOf,
+  iamDomain,
+  insertRow,
+  orderDomains,
+  REQUIRED_EXTENSIONS,
+  roles,
+  SYSTEM_DB_MIGRATE_USER_ID,
+  titles,
+  withDataContext,
+} from 'platform-shared-iam-data';
+import { lookupRows } from 'platform-shared-iam-data/schema';
 import {
   AUDIT_READER,
   baseOfGroup,
@@ -48,10 +59,17 @@ export async function chatTestTenant(): Promise<ChatTestTenant> {
     await migrate(migrator, { folder: domain.migrations, domain: domain.name, identity: { ...MIGRATION, traceId: traceId() }, extensions: REQUIRED_EXTENSIONS });
   }
   const otherUser = randomUUID();
+  // Any declared role and title: the profile's role_id and title_id must name a row
+  const [role] = lookupRows(roles);
+  const [title] = lookupRows(titles);
+  if (role === undefined || title === undefined) throw new Error('iam declares no role or no title');
   const context = { 'ctx.user_id': MIGRATION.userId, 'ctx.app_id': MIGRATION.appId, 'ctx.app_version': MIGRATION.appVersion, 'ctx.trace_id': traceId() };
   await withSettings(migrator, context, async (tx) => {
     await tx.execute(sql`INSERT INTO iam.users (id, kind) VALUES (${otherUser}::uuid, 'person')`);
-    await tx.execute(sql`INSERT INTO iam.user_profiles (user_id, display_name) VALUES (${otherUser}::uuid, 'Second user')`);
+    await tx.execute(
+      sql`INSERT INTO iam.user_profiles (user_id, display_name, login, role_id, title_id)
+        VALUES (${otherUser}::uuid, 'Second user', 'second.user', ${role.key}, ${title.key})`,
+    );
   });
   return {
     tenant,

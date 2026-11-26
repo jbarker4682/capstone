@@ -10,6 +10,8 @@ export interface MountProps {
   onError(error: unknown): void;
   /** The registry entry's `config`; an empty object when the entry has none. */
   config: Readonly<Record<string, string>>;
+  /** The session ended (an API call answered `401`); the host signs out. Absent when the host has no sign-in. */
+  onUnauthorized?(): void;
 }
 
 /** What a micro-frontend exposes as `./mount`. */

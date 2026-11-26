@@ -20,7 +20,14 @@ const ABSENT_FILE = 'absent.json';
 
 /** Exactly one input form (contract AWS 6.2). */
 export type ReleaseInput =
-  | { readonly kind: 'registry'; readonly registry: unknown; readonly versionSuffix: string; readonly hostVersion: string }
+  | {
+      readonly kind: 'registry';
+      readonly registry: unknown;
+      readonly versionSuffix: string;
+      readonly hostVersion: string;
+      /** The stack output `HostAuth` as text; required, since the demo's host gates the workspace (spec 014 T014). */
+      readonly hostAuth: string | undefined;
+    }
   | { readonly kind: 'overrides'; readonly overrides: unknown }
   | { readonly kind: 'restore'; readonly dir: string };
 
@@ -73,6 +80,22 @@ function withLocations(document: unknown, relocate: (location: string) => string
     return { ...entry, location: relocate(entry.location) };
   });
   return { ...document, entries };
+}
+
+/**
+ * The registry with the stack's sign-in setting as its `auth`, copied unread: only the host option its `kind` names
+ * reads it (contracts/auth-and-api.md section 1). `parseRegistry` checks its shape before anything is written.
+ */
+function withAuth(document: unknown, hostAuth: string | undefined): unknown {
+  if (hostAuth === undefined) throw new Error('release-s3: --registry needs the stack output HostAuth (dist/tools/infra/cdk-outputs.json)');
+  let auth: unknown;
+  try {
+    auth = JSON.parse(hostAuth);
+  } catch {
+    throw new Error('release-s3: the stack output HostAuth is not JSON');
+  }
+  if (typeof document !== 'object' || document === null) throw new Error('release-s3: registry has no entries');
+  return { ...document, auth };
 }
 
 /** The normal release: each same-origin location `/<app>/<v>/` becomes `/<app>/<v>-<suffix>/`. */
@@ -169,7 +192,7 @@ export async function releaseS3(deps: ReleaseS3Deps, input: ReleaseInput, option
   let registry: unknown;
   let hostVersion: string | undefined;
   if (input.kind === 'registry') {
-    registry = suffixedRegistry(input.registry, input.versionSuffix);
+    registry = suffixedRegistry(withAuth(input.registry, input.hostAuth), input.versionSuffix);
     hostVersion = `${input.hostVersion}-${input.versionSuffix}`;
   } else {
     const overrides = overridesSchema.safeParse(input.overrides);

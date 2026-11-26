@@ -12,7 +12,7 @@ export const APP_ID = 'platform-data-mcp-app';
 
 export interface DataToolsContext {
   /** The read-only `fin_rdr_lgn` pool, asked for only when a tool reads, so listing the tools never connects. */
-  readonly database: () => Database;
+  readonly database: () => Promise<Database>;
   /** Whose rows the tools read: the user the signed internal context names, never a tool argument. */
   readonly userId: string;
   /** The trace the signed context carries, so every read joins the caller's turn. */
@@ -46,7 +46,7 @@ export function registerDataTools(server: McpServer, context: DataToolsContext):
     // The span of this tool call, when tracing runs; the trace id is always the signed one
     const spanId = activeTraceIds()?.spanId;
     try {
-      const result = await withDataContext(database(), { userId, appId: APP_ID, appVersion, traceId, ...(spanId !== undefined && { spanId }) }, work);
+      const result = await withDataContext(await database(), { userId, appId: APP_ID, appVersion, traceId, ...(spanId !== undefined && { spanId }) }, work);
       return answer(result, { ...resultShape(result) });
     } catch (error) {
       // Each logged with the signed trace and the failure fields only, never a value (FR-020)

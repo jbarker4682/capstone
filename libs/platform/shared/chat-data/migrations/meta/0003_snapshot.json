@@ -1,0 +1,2329 @@
+{
+  "id": "f4c390e2-b37f-4433-95a0-5363d83c66f0",
+  "prevId": "b9342086-ed31-4062-8c04-e5566fa4652d",
+  "version": "7",
+  "dialect": "postgresql",
+  "tables": {
+    "chat.agent_steps": {
+      "name": "agent_steps",
+      "schema": "chat",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "turn_id": {
+          "name": "turn_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "step_number": {
+          "name": "step_number",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "provider": {
+          "name": "provider",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "model": {
+          "name": "model",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "messages_sent": {
+          "name": "messages_sent",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "raw_reply": {
+          "name": "raw_reply",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "tool_calls_requested": {
+          "name": "tool_calls_requested",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "validation_outcome": {
+          "name": "validation_outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "validation_errors": {
+          "name": "validation_errors",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "duration_ms": {
+          "name": "duration_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "trace_id": {
+          "name": "trace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "span_id": {
+          "name": "span_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by_user_id": {
+          "name": "created_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.user_id')::uuid"
+        },
+        "created_by_app_id": {
+          "name": "created_by_app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.app_id')"
+        },
+        "created_by_app_version": {
+          "name": "created_by_app_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.app_version')"
+        },
+        "created_by_db_role": {
+          "name": "created_by_db_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_user"
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.user_id')::uuid"
+        }
+      },
+      "indexes": {
+        "agent_steps_created_at_idx": {
+          "name": "agent_steps_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "agent_steps_owner_user_id_idx": {
+          "name": "agent_steps_owner_user_id_idx",
+          "columns": [
+            {
+              "expression": "owner_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "agent_steps_turn_id_idx": {
+          "name": "agent_steps_turn_id_idx",
+          "columns": [
+            {
+              "expression": "turn_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "agent_steps_trace_id_idx": {
+          "name": "agent_steps_trace_id_idx",
+          "columns": [
+            {
+              "expression": "trace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "agent_steps_provider_trgm": {
+          "name": "agent_steps_provider_trgm",
+          "columns": [
+            {
+              "expression": "provider",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "agent_steps_model_trgm": {
+          "name": "agent_steps_model_trgm",
+          "columns": [
+            {
+              "expression": "model",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "agent_steps_raw_reply_trgm": {
+          "name": "agent_steps_raw_reply_trgm",
+          "columns": [
+            {
+              "expression": "raw_reply",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "agent_steps_validation_outcome_trgm": {
+          "name": "agent_steps_validation_outcome_trgm",
+          "columns": [
+            {
+              "expression": "validation_outcome",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "agent_steps_trace_id_trgm": {
+          "name": "agent_steps_trace_id_trgm",
+          "columns": [
+            {
+              "expression": "trace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "agent_steps_span_id_trgm": {
+          "name": "agent_steps_span_id_trgm",
+          "columns": [
+            {
+              "expression": "span_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "agent_steps_turn_id_turns_id_fk": {
+          "name": "agent_steps_turn_id_turns_id_fk",
+          "tableFrom": "agent_steps",
+          "tableTo": "turns",
+          "schemaTo": "chat",
+          "columnsFrom": [
+            "turn_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "agent_steps_created_by_user_id_users_id_fk": {
+          "name": "agent_steps_created_by_user_id_users_id_fk",
+          "tableFrom": "agent_steps",
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsFrom": [
+            "created_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "agent_steps_owner_user_id_users_id_fk": {
+          "name": "agent_steps_owner_user_id_users_id_fk",
+          "tableFrom": "agent_steps",
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "read_accessible_non_deleted": {
+          "name": "read_accessible_non_deleted",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "chat_wrtr_grp"
+          ],
+          "using": "owner_user_id = current_setting('ctx.user_id')::uuid"
+        },
+        "insert_own": {
+          "name": "insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "chat_wrtr_grp"
+          ],
+          "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
+        },
+        "audit_read_every_user": {
+          "name": "audit_read_every_user",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "audit_rdr_grp"
+          ],
+          "using": "true"
+        }
+      },
+      "checkConstraints": {
+        "agent_steps_step_number_check": {
+          "name": "agent_steps_step_number_check",
+          "value": "\"step_number\" >= 1"
+        },
+        "agent_steps_provider_check": {
+          "name": "agent_steps_provider_check",
+          "value": "char_length(\"provider\") >= 1"
+        },
+        "agent_steps_validation_outcome_check": {
+          "name": "agent_steps_validation_outcome_check",
+          "value": "\"validation_outcome\" IN ('valid', 'invalid', 'error', 'timeout')"
+        },
+        "agent_steps_duration_ms_check": {
+          "name": "agent_steps_duration_ms_check",
+          "value": "\"duration_ms\" >= 0"
+        },
+        "agent_steps_trace_id_check": {
+          "name": "agent_steps_trace_id_check",
+          "value": "\"trace_id\" ~ '^[0-9a-f]{32}$'"
+        },
+        "agent_steps_span_id_check": {
+          "name": "agent_steps_span_id_check",
+          "value": "\"span_id\" ~ '^[0-9a-f]{16}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "chat.conversation_changes": {
+      "name": "conversation_changes",
+      "schema": "chat",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "bigint",
+          "primaryKey": true,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "conversation_changes_id_seq",
+            "schema": "chat",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "conversation_id": {
+          "name": "conversation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "before": {
+          "name": "before",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "after": {
+          "name": "after",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "trace_id": {
+          "name": "trace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "span_id": {
+          "name": "span_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by_user_id": {
+          "name": "created_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.user_id')::uuid"
+        },
+        "created_by_app_id": {
+          "name": "created_by_app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.app_id')"
+        },
+        "created_by_app_version": {
+          "name": "created_by_app_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.app_version')"
+        },
+        "created_by_db_role": {
+          "name": "created_by_db_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_user"
+        }
+      },
+      "indexes": {
+        "conversation_changes_created_at_idx": {
+          "name": "conversation_changes_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "conversation_changes_conversation_id_idx": {
+          "name": "conversation_changes_conversation_id_idx",
+          "columns": [
+            {
+              "expression": "conversation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "conversation_changes_trace_id_idx": {
+          "name": "conversation_changes_trace_id_idx",
+          "columns": [
+            {
+              "expression": "trace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "conversation_changes_conversation_id_conversations_id_fk": {
+          "name": "conversation_changes_conversation_id_conversations_id_fk",
+          "tableFrom": "conversation_changes",
+          "tableTo": "conversations",
+          "schemaTo": "chat",
+          "columnsFrom": [
+            "conversation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "conversation_changes_owner_user_id_users_id_fk": {
+          "name": "conversation_changes_owner_user_id_users_id_fk",
+          "tableFrom": "conversation_changes",
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "conversation_changes_created_by_user_id_users_id_fk": {
+          "name": "conversation_changes_created_by_user_id_users_id_fk",
+          "tableFrom": "conversation_changes",
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsFrom": [
+            "created_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "audit_read_every_user": {
+          "name": "audit_read_every_user",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "audit_rdr_grp"
+          ],
+          "using": "true"
+        },
+        "history_insert": {
+          "name": "history_insert",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "db_mgrtr_grp"
+          ],
+          "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
+        }
+      },
+      "checkConstraints": {
+        "conversation_changes_kind_check": {
+          "name": "conversation_changes_kind_check",
+          "value": "kind IN ('created', 'updated', 'soft_deleted')"
+        },
+        "conversation_changes_trace_id_check": {
+          "name": "conversation_changes_trace_id_check",
+          "value": "trace_id ~ '^[0-9a-f]{32}$'"
+        },
+        "conversation_changes_span_id_check": {
+          "name": "conversation_changes_span_id_check",
+          "value": "span_id ~ '^[0-9a-f]{16}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "chat.conversations": {
+      "name": "conversations",
+      "schema": "chat",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "title": {
+          "name": "title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "title_source": {
+          "name": "title_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by_user_id": {
+          "name": "created_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.user_id')::uuid"
+        },
+        "created_by_app_id": {
+          "name": "created_by_app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.app_id')"
+        },
+        "created_by_app_version": {
+          "name": "created_by_app_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.app_version')"
+        },
+        "created_by_db_role": {
+          "name": "created_by_db_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_user"
+        },
+        "updated_at": {
+          "name": "updated_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by_user_id": {
+          "name": "updated_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by_app_id": {
+          "name": "updated_by_app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by_app_version": {
+          "name": "updated_by_app_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "updated_by_db_role": {
+          "name": "updated_by_db_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_at": {
+          "name": "deleted_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_by_user_id": {
+          "name": "deleted_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_by_app_id": {
+          "name": "deleted_by_app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_by_app_version": {
+          "name": "deleted_by_app_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "deleted_by_db_role": {
+          "name": "deleted_by_db_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.user_id')::uuid"
+        }
+      },
+      "indexes": {
+        "conversations_created_at_idx": {
+          "name": "conversations_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "conversations_owner_user_id_idx": {
+          "name": "conversations_owner_user_id_idx",
+          "columns": [
+            {
+              "expression": "owner_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "conversations_title_trgm": {
+          "name": "conversations_title_trgm",
+          "columns": [
+            {
+              "expression": "title",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "conversations_title_source_trgm": {
+          "name": "conversations_title_source_trgm",
+          "columns": [
+            {
+              "expression": "title_source",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "conversations_created_by_user_id_users_id_fk": {
+          "name": "conversations_created_by_user_id_users_id_fk",
+          "tableFrom": "conversations",
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsFrom": [
+            "created_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "conversations_updated_by_user_id_users_id_fk": {
+          "name": "conversations_updated_by_user_id_users_id_fk",
+          "tableFrom": "conversations",
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsFrom": [
+            "updated_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "conversations_deleted_by_user_id_users_id_fk": {
+          "name": "conversations_deleted_by_user_id_users_id_fk",
+          "tableFrom": "conversations",
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsFrom": [
+            "deleted_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "conversations_owner_user_id_users_id_fk": {
+          "name": "conversations_owner_user_id_users_id_fk",
+          "tableFrom": "conversations",
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "read_accessible_all": {
+          "name": "read_accessible_all",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "chat_wrtr_grp"
+          ],
+          "using": "owner_user_id = current_setting('ctx.user_id')::uuid"
+        },
+        "insert_own": {
+          "name": "insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "chat_wrtr_grp"
+          ],
+          "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
+        },
+        "update_accessible": {
+          "name": "update_accessible",
+          "as": "PERMISSIVE",
+          "for": "UPDATE",
+          "to": [
+            "chat_wrtr_grp"
+          ],
+          "using": "owner_user_id = current_setting('ctx.user_id')::uuid",
+          "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
+        },
+        "audit_read_every_user": {
+          "name": "audit_read_every_user",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "audit_rdr_grp"
+          ],
+          "using": "true"
+        }
+      },
+      "checkConstraints": {
+        "conversations_updated_all_or_none": {
+          "name": "conversations_updated_all_or_none",
+          "value": "(updated_at IS NULL) = (updated_by_user_id IS NULL) AND (updated_at IS NULL) = (updated_by_app_id IS NULL) AND (updated_at IS NULL) = (updated_by_app_version IS NULL) AND (updated_at IS NULL) = (updated_by_db_role IS NULL)"
+        },
+        "conversations_deleted_all_or_none": {
+          "name": "conversations_deleted_all_or_none",
+          "value": "(deleted_at IS NULL) = (deleted_by_user_id IS NULL) AND (deleted_at IS NULL) = (deleted_by_app_id IS NULL) AND (deleted_at IS NULL) = (deleted_by_app_version IS NULL) AND (deleted_at IS NULL) = (deleted_by_db_role IS NULL)"
+        },
+        "conversations_title_check": {
+          "name": "conversations_title_check",
+          "value": "char_length(btrim(\"title\")) BETWEEN 1 AND 80"
+        },
+        "conversations_title_source_check": {
+          "name": "conversations_title_source_check",
+          "value": "\"title_source\" IN ('agent', 'prompt')"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "chat.tool_calls": {
+      "name": "tool_calls",
+      "schema": "chat",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "agent_step_id": {
+          "name": "agent_step_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "turn_id": {
+          "name": "turn_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tool_name": {
+          "name": "tool_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "arguments": {
+          "name": "arguments",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "outcome": {
+          "name": "outcome",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "result_id": {
+          "name": "result_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "error_code": {
+          "name": "error_code",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "duration_ms": {
+          "name": "duration_ms",
+          "type": "integer",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "trace_id": {
+          "name": "trace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "span_id": {
+          "name": "span_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by_user_id": {
+          "name": "created_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.user_id')::uuid"
+        },
+        "created_by_app_id": {
+          "name": "created_by_app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.app_id')"
+        },
+        "created_by_app_version": {
+          "name": "created_by_app_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.app_version')"
+        },
+        "created_by_db_role": {
+          "name": "created_by_db_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_user"
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.user_id')::uuid"
+        }
+      },
+      "indexes": {
+        "tool_calls_created_at_idx": {
+          "name": "tool_calls_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "tool_calls_owner_user_id_idx": {
+          "name": "tool_calls_owner_user_id_idx",
+          "columns": [
+            {
+              "expression": "owner_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "tool_calls_turn_id_idx": {
+          "name": "tool_calls_turn_id_idx",
+          "columns": [
+            {
+              "expression": "turn_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "tool_calls_agent_step_id_idx": {
+          "name": "tool_calls_agent_step_id_idx",
+          "columns": [
+            {
+              "expression": "agent_step_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "tool_calls_trace_id_idx": {
+          "name": "tool_calls_trace_id_idx",
+          "columns": [
+            {
+              "expression": "trace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "tool_calls_tool_name_trgm": {
+          "name": "tool_calls_tool_name_trgm",
+          "columns": [
+            {
+              "expression": "tool_name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "tool_calls_outcome_trgm": {
+          "name": "tool_calls_outcome_trgm",
+          "columns": [
+            {
+              "expression": "outcome",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "tool_calls_result_id_trgm": {
+          "name": "tool_calls_result_id_trgm",
+          "columns": [
+            {
+              "expression": "result_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "tool_calls_error_code_trgm": {
+          "name": "tool_calls_error_code_trgm",
+          "columns": [
+            {
+              "expression": "error_code",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "tool_calls_trace_id_trgm": {
+          "name": "tool_calls_trace_id_trgm",
+          "columns": [
+            {
+              "expression": "trace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "tool_calls_span_id_trgm": {
+          "name": "tool_calls_span_id_trgm",
+          "columns": [
+            {
+              "expression": "span_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "tool_calls_agent_step_id_agent_steps_id_fk": {
+          "name": "tool_calls_agent_step_id_agent_steps_id_fk",
+          "tableFrom": "tool_calls",
+          "tableTo": "agent_steps",
+          "schemaTo": "chat",
+          "columnsFrom": [
+            "agent_step_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "tool_calls_turn_id_turns_id_fk": {
+          "name": "tool_calls_turn_id_turns_id_fk",
+          "tableFrom": "tool_calls",
+          "tableTo": "turns",
+          "schemaTo": "chat",
+          "columnsFrom": [
+            "turn_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "tool_calls_created_by_user_id_users_id_fk": {
+          "name": "tool_calls_created_by_user_id_users_id_fk",
+          "tableFrom": "tool_calls",
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsFrom": [
+            "created_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "tool_calls_owner_user_id_users_id_fk": {
+          "name": "tool_calls_owner_user_id_users_id_fk",
+          "tableFrom": "tool_calls",
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "read_accessible_non_deleted": {
+          "name": "read_accessible_non_deleted",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "chat_wrtr_grp"
+          ],
+          "using": "owner_user_id = current_setting('ctx.user_id')::uuid"
+        },
+        "insert_own": {
+          "name": "insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "chat_wrtr_grp"
+          ],
+          "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
+        },
+        "audit_read_every_user": {
+          "name": "audit_read_every_user",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "audit_rdr_grp"
+          ],
+          "using": "true"
+        }
+      },
+      "checkConstraints": {
+        "tool_calls_outcome_check": {
+          "name": "tool_calls_outcome_check",
+          "value": "\"outcome\" IN ('ok', 'refused', 'error')"
+        },
+        "tool_calls_duration_ms_check": {
+          "name": "tool_calls_duration_ms_check",
+          "value": "\"duration_ms\" >= 0"
+        },
+        "tool_calls_trace_id_check": {
+          "name": "tool_calls_trace_id_check",
+          "value": "\"trace_id\" ~ '^[0-9a-f]{32}$'"
+        },
+        "tool_calls_span_id_check": {
+          "name": "tool_calls_span_id_check",
+          "value": "\"span_id\" ~ '^[0-9a-f]{16}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "chat.turn_events": {
+      "name": "turn_events",
+      "schema": "chat",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "turn_id": {
+          "name": "turn_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "component_id": {
+          "name": "component_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "kind": {
+          "name": "kind",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "action_name": {
+          "name": "action_name",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "payload": {
+          "name": "payload",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "trace_id": {
+          "name": "trace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "span_id": {
+          "name": "span_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by_user_id": {
+          "name": "created_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.user_id')::uuid"
+        },
+        "created_by_app_id": {
+          "name": "created_by_app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.app_id')"
+        },
+        "created_by_app_version": {
+          "name": "created_by_app_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.app_version')"
+        },
+        "created_by_db_role": {
+          "name": "created_by_db_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_user"
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.user_id')::uuid"
+        }
+      },
+      "indexes": {
+        "turn_events_created_at_idx": {
+          "name": "turn_events_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "turn_events_owner_user_id_idx": {
+          "name": "turn_events_owner_user_id_idx",
+          "columns": [
+            {
+              "expression": "owner_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "turn_events_trace_id_idx": {
+          "name": "turn_events_trace_id_idx",
+          "columns": [
+            {
+              "expression": "trace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "turn_events_component_id_trgm": {
+          "name": "turn_events_component_id_trgm",
+          "columns": [
+            {
+              "expression": "component_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "turn_events_kind_trgm": {
+          "name": "turn_events_kind_trgm",
+          "columns": [
+            {
+              "expression": "kind",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "turn_events_action_name_trgm": {
+          "name": "turn_events_action_name_trgm",
+          "columns": [
+            {
+              "expression": "action_name",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "turn_events_trace_id_trgm": {
+          "name": "turn_events_trace_id_trgm",
+          "columns": [
+            {
+              "expression": "trace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "turn_events_span_id_trgm": {
+          "name": "turn_events_span_id_trgm",
+          "columns": [
+            {
+              "expression": "span_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "turn_events_turn_id_turns_id_fk": {
+          "name": "turn_events_turn_id_turns_id_fk",
+          "tableFrom": "turn_events",
+          "tableTo": "turns",
+          "schemaTo": "chat",
+          "columnsFrom": [
+            "turn_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "turn_events_created_by_user_id_users_id_fk": {
+          "name": "turn_events_created_by_user_id_users_id_fk",
+          "tableFrom": "turn_events",
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsFrom": [
+            "created_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "turn_events_owner_user_id_users_id_fk": {
+          "name": "turn_events_owner_user_id_users_id_fk",
+          "tableFrom": "turn_events",
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "turn_events_turn_id_component_id_key": {
+          "name": "turn_events_turn_id_component_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "turn_id",
+            "component_id"
+          ]
+        }
+      },
+      "policies": {
+        "read_accessible_non_deleted": {
+          "name": "read_accessible_non_deleted",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "chat_wrtr_grp"
+          ],
+          "using": "owner_user_id = current_setting('ctx.user_id')::uuid"
+        },
+        "insert_own": {
+          "name": "insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "chat_wrtr_grp"
+          ],
+          "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
+        },
+        "audit_read_every_user": {
+          "name": "audit_read_every_user",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "audit_rdr_grp"
+          ],
+          "using": "true"
+        }
+      },
+      "checkConstraints": {
+        "turn_events_kind_check": {
+          "name": "turn_events_kind_check",
+          "value": "\"kind\" IN ('submitted', 'cancelled')"
+        },
+        "turn_events_trace_id_check": {
+          "name": "turn_events_trace_id_check",
+          "value": "\"trace_id\" ~ '^[0-9a-f]{32}$'"
+        },
+        "turn_events_span_id_check": {
+          "name": "turn_events_span_id_check",
+          "value": "\"span_id\" ~ '^[0-9a-f]{16}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "chat.turn_results": {
+      "name": "turn_results",
+      "schema": "chat",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "turn_id": {
+          "name": "turn_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "result_id": {
+          "name": "result_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tool_result": {
+          "name": "tool_result",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "fingerprint": {
+          "name": "fingerprint",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "as_of": {
+          "name": "as_of",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "trace_id": {
+          "name": "trace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "span_id": {
+          "name": "span_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by_user_id": {
+          "name": "created_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.user_id')::uuid"
+        },
+        "created_by_app_id": {
+          "name": "created_by_app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.app_id')"
+        },
+        "created_by_app_version": {
+          "name": "created_by_app_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.app_version')"
+        },
+        "created_by_db_role": {
+          "name": "created_by_db_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_user"
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.user_id')::uuid"
+        }
+      },
+      "indexes": {
+        "turn_results_created_at_idx": {
+          "name": "turn_results_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "turn_results_owner_user_id_idx": {
+          "name": "turn_results_owner_user_id_idx",
+          "columns": [
+            {
+              "expression": "owner_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "turn_results_trace_id_idx": {
+          "name": "turn_results_trace_id_idx",
+          "columns": [
+            {
+              "expression": "trace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "turn_results_result_id_trgm": {
+          "name": "turn_results_result_id_trgm",
+          "columns": [
+            {
+              "expression": "result_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "turn_results_reason_trgm": {
+          "name": "turn_results_reason_trgm",
+          "columns": [
+            {
+              "expression": "reason",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "turn_results_fingerprint_trgm": {
+          "name": "turn_results_fingerprint_trgm",
+          "columns": [
+            {
+              "expression": "fingerprint",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "turn_results_trace_id_trgm": {
+          "name": "turn_results_trace_id_trgm",
+          "columns": [
+            {
+              "expression": "trace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "turn_results_span_id_trgm": {
+          "name": "turn_results_span_id_trgm",
+          "columns": [
+            {
+              "expression": "span_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "turn_results_turn_id_turns_id_fk": {
+          "name": "turn_results_turn_id_turns_id_fk",
+          "tableFrom": "turn_results",
+          "tableTo": "turns",
+          "schemaTo": "chat",
+          "columnsFrom": [
+            "turn_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "turn_results_created_by_user_id_users_id_fk": {
+          "name": "turn_results_created_by_user_id_users_id_fk",
+          "tableFrom": "turn_results",
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsFrom": [
+            "created_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "turn_results_owner_user_id_users_id_fk": {
+          "name": "turn_results_owner_user_id_users_id_fk",
+          "tableFrom": "turn_results",
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {
+        "turn_results_turn_id_result_id_key": {
+          "name": "turn_results_turn_id_result_id_key",
+          "nullsNotDistinct": false,
+          "columns": [
+            "turn_id",
+            "result_id"
+          ]
+        }
+      },
+      "policies": {
+        "read_accessible_non_deleted": {
+          "name": "read_accessible_non_deleted",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "chat_wrtr_grp"
+          ],
+          "using": "owner_user_id = current_setting('ctx.user_id')::uuid"
+        },
+        "insert_own": {
+          "name": "insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "chat_wrtr_grp"
+          ],
+          "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
+        },
+        "audit_read_every_user": {
+          "name": "audit_read_every_user",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "audit_rdr_grp"
+          ],
+          "using": "true"
+        }
+      },
+      "checkConstraints": {
+        "turn_results_reason_check": {
+          "name": "turn_results_reason_check",
+          "value": "\"reason\" IN ('answer')"
+        },
+        "turn_results_fingerprint_check": {
+          "name": "turn_results_fingerprint_check",
+          "value": "\"fingerprint\" ~ '^[0-9a-f]{64}$'"
+        },
+        "turn_results_trace_id_check": {
+          "name": "turn_results_trace_id_check",
+          "value": "\"trace_id\" ~ '^[0-9a-f]{32}$'"
+        },
+        "turn_results_span_id_check": {
+          "name": "turn_results_span_id_check",
+          "value": "\"span_id\" ~ '^[0-9a-f]{16}$'"
+        }
+      },
+      "isRLSEnabled": false
+    },
+    "chat.turns": {
+      "name": "turns",
+      "schema": "chat",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "conversation_id": {
+          "name": "conversation_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "prompt": {
+          "name": "prompt",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "status": {
+          "name": "status",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "reason": {
+          "name": "reason",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "section_title": {
+          "name": "section_title",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "presentation_plan": {
+          "name": "presentation_plan",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "messages": {
+          "name": "messages",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'[]'::jsonb"
+        },
+        "trace_id": {
+          "name": "trace_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        },
+        "created_by_user_id": {
+          "name": "created_by_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.user_id')::uuid"
+        },
+        "created_by_app_id": {
+          "name": "created_by_app_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.app_id')"
+        },
+        "created_by_app_version": {
+          "name": "created_by_app_version",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.app_version')"
+        },
+        "created_by_db_role": {
+          "name": "created_by_db_role",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_user"
+        },
+        "owner_user_id": {
+          "name": "owner_user_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "current_setting('ctx.user_id')::uuid"
+        }
+      },
+      "indexes": {
+        "turns_created_at_idx": {
+          "name": "turns_created_at_idx",
+          "columns": [
+            {
+              "expression": "created_at",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "turns_owner_user_id_idx": {
+          "name": "turns_owner_user_id_idx",
+          "columns": [
+            {
+              "expression": "owner_user_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "turns_conversation_id_idx": {
+          "name": "turns_conversation_id_idx",
+          "columns": [
+            {
+              "expression": "conversation_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "turns_trace_id_idx": {
+          "name": "turns_trace_id_idx",
+          "columns": [
+            {
+              "expression": "trace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        },
+        "turns_prompt_trgm": {
+          "name": "turns_prompt_trgm",
+          "columns": [
+            {
+              "expression": "prompt",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "turns_status_trgm": {
+          "name": "turns_status_trgm",
+          "columns": [
+            {
+              "expression": "status",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "turns_reason_trgm": {
+          "name": "turns_reason_trgm",
+          "columns": [
+            {
+              "expression": "reason",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "turns_section_title_trgm": {
+          "name": "turns_section_title_trgm",
+          "columns": [
+            {
+              "expression": "section_title",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        },
+        "turns_trace_id_trgm": {
+          "name": "turns_trace_id_trgm",
+          "columns": [
+            {
+              "expression": "trace_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last",
+              "opclass": "sys.gin_trgm_ops"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "gin",
+          "with": {}
+        }
+      },
+      "foreignKeys": {
+        "turns_conversation_id_conversations_id_fk": {
+          "name": "turns_conversation_id_conversations_id_fk",
+          "tableFrom": "turns",
+          "tableTo": "conversations",
+          "schemaTo": "chat",
+          "columnsFrom": [
+            "conversation_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
+        "turns_created_by_user_id_users_id_fk": {
+          "name": "turns_created_by_user_id_users_id_fk",
+          "tableFrom": "turns",
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsFrom": [
+            "created_by_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        },
+        "turns_owner_user_id_users_id_fk": {
+          "name": "turns_owner_user_id_users_id_fk",
+          "tableFrom": "turns",
+          "tableTo": "users",
+          "schemaTo": "iam",
+          "columnsFrom": [
+            "owner_user_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "no action",
+          "onUpdate": "no action"
+        }
+      },
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {
+        "read_accessible_non_deleted": {
+          "name": "read_accessible_non_deleted",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "chat_wrtr_grp"
+          ],
+          "using": "owner_user_id = current_setting('ctx.user_id')::uuid"
+        },
+        "insert_own": {
+          "name": "insert_own",
+          "as": "PERMISSIVE",
+          "for": "INSERT",
+          "to": [
+            "chat_wrtr_grp"
+          ],
+          "withCheck": "owner_user_id = current_setting('ctx.user_id')::uuid"
+        },
+        "audit_read_every_user": {
+          "name": "audit_read_every_user",
+          "as": "PERMISSIVE",
+          "for": "SELECT",
+          "to": [
+            "audit_rdr_grp"
+          ],
+          "using": "true"
+        }
+      },
+      "checkConstraints": {
+        "turns_status_check": {
+          "name": "turns_status_check",
+          "value": "\"status\" IN ('answered', 'refused', 'failed', 'timed_out', 'aborted')"
+        },
+        "turns_trace_id_check": {
+          "name": "turns_trace_id_check",
+          "value": "\"trace_id\" ~ '^[0-9a-f]{32}$'"
+        }
+      },
+      "isRLSEnabled": false
+    }
+  },
+  "enums": {},
+  "schemas": {
+    "chat": "chat"
+  },
+  "sequences": {},
+  "roles": {},
+  "policies": {},
+  "views": {},
+  "_meta": {
+    "columns": {},
+    "schemas": {},
+    "tables": {}
+  }
+}

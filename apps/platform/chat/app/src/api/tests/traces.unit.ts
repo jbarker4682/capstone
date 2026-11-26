@@ -4,7 +4,6 @@ import type { RelayedSpanInput } from 'platform-shared-telemetry';
 import { BROWSER_SPAN_ATTRIBUTES } from 'runtime-agnostic-shared-telemetry-contracts';
 import { captureLogLines } from 'tools-observability';
 import { BODY_LIMIT_BYTES } from '../body.ts';
-import { ownerFromSetting } from '../owner.ts';
 import { tracesRoute } from '../traces.ts';
 import { createAppServer } from '../../server.ts';
 
@@ -26,7 +25,8 @@ beforeEach(async () => {
   relayed = [];
   const route = tracesRoute({ relay: async (spans) => void relayed.push(spans) });
   const logger = createLogger({ name: 'test', level: 'error', stream: captureLogLines().stream });
-  server = createAppServer({ logger, ownerOf: ownerFromSetting('ada'), routes: [route] });
+  // Public: the relay runs before anyone signs in, so the sign-in check is never asked
+  server = createAppServer({ logger, resolveCaller: () => Promise.reject(new Error('a public route needs no caller')), routes: [route] });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
   if (address === null || typeof address === 'string') throw new Error('expected a TCP address');

@@ -7,6 +7,7 @@ import type { RoundRecord } from '../consult-record.ts';
 import { consultRun, labelledSeats } from '../consult-run.ts';
 import type { ConsultAnswer, ConsultFinding, ConsultResponse } from '../consult-schema.ts';
 import type { RunResult } from '../exec.ts';
+import { fakeVault, TOOLING_ENV } from './fake-vault.unit.ts';
 
 const GROK_URL = 'https://api.x.ai/v1/responses';
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
@@ -119,9 +120,8 @@ function setup(script: Script = defaultScript()) {
   writeFileSync(join(dir, 'brief.md'), '# Brief\nShould readings be deleted nightly?\nThe brief keeps readings for a year.\n');
   writeFileSync(join(root, 'docs/plan.md'), '# Plan\nStep 1: store every reading.\nStep 2: delete old readings.\n');
   writeFileSync(join(dir, 'consult.json'), JSON.stringify({ title: 'Sample consult', questions: [{ id: 'Q1', text: 'Delete or keep?' }], scope: ['docs/plan.md'] }));
-  const keyFiles = { Grok: join(root, 'xai-api-key'), Gemini: join(root, 'gemini-api-key') };
-  writeFileSync(keyFiles.Grok, `${KEYS.Grok}\n`);
-  writeFileSync(keyFiles.Gemini, `${KEYS.Gemini}\n`);
+  // The seats' keys in the developer's Bitwarden tooling project, read through a fake bws (ADR 0089)
+  const vault = fakeVault({ XAI_API_KEY: KEYS.Grok, GEMINI_API_KEY: KEYS.Gemini });
 
   const sent: Sent[] = [];
   const out: string[] = [];
@@ -138,7 +138,8 @@ function setup(script: Script = defaultScript()) {
   };
   const io: Io = {
     cwd: root,
-    env: { PATH: '/usr/bin', HOME: '/home/owner', XAI_API_KEY_FILE: keyFiles.Grok, GEMINI_API_KEY_FILE: keyFiles.Gemini },
+    env: { PATH: '/usr/bin', HOME: '/home/owner', ...TOOLING_ENV },
+    bws: vault.bws,
     now: () => new Date('2026-11-06T12:00:00Z'),
     sleep: (ms) => {
       slept.push(ms);
@@ -184,7 +185,7 @@ function setup(script: Script = defaultScript()) {
   const meta = (round: number, seat: string, attempt: number): Record<string, unknown> => JSON.parse(attemptFile(round, seat, attempt, 'meta.json'));
   // A consult.json asking Q1 about these scope paths.
   const scope = (paths: string[]) => writeFileSync(join(dir, 'consult.json'), JSON.stringify({ title: 'T', questions: [{ id: 'Q1', text: 'Q' }], scope: paths }));
-  return { root, dir, io, sent, out, err, slept, state, keyFiles, record, attemptFile, meta, scope };
+  return { root, dir, io, sent, out, err, slept, state, vault, record, attemptFile, meta, scope };
 }
 
 function inRound(sent: Sent[], seat: string, round: number): Sent | undefined {
@@ -273,7 +274,7 @@ describe('consult-run', () => {
       claude_version: '2.1.317 (Claude Code)',
       outcome: 'finished',
       exit_code: 0,
-      env_names: ['GEMINI_API_KEY_FILE', 'HOME', 'PATH', 'XAI_API_KEY_FILE'],
+      env_names: [...Object.keys(TOOLING_ENV), 'HOME', 'PATH'].sort(),
       bundle: { total: { files: 2, lines: 6 } },
     });
     const log = readFileSync(join(dir, 'run.log'), 'utf8');
@@ -460,7 +461,7 @@ describe('consult-run', () => {
       t.scope(['docs/latin.md']);
     }, () => 'scope path docs/latin.md is not valid UTF-8'],
     ['a brief that is not committed', (t) => t.state.dirty.add(BRIEF), () => `commit the bundle first: ${BRIEF}`],
-    ['a key file that cannot be read', (t) => rmSync(t.keyFiles.Grok), (t) => `Grok: API key not found: ${t.keyFiles.Grok} (ENOENT); set XAI_API_KEY_FILE (default ~/.config/capstone/xai-api-key)`],
+    ['a key the tooling project does not hold', (t) => t.vault.secrets.delete('XAI_API_KEY'), () => 'Grok: API key not readable: the Bitwarden project in CAPSTONE_TOOLING_BWS_PROJECT_ID has no secret XAI_API_KEY'],
     ['a claude that cannot start', (t) => {
       t.state.claudeVersion = { code: 1, stdout: '', stderr: '', spawnError: { code: 'ENOENT', message: 'spawn claude ENOENT' } };
     }, () => 'Claude: claude could not start: spawn claude ENOENT'],
@@ -497,11 +498,11 @@ describe('consult-run', () => {
   it('reports every preflight problem at once', async () => {
     const t = setup();
     t.state.dirty.add('docs/plan.md');
-    writeFileSync(t.keyFiles.Gemini, '');
+    t.vault.secrets.set('GEMINI_API_KEY', '');
     expect(await consultRun(FOLDER, t.io, { maxRounds: 2 })).toBe(1);
     expect(t.err).toEqual(expect.arrayContaining([
       'commit the bundle first: docs/plan.md',
-      `Gemini: API key not found: ${t.keyFiles.Gemini} is empty; set GEMINI_API_KEY_FILE (default ~/.config/capstone/gemini-api-key)`,
+      'Gemini: API key not readable: the secret GEMINI_API_KEY in the Bitwarden project in CAPSTONE_TOOLING_BWS_PROJECT_ID is empty',
     ]));
     expect(t.err).toHaveLength(2);
     expect(existsSync(join(t.dir, 'run.json'))).toBe(false);
@@ -509,7 +510,7 @@ describe('consult-run', () => {
 
   it('checks only the seats a calibration asks', async () => {
     const t = setup();
-    rmSync(t.keyFiles.Grok);
+    t.vault.secrets.delete('XAI_API_KEY');
     t.state.claudeVersion = { code: 1, stdout: '', stderr: '', spawnError: { code: 'ENOENT', message: 'spawn claude ENOENT' } };
     expect(await consultRun(FOLDER, t.io, { maxRounds: 2, seats: ['gemini'] })).toBe(0);
     expect(t.sent.map((one) => one.seat)).toEqual(['Gemini']);

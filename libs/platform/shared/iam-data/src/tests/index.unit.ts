@@ -6,10 +6,17 @@ import { tableRecord } from '../helpers/records.ts';
 import {
   appChanges,
   apps,
+  DEMO_AUDITOR_USER_ID,
+  DEMO_CEO_USER_ID,
+  DEMO_MANAGER_USER_ID,
   iamDomain,
   LOCAL_USER_ID,
+  roleChanges,
+  roles,
   SYSTEM_AUDIT_USER_ID,
   SYSTEM_DB_MIGRATE_USER_ID,
+  titleChanges,
+  titles,
   userChanges,
   userProfileChanges,
   userProfiles,
@@ -26,22 +33,27 @@ const qualified = (table: PgTable) => `${getTableConfig(table).schema ?? 'public
 const LOWERCASE_UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 
 describe('platform-shared-iam-data', () => {
-  it('exports three distinct lowercase user ids', () => {
-    const ids = [LOCAL_USER_ID, SYSTEM_DB_MIGRATE_USER_ID, SYSTEM_AUDIT_USER_ID];
+  it('exports six distinct lowercase user ids', () => {
+    const ids = [LOCAL_USER_ID, SYSTEM_DB_MIGRATE_USER_ID, SYSTEM_AUDIT_USER_ID, DEMO_CEO_USER_ID, DEMO_MANAGER_USER_ID, DEMO_AUDITOR_USER_ID];
     expect(ids.every((id) => LOWERCASE_UUID.test(id))).toBe(true);
-    expect(new Set(ids).size).toBe(3);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   it('exports the iam tables and their change tables', () => {
-    expect([users, userProfiles, apps, userChanges, userProfileChanges, appChanges].map((table) => getTableConfig(table).name)).toEqual([
+    const tables = [users, userProfiles, apps, roles, titles, userChanges, userProfileChanges, appChanges, roleChanges, titleChanges];
+    expect(tables.map((table) => getTableConfig(table).name)).toEqual([
       'users',
       'user_profiles',
       'apps',
+      'roles',
+      'titles',
       'user_changes',
       'user_profile_changes',
       'app_changes',
+      'role_changes',
+      'title_changes',
     ]);
-    expect(getTableConfig(users).schema).toBe('iam');
+    for (const table of tables) expect(getTableConfig(table).schema).toBe('iam');
   });
 
   it('describes its domain, dependencies, migration folder, groups, user-data tables, and matched columns', () => {

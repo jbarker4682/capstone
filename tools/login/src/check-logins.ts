@@ -77,9 +77,11 @@ export async function checkLogins<K extends string>(needs: readonly Need<K>[], d
         const until = freshUntil(entry, account, deps.terminalKey);
         return { key, account, status: statusOf(entry), fromCache: true, ...(until === undefined ? {} : { cachedUntil: until }) };
       }
-      // The option reads the same environment its child processes get
+      // The option reads the same environment its child processes get. A call that names its own environment (bws gets
+      // only its token, PATH and HOME) keeps exactly that: the option built it from this env, inline assignments
+      // included
       const env = { ...deps.probe.env, ...need.env };
-      const probe: Probe = { ...deps.probe, env, run: (command, args, options) => deps.probe.run(command, args, { ...options, env }) };
+      const probe: Probe = { ...deps.probe, env, run: (command, args, options) => deps.probe.run(command, args, { ...options, env: options.env ?? env }) };
       return { key, account, status: await checkOne(account, probe), fromCache: false };
     }),
   );

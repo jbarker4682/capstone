@@ -4,6 +4,8 @@ import { createMcpDataTools, signingFetch } from '../data-tools.ts';
 
 const SECRET = randomBytes(32);
 const USER = '00000000-0000-4000-8000-000000000100';
+// Only the signature matters here, so the role is a generated word that fits the role key rule, not a role row
+const ROLE = `role_${randomBytes(4).toString('hex')}`;
 const TRACEPARENT = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
 const BODY = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' });
 
@@ -20,19 +22,19 @@ function capture() {
 const headersOf = (headers: Headers) => Object.fromEntries(headers.entries());
 
 describe('signingFetch', () => {
-  it('signs each request so the service verifies the user and trace it was signed for', async () => {
+  it('signs each request so the service verifies the user, role and trace it was signed for', async () => {
     const { sent, send } = capture();
-    await signingFetch({ secret: SECRET, userId: USER, traceparent: TRACEPARENT, fetch: send })('http://mcp.internal/mcp', { method: 'POST', body: BODY });
+    await signingFetch({ secret: SECRET, userId: USER, role: ROLE, traceparent: TRACEPARENT, fetch: send })('http://mcp.internal/mcp', { method: 'POST', body: BODY });
     const [request] = sent;
     if (request === undefined) throw new Error('nothing was sent');
     expect(request.headers.get('traceparent')).toBe(TRACEPARENT);
     const verified = verifyInternalContext(headersOf(request.headers), { method: 'POST', path: request.url.pathname, body: request.body }, { secrets: [SECRET], replayCache: createReplayCache() });
-    expect(verified).toEqual({ userId: USER, traceparent: TRACEPARENT });
+    expect(verified).toEqual({ userId: USER, role: ROLE, traceparent: TRACEPARENT });
   });
 
   it('signs the exact body, so a changed body is refused', async () => {
     const { sent, send } = capture();
-    await signingFetch({ secret: SECRET, userId: USER, traceparent: TRACEPARENT, fetch: send })('http://mcp.internal/mcp', { method: 'POST', body: BODY });
+    await signingFetch({ secret: SECRET, userId: USER, role: ROLE, traceparent: TRACEPARENT, fetch: send })('http://mcp.internal/mcp', { method: 'POST', body: BODY });
     const [request] = sent;
     if (request === undefined) throw new Error('nothing was sent');
     const verify = () => verifyInternalContext(headersOf(request.headers), { method: 'POST', path: '/mcp', body: `${BODY} ` }, { secrets: [SECRET], replayCache: createReplayCache() });
@@ -53,7 +55,7 @@ describe('createMcpDataTools', () => {
         signal.addEventListener('abort', () => reject(signal.reason), { once: true });
       });
     const turn = new AbortController();
-    const setup = createMcpDataTools('http://mcp.internal/mcp', { secret: SECRET, userId: USER, traceparent: TRACEPARENT, fetch: stalled }, turn.signal);
+    const setup = createMcpDataTools('http://mcp.internal/mcp', { secret: SECRET, userId: USER, role: ROLE, traceparent: TRACEPARENT, fetch: stalled }, turn.signal);
     await vi.waitFor(() => expect(signals.length).toBeGreaterThan(0));
     turn.abort();
     await expect(setup).rejects.toThrow();

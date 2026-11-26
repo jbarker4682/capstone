@@ -12,12 +12,17 @@ import * as icons from './icons.tsx';
 import * as index from './index.ts';
 import * as NavList from './NavList.tsx';
 import * as NumberField from './NumberField.tsx';
+import * as Page from './Page.tsx';
+import * as pageDesignSystem from './page-design-system.ts';
 import * as ProgressIndicator from './ProgressIndicator.tsx';
 import * as RadioGroup from './RadioGroup.tsx';
 import * as Root from './Root.tsx';
 import * as Select from './Select.tsx';
+import * as Stack from './Stack.tsx';
 import * as styles from './styles.ts';
 import * as Switch from './Switch.tsx';
+import * as systemOption from './system-option.ts';
+import * as systems from './systems.ts';
 import * as Table from './Table.tsx';
 import * as TextField from './TextField.tsx';
 
@@ -41,12 +46,17 @@ const MODULES: Record<string, Record<string, unknown>> = {
   'src/index.ts': index,
   'src/NavList.tsx': NavList,
   'src/NumberField.tsx': NumberField,
+  'src/Page.tsx': Page,
+  'src/page-design-system.ts': pageDesignSystem,
   'src/ProgressIndicator.tsx': ProgressIndicator,
   'src/RadioGroup.tsx': RadioGroup,
   'src/Root.tsx': Root,
   'src/Select.tsx': Select,
+  'src/Stack.tsx': Stack,
   'src/styles.ts': styles,
   'src/Switch.tsx': Switch,
+  'src/system-option.ts': systemOption,
+  'src/systems.ts': systems,
   'src/Table.tsx': Table,
   'src/TextField.tsx': TextField,
 };

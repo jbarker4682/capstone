@@ -42,3 +42,7 @@ apps/platform/db-migrate/app/.local/
 
 # login check results, local to each checkout; never a token or key (#288)
 .agents/state/
+
+# third-party design files (the Figma template's variable export and icons): their license forbids letting others
+# copy them, so they stay local; only our derived token sources are committed (#311)
+.local/

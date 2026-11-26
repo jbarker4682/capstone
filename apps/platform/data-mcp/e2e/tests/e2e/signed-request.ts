@@ -1,5 +1,4 @@
 import { createHash, createHmac, randomBytes, randomUUID } from 'node:crypto';
-import { readFileSync } from 'node:fs';
 
 // The signed internal context as spec 012 contracts/mcp-server.md "Transport & Security" defines it, made with
 // node:crypto: an e2e project cannot import platform-shared-iam-data, which holds the chat service's signer, and
@@ -14,22 +13,23 @@ export const MCP_PATH = '/mcp';
  */
 export const LOCAL_USER_ID = '00000000-0000-4000-8000-000000000100';
 
-/** The signing key from its file, one trailing newline dropped, as the service reads it. */
-export function readSecret(file: string): Buffer {
-  const bytes = readFileSync(file);
-  return bytes.at(-1) === 0x0a ? bytes.subarray(0, -1) : bytes;
-}
+/**
+ * The local user's role, a role with access in fin (spec 014 contracts/auth-and-api.md section 4), typed out for the
+ * same reason: the data service refuses a context without a role it gives access.
+ */
+export const LOCAL_USER_ROLE = 'member';
 
 export interface Signing {
   readonly secret: Uint8Array;
   readonly userId: string;
+  readonly role: string;
 }
 
 /** The two headers for a `POST /mcp` with exactly this body, signed now with a new nonce. */
-export function signedHeaders(body: string, { secret, userId }: Signing): Record<string, string> {
+export function signedHeaders(body: string, { secret, userId, role }: Signing): Record<string, string> {
   const traceparent = `00-${randomBytes(16).toString('hex')}-${randomBytes(8).toString('hex')}-01`;
   const bodyHash = createHash('sha256').update(body).digest('hex');
-  const payload = { userId, traceparent, ts: Date.now(), nonce: randomUUID(), method: 'POST', path: MCP_PATH, bodyHash };
+  const payload = { userId, role, traceparent, ts: Date.now(), nonce: randomUUID(), method: 'POST', path: MCP_PATH, bodyHash };
   const context = Buffer.from(JSON.stringify(payload)).toString('base64url');
   return { [CONTEXT_HEADER]: context, [SIGNATURE_HEADER]: createHmac('sha256', secret).update(context).digest('hex') };
 }

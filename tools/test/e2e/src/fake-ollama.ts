@@ -148,7 +148,7 @@ export function createFakeOllama(replies: FakeReplies): Server {
         const reply = pick(firstUserMessage(body));
         const content = bindResults(typeof reply === 'string' ? reply : (reply.content ?? ''), resultIds(body));
         const delayMs = typeof reply === 'string' ? 0 : (reply.delayMs ?? 0);
-        // Ollama's wire shape, which ollama-lib reads (libs/ollama/src/client.ts replyToolCalls)
+        // Ollama's wire shape, which the ollama provider reads (platform-shared-ai-providers src/ollama/client.ts replyToolCalls)
         const toolCalls =
           typeof reply !== 'string' && 'toolCalls' in reply
             ? { tool_calls: reply.toolCalls.map((call) => ({ function: { name: call.name, arguments: call.arguments } })) }

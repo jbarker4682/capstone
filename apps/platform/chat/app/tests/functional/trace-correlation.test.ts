@@ -2,24 +2,27 @@ import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
-import { createModelClient } from 'ollama-lib';
-import { createReplayCache, LOCAL_USER_ID, verifyInternalContext } from 'platform-shared-iam-data';
+import { AI_MODEL, AI_PROVIDER, createAi, selectAi } from 'platform-shared-ai';
+import { providers } from 'platform-shared-ai-providers';
+import { ROLE_KEYS } from 'platform-shared-fin-data';
+import { createReplayCache, verifyInternalContext } from 'platform-shared-iam-data';
+import { createMemorySecretSource } from 'platform-shared-secrets';
 import { answerEvent } from 'runtime-agnostic-chat-contracts';
 import type { ChatResponse } from 'runtime-agnostic-shared-model-contracts';
 import { captureSpans, type ReadableSpan, type SpanCapture } from 'tools-observability';
 import { z } from 'zod';
 import { createMcpDataTools } from '../../src/agent/data-tools.ts';
-import { ownerFromSetting } from '../../src/api/owner.ts';
 import { turnsRoute } from '../../src/api/turns.ts';
 import { createAppServer, TRACEPARENT_HEADER } from '../../src/server.ts';
-import { callTool, chatTenant, done, parseEvents, quiet, RESULT, SURFACE_OPTIONS, tablePlan, type ChatTenant } from './chat-server.ts';
+import { callTool, chatTenant, done, localAuthOf, parseEvents, quiet, RESULT, SURFACE_OPTIONS, tablePlan, type ChatTenant } from './chat-server.ts';
 
 // SC-008's chat hop (Phase 7 plan P3 step 5): a turn posted with the browser's traceparent continues that trace in the
 // service's server span, its model and database spans, the signed MCP requests, and the rows it writes. The model and
 // the data service are the real clients, against stand-ins in this test
 
 const SECRET = randomBytes(32);
-const MODEL = 'trace-model';
+// The fake model the ollama provider lists, reached through the provider registry as cli.ts reaches it
+const MODEL = 'fake-model';
 const SCRIPT: readonly ChatResponse[] = [callTool(), done, tablePlan];
 
 let chat: ChatTenant;
@@ -27,7 +30,7 @@ let capture: SpanCapture;
 const servers: Server[] = [];
 let chatUrl: string;
 const replies: ChatResponse[] = [];
-const received: { signed: string; plain: IncomingHttpHeaders[string] }[] = [];
+const received: { signed: string; role: string; plain: IncomingHttpHeaders[string] }[] = [];
 
 async function listen(server: Server): Promise<string> {
   servers.push(server);
@@ -46,7 +49,7 @@ function webHeaders(headers: IncomingHttpHeaders): Headers {
   return web;
 }
 
-// Ollama's non-streamed `/api/chat` reply, which ollama-lib reads (libs/ollama/src/client.ts replyOf)
+// Ollama's non-streamed `/api/chat` reply, which the ollama provider reads (platform-shared-ai-providers src/ollama/client.ts replyOf)
 const ollamaReply = ({ content, toolCalls }: ChatResponse) => ({
   model: MODEL,
   created_at: new Date().toISOString(),
@@ -75,7 +78,7 @@ const dataMcp = createServer((request, response) => {
     for await (const chunk of request) if (chunk instanceof Buffer) chunks.push(chunk);
     const body = Buffer.concat(chunks);
     const signed = verifyInternalContext(request.headers, { method: 'POST', path: '/mcp', body }, { secrets: [SECRET], replayCache });
-    received.push({ signed: signed.traceparent, plain: request.headers[TRACEPARENT_HEADER] });
+    received.push({ signed: signed.traceparent, role: signed.role, plain: request.headers[TRACEPARENT_HEADER] });
     const mcp = new McpServer({ name: 'test-data', version: '0.0.1' });
     mcp.registerTool('query_dataset', { description: 'rows', inputSchema: { dataset: z.string() } }, () => ({
       content: [{ type: 'text', text: JSON.stringify(RESULT) }],
@@ -100,11 +103,14 @@ beforeAll(async () => {
   chat = await chatTenant();
   const ollamaUrl = await listen(ollama);
   const mcpUrl = `${await listen(dataMcp)}/mcp`;
+  const selected = selectAi({ [AI_PROVIDER]: 'ollama', [AI_MODEL]: MODEL, OLLAMA_HOST: ollamaUrl }, providers);
+  if ('errors' in selected) throw new Error(selected.errors.join('; '));
+  const ai = createAi(selected.choice, { secrets: createMemorySecretSource({}), timeoutMs: 5000 });
   const route = turnsRoute({
-    database: () => chat.chatApp,
-    model: () => ({ client: createModelClient({ host: ollamaUrl, model: MODEL, timeoutMs: 5000 }), provider: 'ollama', model: MODEL }),
-    // As cli.ts wires it: the tools signed for the turn's user and trace
-    dataTools: (signing) => createMcpDataTools(mcpUrl, { ...signing, secret: SECRET }),
+    database: () => Promise.resolve(chat.chatApp),
+    model: () => ai,
+    // As cli.ts wires it: the tools signed for the resolved caller's user and role, and the trace
+    dataTools: async (signing) => createMcpDataTools(mcpUrl, { ...signing, secret: SECRET }),
     appVersion: '0.0.1',
     promptMaxLength: 2000,
     agentMaxSteps: 3,
@@ -112,7 +118,7 @@ beforeAll(async () => {
     surface: SURFACE_OPTIONS,
     logger: quiet(),
   });
-  chatUrl = await listen(createAppServer({ logger: quiet(), ownerOf: ownerFromSetting(LOCAL_USER_ID), routes: [route] }));
+  chatUrl = await listen(createAppServer({ logger: quiet(), resolveCaller: localAuthOf(chat).resolve, routes: [route] }));
 });
 
 afterAll(async () => {
@@ -164,6 +170,10 @@ test('a turn continues the browser trace through its model and database spans, t
   expect(received.length).toBeGreaterThan(0);
   expect(new Set(received.map((request) => request.signed))).toEqual(new Set([echoed]));
   expect(new Set(received.map((request) => request.plain))).toEqual(new Set([echoed]));
+  // Every request carries the one role on the owner's profile, a role with access in fin
+  const signedRoles = new Set(received.map((request) => request.role));
+  expect(signedRoles.size).toBe(1);
+  for (const role of signedRoles) expect(ROLE_KEYS).toContain(role);
 
   const rows = (await chat.trail({ conversationId: answer.conversation.id })).filter((event) => event.table === 'turns' || event.table === 'agent_steps');
   expect(new Set(rows.map((event) => event.table))).toEqual(new Set(['turns', 'agent_steps']));

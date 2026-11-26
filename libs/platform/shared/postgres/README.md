@@ -44,25 +44,20 @@ setting.
 | Setting | Default | Rule |
 |---|---|---|
 | `url` | none | `postgres:` or `postgresql:` URL with a host and database name; its query (e.g. `?sslmode=verify-full&sslrootcert=/var/runtime/ca-cert.pem` for RDS) is kept and read by `pg` |
-| `passwordFile` | none | path to a file holding the login's password (one trailing newline removed); `url` must hold no password when given |
+| `password` | none | the login's password, which the caller reads through its secret source ([ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)); not empty, and `url` must hold no password when given; percent-encoded into the URL |
 | `maxConnections` | 10 | integer, 1 or more |
 | `connectTimeoutMs` | 5000 | integer, 1 or more |
 | `statementTimeoutMs` | 30000 | integer, 1 or more; sent as PostgreSQL's `statement_timeout` |
 | `readOnly` | `false` | `true` sends `default_transaction_read_only = on` with every connection, so every transaction starts read only and PostgreSQL refuses any write (SQLSTATE `25006`) even where the login's grants would allow it; a second control beside the grants for a read-only service (spec 012, `platform-data-mcp-app`'s `fin_rdr_lgn` pool) |
 
-The two SSM loaders each read one environment variable (their `env` option replaces `process.env` in tests); see
-[Secrets from SSM](#secrets-from-ssm).
-
-| Variable | Read by | Rule |
-|---|---|---|
-| `SSM_PARAMETER_PREFIX` | `materializeSsmSecrets` | the SSM folder to read, e.g. `/capstone/demo/secrets`; unset or empty: nothing is read |
-| `SSM_SECRET_FILES` | `materializeSsmFiles` | a JSON object from parameter name to file path, every path inside `/tmp/secrets`; unset or empty: nothing is read |
+The library reads no environment variable and no secret: the caller hands in every setting, the password included.
 
 ## Exports
 
 | Export | Purpose |
 |---|---|
 | `createDatabase(config)` | a `Database`; the pool opens on first use |
+| `lazyDatabase(configOf)`, `LazyDatabase` | `get()` reads the config and makes the `Database` on its first call, and later calls share it; `close()` closes it if one was made (see [Pools made on first use](#pools-made-on-first-use)) |
 | `sql` | tagged template; each `${value}` becomes a `$n` parameter, so input never becomes SQL text |
 | `json(value)` | sends a value as JSON (for `jsonb`); serialized at call time; rejects `undefined`, functions, symbols, NaN, Infinity, `bigint`, cycles |
 | `Queryable` | `query(statement, parse)` returns parsed rows; `execute(statement)` returns the affected row count |
@@ -73,13 +68,11 @@ The two SSM loaders each read one environment variable (their `env` option repla
 | `migrate(database, { folder, domain, identity, extensions })` | applies one domain's pending migrations; returns `{ applied }` (file names, empty when nothing was pending) |
 | `bootstrapTenant(admin, { tenant, groups, orchestrations?, logins })`, `OrchestratorRoles` | creates a tenant's database, logins, and `sys` schema, and each orchestrator's group, memberships and login (`{ base, members }`); returns `{ created }` |
 | `dropTenant(admin, tenant)` | drops a tenant's database and every login granted `CONNECT` on it; group roles stay; returns `{ database, logins }` (see [Dropping a tenant](#dropping-a-tenant)) |
-| `materializeSsmSecrets({ prefix?, secretsDir?, env?, send? })` | writes each SSM SecureString under the prefix to a password file; returns the folder, or undefined when there is no prefix |
-| `materializeSsmFiles({ env?, secretsDir?, send? })`, `SSM_SECRET_FILES` | writes each SSM parameter that `SSM_SECRET_FILES` names to the file it names, with one `GetParameters` call; does nothing when the setting is unset |
 | `isTenantName(name)`, `TENANT_NAME_RULE` | the tenant name check and its rule in words (`^[a-z][a-z0-9]{1,4}$`, not `pg`) |
 | `roleBase(owner, access)`, `Access` | a role base from its owner and access, each part abbreviated once here: `fin_wrtr` for the `fin` domain's writers (`reader`, `writer`, `migrator` become `rdr`, `wrtr`, `mgrtr`) |
 | `orchestratorBase(domains)` | the role base of the orchestrator for two or more domains, sorted: `chat_fin_orc` (ADR 0070) |
 | `groupName(base)`, `baseOfGroup(group)` | `fin_wrtr_grp`, the group role for a base, and back |
-| `loginName(tenant, base)`, `loginSuffix(base)` | a tenant's login `demo_fin_wrtr_lgn`, the name `bootstrapTenant` gives it; and its name without the tenant, `fin_wrtr_lgn`, which also names its password file and SSM parameter |
+| `loginName(tenant, base)`, `loginSuffix(base)` | a tenant's login `demo_fin_wrtr_lgn`, the name `bootstrapTenant` gives it; and its name without the tenant, `fin_wrtr_lgn` |
 | `loginBases(groups)`, `DB_MIGRATOR_BASE` | the bases of a tenant's logins: the migrator's, `db_mgrtr`, then one per group |
 | `tenantRoleNames` | `{ loginBases, loginName }`, for `tools-test-isolated`'s `createTestTenant`, which cannot import this library |
 | `tenantLoginUrl(url, base)` | `url` with its user set to the tenant's login for `base`, the tenant being the URL's database name (any user in `url` is replaced), so a service with one URL reaches each of its logins |
@@ -89,10 +82,9 @@ The two SSM loaders each read one environment variable (their `env` option repla
 | `DatabaseQueryError` | failed query; `code` (SQLSTATE) and `constraint` when PostgreSQL gives them |
 | `DatabaseConnectionError` | database unreachable, connect timeout, or connection lost mid-query |
 | `MigrationError` | failed or mismatched migration; `migration` names the file |
-| `SsmSecretsError` | SSM could not be read, a parameter name is not `admin` or `<tenant>/<login>` (folder read), or `SSM_SECRET_FILES` is malformed, names a file outside the secrets folder, or names a parameter SSM does not have (read by name); names the parameter, never its value |
-| `DatabaseConfig`, `SqlStatement`, `MigrationReport`, `MigrateOptions`, `MigrationIdentity`, `Settings`, `BootstrapOptions`, `MaterializeSsmSecretsOptions`, `SendPage`, `MaterializeSsmFilesOptions`, `SendParameters`, `Access` | types |
+| `DatabaseConfig`, `SqlStatement`, `MigrationReport`, `MigrateOptions`, `MigrationIdentity`, `Settings`, `BootstrapOptions`, `Access` | types |
 
-Every error message has the password (from `url` or `passwordFile`) replaced with `***`.
+Every error message has the password (from `url` or `password`) replaced with `***`.
 
 ```ts
 import { createDatabase, json, sql } from 'platform-shared-postgres';
@@ -126,48 +118,27 @@ attribute is `db.system.name: postgresql`: no statement text, since bootstrap st
 failure sets `ERROR` and `error.type` to the SQLSTATE code (or the error's name), never the message. Without a
 registered tracer provider the spans are no-ops.
 
-## Secrets from SSM
+## Pools made on first use
 
 ```ts
-import { materializeSsmSecrets } from 'platform-shared-postgres';
+import { lazyDatabase, tenantLoginUrl } from 'platform-shared-postgres';
 
-// At cold start, before anything reads SECRETS_DIR
-const secretsDir = await materializeSsmSecrets(); // reads SSM_PARAMETER_PREFIX, e.g. /capstone/demo/secrets
+// secrets is the service's secret source; the password is read when the first query needs the pool
+const database = lazyDatabase(async () => ({
+  url: tenantLoginUrl(databaseUrl, 'fin_rdr'),
+  password: await secrets.get(passwordSecret),
+  readOnly: true,
+}));
+
+const db = await database.get();
 ```
 
-- Reads every parameter under the prefix (`GetParametersByPath`, recursive, decrypted, every page) through the SSM
-  dual-stack endpoint, so an IPv6-only Lambda reaches it (spec 013 research R4).
-- Writes `<prefix>/admin` to `<secretsDir>/admin` and `<prefix>/<tenant>/<login>` to `<secretsDir>/<tenant>/<login>`,
-  where `<login>` is the login's name without its tenant (`fin_wrtr_lgn`, `loginSuffix`): the layout `SECRETS_DIR`
-  already has ([ADR 0043](../../../../docs/adr/0043-secrets-injected-as-files.md)).
-  Folders are mode `0700`, files `0600`, and a second run overwrites them.
-- Any other name, or a name that would leave the folder, is refused with an `SsmSecretsError` before anything is
-  written. Without a prefix it does nothing and returns undefined.
-
-```ts
-import { materializeSsmFiles } from 'platform-shared-postgres';
-
-// First thing at cold start, before any setting names a file under /tmp/secrets
-await materializeSsmFiles(); // reads SSM_SECRET_FILES, e.g. {"/capstone/demo/context/current":"/tmp/secrets/context/current"}
-```
-
-- Reads exactly the parameters `SSM_SECRET_FILES` names, in one `GetParameters` call with decryption, on the same
-  dual-stack SSM client as `materializeSsmSecrets`.
-- Writes each value to its file, mode `0600` in folders of mode `0700`, as `materializeSsmSecrets` does. Every path
-  must be inside `/tmp/secrets` (Lambda's only writable folder); one outside is refused before SSM is read.
-- Errors name the parameter, never a value: a setting that is not a JSON object of paths, a path outside the folder,
-  a failed call (only the SDK error's name, such as `AccessDeniedException`), or a name SSM reports as invalid.
-- Unset or empty, it does nothing, so local runs keep their own files.
-- The setting is checked by hand, not with zod (a TypeScript schema library): the library has no schema library, and one flat object of strings
-  did not justify adding one.
-
-Why two loaders ([ADR 0068](../../../../docs/adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) item 4):
-the migration job needs every password in the folder, so it keeps the folder read (`GetParametersByPath`). The chat
-and data-mcp services (`platform-chat-app`, `platform-data-mcp-app`) each need only a few parameters, and a folder
-grant would also hand them the admin and migrator passwords, since `GetParametersByPath` is not authorized against
-each parameter it returns. So each of them reads by name, and its role is granted exactly those names. The context
-key the chat service signs with is one of them, so this library now loads a secret that is not a PostgreSQL
-password; it stays here because the SSM client and the file writer are here (ADR 0068, Consequences).
+- The first `get()` calls `configOf` and makes the pool; every later call, and calls made while the first is still
+  waiting, share that one pool. So a service starts, and answers its health check, before its secrets are
+  reachable ([ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)).
+- A failed read, or a config `createDatabase` refuses (an empty password, say), is not kept: the next `get()` tries
+  again.
+- `close()` closes the pool if one was made and does nothing otherwise; a `get()` after it makes a new pool.
 
 ## Request context
 
@@ -198,7 +169,7 @@ There is no delete query on purpose: stored data is never hard-deleted. Rows go 
 import { bootstrapTenant } from 'platform-shared-postgres';
 
 const { created } = await bootstrapTenant(
-  { url: adminUrl, passwordFile: adminPasswordFile },
+  { url: adminUrl, password: adminPassword },
   { tenant: 'acme', groups: ['fin_rdr_grp', 'fin_wrtr_grp', 'audit_rdr_grp'], logins: passwords },
 );
 ```
@@ -231,7 +202,7 @@ Runs with an admin login and follows spec 011 `contracts/roles.md` "Bootstrap", 
 
 - `logins` maps each login base (`db_mgrtr`, one per group and one per orchestrator,
   `loginBases([...groups, ...orchestrator groups])`) to its password, and must hold exactly those keys. Read the
-  passwords from files; never put them in code.
+  passwords through the secret source; never put them in code.
 - `orchestrations` lists `{ base, members }`, as `platform-shared-iam-data`'s `orchestrationsOf` gives them; each
   member must be one of `groups`, and an orchestrator needs at least one.
 - Each step is skipped when already done, so a second run changes nothing (`created: false`) and an interrupted run
@@ -253,7 +224,7 @@ Runs with an admin login and follows spec 011 `contracts/roles.md` "Bootstrap", 
 ```ts
 import { dropTenant } from 'platform-shared-postgres';
 
-const { database, logins } = await dropTenant({ url: adminUrl, passwordFile: adminPasswordFile }, 'demo');
+const { database, logins } = await dropTenant({ url: adminUrl, password: adminPassword }, 'demo');
 ```
 
 The inverse of `bootstrapTenant`, run by the same admin, for a tenant whose data may be lost (the migration job's
@@ -323,23 +294,25 @@ pnpm nx run platform-shared-postgres:functional   # needs Docker Desktop running
 
 The functional run starts one PostgreSQL container through `tools-test-isolated`, gives each test file its own
 empty database, and removes the container at the end. `connection.test.ts` includes a `readOnly` pool that reads but
-has a write refused with `25006`, inside a transaction too. The unit tests run both SSM loaders against a fake
-`send` (`materialize-ssm-secrets.unit.ts`, `materialize-ssm-files.unit.ts`): files and modes, refused names and
-paths, and no value in any error. In CI, JUnit reports are written to
+has a write refused with `25006`, inside a transaction too. The unit tests check the password setting
+(`config.unit.ts`: percent-encoded into the URL, an empty one and a URL already holding one refused, neither named
+in the message) and `lazyDatabase` (`lazy-database.unit.ts`: the config read once and the pool shared, a failed
+read or refused config tried again, a new pool after `close`), on generated values. In CI, JUnit reports are written to
 `dist/reports/libs/platform/shared/postgres/{unit,functional}/`; local runs print results to the terminal.
 
 ## What it does not do
 
 - No logging: it returns errors with the database's reason, and the calling app logs them.
+- No secret reading: the calling app reads each password through its secret source and passes it in.
 - No app wiring, connection URL source, or local development database: the first platform app adds those.
 
 ## Competencies
 
 Rows in [docs/competencies.md](../../../../docs/competencies.md); diagrams: the one above and the overview in that
-file; decisions: [ADR 0043](../../../../docs/adr/0043-secrets-injected-as-files.md),
-[ADR 0062](../../../../docs/adr/0062-aws-demo-hosting.md) (passwords from SSM on AWS),
+file; decisions: [ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md) (secrets off the file
+system, superseding [ADR 0043](../../../../docs/adr/0043-secrets-injected-as-files.md) for files),
+[ADR 0062](../../../../docs/adr/0062-aws-demo-hosting.md) (AWS demo hosting),
 [ADR 0063](../../../../docs/adr/0063-tracing-manual-spans-and-browser-relay.md) (spans),
-[ADR 0068](../../../../docs/adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) (secrets by name),
 [ADR 0073](../../../../docs/adr/0073-dependent-domains-declare-their-reads.md) (the platform groups).
 
 - Implemented:
@@ -357,10 +330,11 @@ file; decisions: [ADR 0043](../../../../docs/adr/0043-secrets-injected-as-files.
   - Each orchestrator's group, switch-only memberships and login, created by the bootstrap (#231, ADR 0070).
     Diagram: the one above (`bootstrapTenant`). Row: "Atomic writes across domains, each under its own domain's
     writer group (unit of work)" in [4. Data](../../../../docs/competencies.md#4-data) (Built).
-  - Secrets injected as files, materialized from SSM SecureStrings at cold start. Diagram: the overview in
-    [docs/competencies.md](../../../../docs/competencies.md#architecture-overview-c4-container-level-draft) (SSM
-    Parameter Store). Rows: "Secrets injected as files, never committed" and "SSM SecureStrings materialized as
-    password files at cold start" in [8. Security](../../../../docs/competencies.md#8-security) (both Built).
+  - The password handed in by the caller, never read from a file (`password`), and pools made on first use
+    (`lazyDatabase`), so a service starts before its secrets are reachable (#272 commit 4, ADR 0089). Diagram: the
+    one above (`checkConfig`). Rows: "Secrets never committed and never in a file" (Built) and
+    "Secrets read through one injected secret source" (12-1) in
+    [8. Security](../../../../docs/competencies.md#8-security).
   - A client span per statement and transaction. Row: "Manual OpenTelemetry spans (HTTP server, SQL, model) and a
     SigV4-signed OTLP exporter for X-Ray, no collector" in
     [7. Observability](../../../../docs/competencies.md#7-observability) (Built).
@@ -378,16 +352,7 @@ file; decisions: [ADR 0043](../../../../docs/adr/0043-secrets-injected-as-files.
     `chat_wrtr_lgn`, the orchestrator's `chat_fin_orc_lgn` (#222) and a read-only `fin_rdr_lgn`, and the data service
     its read-only `fin_rdr_lgn`, each from one `DATABASE_URL`. Row: "Roles and row-level security per user" in
     [4. Data](../../../../docs/competencies.md#4-data) (Built).
-  - Secrets read by name (`materializeSsmFiles`), so each service's role names exactly its own parameters: built
-    and unit-tested in spec 012 Phase 7 (#221); the chat and data-mcp Lambdas that use it are synthesized in the CDK
-    stack, not yet deployed. Diagram: `tools-infra`'s
-    [Chat in the VPC](../../../../tools/infra/README.md#chat-in-the-vpc). Row: "SSM SecureStrings materialized as
-    password files at cold start" in [8. Security](../../../../docs/competencies.md#8-security) (Built).
 - Planned:
-  - The chat and data-mcp services reading their secrets by name on AWS: 12-1, deployed when spec 012 merges
-    (ADR 0068). Diagram: `tools-infra`'s [Chat in the VPC](../../../../tools/infra/README.md#chat-in-the-vpc). Row:
-    "Chat in the VPC with Bedrock and X-Ray interface endpoints, a data-mcp Lambda only chat may call, secrets by name
-    and a rotatable context key" in [5. Cloud, CI and CD](../../../../docs/competencies.md#5-cloud-ci-and-cd) (12-1).
   - Backup and restore, a connection pooler: Later, #92, #120. Row: "Backup and restore, pooler, upgrade migrations
     after go-live" in [4. Data](../../../../docs/competencies.md#4-data) (Later).
 
@@ -403,15 +368,12 @@ file; decisions: [ADR 0043](../../../../docs/adr/0043-secrets-injected-as-files.
 - **`WITH INHERIT FALSE, SET TRUE` (a membership):** the member does not get the role's rights by itself, but may
   switch to the role with `SET ROLE` and then has them.
 - **MCP, ADR:** see the glossary.
-- **SSM SecureString, SSM Parameter Store, dual-stack, cold start, Lambda, rds_superuser, span, RLS, migration,
-  migration job:** see [docs/glossary.md](../../../../docs/glossary.md).
-- **OpenTelemetry, OTLP, SigV4, X-Ray, RDS, VPC, interface VPC endpoint, Amazon Bedrock, CDK, synth (synthesized):**
-  see the glossary.
+- **Lambda, rds_superuser, span, RLS, migration, migration job:** see
+  [docs/glossary.md](../../../../docs/glossary.md).
+- **Secret source:** the one injected interface every secret is read through; see the glossary.
+- **OpenTelemetry, OTLP, SigV4, X-Ray, RDS:** see the glossary.
 - **Collector (OpenTelemetry):** a separate process that receives spans and forwards them; these spans go without one.
 - **TLS:** encryption of the connection to the database, set by the URL's `sslmode`.
 - **Superuser:** a PostgreSQL role that passes every permission check.
-- **`GetParameters`, `GetParametersByPath`:** the SSM calls that read parameters by their names, or every parameter
-  under a folder.
-- **Grant (IAM):** a permission in a role's policy; here, which SSM parameters a Lambda may read.
 - **CONNECT grant, go-live:** see the glossary; `dropTenant` finds a tenant's logins by their CONNECT grant.
 - **`WITH (FORCE)` (on `DROP DATABASE`):** ends every other session on the database first, then drops it.

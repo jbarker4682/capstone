@@ -9,7 +9,9 @@ platform app (`scope:data-mcp`, `type:app`, `runtime:node`).
 Spec 012 Phase 1 (T002) scaffolded it with `create-platform-app`; Phase 3 (T012, #216) added the MCP endpoint and the
 tools. T027 added its failed-data-command logging (Phase 6, #219). Phase 7 (#221) adds what it needs on AWS: T032a
 builds the `capstone-demo-data-mcp` Lambda behind an `AWS_IAM` Function URL only the chat service may call, its
-secret files fetched from SSM by name, and a second context key for rotation; T031 adds its trace test. The Lambda is
+secrets read by name (since #272 through the secret source, never from files,
+[ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)), and a second context key for rotation; T031
+adds its trace test. The Lambda is
 built and unit-tested in `tools-infra`, not deployed.
 
 ## How it fits together
@@ -33,11 +35,13 @@ sequenceDiagram
     route-->>chat: 413
   else POST within the limit
     route->>iam: headers, method, path, exact body bytes, replay cache
-    iam-->>route: signed userId and traceparent, or InternalContextError
+    iam-->>route: signed userId, role and traceparent, or InternalContextError
     alt missing header or bad signature
       route-->>chat: 401, reason only
-    else expired, request mismatch or replayed
+    else malformed, expired, request mismatch or replayed
       route-->>chat: 403, reason only
+    else signed role with no access in fin (roleAccess, from roleAccessOf)
+      route-->>chat: 403 unknown_role
     else body not JSON
       route-->>chat: 400 invalid_input
     else verified
@@ -52,17 +56,20 @@ sequenceDiagram
   end
 ```
 
-- `src/main.ts` first calls `materializeSsmFiles` (`platform-shared-postgres`), which does nothing unless
-  `SSM_SECRET_FILES` is set (see Settings), then checks the settings, starts tracing, and serves. The `fin_rdr_lgn`
-  pool and the context keys are made on the first `/mcp` call, so the service starts (and answers `/health`) before
-  any of the files exists. The pool connects as the tenant's `fin_rdr_lgn` login, named from `DATABASE_URL`'s database
+- `src/main.ts` checks the settings and the secret source (`readSecretSource`, `platform-shared-secrets`), every error
+  at once, then starts tracing and serves. The `fin_rdr_lgn` pool (`lazyDatabase`, `platform-shared-postgres`) and
+  the context keys are made on the first `/mcp` call, so the service starts (and answers `/health`) before any secret
+  is reachable. The pool connects as the tenant's `fin_rdr_lgn` login, named from `DATABASE_URL`'s database
   (`tenantLoginUrl`), as `platform-chat-app` names its own, so both services take the same URL.
-- The context keys are one or two files: `INTERNAL_CONTEXT_SECRET_FILE`, and `INTERNAL_CONTEXT_PREVIOUS_SECRET_FILE`
-  when set. `verifyInternalContext` accepts a signature made with either, so the key can rotate without downtime.
-- `src/mcp-route.ts` checks the signed internal context before any MCP or database work, then gives each request its
-  own `McpServer` and a stateless Streamable HTTP transport (no session id) that replies with JSON.
+- The context keys are one or two secrets: the one `INTERNAL_CONTEXT_CURRENT_SECRET` names, and the one
+  `INTERNAL_CONTEXT_PREVIOUS_SECRET` names when set. `verifyInternalContext` accepts a signature made with either, so the key can rotate without downtime.
+- `src/mcp-route.ts` checks the signed internal context before any MCP or database work, then the signed role
+  against `roleAccess`, which `main.ts` hands in as `platform-shared-fin-data`'s `roleAccessOf` (derived from `fin`'s
+  declared role access, so the route names no role); then it gives each request its own `McpServer` and a stateless
+  Streamable HTTP transport (no session id) that replies with JSON. Until spec 014 Phase 5 every role with access
+  reads through the same `fin_rdr_lgn` pool, under row-level security.
 - `src/data-tools.ts` registers the three tools. Each call reads in its own transaction through `withDataContext`,
-  as the signed user and as the app `platform-data-mcp-app` (seeded by iam migration 0003). The user id never comes
+  as the signed user and as the app `platform-data-mcp-app` (seeded by iam migration 0002). The user id never comes
   from a tool argument.
 
 ## Interface
@@ -74,7 +81,8 @@ sequenceDiagram
 | `/mcp` with another method (`GET`, `DELETE`) | `405 { "error": "method not allowed" }` with `allow: POST`: there is no session to stream or end |
 | `POST /mcp` over 64 KiB | `413 { "error": "payload too large" }` |
 | missing header, or a bad signature | `401 { "error": "<reason>" }`: `missing_header`, `bad_signature` |
-| a malformed, expired (outside 60 s), mismatched (method, path or body) or replayed context | `403 { "error": "<reason>" }`: `malformed_context`, `expired`, `request_mismatch`, `replayed`, `replay_cache_full` |
+| a malformed (a missing role included), expired (outside 60 s), mismatched (method, path or body) or replayed context | `403 { "error": "<reason>" }`: `malformed_context`, `expired`, `request_mismatch`, `replayed`, `replay_cache_full` |
+| a verified context whose signed role has no access in `fin` (`system`, or any key `fin`'s `domain()` does not declare) | `403 { "error": "unknown_role" }`, before any tool or database use, logged at warn with the reason and the signed trace id, never the role (spec 014, [ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md)) |
 | a signed body that is not JSON | `400 { "error": "invalid_input" }` |
 | a path no route has | `404 { "error": "not found" }` |
 
@@ -118,19 +126,18 @@ All missing or invalid settings are reported at once, and the service exits 1 be
 | `SHUTDOWN_TIMEOUT_MS` | 10000 | integer, 0 or more |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, or `error` |
 | `DATABASE_URL` | required | `postgres:` or `postgresql:` URL with no password (one with a password is refused); its value never appears in an error. It names the host and the tenant database; the pool connects as `<database>_fin_rdr_lgn` (`tenantLoginUrl`), so any user name in it is replaced |
-| `FIN_READER_PASSWORD_FILE` | required | the path of the `fin_rdr_lgn` login's password file |
-| `INTERNAL_CONTEXT_SECRET_FILE` | required | the path of the file holding the signed internal context's secret (32 bytes or more), the key the chat service signs with now |
-| `INTERNAL_CONTEXT_PREVIOUS_SECRET_FILE` | unset | the path of the key before the last rotation, also accepted while both services move to the new one; unset locally, so local runs have one key |
+| `FIN_READER_PASSWORD_SECRET` | `LOCAL_FIN_READER_PASSWORD` | the name, in the secret source, of the `fin_rdr_lgn` login's password |
+| `INTERNAL_CONTEXT_CURRENT_SECRET` | `INTERNAL_CONTEXT_SECRET_CURRENT` | the name of the signed internal context's key (32 bytes or more), the key the chat service signs with now |
+| `INTERNAL_CONTEXT_PREVIOUS_SECRET` | unset | the name of the key before the last rotation, also accepted while both services move to the new one; unset locally, so local runs have one key |
+| `SECRET_SOURCE` | `env` | `env` or `aws-secrets-manager`: where the password and the context keys are read ([platform-shared-secrets](../../../../libs/platform/shared/secrets/README.md)) |
 | `TABLE_ROW_LIMIT` | 200 | integer, 1 or more: the most rows one `query_dataset` call returns |
 
-Passwords and the context secret come only from files ([ADR 0043](../../../../docs/adr/0043-secrets-injected-as-files.md)).
-At start only the paths are checked; a failed secret read is not kept, so the next request tries the file again.
+The settings are read with the shared settings reader (`runtime-agnostic-shared-config`). No secret is a setting's
+value or a file ([ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)): each `*_SECRET` setting
+names a secret, read through the secret source `SECRET_SOURCE` picks (the process environment locally, AWS Secrets
+Manager on AWS). The defaults are the names the local Bitwarden project and the e2e runs use. At start only the
+settings are checked; a failed secret read is not kept, so the next request tries the secret source again.
 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and `AWS_REGION` turn on sending spans, as in `platform-chat-app`.
-
-`SSM_SECRET_FILES` (unset locally) is a JSON object from SSM parameter name to file path, every path under
-`/tmp/secrets`. When it is set, `materializeSsmFiles` runs at the top of `main.ts`, before the settings are read: one
-`GetParameters` call fetches the named parameters, each is written to its file (mode 0600, folders 0700), and a
-missing parameter or a refused read stops the start with exit 1, naming the parameter, never a value.
 
 ## On AWS Lambda
 
@@ -145,11 +152,13 @@ the spec merges ([ADR 0068](../../../../docs/adr/0068-chat-in-the-vpc-with-bedro
   the chat service signs each call with SigV4 for service `lambda` on top of the signed internal context, and any
   other call is refused before the function runs. The URL passes `/mcp` as the service routes it.
 - **Network:** in the VPC's egress subnets with its own security group, reaching PostgreSQL on 5432 and X-Ray through
-  an interface endpoint; SSM over IPv6 through its dual-stack endpoint.
-- **Settings:** `DATABASE_URL` names database `demo` with TLS and no login, `FIN_READER_PASSWORD_FILE` is
-  `/tmp/secrets/demo/fin_rdr_lgn`, the context keys are `/tmp/secrets/context/current` and `/previous`, and
-  `SSM_SECRET_FILES` names its three parameters (`/capstone/demo/secrets/demo/fin_rdr_lgn`,
-  `/capstone/demo/context/current` and `/previous`). Its role may `ssm:GetParameters` on exactly those three, no path.
+  an interface endpoint; AWS Secrets Manager over IPv6 through its dual-stack endpoint.
+- **Settings:** `DATABASE_URL` names database `demo` with TLS and no login, `SECRET_SOURCE=aws-secrets-manager`, and
+  three `*_SECRET` settings naming Secrets Manager secrets (`DATA_MCP_SECRETS` in `tools/infra/src/demo-stack.ts`):
+  `FIN_READER_PASSWORD_SECRET` (`capstone/demo/postgres/demo_fin_rdr_lgn`), `INTERNAL_CONTEXT_CURRENT_SECRET`
+  (`capstone/demo/context/current`) and `INTERNAL_CONTEXT_PREVIOUS_SECRET` (`capstone/demo/context/previous`). Its
+  role may read exactly those three secrets (`secretsmanager:GetSecretValue`); the secrets are listed in tools-infra's
+  [Secrets in AWS Secrets Manager](../../../../tools/infra/README.md#secrets-in-aws-secrets-manager).
 - **Traces:** `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is X-Ray's `/v1/traces`, so its spans join the chat turn's trace in
   X-Ray; whether that path works through the endpoint is checked live after the deploy.
 - **Rotating the context key:** put the new key into `previous`, update this service's configuration, swap the slots,
@@ -185,7 +194,9 @@ pnpm nx run platform-data-mcp-app:build
   with an injected instruction stored in an expense description: a call to a write tool is an error and the rows are
   unchanged; an owner argument or an owner-column filter is refused, and no reply holds another user's row;
   SQL-injection strings are bound parameters as filter values (no rows) and refused as column keys; and an unsigned,
-  tampered or expired `tools/list` or `tools/call` is refused with its reason's status before any database use. The
+  tampered or expired `tools/list` or `tools/call` is refused with its reason's status before any database use, as
+  are a tampered role (401 `bad_signature`), a signed context without a role (403 `malformed_context`) and a signed
+  role with no access in `fin` (403 `unknown_role`, spec 014). The
   chat side is `platform-chat-app`'s `red-team.test.ts`.
 - `trace-correlation.test.ts` is SC-008's data-mcp hop (spec 012 T031, Phase 7 #221): a request signed with the
   caller's `traceparent` keeps that trace in its `POST /mcp` server span, its `mcp.request` span (whose parent is the
@@ -196,14 +207,16 @@ pnpm nx run platform-data-mcp-app:build
 - `platform-shared-postgres`'s functional tests check that a `readOnly` pool refuses a write.
 
 The service's e2e tests are in [platform-data-mcp-e2e](../e2e/README.md): its build output on a fresh tenant
-database and the secret files the migration job and `with-postgres` write, called with signed requests (spec 012
+database, with the passwords and signing key `with-postgres` generates into environment variables, called with
+signed requests (spec 012
 T034, Phase 8, #246).
 
 ## Competencies
 
 Rows in [docs/competencies.md](../../../../docs/competencies.md); diagrams: the one above and the overview in that
 file; decisions: [ADR 0041](../../../../docs/adr/0041-mcp-tools-through-an-agent-host.md) (MCP tools through an agent
-host), [ADR 0043](../../../../docs/adr/0043-secrets-injected-as-files.md) (secrets as files),
+host), [ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md) (secrets off the file system, through
+the secret source; it supersedes [ADR 0043](../../../../docs/adr/0043-secrets-injected-as-files.md) for files),
 [ADR 0068](../../../../docs/adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) (this service on Lambda
 behind an `AWS_IAM` URL, secrets by name, two context keys). Each item below names its row and that row's section.
 
@@ -217,7 +230,9 @@ behind an `AWS_IAM` URL, secrets by name, two context keys). Each item below nam
     Row: "Model decides, deterministic operations run through MCP tools" in
     [11. AI systems](../../../../docs/competencies.md#11-ai-systems) (Built).
   - Every `/mcp` request's signed internal context is checked, and only the signed user is read (spec 012 Phase 3,
-    #216). Diagram: "How it fits together" above (`verifyInternalContext`). Row: "Signed internal context;
+    #216); since spec 014 Phase 2 (#271) a signed role with no access in `fin` is refused 403 `unknown_role` before
+    any database use (`mcp-route.unit.ts`, `red-team.test.ts`). Diagram: "How it fits together" above
+    (`verifyInternalContext`). Row: "Signed internal context;
     prompt-injection threat model" in [8. Security](../../../../docs/competencies.md#8-security) (12-1).
   - Refusals and failures logged by their failure fields (spec 012 Phase 6, #219, on the spec branch). Diagram: "How
     it fits together" above (`isError` with the refusal). Row: "Failed data commands logged with the request's trace,
@@ -231,8 +246,8 @@ behind an `AWS_IAM` URL, secrets by name, two context keys). Each item below nam
     spec branch). Diagram: "How it fits together" above (`mcp.request` under the signed `traceparent`). Row: "OpenTelemetry
     traces from browser to chat API to model and SQL" in
     [7. Observability](../../../../docs/competencies.md#7-observability) (12-1).
-  - Two context keys, so the key rotates without downtime: `INTERNAL_CONTEXT_PREVIOUS_SECRET_FILE` (spec 012 T032a,
-    Phase 7 #221, on the spec branch). Diagram: "How it fits together" above (`verifyInternalContext`). Row: "Signed
+  - Two context keys, so the key rotates without downtime: `INTERNAL_CONTEXT_PREVIOUS_SECRET` (spec 012 T032a,
+    Phase 7 #221, on the spec branch; a secret name since #272 commit 4). Diagram: "How it fits together" above (`verifyInternalContext`). Row: "Signed
     internal context; prompt-injection threat model" in [8. Security](../../../../docs/competencies.md#8-security)
     (12-1).
   - Shape-only tool replies: each read's text is its `resultShape`, never a row value (spec 012 Phase 4a, #222).
@@ -249,18 +264,30 @@ behind an `AWS_IAM` URL, secrets by name, two context keys). Each item below nam
     [1. System design and architecture](../../../../docs/competencies.md#1-system-design-and-architecture) and
     "Signed internal context; prompt-injection threat model" in
     [8. Security](../../../../docs/competencies.md#8-security) (12-1).
+  - The password and context keys named by `*_SECRET` settings and read through the secret source, the pool made on
+    first use, and the shared settings reader (#272 commit 4). Diagram: "How it fits together" above (the
+    `fin_rdr_lgn` pool, `verifyInternalContext`). Rows: "Secrets never committed and never in a file" (Built) and
+    "Secrets read through one injected secret source" (12-1) in
+    [8. Security](../../../../docs/competencies.md#8-security).
 - Planned:
+  - The pool chosen by the signed role: one read pool per login base, built in `main.ts` in a loop over `fin`'s
+    `ROLE_KEYS` (`audit_rdr_lgn` for an Auditor, `fin_rdr_lgn` for a member), with no branch on a role name (spec 014
+    Phase 5, T016): 12-1. Diagram: `platform-shared-iam-data`'s
+    [Roles, titles and personas](../../../../libs/platform/shared/iam-data/README.md#roles-titles-and-personas)
+    (Phase 5). Row: "Login as a predefined demo user (Amazon Cognito)" in
+    [8. Security](../../../../docs/competencies.md#8-security) (12-1).
   - The tools take their datasets and readers as parameters, handed in by `main.ts`, so only `main.ts` names `fin`;
     the data-service tests on generated data: Later, #241. Row: "Agnostic layers outside the Form path" in
     [1. System design and architecture](../../../../docs/competencies.md#1-system-design-and-architecture).
   - Deployed on Lambda (`capstone-demo-data-mcp`) behind a `BUFFERED` `AWS_IAM` Function URL only chat may call, its
-    secrets fetched from SSM by name, its spans to X-Ray: built and unit-tested in `tools-infra` (spec 012 T032a), not
-    deployed; 12-1, deploys after the spec merges. Diagram: tools-infra's
+    secrets read by name, its spans to X-Ray: built and unit-tested in `tools-infra` (spec 012 T032a; since #272
+    commit 6, the secret source's AWS Secrets Manager names), not deployed; 12-1, deploys after the spec merges.
+    Diagram: tools-infra's
     [Chat in the VPC](../../../../tools/infra/README.md#chat-in-the-vpc). Rows: "Chat in the VPC with Bedrock and X-Ray
     interface endpoints, a data-mcp Lambda only chat may call, secrets by name and a rotatable context key" in
-    [5. Cloud, CI and CD](../../../../docs/competencies.md#5-cloud-ci-and-cd) (12-1) and "SSM SecureStrings
-    materialized as password files at cold start" in [8. Security](../../../../docs/competencies.md#8-security)
-    (Built).
+    [5. Cloud, CI and CD](../../../../docs/competencies.md#5-cloud-ci-and-cd) (12-1) and "Secrets read by name on AWS,
+    so each service's role names exactly its own secrets" in
+    [8. Security](../../../../docs/competencies.md#8-security) (12-1).
   - One trace from the browser through this service seen in CloudWatch Transaction Search: 12-1, after that deploy.
     Row: "OpenTelemetry traces from browser to chat API to model and SQL, in X-Ray/CloudWatch" in
     [7. Observability](../../../../docs/competencies.md#7-observability) (12-1).
@@ -274,14 +301,18 @@ behind an `AWS_IAM` URL, secrets by name, two context keys). Each item below nam
   [docs/glossary.md](../../../../docs/glossary.md).
 - **Stateless:** the server keeps no session between requests, so each `POST /mcp` stands alone.
 - **E2e (end-to-end) test:** a test that drives a built app the way a caller does, from outside.
-- **`with-postgres`:** the `tools-test-e2e` bin that runs a command against a throwaway database and secrets folder.
-- **Migration job, tenant, secrets folder:** see the glossary.
+- **`with-postgres`:** the `tools-test-e2e` bin that runs a command against a throwaway database, with generated
+  secrets in environment variables.
+- **Migration job, tenant:** see the glossary.
+- **Secret source, secret-name setting, Bitwarden, AWS Secrets Manager:** see the glossary.
 - **JSON-RPC:** the request-and-reply message format MCP uses: a method name, its parameters, and an id.
 - **`structuredContent`:** an MCP tool result's data as a JSON object, beside its text.
 - **Row cap (`TABLE_ROW_LIMIT`):** the most rows one query returns; `totalRows` still counts every match.
-- **`traceparent`, span, RLS, group role, login, read-only pool, SSM Parameter Store, ADR:** see the glossary.
+- **`traceparent`, span, RLS, group role, login, read-only pool, ADR:** see the glossary.
 - **Failure fields, red-team suite, indirect prompt injection:** see the glossary.
 - **Shape-only reply, published action:** see the glossary.
+- **Role key, role access, login base (role base):** see the glossary (Data); a role with access is one `fin`'s
+  `domain()` call declares.
 - **Function URL:** an HTTPS address for one AWS Lambda function (glossary: "Lambda Function URL"). **IAM-authenticated
   (`AWS_IAM`):** only callers with AWS credentials allowed by a policy can reach it; each call must be SigV4-signed.
 - **Lambda, Lambda Web Adapter (LWA), VPC, interface VPC endpoint, dual-stack, SecureString, SigV4, X-Ray,

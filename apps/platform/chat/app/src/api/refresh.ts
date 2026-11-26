@@ -10,13 +10,13 @@ import { sendJson } from './body.ts';
 import { answeredPlanOf, replay, type Replayed } from './replay.ts';
 import type { Route } from './router.ts';
 import { traceparentOf } from './trace-ids.ts';
-import { APP_ID } from './turns.ts';
+import { APP_ID, type DataSigning } from './turns.ts';
 
 export interface RefreshRouteOptions {
   /** The `chat_wrtr_lgn` pool, which reads the turn to refresh. */
-  readonly database: () => Database;
-  /** The data tools, signed for the user and trace, to replay the turn's reads. */
-  readonly dataTools: (signing: { readonly userId: string; readonly traceparent: string }) => Promise<DataTools>;
+  readonly database: () => Promise<Database>;
+  /** The data tools, signed for the caller's user and role and the trace, to replay the turn's reads. */
+  readonly dataTools: (signing: DataSigning) => Promise<DataTools>;
   readonly appVersion: string;
   /** What the rebuilt surface is built from. */
   readonly surface: SurfaceOptions;
@@ -34,9 +34,9 @@ export function refreshRoute(options: RefreshRouteOptions): Route {
   return {
     method: 'POST',
     path: '/turns/:id/refresh',
-    handler: async (_request, response, { ownerId, params, ids }) => {
+    handler: async (_request, response, { caller, params, ids }) => {
       const turnId = params['id'] ?? '';
-      const source = await withDataContext(options.database(), { userId: ownerId, appId: APP_ID, appVersion, ...ids }, (tx) => turnSource(tx, turnId));
+      const source = await withDataContext(await options.database(), { userId: caller.userId, appId: APP_ID, appVersion, ...ids }, (tx) => turnSource(tx, turnId));
       const plan = answeredPlanOf(source);
       // An unknown, another owner's, or an unanswered turn alike (FR-016)
       if (source === undefined || plan === undefined) return sendJson(response, 404, { error: 'not_found' });
@@ -45,7 +45,7 @@ export function refreshRoute(options: RefreshRouteOptions): Route {
       let failure: unknown;
       let tools: DataTools | undefined;
       try {
-        tools = await options.dataTools({ userId: ownerId, traceparent: traceparentOf(ids) });
+        tools = await options.dataTools({ userId: caller.userId, role: caller.role, traceparent: traceparentOf(ids) });
         replayed = await replay(tools, plan, source, turnId, surface);
       } catch (error) {
         replayed = undefined;

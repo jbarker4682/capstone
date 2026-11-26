@@ -67,7 +67,8 @@ describe('go-live', () => {
   });
 
   it('refuses the drop from go-live, before it reads a password or reaches a database', async () => {
-    const input = { adminUrl: 'postgres://postgres@db.example:5432/postgres', tenant: 'demo', secretsDir: '/nowhere' };
+    const unread = () => Promise.reject(new Error('a password was read'));
+    const input = { adminUrl: 'postgres://postgres@db.example:5432/postgres', tenant: 'demo', secrets: { admin: unread, login: unread } };
     await expect(runDrop({ ...input, now: goLive })).rejects.toThrow(GO_LIVE_REFUSAL);
   });
 });

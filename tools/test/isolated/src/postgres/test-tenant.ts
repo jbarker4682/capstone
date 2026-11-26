@@ -1,16 +1,13 @@
 import { randomBytes, randomInt } from 'node:crypto';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { Client } from 'pg';
 import { inject } from 'vitest';
 import { ADMIN_URL_KEY } from './provided.ts';
 import { MISSING_DATABASE_OPTION } from './test-database.ts';
 
-/** One login's connection: the URL holds no password, the file does (ADR 0043, spec 011 FR-059). */
+/** One login's connection: the URL holds no password; the password is held in memory (ADR 0089, spec 011 FR-059). */
 export interface TenantLogin {
   readonly url: string;
-  readonly passwordFile: string;
+  readonly password: string;
 }
 
 /**
@@ -56,7 +53,7 @@ export interface TestTenant {
    * superuser (spec 011 FR-034).
    */
   readonly logins: Readonly<Record<string, TenantLogin>>;
-  /** Removes the tenant's database, its logins, and their password files; group roles stay, as on a real server. */
+  /** Removes the tenant's database and its logins; group roles stay, as on a real server. */
   drop(): Promise<void>;
 }
 
@@ -107,7 +104,7 @@ async function dropAsAdmin(adminUrl: string, tenant: string, logins: readonly st
 }
 
 /**
- * Bootstraps a new tenant in the run's PostgreSQL container, with random passwords kept in files (FR-035), and a login
+ * Bootstraps a new tenant in the run's PostgreSQL container, with random passwords held in memory (FR-035), and a login
  * for each orchestrator given.
  */
 export async function createTestTenant(options: {
@@ -122,23 +119,14 @@ export async function createTestTenant(options: {
   const orchestrations = options.orchestrations ?? [];
   const bases = options.names.loginBases([...options.groups, ...orchestrations.map(({ group }) => group)]);
   const loginNames = bases.map((base) => options.names.loginName(name, base));
-  const folder = await mkdtemp(join(tmpdir(), `${name}-`));
-  const drop = async () => {
-    try {
-      await dropAsAdmin(adminUrl, name, loginNames);
-    } finally {
-      await rm(folder, { recursive: true, force: true });
-    }
-  };
+  const drop = () => dropAsAdmin(adminUrl, name, loginNames);
   try {
     const passwords: Record<string, string> = {};
     const logins: Record<string, TenantLogin> = {};
     for (const [index, base] of bases.entries()) {
       const password = randomBytes(18).toString('base64url');
-      const passwordFile = join(folder, base);
-      await writeFile(passwordFile, password, { mode: 0o600 });
       passwords[base] = password;
-      logins[base] = { url: loginUrl(adminUrl, name, loginNames[index] ?? ''), passwordFile };
+      logins[base] = { url: loginUrl(adminUrl, name, loginNames[index] ?? ''), password };
     }
     await options.bootstrap({ url: adminUrl }, { tenant: name, groups: options.groups, orchestrations, logins: passwords });
     return { name, logins, drop };

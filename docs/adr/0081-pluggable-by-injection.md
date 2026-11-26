@@ -1,6 +1,7 @@
 # 0081. Pluggable by injection: interfaces with injected options, one composition module per layer, AI paths as provider, harness and model
 
-- Status: Accepted
+- Status: Accepted; item 5 amended by [0088](0088-ai-library-providers-and-models.md) (provider, then a model it
+  declares; no versions in keys)
 - Date: 2026-11-21
 - Source: issue #275 (the owner's rule, 2026-11-21), found in #272; plan
   `.agents/plans/issue-275-pluggable-by-injection/rule-in-contract-and-constitution.md` (approved 2026-11-21);
@@ -54,7 +55,8 @@ for the whole system, product and tooling.
    receives one, selected by a selection key whose allowed values are the registry's keys. The key's type is derived
    from the registry (`keyof` the registry object), never a TypeScript `enum` (`erasableSyntaxOnly`) and never a list
    written out a second time.
-5. **AI paths: service provider -> harness -> model, one key per full path.** For example Claude via Claude Code,
+5. **AI paths: service provider -> harness -> model, one key per full path** (amended by
+   [0088](0088-ai-library-providers-and-models.md): a provider, then a model that provider declares). For example Claude via Claude Code,
    Gemini via Ollama, Grok via Bedrock. A level carries its version (a version folder and a version in the key) where
    its API changes often or breakingly, and stays unversioned while stable. One key names the whole path, for example
    `anthropic/messages-api@2026-10-21/claude-haiku-5-5`, so the registry lists exactly the tested paths; separate

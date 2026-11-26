@@ -1,4 +1,5 @@
 import { createServer, type ServerResponse } from 'node:http';
+import { PRIVATE_CACHE_CONTROL } from '../../server.ts';
 import { startEventStream, startHeartbeat, writeEvent } from '../sse.ts';
 
 /** Serves one response written by `write`, and returns what a client receives. */
@@ -18,14 +19,14 @@ async function receive(write: (response: ServerResponse) => Promise<void>): Prom
 }
 
 describe('the event stream', () => {
-  it('opens as an uncached event stream and writes each event as a name and one JSON data line', async () => {
+  it('opens as an event stream no cache may keep and writes each event as a name and one JSON data line', async () => {
     const data = { phase: 'thinking', note: 'two\nlines' };
     const { headers, body } = await receive(async (response) => {
       startEventStream(response);
       writeEvent(response, 'progress', data);
     });
     expect(headers.get('content-type')).toBe('text/event-stream; charset=utf-8');
-    expect(headers.get('cache-control')).toBe('no-cache');
+    expect(headers.get('cache-control')).toBe(PRIVATE_CACHE_CONTROL);
     expect(body).toBe(`event: progress\ndata: ${JSON.stringify(data)}\n\n`);
   });
 

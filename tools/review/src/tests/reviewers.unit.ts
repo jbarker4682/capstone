@@ -1,10 +1,8 @@
-import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { CONSULT_SCHEMA } from '../consult-schema.ts';
 import { CONSULT_SEATS } from '../consult-seats.ts';
 import { OUTPUT_SCHEMA } from '../prompt.ts';
 import { classifyHttpFailure, GEMINI_INTERACTIONS, GROK, parseReply, readApiKey, requestBody } from '../reviewers.ts';
+import { fakeVault, TOOLING_ENV } from './fake-vault.unit.ts';
 
 // The streamed Interactions API reply as Google sent it to the #130 probe: thought summaries, the answer in text
 // deltas, then interaction.completed with the model, status and usage.
@@ -126,29 +124,23 @@ describe('the Interactions API (consult Gemini seat)', () => {
 });
 
 describe('readApiKey', () => {
-  const hint = 'set XAI_API_KEY_FILE (default ~/.config/capstone/xai-api-key)';
-  const folder = () => mkdtempSync(join(tmpdir(), 'review-keys-'));
-
-  it('reads the key from the file the setting names, without its line break', () => {
-    const file = join(folder(), 'xai');
-    writeFileSync(file, 'xai-key\n');
-    expect(readApiKey(GROK, { XAI_API_KEY_FILE: file })).toEqual({ ok: true, key: 'xai-key' });
+  it("reads the reviewer's key from the tooling project, trimmed", async () => {
+    const vault = fakeVault({ XAI_API_KEY: 'xai-key\n', GEMINI_API_KEY: 'gemini-key' });
+    await expect(readApiKey(GROK, { env: TOOLING_ENV, bws: vault.bws })).resolves.toEqual({ ok: true, key: 'xai-key' });
+    await expect(readApiKey(GEMINI_INTERACTIONS, { env: TOOLING_ENV, bws: vault.bws })).resolves.toEqual({ ok: true, key: 'gemini-key' });
   });
 
-  it('names the file it checked and why it could not use it', () => {
-    const dir = folder();
-    const empty = join(dir, 'empty');
-    writeFileSync(empty, '\n');
-    expect(readApiKey(GROK, { XAI_API_KEY_FILE: join(dir, 'none') })).toEqual({ ok: false, problem: `API key not found: ${join(dir, 'none')} (ENOENT); ${hint}` });
-    expect(readApiKey(GROK, { XAI_API_KEY_FILE: dir })).toEqual({ ok: false, problem: `API key not readable: ${dir} (EISDIR); ${hint}` });
-    expect(readApiKey(GROK, { XAI_API_KEY_FILE: empty })).toEqual({ ok: false, problem: `API key not found: ${empty} is empty; ${hint}` });
-  });
-
-  it('shows a file under HOME with ~, and says when HOME is not set', () => {
-    const home = folder();
-    mkdirSync(join(home, '.config/capstone'), { recursive: true });
-    expect(readApiKey(GROK, { HOME: home })).toEqual({ ok: false, problem: `API key not found: ~/.config/capstone/xai-api-key (ENOENT); ${hint}` });
-    expect(readApiKey(GROK, {})).toEqual({ ok: false, problem: `API key not found: HOME is not set; ${hint}` });
+  it('says why a key could not be read, never a value', async () => {
+    const vault = fakeVault({ GEMINI_API_KEY: 'gemini-key' });
+    await expect(readApiKey(GROK, { env: TOOLING_ENV, bws: vault.bws })).resolves.toEqual({
+      ok: false,
+      problem: 'API key not readable: the Bitwarden project in CAPSTONE_TOOLING_BWS_PROJECT_ID has no secret XAI_API_KEY',
+    });
+    const failing = () => Promise.resolve({ code: 1, stdout: 'gemini-key', stderr: 'Error: unauthorized' });
+    await expect(readApiKey(GEMINI_INTERACTIONS, { env: TOOLING_ENV, bws: failing })).resolves.toEqual({
+      ok: false,
+      problem: 'API key not readable: bws secret list exited 1: Error: unauthorized',
+    });
   });
 });
 

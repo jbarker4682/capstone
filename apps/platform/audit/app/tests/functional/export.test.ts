@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Writable } from 'node:stream';
 import { CHAT_WRITER, chatDomain, recordTurn, turnEvents } from 'platform-shared-chat-data';
-import { addExpense, FIN_WRITER, finDomain, softDeleteExpense, updateExpense } from 'platform-shared-fin-data';
+import { addExpense, FIN_WRITER, finDomain, ROLE_KEYS, softDeleteExpense, updateExpense } from 'platform-shared-fin-data';
 import {
   groupsOf,
   iamDomain,
@@ -14,8 +14,10 @@ import {
   REQUIRED_EXTENSIONS,
   SYSTEM_AUDIT_USER_ID,
   SYSTEM_DB_MIGRATE_USER_ID,
+  titles,
   withDataContext,
 } from 'platform-shared-iam-data';
+import { lookupRows } from 'platform-shared-iam-data/schema';
 import {
   AUDIT_READER,
   baseOfGroup,
@@ -93,10 +95,17 @@ beforeAll(async () => {
     await migrate(migrator, { folder: domain.migrations, domain: domain.name, identity: { ...MIGRATION, traceId: traceId() }, extensions: REQUIRED_EXTENSIONS });
   }
   otherUser = '00000000-0000-4000-8000-0000000000b2';
+  // A role with access in fin and any declared title: the profile's role_id and title_id must name a row
+  const [role] = ROLE_KEYS;
+  const [title] = lookupRows(titles);
+  if (role === undefined || title === undefined) throw new Error('fin gives no role access, or iam declares no title');
   const asMigration = { 'ctx.user_id': MIGRATION.userId, 'ctx.app_id': MIGRATION.appId, 'ctx.app_version': MIGRATION.appVersion, 'ctx.trace_id': traceId() };
   await withSettings(migrator, asMigration, async (tx) => {
     await tx.execute(sql`INSERT INTO iam.users (id, kind) VALUES (${otherUser}::uuid, 'person')`);
-    await tx.execute(sql`INSERT INTO iam.user_profiles (user_id, display_name) VALUES (${otherUser}::uuid, 'Second user')`);
+    await tx.execute(
+      sql`INSERT INTO iam.user_profiles (user_id, display_name, login, role_id, title_id)
+        VALUES (${otherUser}::uuid, 'Second user', 'second.user', ${role}, ${title.key})`,
+    );
   });
   const { ref } = await as(LOCAL_USER_ID, traces.added, (tx) => addExpense(tx, lunch, options));
   aId = idOf(ref);
@@ -141,7 +150,8 @@ function captured(): { stream: Writable; text: () => string } {
 async function run(argv: string[]): Promise<Exported> {
   const out = captured();
   const err = captured();
-  const env = { AUDIT_DATABASE_URL: auditorLogin.url, AUDIT_DATABASE_PASSWORD_FILE: auditorLogin.passwordFile };
+  // The env secret source reads the password from the variable the secret-name setting names (ADR 0089)
+  const env = { AUDIT_DATABASE_URL: auditorLogin.url, AUDIT_DATABASE_PASSWORD_SECRET: 'TEST_AUDIT_READER_PASSWORD', TEST_AUDIT_READER_PASSWORD: auditorLogin.password };
   const code = await runExport(argv, env, { folder, stdout: out.stream, stderr: err.stream });
   return { code, stdout: out.text(), stderr: err.text() };
 }
@@ -220,10 +230,10 @@ describe('2: by user', () => {
     expect(summary(await exported(['export', '--user', LOCAL_USER_ID]))).toEqual([...expense, ...conversation]);
   });
 
-  it("the migration job's seed rows in iam and fin", async () => {
+  it("the migration job's seed rows in iam and fin, and its profile backfill", async () => {
     const document = await exported(['export', '--user', SYSTEM_DB_MIGRATE_USER_ID]);
-    expect(new Set(document.events.map((event) => event.table))).toEqual(new Set(['apps', 'user_profiles', 'users', 'categories']));
-    expect(new Set(document.events.map((event) => event.action))).toEqual(new Set(['created']));
+    expect(new Set(document.events.map((event) => event.table))).toEqual(new Set(['apps', 'roles', 'titles', 'user_profiles', 'users', 'categories']));
+    expect(new Set(document.events.map((event) => event.action))).toEqual(new Set(['created', 'updated']));
   });
 });
 

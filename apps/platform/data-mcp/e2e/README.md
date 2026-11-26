@@ -10,20 +10,22 @@ The stack is the data service alone (diagram: "How the stack is built" in
 this is):
 
 1. The `e2e` script runs `playwright test` inside `with-postgres` (`tools-test-e2e`). It starts a throwaway
-   PostgreSQL container and makes the run's secrets folder (`SECRETS_DIR`): the admin password in `admin`, and
-   `e2e/internal_context`, a new random signing key (`--secret`), since nothing local writes that one.
-2. Three `--setup` steps run the migration job's build output (`dist/apps/platform/db-migrate/app/main.js`) in
-   order: `secrets-init --tenant e2e` writes one password file per tenant login under `e2e/`; `install` (with
-   `TENANT=e2e`, set through `env` since the steps run without a shell) bootstraps the tenant database and runs every
-   domain's migrations; `seed` writes the local user's sample expenses.
+   PostgreSQL container and hands the run its secrets as environment variables, never files
+   ([ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)): the admin password in
+   `POSTGRES_ADMIN_PASSWORD` (`--admin-password-env`), and a new random value for each login's password
+   (`LOCAL_DB_MIGRATOR_PASSWORD` to `LOCAL_CHAT_FIN_ORCHESTRATOR_PASSWORD`) and for the signing key
+   (`INTERNAL_CONTEXT_SECRET_CURRENT`), one `--secret-env` each, with `SECRET_SOURCE=env`.
+2. Two `--setup` steps run the migration job's build output (`dist/apps/platform/db-migrate/app/main.js`) in
+   order: `install` (with `TENANT=e2e`, set through `env` since the steps run without a shell) bootstraps the tenant
+   database with those passwords and runs every domain's migrations; `seed` writes the local user's sample expenses.
 3. Playwright starts the data service on port 4360 (`playwright.config.ts`), ready when `/health` answers, with the
    settings production passes (`tests/e2e/service-settings.ts`): `DATABASE_URL` is the admin URL with no password and
-   the database `/e2e` (the service sets its own login), `FIN_READER_PASSWORD_FILE` is `e2e/fin_rdr_lgn` and
-   `INTERNAL_CONTEXT_SECRET_FILE` is `e2e/internal_context`, both in the secrets folder. Run outside the target, the
+   the database `/e2e` (the service sets its own login), and no secret setting: the service reads the `fin_rdr_lgn`
+   password and the signing key from those variables under its default secret names. Run outside the target, the
    settings throw `<NAME> is not set; run the e2e target, which starts with-postgres`.
 
-A run needs Docker and leaves nothing behind: the container and the secrets folder are removed however it ends, and
-the next run starts from a new database.
+A run needs Docker and leaves nothing behind: the container is removed however it ends, no secret is written to a
+file, and the next run starts from a new database with new secrets.
 
 ## What it checks
 
@@ -46,11 +48,13 @@ the next run starts from a new database.
    and the count afterwards is unchanged.
 
 `tests/e2e/signed-request.ts` signs each call from spec 012's contracts/mcp-server.md "Transport & Security" alone,
-with `node:crypto`: the context is base64url JSON of the user id, a new `traceparent`, the time, a nonce, the method,
-the path and the body's SHA-256, and the signature is its hex HMAC-SHA256 under the key file's bytes. An e2e project
+with `node:crypto`: the context is base64url JSON of the user id, the user's role key, a new `traceparent`, the time,
+a nonce, the method, the path and the body's SHA-256, and the signature is its hex HMAC-SHA256 under the signing key's bytes (`contextSecret()`, from
+`INTERNAL_CONTEXT_SECRET_CURRENT`). An e2e project
 cannot import `platform-shared-iam-data`, which holds the chat service's signer, and signing from the contract shows
-the contract is enough to call the service. The user is the local user the seed writes for (`LOCAL_USER_ID`), typed
-out for the same reason.
+the contract is enough to call the service. The user is the local user the seed writes for (`LOCAL_USER_ID`), and
+its role `member` (`LOCAL_USER_ROLE`, spec 014 contracts/auth-and-api.md section 4), a role with access in `fin`, so
+the service does not refuse it as `unknown_role`; both are typed out for the same reason.
 
 ## Targets
 
@@ -94,10 +98,11 @@ and the overview in that file.
     (#246), on the spec branch. Diagram: chat-e2e's "How the stack is built" (data service). Row: "Agent host with MCP
     tools over deterministic operations" in
     [1. System design and architecture](../../../../docs/competencies.md#1-system-design-and-architecture).
-  - The service runs on the password file the migration job writes and the signing key `with-postgres` writes, with
-    no password in any setting: Built, spec 012 Phase 8 (#246), on the spec branch. Diagram: chat-e2e's "How the
-    stack is built" (secret files). Row: "Secrets injected as files, never committed" in
-    [8. Security](../../../../docs/competencies.md#8-security).
+  - The service runs with no password in any setting: Built, spec 012 Phase 8 (#246); since #272 commit 4 on the
+    password and signing key `with-postgres` generates into environment variables, read through the `env` secret
+    source, nothing written to a file. Diagram: chat-e2e's "How the stack is built" (the generated secrets). Rows:
+    "Secrets never committed and never in a file" (Built) and "Secrets read through one injected secret source"
+    (12-1) in [8. Security](../../../../docs/competencies.md#8-security).
 - Planned: nothing open for this project. Its two 12-1 rows wait on the deploy to AWS after spec 012 merges (the
   owner's steps in tools-infra's [Chat in the VPC](../../../../tools/infra/README.md#chat-in-the-vpc)), not on this
   suite.
@@ -118,5 +123,6 @@ and the overview in that file.
 - **Replayed request:** the same signed request sent a second time; the service accepts each signed context once.
 - **`mcp-session-id`:** the header a stateful MCP server sets to open a session; a stateless one never sets it.
 - **SQL injection:** text sent as a value that tries to run as a database command.
-- **MCP, Streamable HTTP (and stateless use), JSON-RPC, signed internal context, `traceparent`, secrets folder,
-  migration job, tenant, tenant login, affected:** see [docs/glossary.md](../../../../docs/glossary.md).
+- **MCP, Streamable HTTP (and stateless use), JSON-RPC, signed internal context, `traceparent`, secret source,
+  secret-name setting, migration job, tenant, tenant login, affected, role key, role access:** see
+  [docs/glossary.md](../../../../docs/glossary.md).

@@ -49,7 +49,8 @@ function setup(replies: RunResult[]) {
   const slept: number[] = [];
   const io: Io = {
     cwd: root,
-    env: { HOME: '/home/owner', PATH: '/usr/bin', ANTHROPIC_API_KEY: 'sk-ant-secret', XAI_API_KEY_FILE: '/keys/xai' },
+    env: { HOME: '/home/owner', PATH: '/usr/bin', ANTHROPIC_API_KEY: 'sk-ant-secret', CAPSTONE_TOOLING_BWS_TOKEN: 'tooling-token' },
+    bws: () => Promise.reject(new Error('the Claude seat reads no key')),
     now: () => new Date(START),
     sleep: (ms) => {
       slept.push(ms);

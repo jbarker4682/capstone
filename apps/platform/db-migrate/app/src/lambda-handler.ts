@@ -1,25 +1,21 @@
 import { dirname } from 'node:path';
 import { Writable } from 'node:stream';
 import { fileURLToPath } from 'node:url';
-import { isTenantName, materializeSsmSecrets, TENANT_NAME_RULE } from 'platform-shared-postgres';
-import type { Command, Env } from './config.ts';
+import { isTenantName, TENANT_NAME_RULE } from 'platform-shared-postgres';
+import type { Env } from 'runtime-agnostic-shared-config';
+import { COMMANDS, type Command } from './config.ts';
 import { runJob, type JobIo, type JobResult } from './job.ts';
-
-/** The commands the Lambda runs; `secrets-init` stays local, since the passwords live in SSM (spec 013 AWS 1.3). */
-export type LambdaCommand = Exclude<Command, 'secrets-init'>;
-
-const COMMANDS: readonly LambdaCommand[] = ['bootstrap', 'migrate', 'install', 'seed', 'reset', 'recreate'];
 
 /** The invoke payload (spec 013 contract AWS 3.2). */
 export interface MigrateEvent {
-  readonly command: LambdaCommand;
+  readonly command: Command;
   readonly tenant: string;
 }
 
 /** What a successful run returns to `Invoke`: the job's stdout lines and the run's trace id. */
 export interface MigrateResponse {
   readonly status: 'ok';
-  readonly command: LambdaCommand;
+  readonly command: Command;
   readonly tenant: string;
   readonly traceId: string | undefined;
   readonly output: string[];
@@ -27,8 +23,6 @@ export interface MigrateResponse {
 
 /** What the handler calls; `handler` below passes the real ones, tests pass fakes. */
 export interface HandlerDeps {
-  /** Writes the SSM passwords to files and returns their folder (`materializeSsmSecrets`). */
-  readonly materialize: () => Promise<string | undefined>;
   readonly run: (argv: readonly string[], env: Env, io: JobIo) => Promise<JobResult>;
   /** The build output folder: package.json and migrations/ sit beside lambda-handler.js. */
   readonly folder: string;
@@ -37,7 +31,7 @@ export interface HandlerDeps {
   readonly stderr: Writable;
 }
 
-function isCommand(value: unknown): value is LambdaCommand {
+function isCommand(value: unknown): value is Command {
   return COMMANDS.some((command) => command === value);
 }
 
@@ -63,8 +57,6 @@ function lineSink(onLine: (line: string) => void): Writable {
 export function createHandler(deps: HandlerDeps): (event: unknown) => Promise<MigrateResponse> {
   return async (event) => {
     const { command, tenant } = parseMigrateEvent(event);
-    const secretsDir = await deps.materialize();
-    if (secretsDir === undefined) throw new Error('SSM_PARAMETER_PREFIX is not set, so no passwords were read');
     const output: string[] = [];
     let lastError: string | undefined;
     const stdout = lineSink((line) => output.push(line));
@@ -73,7 +65,8 @@ export function createHandler(deps: HandlerDeps): (event: unknown) => Promise<Mi
       lastError = line;
       deps.stderr.write(`${line}\n`);
     });
-    const env = { ...deps.env, SECRETS_DIR: secretsDir, TENANT: tenant };
+    // The job reads its passwords through the secret source its settings name (Secrets Manager on AWS, ADR 0089)
+    const env = { ...deps.env, TENANT: tenant };
     const { exitCode, traceId } = await deps.run([command], env, { folder: deps.folder, stdout, stderr });
     if (exitCode !== 0) {
       // The job's own error line: library errors redact URLs and never hold a password (FR-009)
@@ -84,7 +77,6 @@ export function createHandler(deps: HandlerDeps): (event: unknown) => Promise<Mi
 }
 
 export const handler = createHandler({
-  materialize: () => materializeSsmSecrets(),
   run: runJob,
   folder: dirname(fileURLToPath(import.meta.url)),
   env: process.env,

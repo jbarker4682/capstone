@@ -1,8 +1,8 @@
-import { readConfig, readSetting, type Setting } from '../config.ts';
+import { LOG_LEVEL, PORT, readConfig, SHUTDOWN_TIMEOUT_MS } from '../config.ts';
 
 describe('readConfig', () => {
   it('uses the defaults when nothing is set', () => {
-    expect(readConfig({})).toEqual({ ok: true, config: { port: 3000, shutdownTimeoutMs: 10_000, logLevel: 'info' } });
+    expect(readConfig({})).toEqual({ ok: true, config: { port: PORT.default, shutdownTimeoutMs: SHUTDOWN_TIMEOUT_MS.default, logLevel: LOG_LEVEL.default } });
   });
 
   it('reads valid values', () => {
@@ -33,17 +33,5 @@ describe('readConfig', () => {
       'SHUTDOWN_TIMEOUT_MS',
       'LOG_LEVEL',
     ]);
-  });
-});
-
-describe('readSetting', () => {
-  const API_KEY: Setting<string> = { name: 'API_KEY', parse: (raw) => raw || undefined, expected: 'a non-empty key' };
-
-  it('reports a missing required setting (no default)', () => {
-    expect(readSetting({}, API_KEY)).toEqual({ error: 'API_KEY is required (a non-empty key)' });
-  });
-
-  it('reads a required setting that is set', () => {
-    expect(readSetting({ API_KEY: 'k' }, API_KEY)).toEqual({ value: 'k' });
   });
 });

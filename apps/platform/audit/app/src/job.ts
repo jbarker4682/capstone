@@ -4,9 +4,11 @@ import { join } from 'node:path';
 import type { Writable } from 'node:stream';
 import { SYSTEM_AUDIT_USER_ID, withDataContext } from 'platform-shared-iam-data';
 import { createLogger, withRequestContext } from 'platform-shared-logging';
-import { createDatabase, DatabaseQueryError } from 'platform-shared-postgres';
+import { createDatabase, DatabaseQueryError, type Database } from 'platform-shared-postgres';
+import { readSecretSource } from 'platform-shared-secrets';
+import type { Env } from 'runtime-agnostic-shared-config';
 import { parseExportArgs, type ExportArgs } from './args.ts';
-import { readConfig, type Env } from './config.ts';
+import { readConfig } from './config.ts';
 import { exportTrail } from './export-trail.ts';
 
 /** The app id the export's own read records (iam.apps). */
@@ -47,17 +49,20 @@ export async function runExport(argv: readonly string[], env: Env, io: ExportIo)
     return 1;
   }
   const result = readConfig(env);
-  if (!result.ok) {
-    for (const error of result.errors) printError(error);
+  // The password is read through the source SECRET_SOURCE picks: the environment locally, Secrets Manager on AWS
+  const secretSource = readSecretSource(env);
+  if (!result.ok || 'errors' in secretSource) {
+    for (const error of [...(result.ok ? [] : result.errors), ...('errors' in secretSource ? secretSource.errors : [])]) printError(error);
     return 1;
   }
-  const { databaseUrl, passwordFile, logLevel } = result.config;
+  const { databaseUrl, passwordSecret, logLevel } = result.config;
   const logger = createLogger({ name: APP_ID, level: logLevel, stream: io.stderr });
   const traceId = randomBytes(16).toString('hex');
   return withRequestContext(traceId, async () => {
     logger.info('export', { by: args.by, traceId });
-    const database = createDatabase({ url: databaseUrl, passwordFile });
+    let database: Database | undefined;
     try {
+      database = createDatabase({ url: databaseUrl, password: await secretSource.source.get(passwordSecret) });
       const appVersion = await readAppVersion(io.folder);
       const context = { userId: SYSTEM_AUDIT_USER_ID, appId: APP_ID, appVersion, traceId };
       const events = await withDataContext(database, context, (tx) => exportTrail(tx, args));
@@ -70,7 +75,7 @@ export async function runExport(argv: readonly string[], env: Env, io: ExportIo)
       logger.error('failed', { by: args.by, error: errorMessage(error), ...(code !== undefined && { code }) });
       return 1;
     } finally {
-      await database.close();
+      await database?.close();
     }
   });
 }

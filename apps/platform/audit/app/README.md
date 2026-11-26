@@ -76,23 +76,30 @@ Every missing or invalid setting is reported at once, before anything runs.
 | Variable | Rule |
 |---|---|
 | `AUDIT_DATABASE_URL` | Required. A `postgres://` or `postgresql://` URL with a host and the tenant's database, and no password. Its value never appears in an error message |
-| `AUDIT_DATABASE_PASSWORD_FILE` | Required. The path of that login's password file; a relative path is taken from the working directory |
+| `AUDIT_DATABASE_PASSWORD_SECRET` | The name, in the secret source, of that login's password; default `LOCAL_AUDIT_READER_PASSWORD` |
+| `SECRET_SOURCE` | `env` or `aws-secrets-manager`: where the password is read ([platform-shared-secrets](../../../../libs/platform/shared/secrets/README.md)); default `env` |
 | `LOG_LEVEL` | `debug`, `info`, `warn`, or `error`; default `info` |
 
 The URL names the tenant's audit login, `<tenant>_audit_rdr_lgn`: its group, `audit_rdr_grp`, reads every user's
-rows and every change table.
+rows and every change table. The settings are read with the shared settings reader
+(`runtime-agnostic-shared-config`). The password is never a setting's value or a file
+([ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)): `AUDIT_DATABASE_PASSWORD_SECRET` names it,
+and the export reads it through the secret source `SECRET_SOURCE` picks.
 
 ## Run it locally
 
 After `platform-db-migrate-app`'s `db-up`, `db-install`, and `db-seed` (see its README). The command reads the audit
-login's password file, so run it yourself; never paste the value anywhere.
+login's password from the local Bitwarden project, so run it yourself under `bws run` with that project's token;
+agents never run it, and never paste the value anywhere.
 
 ```bash
 pnpm nx run platform-audit-app:build
-AUDIT_DATABASE_URL=postgres://local_audit_rdr_lgn@localhost:5432/local \
-  AUDIT_DATABASE_PASSWORD_FILE=apps/platform/db-migrate/app/.local/secrets/local/audit_rdr_lgn \
+BWS_ACCESS_TOKEN=$CAPSTONE_LOCAL_BWS_TOKEN bws run -- env \
+  AUDIT_DATABASE_URL=postgres://local_audit_rdr_lgn@localhost:5432/local \
   node dist/apps/platform/audit/app/main.js export --user 00000000-0000-4000-8000-000000000100
 ```
+
+`bws run` sets `LOCAL_AUDIT_READER_PASSWORD`, the default secret name, so no secret setting is needed.
 
 `00000000-0000-4000-8000-000000000100` is the local user the sample expenses belong to. The result lists the seeded
 expenses' `created` events, each with the trace id of the `db-seed` run that added it.
@@ -125,7 +132,8 @@ pnpm nx run platform-audit-app:functional             # needs Docker Desktop run
 ## Competencies
 
 Rows in [docs/competencies.md](../../../../docs/competencies.md); diagrams: the one above and the overview in that
-file; decision: [ADR 0034](../../../../docs/adr/0034-audit-standard.md).
+file; decisions: [ADR 0034](../../../../docs/adr/0034-audit-standard.md),
+[ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md) (the password through the secret source).
 
 - Implemented:
   - The export, one JSON document per selector. Diagram: "How it fits together" above. Row: "Audit export" in
@@ -140,6 +148,10 @@ file; decision: [ADR 0034](../../../../docs/adr/0034-audit-standard.md).
   - A conversation's turn events in the export, with its other turn records (#222). Diagram: "How it fits together"
     above (`auditChat`). Row: "Turn events: an append-only record of what the user did with each Form" in
     [4. Data](../../../../docs/competencies.md#4-data) (Built).
+  - The audit login's password named by `AUDIT_DATABASE_PASSWORD_SECRET` and read through the secret source, never
+    from a file (#272 commit 4). Diagram: "How it fits together" above (`readConfig`). Rows: "Secrets never committed
+    and never in a file" (Built) and "Secrets read through one injected secret source" (12-1) in
+    [8. Security](../../../../docs/competencies.md#8-security).
 - Planned: nothing open for this project.
 
 ## Terms
@@ -148,6 +160,8 @@ file; decision: [ADR 0034](../../../../docs/adr/0034-audit-standard.md).
 - **Change table:** a record table's `<record>_changes` table, one row per create, update or soft delete.
 - **Append-only table, group role, login, tenant, trace ID, span:** see
   [docs/glossary.md](../../../../docs/glossary.md).
+- **Secret source, secret-name setting, Bitwarden and `bws run`, access token (Bitwarden):** see the glossary; the
+  secret source is the one interface every secret is read through, and a secret-name setting names a secret in it.
 - **Soft delete:** marking a row deleted (`deleted_at`) instead of removing it, so its history stays.
 - **SQLSTATE:** PostgreSQL's five-character error code.
 - **Turn:** one prompt and the reply to it, with its model calls (agent steps), tool calls and saved results.

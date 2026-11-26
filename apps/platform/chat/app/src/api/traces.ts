@@ -1,7 +1,7 @@
 import type { RelayedSpanInput } from 'platform-shared-telemetry';
 import { BROWSER_SPAN_ATTRIBUTES, tracePayload, type BrowserSpan } from 'runtime-agnostic-shared-telemetry-contracts';
 import { readJson, sendJson } from './body.ts';
-import type { Route } from './router.ts';
+import type { PublicRoute } from './router.ts';
 
 const ALLOWED_ATTRIBUTES: ReadonlySet<string> = new Set(BROWSER_SPAN_ATTRIBUTES);
 
@@ -30,12 +30,13 @@ export interface TracesRouteOptions {
  * the browser holds no AWS credentials (spec 013 FR-017, contracts/aws-infra-and-cli.md 4.3). The
  * `x-amz-content-sha256` header is not checked here: the Function URL's IAM auth checks the signed body hash before
  * the app runs, and locally there is no signature. Its rate limit is `rateLimited`'s, applied where the routes are
- * wired (cli.ts).
+ * wired (cli.ts). Public: the page relays its spans before anyone signs in.
  */
-export function tracesRoute({ relay }: TracesRouteOptions): Route {
+export function tracesRoute({ relay }: TracesRouteOptions): PublicRoute {
   return {
     method: 'POST',
     path: '/traces',
+    public: true,
     handler: async (request, response) => {
       const body = await readJson(request, tracePayload);
       if (!body.ok) {

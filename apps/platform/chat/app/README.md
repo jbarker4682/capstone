@@ -10,14 +10,18 @@ builds the answer as A2UI messages, and writes the turn and its audit rows in on
 replays the turn's reads, so the answer's table and card update without a model call. Phase 5 (T021, #218) adds
 conversation history: list, reopen and delete conversations, flag a saved answer as stale when its data changed,
 `POST /turns/:id/refresh` to read it again without the model, and one expense's edit history. Phase 7 (T030-T032a,
-#221) adds Amazon Bedrock as a model provider (`MODEL_PROVIDER=bedrock`), a versioned eval set that replays a real
-model's recorded replies through the real turn route, per-hop trace tests, and what the service needs on AWS: secret
-files fetched from SSM by name at start, and SigV4 signing for the data service's `AWS_IAM` Function URL. The AWS
-side is built and unit-tested in `tools-infra`, not deployed. Phase 4a (#222) makes the Form path
+#221) adds Amazon Bedrock as a model provider (`MODEL_PROVIDER=bedrock`; since #272 `AI_PROVIDER=bedrock`, ADR 0088), a versioned eval set that replays a real
+model's recorded replies through the real turn route, per-hop trace tests, and what the service needs on AWS: secrets
+read by name (since #272 through the secret source, never from files,
+[ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)), and SigV4 signing for the data service's
+`AWS_IAM` Function URL. The AWS side is built and unit-tested in `tools-infra`, not deployed. Phase 4a (#222) makes the Form path
 work for any dataset: `cli.ts` is the composition point, the only module that names a domain, and hands the routes
 the datasets, the actions they publish and their readers; the answer is built through chat's catalog registry; a
 Form's submit runs its action and a turn event in one unit of work on the orchestrator login; refusals are message
-descriptors; and the model reads result shapes only. The build is self-contained:
+descriptors; and the model reads result shapes only. Spec 014 Phase 3 (#308) adds sign-in: every route except a short
+public list needs a caller, the signed-in person the request acts as, which the sign-in option `AUTH_MODE` picks
+resolves (`cognito` from the session cookie on AWS, `local` from `OWNER_ID` locally and in tests); `GET /me` returns
+the caller, and data calls are signed with the caller's user and role. The build is self-contained:
 `dist/apps/platform/chat/app/main.js` runs with `node` and no install.
 
 ## How it fits together
@@ -28,8 +32,8 @@ descriptors; and the model reads result shapes only. The build is self-contained
 flowchart LR
   entry["main.ts"] --> cliMain["main(args, env)<br/>(cli.ts)"]
   cliMain -->|"any argument"| usage["usage line, exit 1"]
-  cliMain --> ssm["materializeSsmFiles<br/>(platform-shared-postgres)"]
-  ssm -->|"SSM_SECRET_FILES set and a read fails"| ssmFail["parameter named, exit 1"]
+  cliMain --> ssm["readSecretSource<br/>(platform-shared-secrets)"]
+  ssm -->|"SECRET_SOURCE not a registry key"| ssmFail["reported with the settings' errors, exit 1"]
   ssm --> readConfig["readConfig<br/>(config.ts)"]
   readConfig -->|"invalid settings"| invalid["every error, exit 1"]
   readConfig -->|"DATA_MCP_AUTH=aws_iam, no AWS_REGION"| noRegion["exit 1"]
@@ -37,7 +41,8 @@ flowchart LR
   readConfig --> startTracing["startTracing<br/>(platform-shared-telemetry)"]
   startTracing --> serve["serve<br/>(cli.ts)"]
   sigv4 -.->|"MCP client fetch"| serve
-  serve --> owner["ownerFromSetting<br/>(api/owner.ts)"]
+  serve --> auth["the sign-in option AUTH_MODE picks<br/>(cli.ts AUTH_OPTIONS, auth/select-auth.ts)"]
+  server -->|"resolveCaller, deny by default"| auth
   serve --> compose["chatRoutes: the composition point<br/>(cli.ts: finDatasets, publishedActions,<br/>recordHistory, changesSince handed in)"]
   compose -->|"routes on any datasets"| server
   serve --> server["createAppServer<br/>(server.ts)"]
@@ -61,7 +66,7 @@ sequenceDiagram
   participant page as chat-page<br/>(turn-client.ts)
   participant turns as POST /turns<br/>(api/turns.ts, api/sse.ts)
   participant agent as runTurn<br/>(agent/run-turn.ts)
-  participant model as model client<br/>(MODEL_PROVIDER)
+  participant model as model client<br/>(AI_PROVIDER, AI_MODEL)
   participant mcp as platform-data-mcp-app<br/>(signed MCP client, agent/data-tools.ts)
   participant view as buildSurface<br/>(a2ui/build-surface.ts)
   participant db as chat_wrtr_lgn pool<br/>(recordTurn, platform-shared-chat-data)
@@ -104,6 +109,9 @@ sequenceDiagram
 |---|---|
 | `GET /health` | `200 { "status": "ok" }` |
 | `POST /traces` with `{ "spans": [...] }` | `202 { "status": "accepted", "relayed": <n> }`; see below |
+| `POST /session` with `{ "code", "codeVerifier", "redirectUri" }` | `204` with the session cookie (`cognito` only; `404` under `local`); see Sign-in and session below |
+| `DELETE /session` | `204` with the cookie cleared (`cognito` only; `404` under `local`); see below |
+| `GET /me` | `200 { "userId", "login", "firstName", "lastName", "role", "title" }`, the caller (`meResponse`) |
 | `POST /turns` with `{ "prompt": "...", "conversationId"?: "<uuid>" }` | `200` event stream; see below |
 | `POST /actions` with `{ "action": { "name": "<published action>", "kind": "submit" \| "cancel", ... } }` | `200 { "messages": [...] }`; see below |
 | `GET /conversations` | `200 { "conversations": [...] }`, most recent first; see below |
@@ -111,8 +119,9 @@ sequenceDiagram
 | `DELETE /conversations/:id` | `204`, a soft delete; see below |
 | `POST /turns/:id/refresh` | `200 { "turn": {...} }` with fresh messages; see below |
 | `GET /datasets/:historySource/rows/:ref/history` | `200 { "events": [...] }`, oldest first; see below |
-| a path no route has | `404 { "error": "not_found" }` |
-| a known path with another method | `405 { "error": "invalid_input" }` with an `allow` header |
+| any request but the four public routes, with no caller | `401 { "error": "unauthorized" }`, or `503 { "error": "unavailable" }` when the check cannot run; see Sign-in and session below |
+| a path no route has, with a caller | `404 { "error": "not_found" }` |
+| a known path with another method, with a caller | `405 { "error": "invalid_input" }` with an `allow` header |
 | a malformed request target | `400 { "error": "invalid_input" }` |
 | a limited route over its limit | `429 { "error": "rate_limit_exceeded" }`; see Rate limits and failure logging below |
 | a handler that throws | `500 { "error": "internal" }`; its failure fields and trace id are logged, never its message |
@@ -134,16 +143,118 @@ sequenceDiagram
 - On `SIGTERM` or `SIGINT` it stops accepting, lets requests in flight finish, and exits 0; if
   `SHUTDOWN_TIMEOUT_MS` passes first, it closes the connections and exits 1.
 
+### Sign-in and session
+
+Spec 014 Phase 3 (#308): who a request acts as. The diagram shows the `cognito` option, the one the demo stack picks.
+
+[Edit in Mermaid Chart](https://mermaid.ai/app/projects/e2e18107-db9e-4528-aeab-20b68ea8975f/diagrams/09275b2e-6b14-497f-b86b-d1fff2574686/version/v0.1/edit)
+
+```mermaid
+---
+title: "[Backend - Chat Service] Session and request auth · spec-014"
+---
+sequenceDiagram
+  autonumber
+  participant B as Browser (host page)
+  participant CF as CloudFront /api/chat/*
+  participant S as platform-chat-app server.ts
+  participant A as cognito option (src/auth/cognito)
+  participant T as Cognito token endpoint
+  participant K as Cognito keys (JWKS)
+  participant DB as PostgreSQL, fin_rdr_lgn
+  B->>CF: POST /api/chat/session with code, codeVerifier, redirectUri, Origin
+  CF->>S: POST /session (OAC overwrites Authorization)
+  S->>A: public route, no caller needed
+  A->>A: Origin equals the origin of COGNITO_REDIRECT_URI and redirectUri equals it, else 401
+  A->>T: grant_type authorization_code, client_id, code, code_verifier, redirect_uri
+  T-->>A: access_token and expires_in, id and refresh tokens dropped
+  A->>K: keys, cached after the first fetch
+  A->>A: signature, iss, exp, token_use access, client_id, scope has openid
+  A->>DB: active person by the token's username
+  DB-->>A: userId, names, role key, title
+  A-->>B: 204 and Set-Cookie capstone_demo_session, HttpOnly, Secure, SameSite Strict, Path /api/chat, Max-Age expires_in
+  Note over B,DB: Later, any protected request
+  B->>CF: GET /api/chat/conversations with the cookie
+  CF->>S: GET /conversations
+  S->>A: resolve the caller from the cookie only, Authorization ignored
+  A->>K: check the token, cached keys
+  A->>DB: active person by login
+  alt token or identity refused
+    S-->>B: 401 unauthorized, logged with traceId, route, reason, login
+  else keys, token endpoint, database or settings out of reach
+    S-->>B: 503 unavailable, logged the same way
+  else caller resolved
+    S->>S: Cache-Control private, no-store, handler gets the caller
+    S-->>B: 200, data calls signed with the caller's userId and role
+  end
+```
+
+- **Deny by default** (`server.ts`): only the public allow-list, `GET /health`, `POST /traces`, `POST /session` and
+  `DELETE /session`, runs without a caller. Every other request, an unknown path or a wrong method included, is
+  resolved first, so without a caller it gets `401` (or `503`) and learns nothing about which routes exist; it never
+  reaches a handler, the model or business data. A refusal answers `Cache-Control: no-store`; every response to a
+  caller answers `Cache-Control: private, no-store`, so neither CloudFront nor the browser keeps a copy.
+- **The sign-in option** (`src/auth/`): `AuthStrategy` (`auth-strategy.ts`) is the interface the server knows: it
+  resolves a request's caller and lists the option's own public routes. `AUTH_MODE` picks the option from
+  `AUTH_OPTIONS` in `cli.ts`, the composition module and the only module that names one (`select-auth.ts` derives
+  the allowed values from its keys). Each option owns its settings, its library calls and its routes:
+  - `cognito` (`src/auth/cognito/`): the caller comes only from the `capstone_demo_session` cookie's access token; an
+    `Authorization` header is ignored (CloudFront's origin access control overwrites it anyway). The token is checked
+    with `aws-jwt-verify` against the pool `COGNITO_USER_POOL_ID` names: signature, issuer (from the pool id), expiry,
+    `token_use: access`, `client_id`, and a `scope` that holds `openid` (a token from a direct SDK password sign-in
+    has no `scope` and is refused). The keys are fetched once and cached (5 s timeout); a token naming an unknown key
+    waits out the library's penalty box before the keys are fetched again.
+  - `local` (`src/auth/local/`): no session and no routes, so `POST` and `DELETE /session` answer `404`; every request
+    is the login `OWNER_ID` names (default `local.developer`).
+- **The caller** (`find-person.ts`): both options end with the same lookup of an active person by login, on the
+  read-only `fin_rdr_lgn` pool (its `iam` column grants come from `LOGIN_READS`): a person (not a system user) whose
+  user, profile and title are not soft-deleted, whose names are filled, and whose role has access in fin
+  (`roleAccessOf`, so no role is named). The caller is `userId`, `login`, `firstName`, `lastName`, `role` (the role
+  key) and `title`. A login with no active person is `401`; a failed lookup is `503`, so an outage never signs anyone
+  out. Every route acts as the caller, and each data call is signed with the caller's `userId` and `role`.
+- **`POST /session`** (`session-routes.ts`, `token-exchange.ts`, `session-cookie.ts`): the `Origin` header must equal
+  the origin of `COGNITO_REDIRECT_URI` and the body's `redirectUri` must equal it exactly (`401` otherwise, with the
+  token endpoint never called). The code and its PKCE verifier are traded at `COGNITO_DOMAIN`'s `/oauth2/token`
+  (5 s timeout): a `400` there is `401`, any other failure `503`. The access token is checked and its `username`
+  resolved like any request's; only then the answer is `204` with
+  `Set-Cookie: capstone_demo_session=<token>; HttpOnly; Secure; SameSite=Strict; Path=/api/chat; Max-Age=<expires_in>`.
+  The id and refresh tokens are dropped. A refusal sets no cookie. The route has its own rate-limit bucket, shared by
+  all anonymous callers.
+- **`DELETE /session`:** always `204` with the cookie cleared, whatever the cookie holds (expired, tampered, none).
+- **Settings out of reach:** with `AUTH_MODE=cognito` and any `COGNITO_*` setting missing or invalid, the service
+  still starts (health and the trace relay need none of them), logs one error naming the settings, never their
+  values, and answers `503` (`settings`) on every protected route and on `POST /session`.
+- **Logs**, never a token, a cookie or an `Authorization` value:
+
+| Line | Level | Fields |
+|---|---|---|
+| `auth refused` | warn | `traceId`, `route`, `status`, `reason`, `login` when known |
+| `session refused` | warn | `traceId`, `route` (`POST /session`), `status`, `reason`, `login` when known |
+| `session started` | info | `traceId`, `route`, `login`, `expiresIn` |
+| `session ended` | info | `traceId`, `route` (`DELETE /session`), `login` when the cookie still verified |
+| `sign-in settings missing or invalid` | error | `settings`: the names |
+| `person lookup failed` | warn | `login`, `errorName`, `errorCode`, `constraintName` |
+
+The reasons: `no_session`, `expired`, `scope`, `token_use`, `client_id`, `issuer`, `invalid_token`,
+`no_active_person`, `origin`, `redirect_uri`, `code_refused`, `keys_unreachable`, `token_endpoint`, `lookup_failed`
+and `settings`.
+
+The host page's own sign-in (Managed Login with PKCE, then `POST /session`) is spec 014 Phase 4, not built yet; the
+chat page already sends its requests with `credentials: 'same-origin'` and reports a `401` to the host
+([chat-page](../../../../libs/web/pages/chat/README.md)).
+
 ### Rate limits and failure logging
 
 Spec 012 FR-038 and FR-020 (Phase 6, #219).
 
-- `POST /turns`, `POST /actions`, `POST /turns/:id/refresh` and `POST /traces` are each wrapped in `rateLimited`
-  (`src/api/rate-limit.ts`). Each route has its own token buckets, one per acting owner (the rate-limit key), sized by
-  `RATE_LIMIT_BURST` and refilled at `RATE_LIMIT_PER_MINUTE`. Over the limit, the request gets
-  `429 { "error": "rate_limit_exceeded" }` before its body is read, so no stream starts and neither the model nor a
-  database is reached. With one `OWNER_ID` that is one bucket per route per process; once sign-in (#122) names the
-  user, each user has their own. The `GET` routes and `DELETE /conversations/:id` are not limited.
+- `POST /turns`, `POST /actions`, `POST /turns/:id/refresh`, `POST /traces` and the sign-in option's session routes
+  are each wrapped in `rateLimited` (`src/api/rate-limit.ts`). Each route has its own token buckets, sized by
+  `RATE_LIMIT_BURST` and refilled at `RATE_LIMIT_PER_MINUTE`: on a protected route one per caller (the caller's user
+  id is the rate-limit key), so each signed-in person has their own; on a public route one bucket all its callers
+  share. Over the limit, the request gets `429 { "error": "rate_limit_exceeded" }` before its body is read, so no
+  stream starts and neither the model nor a database is reached. A protected route's caller is resolved first, so a
+  request without one gets `401` and draws on no bucket. The `GET` routes and `DELETE /conversations/:id` are not
+  limited.
 - The server makes each request's trace ids once, inside its span, and hands them to the route
   (`RequestContext.ids`), so every row the request writes and every line it logs carry the same trace, with tracing
   off too.
@@ -160,12 +271,12 @@ Spec 012 FR-038 and FR-020 (Phase 6, #219).
 sequenceDiagram
   participant Browser as chat-page (browser)
   participant Server as createAppServer
-  participant Limit as rateLimited (per route, keyed by owner)
+  participant Limit as rateLimited (per route, keyed by caller)
   participant Route as route handler
   participant Log as platform-shared-logging
   Browser->>Server: POST /turns
   Server->>Server: span, request context, trace ids made once
-  Server->>Limit: owner and trace ids
+  Server->>Limit: caller and trace ids
   Limit-->>Browser: 429 rate_limit_exceeded when the bucket is empty, no body read
   Limit->>Route: otherwise the handler
   Route-->>Server: throws a data error
@@ -192,11 +303,11 @@ credentials (spec 013 contracts/aws-infra-and-cli.md 4.3).
 
 ### `POST /turns`
 
-One question and its answer, streamed (spec 012 contracts/http-api.md); the request's owner is `OWNER_ID`.
+One question and its answer, streamed (spec 012 contracts/http-api.md); the request acts as the caller.
 
 - **Before the stream:** an empty, whitespace-only, or longer-than-`PROMPT_MAX_LENGTH` prompt gets
   `400 { "error": "invalid_prompt" }` and writes nothing; only the prompt's length is logged. Any other invalid body
-  gets `400 invalid_input`, and one over 64 KiB `413`. A `conversationId` the owner does not have gets
+  gets `400 invalid_input`, and one over 64 KiB `413`. A `conversationId` the caller does not have gets
   `404 { "error": "not_found" }`.
 - **The stream** (`api/sse.ts`): `200` with `text/event-stream`, then `progress` events (`thinking`,
   `querying_data`, `validating_view`), a `: ping` comment every 15 s (heartbeat) so a gateway does not drop a long
@@ -233,8 +344,12 @@ One question and its answer, streamed (spec 012 contracts/http-api.md); the requ
   (`data.<dataset>.<column>`, with the label made from the key as `defaultMessage`). Every message is checked against
   the A2UI and catalog schemas before it can be streamed.
 - **The data tools** (`agent/data-tools.ts`): one MCP client per turn over Streamable HTTP to `DATA_MCP_URL`. Its
-  fetch signs each request's method, path and exact body for the owner and the turn's `traceparent`
-  (`signInternalContext`), so the user id travels only inside the signed context, never as a tool argument. The
+  fetch signs each request's method, path and exact body for the caller, the caller's role and the turn's
+  `traceparent` (`signInternalContext`), so the user id and role travel only inside the signed context, never as a
+  tool argument. The user id and role are the caller's, resolved by the server before the route runs (see Sign-in
+  and session above; spec 014 Phase 2 and 3,
+  [ADR 0077](../../../../docs/adr/0077-signed-internal-context-between-services.md) as amended,
+  [ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md)). The
   `traceparent` goes both in the signed context and in the plain header, so the data service's own server span
   joins the turn. With `DATA_MCP_AUTH=aws_iam` the signed request then goes through `sigv4Fetch` (service `lambda`,
   `platform-shared-telemetry`), which signs it with the function's AWS credentials, the HMAC context headers
@@ -253,7 +368,7 @@ One question and its answer, streamed (spec 012 contracts/http-api.md); the requ
 
 A Form's submit or cancel on the user path (spec 012 contracts/http-api.md, T018; reworked in #222, T041 to T043,
 [ADR 0069](../../../../docs/adr/0069-action-driven-forms-and-turn-events.md)): the model never reaches it, and the
-MCP tools stay read-only. The request's owner is `OWNER_ID`.
+MCP tools stay read-only. The request acts as the caller.
 
 [Edit in Mermaid Chart](https://mermaid.ai/app/projects/ffa512e8-402c-428a-a06d-b5115cf1525b/diagrams/31dd83b7-8f1a-4d63-ab52-f342e9b17f48/version/v0.1/edit)
 
@@ -269,8 +384,8 @@ sequenceDiagram
   alt the action is not one the datasets publish
     actions-->>page: 400 invalid_input
   end
-  actions->>chat: turnSource(surfaceId), owner only (row-level security)
-  alt no answered turn of the owner's
+  actions->>chat: turnSource(surfaceId), caller only (row-level security)
+  alt no answered turn of the caller's
     actions-->>page: 404 not_found
   else the plan's component at that id does not show this action
     actions-->>page: 400 invalid_input
@@ -286,7 +401,7 @@ sequenceDiagram
     else the write fails
       actions-->>page: 500 internal, logging the action name, traceId and failure fields only
     else committed
-      actions->>mcp: the plan's tool calls again, signed for the owner and the trace
+      actions->>mcp: the plan's tool calls again, signed for the caller and the trace
       mcp-->>actions: fresh results
       actions->>view: plan and fresh results under the stored result ids
       view-->>actions: messages, of which only the other components' updateDataModel is kept
@@ -316,7 +431,7 @@ sequenceDiagram
   Any other failure logs `action failed` with the action's name, `traceId` and the failure fields only, never the
   values, and returns `500`. The reply always carries the Form's new state at its state binding.
 - **Replay:** after a submit, the turn's tool calls that produced the results its plan shows are called again over
-  MCP, signed for the owner and the request's trace. The fresh results are put under the stored result ids, the
+  MCP, signed for the caller and the request's trace. The fresh results are put under the stored result ids, the
   surface is rebuilt, and the other components' `updateDataModel` messages are returned after the Form's state. A
   replay that fails returns `200` with the state only: the record is saved, and a second submit would get `409`
   anyway. A stuck replay is cut off after 10 s (`REPLAY_TIMEOUT_MS`). The replay is `api/replay.ts`, shared with
@@ -324,8 +439,8 @@ sequenceDiagram
 
 ### Conversations, Refresh and row history
 
-Reopening a saved conversation, and its Refresh (spec 012 contracts/http-api.md, T021). Every route reads as
-`OWNER_ID` inside `withDataContext`, so row-level security shows only the owner's rows: another owner's conversation,
+Reopening a saved conversation, and its Refresh (spec 012 contracts/http-api.md, T021). Every route reads as the
+caller inside `withDataContext`, so row-level security shows only the caller's rows: another person's conversation,
 turn or row answers `404 not_found`, the same as an unknown one. The routes take their datasets and readers
 (`changesSince`, `recordHistory`) from `cli.ts`, the composition point, and name no dataset themselves (#222).
 
@@ -339,20 +454,20 @@ sequenceDiagram
   participant Fin as Postgres fin (fin_rdr_lgn login)
   participant MCP as platform-data-mcp-app
   Page->>Host: GET /conversations/:id
-  Host->>Chat: getConversation under withDataContext (RLS: owner only)
+  Host->>Chat: getConversation under withDataContext (RLS: caller only)
   Chat-->>Host: turns with their result snapshots (or 404)
   Host->>Fin: changesSince per dataset the results read, since the oldest asOf
-  Fin-->>Host: change events, the owner's only
+  Fin-->>Host: change events, the caller's only
   Host-->>Page: turns with saved messages, asOf, stale
   Page->>Host: POST /turns/:id/refresh
   Host->>Chat: turnSource under withDataContext
-  Host->>MCP: replay the turn's tool calls, signed for the owner and trace
+  Host->>MCP: replay the turn's tool calls, signed for the caller and trace
   MCP-->>Host: fresh results
   Host->>Host: buildSurface, log refresh with traceId, no chat write
   Host-->>Page: turn with fresh messages, new asOf, stale false
 ```
 
-- **`GET /conversations`** (`api/conversations.ts`): the owner's live conversations, most recent activity first, read
+- **`GET /conversations`** (`api/conversations.ts`): the caller's live conversations, most recent activity first, read
   on the `chat_wrtr_lgn` login (`listConversations`).
 - **`GET /conversations/:id`:** the conversation and its turns, oldest first, each with the messages it was answered
   with (its saved snapshot), `asOf` (the newest of its result snapshot times, or null), and `stale`. History never
@@ -367,26 +482,28 @@ sequenceDiagram
   trigger writes the `chat.conversation_changes` row in the same transaction, with the request's trace and span ids.
   A deleted conversation no longer lists, and opening or refreshing it answers `404`.
 - **`POST /turns/:id/refresh`** (`api/refresh.ts`): `turnSource` reads the turn on `chat_wrtr_lgn`; the turn's stored tool
-  calls are replayed over MCP, signed for the owner and the request's trace, and the whole surface is rebuilt from the
+  calls are replayed over MCP, signed for the caller and the request's trace, and the whole surface is rebuilt from the
   fresh results, with no model call and, as in history, no live component. It answers the turn with its new
   messages, the new `asOf` and `stale: false`.
   Nothing is written to `chat`: the refresh is recorded by the log line `refresh` with its `traceId`. An unknown turn,
-  another owner's, or one that was not answered is `404`; a replay that fails or passes 10 s logs `refresh failed`
+  another caller's, or one that was not answered is `404`; a replay that fails or passes 10 s logs `refresh failed`
   and answers `500 { "error": "internal" }`, and the user can try again, since nothing was saved.
 - **`GET /datasets/:historySource/rows/:ref/history`** (`api/history.ts`, #222): one row's change events, oldest
   first, from the handed-in reader (`recordHistory`, `platform-shared-fin-data`) on the `fin_rdr_lgn` login, checked
   with `rowHistoryResponse`. Only a dataset whose metadata keeps a history (`history: true`) is served; any other
   name is `404`. A malformed ref is refused by the reader and logged with its rule only, never the ref. A malformed,
-  unknown, or another owner's ref, and an empty history, all answer `404`: an existing row always has its `created`
+  unknown, or another caller's ref, and an empty history, all answer `404`: an existing row always has its `created`
   event.
 
 Shared by the routes: `matchRoute` matches a method and a path with `:name` segments (e.g. `/turns/:id/refresh`);
 `readJson` reads a JSON body up to 64 KiB (413 above it) and validates it with a zod schema (400 `invalid_input` with
-`fieldErrors`); `ownerFromSetting` is the one place a request gets its owner.
+`fieldErrors`); the sign-in option's `resolve`, which `createAppServer` calls before any protected route, is the one
+place a request gets its caller.
 
 ## Settings
 
-All missing or invalid settings are reported at once, and the service exits 1 before listening.
+All missing or invalid settings are reported at once, and the service exits 1 before listening. The one exception
+is the `cognito` option's own settings: see "Sign-in option settings" below.
 
 | Variable | Default | Rule |
 |---|---|---|
@@ -394,30 +511,34 @@ All missing or invalid settings are reported at once, and the service exits 1 be
 | `SHUTDOWN_TIMEOUT_MS` | 10000 | integer, 0 or more |
 | `LOG_LEVEL` | `info` | `debug`, `info`, `warn`, or `error` |
 | `DATABASE_URL` | required | `postgres:` or `postgresql:` URL with no password (one with a password is refused); its value never appears in an error. It names the host and the tenant database; each pool connects as that tenant's login for its group (`<database>_chat_wrtr_lgn`, `<database>_chat_fin_orc_lgn`, `<database>_fin_rdr_lgn`, `tenantLoginUrl`), so any user name in it is replaced |
-| `CHAT_APP_PASSWORD_FILE` | required | the path of the `chat_wrtr_lgn` login's password file |
-| `FIN_READER_PASSWORD_FILE` | required | the path of the `fin_rdr_lgn` login's password file |
-| `CHAT_FIN_ORCHESTRATOR_PASSWORD_FILE` | required | the path of the `chat_fin_orc_lgn` login's password file: the chat and fin orchestrator, which runs a Form submit's unit of work (ADR 0070, #222 T041). The service writes a domain's rows only through it, so it holds no fin writer login (`FIN_WRITER_PASSWORD_FILE` was dropped in #222) |
-| `INTERNAL_CONTEXT_SECRET_FILE` | required | the path of the file holding the signed internal context's secret |
+| `CHAT_APP_PASSWORD_SECRET` | `LOCAL_CHAT_WRITER_PASSWORD` | the name, in the secret source, of the `chat_wrtr_lgn` login's password |
+| `FIN_READER_PASSWORD_SECRET` | `LOCAL_FIN_READER_PASSWORD` | the name of the `fin_rdr_lgn` login's password |
+| `CHAT_FIN_ORCHESTRATOR_PASSWORD_SECRET` | `LOCAL_CHAT_FIN_ORCHESTRATOR_PASSWORD` | the name of the `chat_fin_orc_lgn` login's password: the chat and fin orchestrator, which runs a Form submit's unit of work (ADR 0070, #222 T041). The service writes a domain's rows only through it, so it holds no fin writer login (dropped in #222) |
+| `INTERNAL_CONTEXT_CURRENT_SECRET` | `INTERNAL_CONTEXT_SECRET_CURRENT` | the name of the signed internal context's key, 32 bytes or more (`CONTEXT_SECRET_SETTING`, `platform-shared-iam-data`) |
 | `DATA_MCP_URL` | required | `http:` or `https:` URL of `platform-data-mcp-app` |
 | `DATA_MCP_AUTH` | `none` | `none` or `aws_iam`: `aws_iam` also signs each MCP request with SigV4 for service `lambda`, for the data service's `AWS_IAM` Function URL; it needs `AWS_REGION` |
-| `MODEL_PROVIDER` | `ollama` | `ollama`, `fake` or `bedrock` |
-| `OLLAMA_HOST` | required for `ollama` and `fake` | `http:` or `https:` URL; not read for `bedrock` |
-| `OLLAMA_MODEL` | `qwen3.6:27b` | a model name; used for `ollama` and `fake` |
-| `BEDROCK_MODEL_ID` | required for `bedrock` | a model or inference profile id, e.g. `us.anthropic.claude-haiku-5-5`; not read for `ollama` or `fake` |
+| `AI_PROVIDER` | required | a key of `platform-shared-ai-providers`' registry: `ollama`, `bedrock` or `claude-api` |
+| `AI_MODEL` | required | a model that provider lists, e.g. `qwen3.6:27b` or `fake-model` on `ollama`, `claude-haiku-5-5` on `bedrock` and `claude-api` |
+| the provider's own settings | per provider | e.g. `OLLAMA_HOST` for `ollama`, `AWS_REGION` for `bedrock`, `ANTHROPIC_API_KEY_SECRET` (the key's secret name, default `ANTHROPIC_API_KEY`) for `claude-api`; listed in [platform-shared-ai-providers](../../../../libs/platform/shared/ai-providers/README.md) |
+| `SECRET_SOURCE` | `env` | `env` or `aws-secrets-manager`: where the passwords, the context key and a provider's key are read ([platform-shared-secrets](../../../../libs/platform/shared/secrets/README.md)) |
 | `MODEL_TIMEOUT_MS` | 120000 | integer, 1 or more |
 | `AGENT_MAX_STEPS` | 6 | integer from 1 to 20: model calls in a turn's tool phase |
 | `PROMPT_MAX_LENGTH` | 2000 | integer, 1 or more |
 | `TABLE_ROW_LIMIT` | 200 | integer, 1 or more |
-| `RATE_LIMIT_BURST` | 10 | integer, 1 or more: each limited route's bucket size, so its largest burst per owner |
+| `RATE_LIMIT_BURST` | 10 | integer, 1 or more: each limited route's bucket size, so its largest burst per caller |
 | `RATE_LIMIT_PER_MINUTE` | 60 | integer, 1 or more: how fast each bucket refills (the defaults are spec 013's for `/traces`) |
-| `OWNER_ID` | `00000000-0000-4000-8000-000000000100` (`LOCAL_USER_ID`, the local developer) | a lowercase uuid, the rule `withDataContext` applies to a user id |
+| `AUTH_MODE` | required, no default | a key of the sign-in options' registry (`AUTH_OPTIONS` in `cli.ts`): `cognito` or `local`; unset or unknown refuses the start with an error listing the allowed values. Each option reads only its own settings, below |
 | `CURRENCY` | `USD` | an ISO 4217 code the runtime knows |
 | `TIME_ZONE` | `America/New_York` | an IANA time zone name; where "today" is for an action's `maxDate` rule (an expense date not after today), in the Form and in the unit of work's request context |
 
-Each provider requires only its own settings: a missing one is reported as, for example, `BEDROCK_MODEL_ID is
-required when MODEL_PROVIDER is bedrock`, with the other errors. `bedrock` builds `platform-shared-bedrock`'s client
-with thinking off (`src/model.ts`; the reasons are in that library's README, "Thinking off"); its Region is
-`AWS_REGION` and its credentials the AWS SDK's default chain (the Lambda role on AWS).
+`src/cli.ts` hands the provider registry to `platform-shared-ai`'s `selectAi`, and joins its errors with this
+service's own settings' and the secret source's, so one start reports them all: an unknown `AI_PROVIDER` or
+`AI_MODEL` lists the allowed keys, and each provider requires only its own settings
+([ADR 0088](../../../../docs/adr/0088-ai-library-providers-and-models.md)). The service names no provider or model;
+each model it may run declares thinking off, and each provider sends that (the reasons are in
+`platform-shared-ai-providers`' README). The `bedrock` provider's credentials are the AWS SDK's default chain (the
+Lambda role on AWS); the `claude-api` provider reads its key through the secret source on each request, so a rotated
+key is used without a restart ([ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)).
 
 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and `AWS_REGION` turn on sending spans to X-Ray (`platform-shared-telemetry`);
 an endpoint without a region stops the start with exit 1. Unset, spans are made but sent nowhere, and `/traces`
@@ -425,19 +546,39 @@ accepts and drops them. `DATA_MCP_AUTH=aws_iam` without `AWS_REGION` also stops 
 (`AWS_REGION is required when DATA_MCP_AUTH is aws_iam`): the Region is read once at start, after the other settings
 are valid.
 
-`SSM_SECRET_FILES` (unset locally) is a JSON object from SSM parameter name to file path, every path under
-`/tmp/secrets`. When it is set, `materializeSsmFiles` (`platform-shared-postgres`) runs first in `main`, before the
-settings are read: it fetches the named parameters in one `GetParameters` call, writes each to its file (mode 0600,
-folders 0700), and stops the start with exit 1 naming the parameter, never a value, if one is missing or the read is
-refused. So the password and context secret files exist before the web adapter's readiness check passes.
-
-Passwords and the context secret come only from files ([ADR 0043](../../../../docs/adr/0043-secrets-injected-as-files.md)).
-At start only the settings are checked: the `chat_wrtr_lgn`, `chat_fin_orc_lgn` and `fin_rdr_lgn` pools, the context
-secret and the model are made on first use, so the service runs (and answers `/health` and `/traces`) where none of
-them is reachable yet; a failed secret read is not kept, so the next request tries the file again. The `fin_rdr_lgn`
+No secret is a setting's value or a file ([ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)): each
+`*_SECRET` setting names a secret, read through the secret source `SECRET_SOURCE` picks (the process environment
+locally, AWS Secrets Manager on AWS). The defaults are the names the local Bitwarden project and the e2e runs use, so
+a local run sets none of them. At start only the settings are checked: the `chat_wrtr_lgn`, `chat_fin_orc_lgn` and
+`fin_rdr_lgn` pools (`lazyDatabase`, `platform-shared-postgres`), the context key and the model are made on first
+use, so the service runs (and answers `/health` and `/traces`) where none of them is reachable yet; a failed secret
+read is not kept, so the next request tries the secret source again. The `fin_rdr_lgn`
 pool is read-only (`readOnly: true`), like the MCP service's pool of the same login: it reads change events for the
-stale check and the row history, and never writes. `MODEL_PROVIDER=fake` is the Ollama adapter pointed at
-`tools-test-e2e`'s fake server, recorded as its own provider, so no test double ships in the app.
+stale check, the row history and the sign-in lookup of the caller, and never writes. `AI_PROVIDER=ollama` with `AI_MODEL=fake-model` is the Ollama
+provider pointed at `tools-test-e2e`'s fake server, so no test double ships in the app.
+
+### Sign-in option settings
+
+`cli.ts` hands `AUTH_OPTIONS` to `selectAuth` (`src/auth/select-auth.ts`), and joins its errors with the others, the
+same way. The service names no option outside that table (see Sign-in and session above).
+
+| Option | Variable | Default | Rule |
+|---|---|---|---|
+| `local` | `OWNER_ID` | `local.developer` (the seeded local developer, `LOCAL_USER_ID`) | a login matching `^[a-z][a-z0-9._-]{1,62}$`, the profile's own login rule; an invalid one refuses the start. A login that names no active person starts, and gets `401` on every protected route |
+| `cognito` | `COGNITO_USER_POOL_ID` | none | a user pool id, `<region>_<id>`; the token's issuer and the keys' address come from it |
+| `cognito` | `COGNITO_CLIENT_ID` | none | the app client id, not empty; a token's `client_id` must equal it |
+| `cognito` | `COGNITO_REGION` | none | the user pool id's Region, its prefix |
+| `cognito` | `COGNITO_DOMAIN` | none | an `https:` URL: Managed Login's domain, whose `/oauth2/token` is the token endpoint |
+| `cognito` | `COGNITO_REDIRECT_URI` | none | an `https:` URL: where Managed Login returns after sign-in; its origin is the only `Origin` `POST /session` accepts |
+
+- Under `cognito`, any of the five missing or invalid does not stop the start: the service listens, logs
+  `sign-in settings missing or invalid` naming the settings, never their values, and answers `503` (`settings`) on
+  every protected route and `POST /session`. The demo stack sets all five with `AUTH_MODE=cognito`
+  (`tools/infra/src/demo-stack.ts`).
+- `COGNITO_ISSUER` set under `cognito` refuses the start (`COGNITO_ISSUER must not be set: the issuer comes from
+  COGNITO_USER_POOL_ID`): the issuer comes from the pool id, so a second source could only disagree with it. `local`
+  never reads it.
+- `local` reads no `COGNITO_*` setting, and `cognito` never reads `OWNER_ID`.
 
 ## On AWS Lambda
 
@@ -448,7 +589,8 @@ request to port 3000, strips the `/api/chat` prefix CloudFront adds (`AWS_LWA_RE
 `/health` before the first request.
 
 - **Deployed today** (spec 013): outside the VPC, with placeholders for the database, model, MCP and file settings
-  (`postgres://unused@127.0.0.1:1/unused`, `http://127.0.0.1:1`, paths under `/nonexistent/`); `/health` and
+  (`postgres://unused@127.0.0.1:1/unused`, `http://127.0.0.1:1`, paths under `/nonexistent/`; the file settings are
+  the ones before #272 commit 4, which the service no longer reads); `/health` and
   `POST /traces` use none of them, and `POST /turns` fails there.
 - **Built, not deployed** (spec 012 T032a, `tools/infra/src/demo-stack.ts`, deployed by `deploy.yml` after the spec
   merges; [ADR 0068](../../../../docs/adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md)):
@@ -456,13 +598,18 @@ request to port 3000, strips the `/api/chat` prefix CloudFront adds (`AWS_LWA_RE
     Bedrock and X-Ray through interface endpoints in one zone;
   - its timeout is 150 s, past the turn's own deadline (`MODEL_TIMEOUT_MS`, 120 s), so the service ends and records
     a slow turn, not Lambda;
-  - real settings: `DATABASE_URL` names database `demo` with TLS and no login, the three password files under
-    `/tmp/secrets/demo/`, `INTERNAL_CONTEXT_SECRET_FILE=/tmp/secrets/context/current`, `DATA_MCP_URL` the data
-    service's Function URL plus `mcp`, `DATA_MCP_AUTH=aws_iam`, `MODEL_PROVIDER=bedrock`,
-    `BEDROCK_MODEL_ID=us.anthropic.claude-haiku-5-5`, `MODEL_TIMEOUT_MS=120000`, and `SSM_SECRET_FILES` naming its four
-    parameters (`/capstone/demo/secrets/demo/{chat_wrtr_lgn,fin_rdr_lgn,chat_fin_orc_lgn}`,
-    `/capstone/demo/context/current`);
-  - its role may `ssm:GetParameters` on exactly those four, and call `capstone-demo-data-mcp`'s Function URL;
+  - real settings: `DATABASE_URL` names database `demo` with TLS and no login, `DATA_MCP_URL` the data service's
+    Function URL plus `mcp`, `DATA_MCP_AUTH=aws_iam`, `AI_PROVIDER=claude-api`, `AI_MODEL=claude-haiku-5-5`,
+    `MODEL_TIMEOUT_MS=120000`, `SECRET_SOURCE=aws-secrets-manager`, and five `*_SECRET` settings naming AWS Secrets
+    Manager secrets (`CHAT_SECRETS` in `tools/infra/src/demo-stack.ts`): the passwords of `chat_wrtr_lgn`,
+    `fin_rdr_lgn` and `chat_fin_orc_lgn` (`capstone/demo/postgres/demo_<login>`), the context key
+    `capstone/demo/context/current`, and the Claude key `capstone/demo/anthropic-api-key`;
+  - sign-in settings (the Cognito step, [ADR 0091](../../../../docs/adr/0091-demo-domain-and-cognito-sign-in.md)):
+    `AUTH_MODE=cognito` and the five `COGNITO_*` settings, so every protected route needs the session cookie (see
+    Sign-in and session); deployed before this service read them, they take effect when the spec merges;
+  - its role may read exactly those five secrets (`secretsmanager:GetSecretValue`), and call
+    `capstone-demo-data-mcp`'s Function URL; the secrets are listed in tools-infra's
+    [Secrets in AWS Secrets Manager](../../../../tools/infra/README.md#secrets-in-aws-secrets-manager);
   - `bedrock:InvokeModel` is granted only with `-c bedrockEnabled=true` (off by default) until the spend cap (#164)
     and login (#93) land; off, the service starts and a turn fails as `model_error`.
   - the layout is the diagram in tools-infra's README,
@@ -484,11 +631,8 @@ holds a migration login. Its tables moved to the `fin` domain, and spec 012 adde
 ```bash
 pnpm nx run platform-chat-app:build            # dist/apps/platform/chat/app/
 DATABASE_URL=postgres://e2e@127.0.0.1:1/e2e OLLAMA_HOST=http://127.0.0.1:1 DATA_MCP_URL=http://127.0.0.1:1 \
-  CHAT_APP_PASSWORD_FILE=/nonexistent/chat_wrtr_lgn FIN_READER_PASSWORD_FILE=/nonexistent/fin_rdr_lgn \
-  CHAT_FIN_ORCHESTRATOR_PASSWORD_FILE=/nonexistent/chat_fin_orc_lgn \
-  INTERNAL_CONTEXT_SECRET_FILE=/nonexistent/internal_context \
-  node dist/apps/platform/chat/app/main.js     # nothing listens on these; no file is read until the first turn
-curl http://localhost:3000/health
+  AI_PROVIDER=ollama AI_MODEL=fake-model AUTH_MODE=local node dist/apps/platform/chat/app/main.js     # nothing listens on these; no secret is read until the first turn
+curl http://localhost:3000/health                # 200; a protected route answers 503 here, since the caller's lookup needs the database
 
 pnpm nx run platform-chat-app:lint
 pnpm nx run platform-chat-app:typecheck
@@ -509,7 +653,7 @@ pnpm nx run platform-chat-e2e:e2e              # builds first; the built service
   gives `no_data`; a write the database refuses leaves no rows and sends no answer. `mcp-client.test.ts` runs the
   real MCP client, through the signing fetch, against an SDK MCP server started in the test, and checks that a
   request signed with another secret is refused. `conversations.test.ts` runs the Phase 5 routes against a migrated
-  `iam` + `fin` + `chat` tenant: the list and another owner's 404, a reopened turn stale only after its data changed,
+  `iam` + `fin` + `chat` tenant: the list and another caller's 404, a reopened turn stale only after its data changed,
   Refresh with no model call, its log line and no chat row, Refresh's 404 and 500, delete and its change row, and an
   expense's history with its 404s. Unit tests cover the stale rule (`conversations.unit.ts`) and the replay
   (`replay.unit.ts`).
@@ -518,13 +662,15 @@ pnpm nx run platform-chat-e2e:e2e              # builds first; the built service
   without its message; `turns.test.ts` checks a turn over the limit gets 429 with no model call and no row; the
   history case checks its `history refused` line. `red-team.test.ts` is the chat side of the red-team suite (spec 012
   FR-039), with a compromised model: an injected write and delete refused without a call and nothing written, an
-  injected component or link failing the turn with no component sent, and another owner's conversation answered 404.
+  injected component or link failing the turn with no component sent, and another caller's conversation answered 404.
   The MCP side is `platform-data-mcp-app`'s `red-team.test.ts`.
 - Phase 7 (#221): `config.unit.ts` checks each provider's own required setting (`BEDROCK_MODEL_ID` for `bedrock`,
   `OLLAMA_HOST` for `ollama` and `fake`) and `DATA_MCP_AUTH`; `model.unit.ts` checks the model each provider records,
-  with no network call. `trace-correlation.test.ts` is SC-008's chat hop: a turn posted with a browser `traceparent`
+  with no network call (#272 moved the model choice and its tests to `platform-shared-ai` and
+  `platform-shared-ai-providers`, and removed `src/model.ts`). `trace-correlation.test.ts` is SC-008's chat hop: a turn posted with a browser `traceparent`
   keeps that trace in its server span, its `chat <model>` and `db.*` spans, the MCP requests (signed and plain
-  header) and its `turns` and `agent_steps` rows; the model is the real ollama-lib client against an in-test stand-in,
+  header) and its `turns` and `agent_steps` rows; the model is the real Ollama client (since #272 through `selectAi` and
+  the `ollama` provider) against an in-test stand-in,
   the tools the real MCP client against an in-test MCP server. The data-mcp hop is that service's test of the same
   name.
 - Phase 4a (#222): the agnostic modules' unit tests run on generated datasets, results and actions
@@ -540,6 +686,29 @@ pnpm nx run platform-chat-e2e:e2e              # builds first; the built service
   a failed replay still answers `200`) and `unit-of-work.test.ts` (the orchestrator writes as the fin writer group,
   the expense and its turn event in one unit, a cancel on the chat writer's login, a date after today refused before
   connecting).
+- Spec 014 Phase 3 (#308), sign-in. Unit tests: `auth/tests/select-auth.unit.ts` (on a generated registry, unset and
+  unknown `AUTH_MODE` each name the registry's keys), `auth/local/tests/local-auth.unit.ts` (an invalid `OWNER_ID`
+  refuses; no routes), `auth/cognito/tests/cognito-settings.unit.ts` (each missing or invalid `COGNITO_*` setting
+  named, no value in any message; `http:` addresses and another Region refused; `COGNITO_ISSUER` a start error),
+  `verify-session-token.unit.ts` (a good token gives its login; expired, `token_use: id`, another `client_id`, no or
+  wrong `scope`, another pool's issuer, another signer's key and an unknown key each refused with their reason; an
+  unreachable key set `503`), `token-exchange.unit.ts` (the exact form sent; `400` gives `401`; `500`, a closed port,
+  a slow reply and a reply without a token give `503`), `session-cookie.unit.ts` (the set and cleared cookies'
+  attributes; an `Authorization` header alone gives no token), `api/tests/me.unit.ts`, and `tests/server.unit.ts`,
+  rewritten around a stub caller (public routes run without one; a refusal never runs the handler and is logged with
+  its reason; unknown paths and wrong methods without a caller get `401`; `private, no-store` with a caller; no log
+  line holds a cookie or `Authorization` value). The tokens and the token endpoint stub come from
+  `tools-test-isolated/oauth` (`createJwtSigner`, `startTokenEndpoint`). Functional tests: `find-person.test.ts`
+  (replaces `person-role.test.ts`: a generated person resolves with their role key and title; none for a
+  soft-deleted user, profile or title, missing names, a role with no fin access, a system user or an unknown login),
+  `local-auth.test.ts` (the default `OWNER_ID` resolves to the local developer read from iam; `GET /me`; `POST
+  /session` `404`; a system user's login `401`) and `session-auth.test.ts` (the `cognito` option with a test pool:
+  `401` on every protected route for each refused token or identity, with no model call, no tools built and no chat
+  row; `503` for unreachable keys, token endpoint or settings; the session flow, its cookie and `GET /me`; `POST
+  /session` refused for a wrong `Origin` or `redirectUri` with the token endpoint never called; `DELETE /session`
+  always clearing; the log lines without the token; and per-persona isolation between `avery.collins` and
+  `jordan.patel`, each signed with their own user and role). Every other functional test runs through the `local`
+  option.
 
 ### Eval set
 
@@ -577,15 +746,17 @@ the `functional` run, so it runs on every change.
   and `add-to-form` checks it.
 
 ```bash
-EVAL_MODEL=ollama OLLAMA_HOST=http://<host>:11434 pnpm nx run platform-chat-app:evals-live
+AI_PROVIDER=ollama AI_MODEL=qwen3.6:27b OLLAMA_HOST=http://<host>:11434 pnpm nx run platform-chat-app:evals-live
 ```
 
-`evals-live` runs only `evals.test.ts` against a live model (`createModel`, provider `ollama`, the real
-`MODEL_TIMEOUT_MS`), with the cache off. It is never in `affected` or CI. Besides the per-case reports it writes a
+`evals-live` runs only `evals.test.ts` against a live model: the provider and model `AI_PROVIDER` and `AI_MODEL`
+choose, as the service would (`selectAi`, `createAi`), with the provider's own settings, the secret source
+`SECRET_SOURCE` picks and the real `MODEL_TIMEOUT_MS`, with the cache off. A provider with a key runs under
+`bws run` (ADR 0089). It is never in `affected` or CI. Besides the per-case reports it writes a
 candidate `recordings.ts` of the cases that passed to the same reports folder; the owner reviews it and copies it
 into `tests/functional/evals/` by hand. Recordings are never hand-written.
 
-The e2e project ([platform-chat-e2e](../e2e/README.md)) runs this build on a fresh tenant database with the real
+The e2e project ([platform-chat-e2e](../e2e/README.md)) runs this build with `AUTH_MODE=local` on a fresh tenant database with the real
 data service and a scripted fake model (spec 012 T033). It checks `/health` with an echoed `x-request-id` and a
 continued `traceparent`, `POST /traces` (202, 400, 413), that an invalid `PORT` stops the start with exit 1 and names
 the setting, a turn streamed over SSE whose table and card agree on a count read through the data service, and the
@@ -594,13 +765,16 @@ the setting, a turn streamed over SSE whose table and card agree on a count read
 ## Competencies
 
 Rows in [docs/competencies.md](../../../../docs/competencies.md); diagrams: the two above (request flow, one turn),
-`POST /actions`, "Conversations, Refresh and row history" and "Rate limits and failure logging" above, and the
+"Sign-in and session", `POST /actions`, "Conversations, Refresh and row history" and "Rate limits and failure
+logging" above, and the
 overview in that file; decisions: [ADR 0062](../../../../docs/adr/0062-aws-demo-hosting.md) (hosting behind
 CloudFront and OAC), [ADR 0063](../../../../docs/adr/0063-tracing-manual-spans-and-browser-relay.md) (tracing and the
 browser relay), [ADR 0041](../../../../docs/adr/0041-mcp-tools-through-an-agent-host.md) (MCP tools through an agent
 host), [ADR 0067](../../../../docs/adr/0067-append-only-user-data-tables.md) (append-only turn records),
 [ADR 0068](../../../../docs/adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) (chat in the VPC, Bedrock
 and X-Ray endpoints, secrets by name),
+[ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md) (secrets off the file system, through the
+secret source),
 [ADR 0069](../../../../docs/adr/0069-action-driven-forms-and-turn-events.md) (action-driven Forms and turn events),
 [ADR 0070](../../../../docs/adr/0070-unit-of-work-orchestrator.md) (the unit of work's orchestrator),
 [ADR 0074](../../../../docs/adr/0074-chat-catalog-registry-and-message-descriptors.md) (catalog registry and message
@@ -624,9 +798,11 @@ descriptors). Each item below names its row and that row's section in that file.
   - Deployed on Lambda behind CloudFront, traces seen in Transaction Search: Built; in T030 (2026-11-13) the smoke
     test's trace `46421fc5f6b1b31cfaecd86d57861f2c` showed `GET /health` and the relayed browser span in `aws/spans`
     and in the function's log lines. Row: the same "Deploy the chat API on Lambda" row (Built).
-  - Password-file settings, a password-free `DATABASE_URL`, and the model provider choice (spec 012 Phase 2, T011).
-    Diagram: "How it fits together" above (`readConfig`). Row: "Secrets injected as files, never committed" in
-    [8. Security](../../../../docs/competencies.md#8-security) (Built).
+  - A password-free `DATABASE_URL` and the model provider choice (spec 012 Phase 2, T011); since #272 commit 4 the
+    passwords and the context key named by `*_SECRET` settings and read through the secret source, the pools made
+    on first use, no `*_FILE` setting left. Diagram: "How it fits together" above (`readSecretSource`,
+    `readConfig`). Rows: "Secrets never committed and never in a file" (Built) and "Secrets read through one injected
+    secret source" (12-1) in [8. Security](../../../../docs/competencies.md#8-security).
   - Chat API with SSE streaming: `POST /turns` with progress events, a heartbeat, and one answer or error event sent
     after the turn commits (spec 012 Phase 3, #216). Diagram: "One turn" above. Row: "Chat API with SSE streaming" in
     [3. Backend and API](../../../../docs/competencies.md#3-backend-and-api) (12-1).
@@ -637,9 +813,17 @@ descriptors). Each item below names its row and that row's section in that file.
     [1. System design and architecture](../../../../docs/competencies.md#1-system-design-and-architecture) (12-1) and
     "Model decides, deterministic operations run through MCP tools" in
     [11. AI systems](../../../../docs/competencies.md#11-ai-systems) (Built).
-  - Signed internal context: every MCP request signed for the turn's user and trace (spec 012 Phase 3, #216).
-    Diagram: "One turn" above (the signed MCP client). Row: "Signed internal context; prompt-injection threat model"
+  - Signed internal context: every MCP request signed for the turn's user and trace (spec 012 Phase 3, #216), and
+    since spec 014 Phase 2 (#271) the user's role, read from their profile; since Phase 3 (#308) both from the
+    resolved caller (`find-person.ts`, `tests/functional/find-person.test.ts`). Diagram: "One turn" above (the signed MCP client). Row: "Signed internal context; prompt-injection threat model"
     in [8. Security](../../../../docs/competencies.md#8-security) (12-1).
+  - The signed user and role resolved from the signed-in session: the `AuthStrategy` interface with its `cognito`
+    option (the `HttpOnly` session cookie set by `POST /session` after the code is traded at Cognito's token
+    endpoint, the access token checked with `aws-jwt-verify`) and its `local` option (`OWNER_ID`, a login), picked by
+    `AUTH_MODE` from one registry; deny by default with a public allow-list; the caller an active person looked up by
+    login; `GET /me`; data calls signed with the caller's user and role (spec 014 Phase 3, #308). Diagram: "Sign-in
+    and session" above. Rows: "Login as a predefined demo user (Amazon Cognito)" and "Signed internal context;
+    prompt-injection threat model" in [8. Security](../../../../docs/competencies.md#8-security) (both 12-1).
   - Generated replies versioned under the audit standard: each turn, model attempt, tool call and shown result
     written in one transaction under the turn's trace (spec 012 Phase 3, #216). Diagram: "One turn" above
     (`recordTurn`). Row: "Generated replies versioned under the audit standard" in
@@ -654,7 +838,7 @@ descriptors). Each item below names its row and that row's section in that file.
     edit history on the read-only `fin_rdr_lgn` pool (spec 012 Phase 5, #218, on the spec branch). Diagram:
     "Conversations, Refresh and row history" above. Row: "Conversation history: reopen a conversation from its URL"
     in [11. AI systems](../../../../docs/competencies.md#11-ai-systems) (Built).
-  - Rate limiting for the chat routes: `rateLimited` on each `POST` route, a bucket per route per acting owner, sized
+  - Rate limiting for the chat routes: `rateLimited` on each `POST` route, a bucket per route per caller, sized
     by settings (spec 012 Phase 6, #219, on the spec branch). Diagram: "Rate limits and failure logging" above. Row:
     "Rate limiting for the chat routes" in [3. Backend and API](../../../../docs/competencies.md#3-backend-and-api)
     (Built).
@@ -670,10 +854,15 @@ descriptors). Each item below names its row and that row's section in that file.
     branch); since #222 seven cases, with a `Form` case (`add-to-form`). Diagram: "One turn" above (the path each case
     runs). Row: "Small AI eval set and prompt-injection red-team suite" in
     [10. Testing](../../../../docs/competencies.md#10-testing) (Built).
-  - Amazon Bedrock as a second model provider: `MODEL_PROVIDER=bedrock` builds `platform-shared-bedrock`'s client
-    with thinking off, and each provider requires only its own settings (spec 012 T029, T030, Phase 7 #221, on the
-    spec branch). Diagram: "One turn" above (the model client). Row: "Amazon Bedrock as a second model provider behind
+  - Amazon Bedrock as a second model provider: `MODEL_PROVIDER=bedrock` built the Bedrock client with thinking off,
+    and each provider requires only its own settings (spec 012 T029, T030, Phase 7 #221, on the spec branch); since
+    #272 the `bedrock` provider, `AI_PROVIDER=bedrock`. Diagram: "One turn" above (the model client). Row: "Amazon Bedrock as a second model provider behind
     ModelClient" in [11. AI systems](../../../../docs/competencies.md#11-ai-systems) (12-1).
+  - One registration line for the model: `cli.ts` hands `platform-shared-ai-providers`' registry to
+    `platform-shared-ai`, which picks the provider and model by `AI_PROVIDER` and `AI_MODEL`, the errors joined with
+    the service's own; the Claude API among the providers, its key read through the secret source (#272 commit 3).
+    Diagram: "One turn" above (the model client). Row: "One AI library: provider adapters declare their models, chosen provider first; the Claude API as the demo's provider" in
+    [11. AI systems](../../../../docs/competencies.md#11-ai-systems) (12-1).
   - Traces from browser to chat API to model, MCP and SQL, checked per hop: the chat hop's
     `trace-correlation.test.ts`, the MCP requests carrying the trace signed and plain (spec 012 T031, Phase 7 #221, on
     the spec branch). Diagram: "One turn" above. Row: "OpenTelemetry traces from browser to chat API to model and
@@ -709,9 +898,13 @@ descriptors). Each item below names its row and that row's section in that file.
     SSE streaming" (12-1) and "Rate limiting for the chat routes" (Built) in
     [3. Backend and API](../../../../docs/competencies.md#3-backend-and-api).
 - Planned:
-  - Real settings on Lambda, in the VPC, with secrets from SSM by name and SigV4 to the data service: built and
-    unit-tested in `tools-infra` (spec 012 T032a), not deployed; 12-1: deploys after the spec merges. Diagrams: "How it
-    fits together" above (`materializeSsmFiles`, `sigv4Fetch`), tools-infra's
+  - The chat Lambda on the Claude API (`AI_PROVIDER=claude-api`, its key in AWS Secrets Manager): 12-1, #272 commit 6.
+    Diagram: "One turn" above (the model client). Row: "One AI library: provider adapters declare their models, chosen provider first; the Claude API as the demo's provider" in
+    [11. AI systems](../../../../docs/competencies.md#11-ai-systems).
+  - Real settings on Lambda, in the VPC, with secrets read by name and SigV4 to the data service: built and
+    unit-tested in `tools-infra` (spec 012 T032a; since #272 commit 6, the secret source's AWS Secrets Manager
+    names), not deployed; 12-1: deploys after the spec merges. Diagrams: "How it
+    fits together" above (`readSecretSource`, `sigv4Fetch`), tools-infra's
     [Chat in the VPC](../../../../tools/infra/README.md#chat-in-the-vpc), and the architecture overview in
     `docs/competencies.md`. Row: "Chat in the VPC with Bedrock and X-Ray interface endpoints" in
     [5. Cloud, CI and CD](../../../../docs/competencies.md#5-cloud-ci-and-cd) (12-1).
@@ -732,8 +925,10 @@ descriptors). Each item below names its row and that row's section in that file.
   - Nx's unit-test inputs miss `tests/support/`, which the unit tests import: Later, #244 (Batch H). Row: "Task
     caching (Nx)" in [9. Performance and cost](../../../../docs/competencies.md#9-performance-and-cost) (Built; #244 is
     a follow-up).
-  - Login as a predefined demo user, so turns run as that user instead of the local one: 12-1, #93. Row: "Login as a
-    predefined demo user (Amazon Cognito)" in [8. Security](../../../../docs/competencies.md#8-security) (12-1).
+  - Login as a predefined demo user from the demo's own page: the host's sign-in (Managed Login with PKCE, then
+    `POST /session`), spec 014 Phase 4: 12-1, #93. Diagram: "Sign-in and session" above (the browser's side). Row:
+    "Login as a predefined demo user (Amazon Cognito)" in [8. Security](../../../../docs/competencies.md#8-security)
+    (12-1).
   - Idempotency keys on the write routes, and the OpenAPI document generated from the zod schemas: Later, #115 (a
     stretch). Row: "Idempotency keys, OpenAPI from zod" in
     [3. Backend and API](../../../../docs/competencies.md#3-backend-and-api) (Later).
@@ -750,9 +945,8 @@ descriptors). Each item below names its row and that row's section in that file.
   [docs/glossary.md](../../../../docs/glossary.md).
 - **Function URL:** see "Lambda Function URL" in the glossary.
 - **Lambda Web Adapter (LWA):** see the glossary; it runs an ordinary HTTP server as a Lambda function.
-- **Signed internal context, group role, login, SSM Parameter Store, ADR, orchestrator, unit of work:** see the
-  glossary.
-- **Password file:** a file holding one login's password, which the service reads instead of a password in a setting.
+- **Signed internal context, group role, login, AWS Secrets Manager, secret source, secret-name setting, ADR,
+  orchestrator, unit of work:** see the glossary.
 - **MCP (Model Context Protocol):** the standard way a model calls tools; `platform-data-mcp-app` serves the data
   tools.
 - **SSE (server-sent events):** the server streams a reply in pieces over one response.
@@ -774,6 +968,11 @@ descriptors). Each item below names its row and that row's section in that file.
 - **Snapshot:** the rows a result held when the turn was answered, saved with their time (`asOf`).
 - **Amazon Bedrock, Converse API, inference profile, adaptive thinking, structured output, credential chain:** see the
   glossary.
+- **AI library, provider adapter, model module, secret source, secret-name setting:** see the glossary (Workspace and
+  workflow).
+- **Bitwarden, `bws run`, AWS Secrets Manager:** see the glossary; locally `bws run` puts the Bitwarden project's
+  secrets into the environment the `env` secret source reads.
+- **Claude API:** Anthropic's own Messages API, the demo's model provider.
 - **VPC, interface VPC endpoint, OAC (Origin Access Control), SecureString, cold start, Transaction Search, X-Ray:**
   see the glossary.
 - **Eval set:** a fixed, versioned list of prompts with what a correct turn must do, run on every change.
@@ -790,3 +989,17 @@ descriptors). Each item below names its row and that row's section in that file.
   does.
 - **Scripted fake model:** `tools-test-e2e`'s `fake-ollama`, a stand-in model server that answers from a replies file.
 - **OpenTelemetry (OTel), tenant, Nx, smoke test:** see the glossary.
+- **Role key, role access, persona:** see the glossary (Data); the signed role is the role key on the caller's
+  profile.
+- **Caller, active person, deny by default and public allow-list, token endpoint, session cookie (`HttpOnly`),
+  penalty box:** see the glossary. In short: the caller is the signed-in person a protected request acts as; an
+  active person is a login that may sign in and act; deny by default means every route needs a caller unless it is
+  on the short public list; the token endpoint is where a one-time sign-in code is traded for tokens; the session
+  cookie holds the access token where the page's script cannot read it; the penalty box is `aws-jwt-verify`'s
+  10-second wait before it fetches the keys again after a token named an unknown key.
+- **JWT, JWKS, PKCE, Managed Login v2, Origin (request header), `Cache-Control: private, no-store`:** see the
+  glossary.
+- **Composition module, option registry, strategy pattern:** see the glossary; here `cli.ts` and its `AUTH_OPTIONS`,
+  and the `AuthStrategy` interface.
+- **`AUTH_MODE`, sign-in option:** the setting that picks how the service learns who is calling, and each way it can
+  (`cognito`, `local`); see Sign-in and session.

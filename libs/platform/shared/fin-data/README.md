@@ -13,7 +13,9 @@ adapter (`scope:shared`, `type:adapters`, `runtime:node`): browsers never import
 
 ```mermaid
 flowchart TD
-  domainTs["fin = domain('fin', dependsOn iam)<br/>src/schema/domain.ts"] --> categories["categories = lookup()<br/>src/schema/categories.ts"]
+  domainTs["fin = domain('fin', dependsOn iam, reads, access)<br/>src/schema/domain.ts"] --> categories["categories = lookup()<br/>src/schema/categories.ts"]
+  iamRoles(["iam.roles: the role keys, typed<br/>platform-shared-iam-data"]) -->|"access: member, auditor"| domainTs
+  domainTs -->|"access, derived"| roleAccess["ROLE_KEYS / isRoleKey / roleAccessOf<br/>src/role-access-of.ts"]
   domainTs --> expenses["expenses = table() user-data<br/>src/schema/expenses.ts"]
   categories --> changeTables["categoryChanges / expenseChanges<br/>changesOf()"]
   expenses --> changeTables
@@ -60,6 +62,8 @@ that service its domains.
 |---|---|
 | `finDomain` | `DomainDescriptor` for `fin` (`dependsOn: ['iam']`, source `migrations/` folder, group roles, user-data tables, matched columns) |
 | `FIN_READER`, `FIN_WRITER` | `'fin_rdr_grp'` and `'fin_wrtr_grp'`, the group that reads and the group that also writes, built by `platform-shared-postgres`'s name builder (ADR 0070) |
+| `ROLE_KEYS`, `isRoleKey(value)` | the role keys with access in `fin`, in declared order, and whether a text is one; derived from the `domain()` call's `access` ([ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md)), typed as iam's `RoleKey` |
+| `roleAccessOf(role)`, `ResolvedAccess` | what a role may do in `fin`: `{ readGroup, readLogin, writes }` (its read group, that group's login base, which also keys the login's secret setting, and whether it may write); `undefined` for a role with no access here. The data service checks a signed role with it (ADR 0090) |
 | `finDatasets` | each dataset's `DatasetMetadata` by name, as plain data: its columns, its published actions (`addExpense` with its fields and rule) and whether it keeps a history; datasets are the record tables (`expenses`), not lookups or change tables. The chat service's composition point hands it to the routes (#222) |
 | `listDataset(tx, query, { maxPageSize? })` | one page of rows: `RowsResult` |
 | `summarizeDataset(tx, query, { maxPageSize? })` | groups and totals: `SummaryResult` |
@@ -97,7 +101,16 @@ re-exports them.
   `domain()` (`src/schema/domain.ts`) declares, for both `fin_rdr_grp` and `fin_wrtr_grp`, `iam`'s `CONTEXT_READS`
   (`iam.users` `id`, `kind`, `deleted_at`; `iam.apps` `id`, `deleted_at`: what `withDataContext` checks) and
   `USER_NAME_READS` (`iam.user_profiles` `user_id`, `display_name`: the names user columns show). Their column
-  grants and `USAGE` on `iam` are in `fin`'s own `0000` migration; `iam` names no `fin` group.
+  grants and `USAGE` on `iam` are in `fin`'s own `0000` migration; `iam` names no `fin` group. Since spec 014
+  `fin_rdr_grp` also reads `LOGIN_READS` (a profile's login, names, role key and title, and the title's label), since
+  the reader resolves a sign-in's login before any request context exists; those grants are migration `0003`.
+- Role access ([ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md)): the same `domain()` call
+  declares what each of iam's roles may do in `fin`:
+  `access: { roles, by: { member: { read: FIN_READER, write: FIN_WRITER }, auditor: { read: AUDIT_READER } } }`.
+  A `member` reads as `fin_rdr_grp` and writes as `fin_wrtr_grp`; an `auditor` reads as `audit_rdr_grp` and never
+  writes; `system` has no access. The keys are typed against `iam.roles`' rows, so a key with no row fails
+  typecheck. It writes no SQL. `src/role-access-of.ts` derives `ROLE_KEYS`, `isRoleKey` and `roleAccessOf` from it,
+  and no role name is written anywhere else in this library.
 
 ## Reads, commands, and history
 
@@ -154,13 +167,18 @@ The `schema-add-sql` target runs `schema add-sql`, which takes `--name <words> -
 `0000_create_fin_categories_and_expenses_tables.sql`, `0001_update_fin_categories_and_expenses_tables_helpers.sql`
 (helpers only: the trigger functions record the group a write ran as, ADR 0070) and
 `0002_update_fin_expenses_table_helpers.sql` (helpers only: the `expenses_validate` trigger for `addExpense`'s rule,
-#222), written by schema sync; never edit them by hand.
+#222) and `0003_update_iam_schema_helpers.sql` (helpers only: `fin_rdr_grp`'s column grants for `LOGIN_READS`,
+spec 014), written by schema sync; never edit them by hand.
 
 Functional tests share `tests/functional/fin-test-tenant.ts`: `finTestTenant()` bootstraps a throwaway tenant with
 `groupsOf(orderDomains([iamDomain, finDomain]))`, migrates `iam` then `fin`, adds a second user, and opens a database
 per login (`db_mgrtr_lgn`, `fin_wrtr_lgn`, `fin_rdr_lgn`, `audit_rdr_lgn`); `as(db, userId, work)` runs `work` in
 `withDataContext`. The files cover datasets, expense commands, record history, identity columns, isolation between
-users, logging, the audit reader, and the `schema add-sql` candidate. They are composition tests of the concrete
+users, logging, the audit reader, the `schema add-sql` candidate, and `LOGIN_READS` (`login-reads.test.ts`: the
+reader may select each column it lists, and the writer is refused the ones it adds). The unit test
+`src/tests/role-access-of.unit.ts` derives every expectation from `fin.access` and the tables' grants: each role key
+is an `iam.roles` row, each read group may select every `fin` record table, each write group is one of `fin`'s writer
+groups, and a role without writes reads through a group with no insert or update. They are composition tests of the concrete
 domain, so they keep real expense data; `failureFields`'s tests moved with it to `platform-shared-iam-data`.
 
 ## Competencies
@@ -171,7 +189,8 @@ overview in that file; decisions: [ADR 0036](../../../../docs/adr/0036-database-
 [ADR 0048](../../../../docs/adr/0048-column-roles-and-value-resolution.md) (column roles and value resolution),
 [ADR 0049](../../../../docs/adr/0049-swappable-fuzzy-matcher.md) (the fuzzy matcher),
 [ADR 0041](../../../../docs/adr/0041-mcp-tools-through-an-agent-host.md) (MCP tools through an agent host),
-[ADR 0073](../../../../docs/adr/0073-dependent-domains-declare-their-reads.md) (read declarations).
+[ADR 0073](../../../../docs/adr/0073-dependent-domains-declare-their-reads.md) (read declarations),
+[ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md) (role access declared in `domain()`).
 
 - Implemented:
   - Database per tenant, one schema per domain, dependencies point to iam: the `fin` domain depends on `iam`, and
@@ -214,7 +233,17 @@ overview in that file; decisions: [ADR 0036](../../../../docs/adr/0036-database-
     (#222). Diagram: `platform-shared-iam-data`'s [How it fits together](../iam-data/README.md#how-it-fits-together)
     (`datasetMetadata`, which builds each entry). Row: "Published actions" in
     [4. Data](../../../../docs/competencies.md#4-data) (Built).
+  - Role access declared in `fin`'s `domain()` call, typed against `iam.roles`, with `ROLE_KEYS`, `isRoleKey` and
+    `roleAccessOf` derived from it, and `LOGIN_READS` granted to `fin_rdr_grp` (spec 014 Phase 2, #271). Diagrams:
+    "How it fits together" above (`access`, `src/role-access-of.ts`) and `platform-shared-iam-data`'s
+    [Roles, titles and personas](../iam-data/README.md#roles-titles-and-personas). Rows: "Login as a predefined demo
+    user (Amazon Cognito)" and "Signed internal context; prompt-injection threat model" in
+    [8. Security](../../../../docs/competencies.md#8-security) (both 12-1).
 - Planned:
+  - Each role reads through its own read group's pool, and a role without writes is refused every finance write
+    (spec 014 Phase 5, T016 and T017): 12-1. Diagram: `platform-shared-iam-data`'s
+    [Roles, titles and personas](../iam-data/README.md#roles-titles-and-personas) (Phase 5). Row: "Login as a
+    predefined demo user (Amazon Cognito)" in [8. Security](../../../../docs/competencies.md#8-security) (12-1).
   - The query engine (`listDataset`, `summarizeDataset`, the filters and paging) moves out of this library into a
     generic layer, and the data service gets its datasets handed in: Later, #241. Diagram: "How it fits together"
     above (`listDataset`, `summarizeDataset`, `whereClause`, keyset cursor). Row: "Agnostic layers outside the Form
@@ -251,3 +280,6 @@ overview in that file; decisions: [ADR 0036](../../../../docs/adr/0036-database-
   shared three-letter pieces; it can be swapped for another.
 - **Form:** the chat page's form for one published action, its fields built from the action's column metadata.
 - **ADR:** architecture decision record, in `docs/adr/`.
+- **Role (`iam.roles`), role key, role access, schema DSL, lookup, title (iam):** see
+  [docs/glossary.md](../../../../docs/glossary.md) (Data). **Login base:** see "Role base" in the glossary.
+- **Typecheck:** the TypeScript compiler's check of the types; a role key with no row fails it.

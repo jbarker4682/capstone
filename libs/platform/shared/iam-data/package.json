@@ -26,10 +26,18 @@
     "schema-add-sql": "schema add-sql"
   },
   "nx": {
-    "tags": ["scope:shared", "type:adapters", "runtime:node"],
+    "tags": [
+      "scope:shared",
+      "type:adapters",
+      "runtime:node"
+    ],
     "targets": {
-      "schema-sync": { "cache": false },
-      "schema-add-sql": { "cache": false }
+      "schema-sync": {
+        "cache": false
+      },
+      "schema-add-sql": {
+        "cache": false
+      }
     }
   },
   "dependencies": {
@@ -38,9 +46,11 @@
     "platform-shared-logging": "workspace:*",
     "platform-shared-postgres": "workspace:*",
     "runtime-agnostic-shared-data-contracts": "workspace:*",
+    "runtime-agnostic-shared-secret-contracts": "workspace:*",
     "zod": "catalog:"
   },
   "devDependencies": {
+    "platform-shared-secrets": "workspace:*",
     "tools-lint": "workspace:*",
     "tools-schema": "workspace:*",
     "tools-test-isolated": "workspace:*"

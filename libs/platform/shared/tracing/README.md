@@ -12,7 +12,7 @@ startup, through `platform-shared-telemetry`'s `startTracing`; without one, ever
 
 ```mermaid
 flowchart LR
-  callers(["logging, postgres, ollama-lib,<br/>db-migrate, chat"]) --> inSpan["inSpan(name, options, work)<br/>(in-span.ts)"]
+  callers(["logging, postgres, ai-providers,<br/>db-migrate, chat"]) --> inSpan["inSpan(name, options, work)<br/>(in-span.ts)"]
   callers --> ids["activeTraceIds()<br/>(in-span.ts)"]
   inSpan -->|"parent headers"| extract["propagation.extract<br/>(W3C traceparent)"]
   inSpan -->|"tracer looked up per call"| api["@opentelemetry/api globals"]

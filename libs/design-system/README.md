@@ -10,8 +10,11 @@ No `.css` files: styles live in code, are added when components render, and are 
 
 ```mermaid
 flowchart LR
-  json["tokens/*.tokens.json"] -->|"design-tokens (Terrazzo)"| gen["src/generated/tokens.ts<br/>(vars, tokensCss)"]
+  json["tokens/(option)/*.tokens.json<br/>tokens/contrast.json"] -->|"design-tokens (Terrazzo):<br/>themes, contrast per option"| gen["src/generated/tokens.ts (vars)<br/>src/generated/systems/(option).ts"]
   gen --> sheets["component style sheets<br/>(tableCss, cardCss, alertCss, ...)"]
+  gen --> registry["option registry<br/>(systems.ts)"]
+  registry --> root
+  page(["html data-ds-system<br/>(set by the host)"]) -->|"usePageDesignSystem"| root
   app(["micro-frontend"]) --> root["DesignSystemRoot<br/>(Root.tsx)"]
   root -->|"data-ds scope, theme, portal target"| comps["components<br/>(Button, Table, Card, Form, NavList, ...)"]
   comps --> aria["react-aria-components"]
@@ -46,6 +49,11 @@ Rules:
 
 - Render every component inside one `DesignSystemRoot`, the outermost element in the micro-frontend's container.
 - Changing `theme` updates in place (no remount).
+- The root follows the page's design-system choice (`data-ds-system` on `<html>`, set by the host with
+  `setPageDesignSystem`), live, or the default when none is set or the value names no option this copy knows.
+  `system={key}` pins one option (the host's sign-in failure screens pin `defaultDesignSystem`).
+- `page` is for the page's outermost root only (the host): it fills the viewport and removes the body margin, the
+  one rule outside the root's scope.
 - An app's `unmount(container)` only needs `root.unmount()`; the styles clean themselves up.
 
 ## Components
@@ -65,6 +73,8 @@ Rules:
 | `ConfirmDialog` | `title`, `message`, `confirmLabel`, `onConfirm`, `children` (the trigger) | `cancelLabel`; Escape and Cancel close without acting; focus returns to the trigger |
 | `ProgressIndicator` | `label` | (indeterminate; still under reduced motion) |
 | `Alert` | `tone: 'info' \| 'warning' \| 'error'`, `children` | `action: { label, onPress }`; tone shown by icon and a hidden word, `role="alert"` for errors, `status` otherwise |
+| `Stack` | `gap` (a space token, e.g. `'space.2'`), `children` | (vertical; children keep their own width) |
+| `Page` | `children` | (width up to `layout.page-width`, centred, `space.4` inline padding) |
 | `NavList` | `label`, `items: { id, href, label, current?, action? }[]` | `current` sets `aria-current="page"`; an action button is named `<action> <item>`; `onNavigate(href)`: a plain primary click calls it instead of loading the page (client-side navigation), while a click with a modifier key (new tab or window) stays the browser's |
 
 `Table` row selection details: with `renderRowDetails`, a details panel, `<div role="group" aria-label="<title>: selected row">`,
@@ -90,12 +100,22 @@ and WCAG 2.2 AA wins wherever the two differ.
 
 ## Tokens
 
-- Source: `tokens/` (DTCG resolver 2025.10): `base.tokens.json` (primitives), `light.tokens.json` and
-  `dark.tokens.json` (semantic `theme.*` aliases). Every token must exist in both themes.
-- Generate: `pnpm nx run design-system:design-tokens` → `src/generated/tokens.ts` (git-ignored, never edited;
-  `typecheck` runs it first, cached).
-- In code: `vars['theme.accent']` → `'var(--ds-theme-accent)'`; `TokenId` is the typed set of names.
-- Contrast: text ≥ 4.5:1 and UI/focus ≥ 3:1 against the surfaces, in both themes (checked by axe in tests).
+- Options (ADR 0092): one folder per design-system option, `tokens/<key>/` (DTCG resolver 2025.10, its `name` the
+  label): `base.tokens.json` (primitives), `light.tokens.json` and `dark.tokens.json` (semantic `theme.*` aliases).
+  Every token must exist in both themes. Today: `capstone` (ours, the default) and `template` (derived from the
+  owner's Figma Community template; its raw files stay out of git, #311).
+- Registry: `src/systems.ts` names the options (`designSystems`, `DesignSystemKey`, `defaultDesignSystem`). Adding an
+  option is a folder and one line there.
+- Generate: `pnpm nx run design-system:design-tokens` → `src/generated/tokens.ts` and
+  `src/generated/systems/<key>.ts` (git-ignored, never edited; `typecheck` runs it first, cached).
+- In code: `vars['theme.accent']` → `'var(--ds-theme-accent)'`; `TokenId` is the typed set of names every option
+  defines, so a token only one option has (its own primitives) is a type error in a component.
+- Contrast: `tokens/contrast.json` lists every foreground and background pair the components use, with where; the
+  build fails if any pair is below WCAG 2.2 AA (4.5:1 text, 3:1 boundaries, focus rings, icons) in any option or theme.
+  Disabled states are exempt and not listed. axe checks the rendered components in tests too.
+- The template's mapping and the values adjusted for contrast (its borders in both modes; its dark accent, accent
+  text and focus ring) are in the issue plan's table
+  ([01-claude.md](../../specs/014-demo-login/issues/309-web-ui-layout-pass/reviews/layout-plan/01-claude.md)).
 
 ## Styles and scoping
 
@@ -151,7 +171,13 @@ diagrams: the one above and the architecture overview in that file; decisions:
     (components). Rows: "Generic results rendering (presentational table)" in
     [2. Frontend](../../docs/competencies.md#2-frontend); "Conversation history: reopen a conversation from its URL,
     ..." in [11. AI systems](../../docs/competencies.md#11-ai-systems).
+  - Design-system options with a run-time choice and build-time contrast checks: Built, #309 (spec 014). Two options
+    (ours and the Figma Community template), each checked for WCAG 2.2 AA in light and dark by the token build;
+    roots follow the page's choice; `Stack` and `Page` layout primitives and a scoped reset. Diagram: "How it fits
+    together" above (option registry). Row: "Design-system options with a run-time picker and build-time contrast
+    checks" in [2. Frontend](../../docs/competencies.md#2-frontend); decision: [ADR 0092](../../docs/adr/0092-design-system-options-chosen-at-run-time.md).
 - Planned:
+  - Template icons: Later, see the template license issue (#311).
   - Server-mode paging and virtualization for large tables: Later, #97. Row: "Server-side table paging and
     virtualization" in [9. Performance and cost](../../docs/competencies.md#9-performance-and-cost).
   - Storybook: Later, #11. Row: "Storybook" in [2. Frontend](../../docs/competencies.md#2-frontend).
@@ -176,3 +202,6 @@ diagrams: the one above and the architecture overview in that file; decisions:
 - **Row selection details, Reflow (WCAG 1.4.10), forced colors, client-side navigation:** see
   [docs/glossary.md](../../docs/glossary.md).
 - **Modifier key:** Ctrl, Shift, Alt or Cmd held during a click, which asks the browser for a new tab or window.
+- **Design-system option, page design-system attribute, contrast pair:** see [docs/glossary.md](../../docs/glossary.md).
+- **Option registry:** the one module that names the options, and its table of them (ADR 0081).
+- **Primitive token:** a raw value (`color.grey.50`); a **semantic token** (`theme.surface`) names a role and aliases one.

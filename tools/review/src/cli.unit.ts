@@ -10,6 +10,7 @@ function fakeIo(): Io & { errors: string[] } {
     random: () => 0,
     run: () => Promise.reject(new Error('no process should run')),
     post: () => Promise.reject(new Error('no request should be sent')),
+    bws: () => Promise.reject(new Error('no key should be read')),
     out: () => undefined,
     err: (line) => errors.push(line),
     errors,
