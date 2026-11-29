@@ -41,6 +41,8 @@ export interface TablePage {
   index: number;
   size: number;
   total: number;
+  /** The rows before the filter; above `total`, the count adds "(filtered from N)". */
+  unfiltered?: number;
 }
 
 // Presentational (ADR 0042): every control reports a change and shows the value it is given; the caller owns the
@@ -57,7 +59,10 @@ export interface TableProps {
   /** The filter text; with `onFilterChange`, a labelled filter field is shown above the table. */
   filter?: string;
   onFilterChange?(filter: string): void;
-  /** With `onPageChange`, previous and next controls and the shown range are shown under the table. */
+  /**
+   * The shown range and record count under the table, e.g. "1-4 of 4 records"; with `onPageChange` and more than one
+   * page, previous and next controls beside it.
+   */
   page?: TablePage;
   onPageChange?(index: number): void;
   /** The selected row's id; with `onRowSelect`, one row at a time can be selected. */
@@ -73,14 +78,21 @@ export interface TableProps {
 
 const table = '[data-ds] .ds-table';
 
-export const tableCss = `${table} { width: 100%; border-collapse: collapse; font-family: ${vars['font.family.sans']}; font-size: ${vars['font.size.md']}; color: ${vars['theme.text']}; }
+// The table scrolls inside its own area, on the surface wherever it sits (a raised answer block too), so its rows keep
+// their contrast pairs. The header row sticks to the area's top: separate borders, since a collapsed border is the
+// table's and scrolls away from a sticky header; a scroll padding the header's height (its padding, line and border;
+// 1lh at the area's size is a little more than its small text needs), so a row focused by arrowing up stops below it
+// (WCAG 2.4.11); and at least 12rem, so a 400% zoom keeps room for a few rows (WCAG 1.4.10). Focus rings are drawn
+// inside rows, cells and headers, so the area's edges do not clip them
+export const tableCss = `${table} { width: 100%; border-collapse: separate; border-spacing: 0; font-family: ${vars['font.family.sans']}; font-size: ${vars['font.size.md']}; color: ${vars['theme.text']}; }
 ${table}-title { font-family: ${vars['font.family.sans']}; font-weight: ${vars['font.weight.medium']}; color: ${vars['theme.text']}; margin-bottom: ${vars['space.2']}; }
 ${table}-filter { margin-bottom: ${vars['space.2']}; }
-${table}-header { text-align: start; padding: ${vars['space.2']}; font-size: ${vars['font.size.sm']}; font-weight: ${vars['font.weight.medium']}; letter-spacing: 0.08em; text-transform: uppercase; color: ${vars['theme.text-muted']}; border-bottom: ${vars['border.width']} solid ${vars['theme.border']}; }
+${table}-scroll { overflow: auto; max-height: max(12rem, 60dvh); scroll-padding-top: calc(1lh + 2 * ${vars['space.2']} + ${vars['border.width']}); background: ${vars['theme.surface']}; border: ${vars['border.width']} solid ${vars['theme.border']}; border-radius: ${vars['radius.md']}; }
+${table}-header { position: sticky; top: 0; z-index: 1; background: ${vars['theme.surface']}; text-align: start; padding: ${vars['space.2']}; font-size: ${vars['font.size.sm']}; font-weight: ${vars['font.weight.medium']}; letter-spacing: 0.08em; text-transform: uppercase; color: ${vars['theme.text-muted']}; border-bottom: ${vars['border.width']} solid ${vars['theme.border']}; }
 ${table}-header[data-allows-sorting] { cursor: pointer; }
 ${table}-sort { margin-inline-start: ${vars['space.1']}; }
-${table}-cell { padding: ${vars['space.2']}; }
-${table}-row { border-bottom: ${vars['border.width']} solid ${vars['theme.border']}; }
+${table}-cell { padding: ${vars['space.2']}; border-bottom: ${vars['border.width']} solid ${vars['theme.border']}; }
+${table}-row:last-child .ds-table-cell { border-bottom: 0; }
 ${table}-row[data-hovered] { background: color-mix(in srgb, ${vars['theme.text']} 4%, transparent); }
 ${table}-row[data-selected] { background: color-mix(in srgb, ${vars['theme.accent']} 12%, transparent); font-weight: ${vars['font.weight.medium']}; }
 ${table}-layout { display: flex; flex-wrap: wrap; align-items: flex-start; gap: ${vars['space.4']}; }
@@ -94,6 +106,7 @@ ${table}-pager { display: flex; align-items: center; gap: ${vars['space.2']}; ma
 ${focusRing(`${table}-row`)}
 ${focusRing(`${table}-cell`)}
 ${focusRing(`${table}-header`)}
+${table}-row[data-focus-visible], ${table}-cell[data-focus-visible], ${table}-header[data-focus-visible] { outline-offset: calc(-1 * ${vars['focus.width']}); }
 ${preferences(`${table}-row`)}
 ${preferences(`${table}-header`)}`;
 
@@ -102,6 +115,42 @@ function pageRange({ index, size, total }: TablePage): string {
   if (total === 0) return '0 of 0';
   const first = index * size + 1;
   return `${first}-${Math.min(first + size - 1, total)} of ${total}`;
+}
+
+/** The range and what it counts, as "1-4 of 4 records", plus "(filtered from 9)" while the filter hides rows. */
+function recordCount(page: TablePage): string {
+  const noun = page.total === 1 ? 'record' : 'records';
+  const filtered = page.unfiltered !== undefined && page.unfiltered > page.total ? ` (filtered from ${page.unfiltered})` : '';
+  return `${pageRange(page)} ${noun}${filtered}`;
+}
+
+interface PagerProps {
+  title: string;
+  page: TablePage;
+  onPageChange: ((index: number) => void) | undefined;
+}
+
+// A named group, not a navigation landmark: it belongs to its table, and a page can show many tables with one title
+// (a chat's answers), while landmarks are the page's own areas, each named once (axe landmark-unique). Every table
+// shows its count; the page buttons only when there is another page to go to
+function Pager({ title, page, onPageChange }: PagerProps) {
+  const lastPage = Math.max(0, Math.ceil(page.total / page.size) - 1);
+  const turn = page.total > page.size ? onPageChange : undefined;
+  return (
+    <div role="group" aria-label={`${title} pages`} className="ds-table-pager">
+      {turn && (
+        <Button variant="secondary" isDisabled={page.index <= 0} onPress={() => turn(page.index - 1)}>
+          Previous page
+        </Button>
+      )}
+      <span>{recordCount(page)}</span>
+      {turn && (
+        <Button variant="secondary" isDisabled={page.index >= lastPage} onPress={() => turn(page.index + 1)}>
+          Next page
+        </Button>
+      )}
+    </div>
+  );
 }
 
 function toSortDescriptor(sort: TableSort | undefined): SortDescriptor | undefined {
@@ -134,7 +183,6 @@ export function Table({
   const titleId = useId();
   const numeric = (column: TableColumn) => (column.numeric ? { 'data-numeric': '' } : {});
   const sortDescriptor = toSortDescriptor(sort);
-  const lastPage = page === undefined ? 0 : Math.max(0, Math.ceil(page.total / page.size) - 1);
   // Toggle behavior (react-aria's default): click, Space, or Enter selects a row and again clears it
   const selection: Pick<AriaTableProps, 'selectionMode' | 'selectedKeys' | 'onSelectionChange'> =
     onRowSelect === undefined
@@ -148,64 +196,57 @@ export function Table({
     <>
       {onFilterChange && (
         <div className="ds-table-filter">
-          <TextField label={`Filter ${title}`} value={filter ?? ''} onChange={onFilterChange} />
+          <TextField label="Filter rows" value={filter ?? ''} onChange={onFilterChange} />
         </div>
       )}
-      <AriaTable
-        aria-labelledby={titleId}
-        className="ds-table"
-        {...selection}
-        {...(sortDescriptor !== undefined && { sortDescriptor })}
-        {...(onSortChange && { onSortChange: (next: SortDescriptor) => onSortChange({ column: String(next.column), direction: next.direction }) })}
-      >
-        <TableHeader columns={columns}>
-          {(column) => (
-            <Column
-              id={column.id}
-              isRowHeader={column.id === columns[0]?.id}
-              allowsSorting={column.sortable === true && onSortChange !== undefined}
-              className="ds-table-header"
-              {...numeric(column)}
-            >
-              {({ allowsSorting, sortDirection }) => (
-                <>
-                  {column.label}
-                  {/* aria-sort on the header carries the direction; the arrow is only its picture */}
-                  {allowsSorting && sortDirection !== undefined && (
-                    <span aria-hidden="true" className="ds-table-sort">
-                      {sortDirection === 'ascending' ? '▲' : '▼'}
-                    </span>
-                  )}
-                </>
-              )}
-            </Column>
-          )}
-        </TableHeader>
-        <TableBody items={rows} renderEmptyState={() => <div className="ds-table-empty">{emptyState}</div>}>
-          {(row) => (
-            <Row id={row.id} columns={columns} className="ds-table-row">
-              {(column) => (
-                <Cell className="ds-table-cell" {...numeric(column)}>
-                  {row.cells[column.id]}
-                </Cell>
-              )}
-            </Row>
-          )}
-        </TableBody>
-      </AriaTable>
-      {page && onPageChange && (
-        // A named group, not a navigation landmark: it belongs to its table, and a page can show many tables with
-        // one title (a chat's answers), while landmarks are the page's own areas, each named once (axe landmark-unique)
-        <div role="group" aria-label={`${title} pages`} className="ds-table-pager">
-          <Button variant="secondary" isDisabled={page.index <= 0} onPress={() => onPageChange(page.index - 1)}>
-            Previous page
-          </Button>
-          <span>{pageRange(page)}</span>
-          <Button variant="secondary" isDisabled={page.index >= lastPage} onPress={() => onPageChange(page.index + 1)}>
-            Next page
-          </Button>
-        </div>
-      )}
+      {/* A table wider than its column, or taller than its area, scrolls inside this box. No tab stop or landmark of
+          its own: the grid and its cells take focus, react-aria scrolls the focused row or cell into view, and a
+          region per table would repeat landmark names on a page with many tables (as the pager notes below) */}
+      <div className="ds-table-scroll">
+        <AriaTable
+          aria-labelledby={titleId}
+          className="ds-table"
+          {...selection}
+          {...(sortDescriptor !== undefined && { sortDescriptor })}
+          {...(onSortChange && { onSortChange: (next: SortDescriptor) => onSortChange({ column: String(next.column), direction: next.direction }) })}
+        >
+          <TableHeader columns={columns}>
+            {(column) => (
+              <Column
+                id={column.id}
+                isRowHeader={column.id === columns[0]?.id}
+                allowsSorting={column.sortable === true && onSortChange !== undefined}
+                className="ds-table-header"
+                {...numeric(column)}
+              >
+                {({ allowsSorting, sortDirection }) => (
+                  <>
+                    {column.label}
+                    {/* aria-sort on the header carries the direction; the arrow is only its picture */}
+                    {allowsSorting && sortDirection !== undefined && (
+                      <span aria-hidden="true" className="ds-table-sort">
+                        {sortDirection === 'ascending' ? '▲' : '▼'}
+                      </span>
+                    )}
+                  </>
+                )}
+              </Column>
+            )}
+          </TableHeader>
+          <TableBody items={rows} renderEmptyState={() => <div className="ds-table-empty">{emptyState}</div>}>
+            {(row) => (
+              <Row id={row.id} columns={columns} className="ds-table-row">
+                {(column) => (
+                  <Cell className="ds-table-cell" {...numeric(column)}>
+                    {row.cells[column.id]}
+                  </Cell>
+                )}
+              </Row>
+            )}
+          </TableBody>
+        </AriaTable>
+      </div>
+      {page && <Pager title={title} page={page} onPageChange={onPageChange} />}
     </>
   );
   return (

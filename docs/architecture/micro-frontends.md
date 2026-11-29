@@ -41,7 +41,22 @@ A micro-frontend exposes `./mount` with `mount(container, props)` and `unmount(c
 - use `props.basePath` as its router base and `props.navigate` for links that leave it;
 - report fatal errors through `props.onError`;
 - read its public settings from `props.config`, the registry entry's string configuration map (`{}` when the entry
-  has none).
+  has none);
+- render its page's one `h1`: the host shows each entry as a tab and adds no heading of its own (#325);
+- set its own width: the host's `main` gives it the full width, and the design system's `Page` is the standard
+  centred one;
+- fill the height or grow (#325): the host's `main` gives the page the full height left under the header, as a flex
+  column. A page that fills it sets `fill` on its `DesignSystemRoot` and scrolls its own areas (the chat page's
+  history panel and answers); one that does not grows, and `main` scrolls under a header that stays put;
+- set its own vertical padding: `main` has none, and the design system's `Page` pads every side.
+
+The full-height rules apply on a window at least 40rem wide and 30rem tall (the design system's `fullHeight`). Below
+that (a phone, or 400% zoom) the page's parts stack and the whole page scrolls, so nothing needs scrolling in two
+directions (WCAG 1.4.10, reflow).
+
+The `h1` and width rules replaced the host's own `h1` (the entry's name) and `Page` container around every entry
+(#325). A rollback through the registry pointer to a page version built before that change shows the page without
+an `h1` and edge to edge. A page version built before the padding rule shows with no space above and below it.
 
 Shared libraries are the app's `peerDependencies` (React, React DOM, TanStack Router), provided once by
 the host as singletons; everything else is bundled per app. Full contract:
@@ -103,9 +118,11 @@ and every micro-frontend on it follows the same one
 - `tools-design-tokens` builds each option folder in `libs/design-system/tokens/<option>/`. It checks that each has
   light and dark, and checks the contrast pairs in `tokens/contrast.json` in both themes; a pair below WCAG 2.2 AA
   fails the build. `src/systems.ts` is the option registry, and our option is the default.
-- The host sets the page design-system attribute, `data-ds-system` on `<html>`. Its header picker writes the choice
-  to `localStorage` (`capstone.design-system`, per browser, not per person), and `main.tsx` applies the stored choice
-  before the first render.
+- The page design-system attribute, `data-ds-system` on `<html>`, carries the choice. The design system's picker
+  (`DesignSystemPicker`, which a page shows) sets it and writes the choice to `localStorage` (`capstone.design-system`,
+  per browser, not per person); the host's `main.tsx` applies the stored choice before the first render
+  (`applyStoredDesignSystem`). Both live in the design-system library, so the host never names the page that shows
+  the picker (#325).
 - Every micro-frontend's `DesignSystemRoot` follows the attribute live, with no remount. When the attribute is
   missing or names an option the root does not know, the root uses its default.
 - The failed sign-in prompt and the sign-in unavailable notice pin our default option (`DesignSystemRoot system`),
@@ -127,13 +144,15 @@ flowchart LR
     gen1 --> reg["src/systems.ts (option registry)"]
     gen2 --> reg
     reg --> root["DesignSystemRoot"]
+    reg --> picker["DesignSystemPicker (Select), shown by a page"]
   end
+  picker --> store["localStorage capstone.design-system"]
+  picker --> attr
   subgraph host["host (apps/web/ui/host/app)"]
-    store["localStorage capstone.design-system"] --> main["main.tsx: apply stored choice"]
-    picker["header picker (Select)"] --> store
-    picker --> attr
-    main --> attr["html data-ds-system"]
+    main["main.tsx: applyStoredDesignSystem"]
   end
+  store --> main
+  main --> attr["html data-ds-system"]
   attr --> root
   root --> mfe["each micro-frontend's root follows the attribute"]
   root --> pinned["failure screens: system pinned to the default"]
@@ -150,7 +169,10 @@ Why Module Federation, the registry shape, the CDN layout, and the findings made
 - **Design-system option, page design-system attribute, contrast pair, option registry:** see
   [docs/glossary.md](../glossary.md).
 - **`DesignSystemRoot`:** the design system's root component; it applies the chosen option's tokens to everything
-  inside it.
+  inside it. Its `fill` setting makes a micro-frontend's root take the height the host gives it.
+- **Full-height layout, reflow (WCAG 1.4.10):** see [docs/glossary.md](../glossary.md).
+- **Flex column:** a CSS layout that stacks its children top to bottom and can give one of them the space left over.
+  **rem:** a CSS length in multiples of the reader's root font size.
 - **`MountProps`:** the settings the host passes to a micro-frontend's `mount` (see Contract above).
 - **WCAG 2.2 AA:** the Web Content Accessibility Guidelines, version 2.2, level AA, the accessibility standard the
   site meets.

@@ -88,7 +88,7 @@ function CompletedForm({ component, state }: { component: FormComponent; state: 
   const values = state.status === 'submitted' ? state.values : {};
   const sent = component.fields.filter((field) => values[field.key] !== undefined);
   return (
-    <Card title={component.title}>
+    <Card title={component.title} level={2}>
       {sent.length > 0 && (
         <dl style={{ display: 'grid', gap: vars['space.2'], margin: 0 }}>
           {sent.map((field) => (
@@ -161,7 +161,7 @@ export function FormView({ component, state, onAction, submitLabel = { id: KEYS.
   const shownErrors = Object.fromEntries(Object.entries(errors).map(([key, refusal]) => [key, format(refusal)]));
 
   return (
-    <Card title={component.title}>
+    <Card title={component.title} level={2}>
       {/* The page checks the fields itself, with the service's rules: native validation would only repeat it less clearly */}
       <Form aria-label={component.title} onSubmit={onSubmit} validationErrors={shownErrors} validationBehavior="aria">
         {component.fields.map((field) => (

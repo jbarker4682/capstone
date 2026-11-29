@@ -85,7 +85,10 @@ file, and the next run starts from a new database with new secrets. Only the tes
 Every journey reaches the chat service only through the registry's `config.apiUrl`: `fixtures/registry.json` gives
 the chat entry `config: { "apiUrl": "/api/chat" }`, which the host passes to `chat-app`'s `mount` (spec 012
 contracts/federation-config.md); `release` copies the file as it is, so no deploy setting adds it. Expected text is
-the page's `en-US` wording, and numbers are read off the page before a change.
+the page's `en-US` wording, and numbers are read off the page before a change. The shared steps are in
+`tests/e2e/chat-page.ts`: a table's total is read off its pager's count ("1-20 of 61 records"), and the pager's
+Previous page and Next page buttons are looked for only when the table has more than one page, since a table of one
+page shows its count alone (the chat layout rules, #325).
 
 - `tests/e2e/app.spec.ts`: the chat micro-frontend opens from the host's home page, has no WCAG 2.2 AA violation
   (`checkA11y`), and unmounts when the user leaves it.
@@ -229,7 +232,9 @@ host app's "How it works" in [apps/web/ui/host/app/README.md](../../host/app/REA
   with the project's secrets in its environment, and only the developer runs it.
 - **`baseURL`:** the address Playwright puts in front of a relative path such as `page.goto('/capstone')`.
 - **Workers (Playwright):** the test processes Playwright runs side by side; one worker runs the tests one at a time.
-- **Pager:** the table's previous and next buttons with its range ("1-20 of 61").
+- **Pager:** a table's count ("1-20 of 61 records", plus "(filtered from N)" while its filter hides rows) and, only
+  when there is more than one page, its Previous page and Next page buttons; a group named "<table title> pages" (see
+  [docs/glossary.md](../../../../../docs/glossary.md)).
 - **Tool phase, presentation plan:** the agent loop's first phase, in which the model calls the data tools, and the
   answer it writes after (glossary: "Agent loop", "Presentation plan").
 - **Row cap:** the most rows one data query returns (`TABLE_ROW_LIMIT`, 200).

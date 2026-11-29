@@ -21,6 +21,7 @@ flowchart LR
   accepts["catalog-accepts.ts<br/>(checkPlanAccepts)"]
   api["api.ts<br/>(turnView, postActionRequest, rowHistoryResponse, errorBody, ...)"]
   events["events.ts<br/>(progressEvent, answerEvent, errorEvent)"]
+  storable["storable-text.ts<br/>(storableText, storableValue)"]
   data(["runtime-agnostic-shared-data-contracts"])
   index["index.ts"]
   a2ui -->|"shared schemas, found by identity"| catalog
@@ -31,6 +32,7 @@ flowchart LR
   data -->|"ToolResult, ActionMetadata"| accepts
   a2ui -->|"a2uiServerMessage, formAction"| api
   data -->|"historyEvent, messageDescriptor"| api
+  storable -->|"storableText: the prompt check"| api
   api -->|"conversationSummary, turnView, turnStatus"| events
   a2ui --> index
   catalog --> index
@@ -38,6 +40,7 @@ flowchart LR
   accepts --> index
   api --> index
   events --> index
+  storable --> index
   data -->|"fieldSchema, checkActionRules, messages (re-exported)"| index
   index --> service(["platform-chat-app: builder registry"])
   index --> page(["chat-page: view registry"])
@@ -53,7 +56,8 @@ Each object or union schema `x` has its type `X` (e.g. `turnView` and `TurnView`
 | `catalog.ts` | `chatCatalog`, `CatalogEntry`, `CatalogShows`, `CatalogName`, `CHAT_CATALOG_ID`, `ROOT_COMPONENT_ID`, `CURRENCY_PATH`, `catalogComponent`, `catalogComponents`, `catalogEntryParts`, `partsOf`, `isCatalogName`, `isShowing`, `childrenOf`, `bindingOf`, `stateBindingOf`, `actionOf`, `stateSchemaOf`, `planComponentName`, `planNeedOf`, `planComponentDescriptions`, `componentDataPath`, `stateDataPath`, `formState`, `catalogMessageKeys`, `catalogMessages` | chat's catalog registry (`urn:jrb-capstone:a2ui:catalog:chat:v1`), see below; a component list is valid only with unique ids, exactly one `root`, and every child an entry's children part names defined; data paths `/components/<id>/<binding>` and `/currency` |
 | `presentation-plan.ts` | `presentationPlan`, `presentationPlanFormat`, `PlanComponent`, `PresentationPlan`, `PLAN_TITLE_MAX_LENGTH` (80), `PLAN_MAX_COMPONENTS` (4) | the model's answer in a turn's second phase (see below) |
 | `catalog-accepts.ts` | `checkPlanAccepts(plan, context)`, `PlanAcceptsContext` | what each component accepts, from what its entry shows (see below) |
-| `api.ts` | `conversationSummary`, `turnStatus`, `turnView`, `postTurnRequest`, `postTurnResponse`, `listConversationsResponse`, `getConversationResponse`, `refreshTurnResponse`, `rowHistoryResponse`, `postActionRequest`, `postActionResponse`, `meResponse`, `sessionRequest`, `errorBody`, `DEFAULT_PROMPT_MAX_LENGTH` | HTTP API bodies; `turnStatus` is `answered`, `failed`, `timed_out`, `refused`, or `aborted`; `turnView.stale` is true when the data changed after `asOf`; `rowHistoryResponse` is `GET /datasets/{historySource}/rows/{ref}/history`'s `{ events }`, each a `historyEvent` from `runtime-agnostic-shared-data-contracts`, oldest first; `postActionRequest` is `{ action: formAction }`; `meResponse` is `GET /me`'s signed-in user `{ userId, login, firstName, lastName, role, title }`, `role` a role key with access in `fin` as text, checked by the chat service, not a list of role names, since the roles are declared in the database schema, which this library cannot import ([ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md)); `sessionRequest` is `POST /session`'s `{ code, codeVerifier, redirectUri }`, the PKCE callback the chat service trades for the session cookie (spec 014); `errorBody.error` is `invalid_prompt`, `invalid_input`, `not_found`, `conflict` (the component's action was already taken, `409`), `rate_limit_exceeded`, `internal`, `unauthorized` (no valid session, `401`), `forbidden` (an Auditor's finance write, `403`), or `unavailable` (the sign-in checks cannot run, `503`), with optional `fieldErrors`: each refused field's message descriptor |
+| `api.ts` | `conversationSummary`, `turnStatus`, `turnView`, `postTurnRequest`, `postTurnResponse`, `listConversationsResponse`, `getConversationResponse`, `refreshTurnResponse`, `rowHistoryResponse`, `postActionRequest`, `postActionResponse`, `meResponse`, `sessionRequest`, `errorBody`, `DEFAULT_PROMPT_MAX_LENGTH` | HTTP API bodies; `postTurnRequest`'s prompt is non-blank storable text (no NUL, no lone surrogate), so the chat service stores it as sent; `turnStatus` is `answered`, `failed`, `timed_out`, `refused`, or `aborted`; `turnView.stale` is true when the data changed after `asOf`; `rowHistoryResponse` is `GET /datasets/{historySource}/rows/{ref}/history`'s `{ events }`, each a `historyEvent` from `runtime-agnostic-shared-data-contracts`, oldest first; `postActionRequest` is `{ action: formAction }`; `meResponse` is `GET /me`'s signed-in user `{ userId, login, firstName, lastName, role, title }`, `role` a role key with access in `fin` as text, checked by the chat service, not a list of role names, since the roles are declared in the database schema, which this library cannot import ([ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md)); `sessionRequest` is `POST /session`'s `{ code, codeVerifier, redirectUri }`, the PKCE callback the chat service trades for the session cookie (spec 014); `errorBody.error` is `invalid_prompt`, `invalid_input`, `not_found`, `conflict` (the component's action was already taken, `409`), `rate_limit_exceeded`, `daily_limit_reached` (the user's model calls today reached the daily cap, `429`, #164), `internal`, `unauthorized` (no valid session, `401`), `forbidden` (an Auditor's finance write, `403`), or `unavailable` (the sign-in checks cannot run, `503`), with optional `fieldErrors`: each refused field's message descriptor |
+| `storable-text.ts` | `storableText(text)`, `storableValue(value)` | text as PostgreSQL can store it: each NUL and each lone surrogate becomes U+FFFD, anything else is kept; `storableValue` does it to every string in a JSON-like value, keys too. `postTurnRequest` refuses a prompt `storableText` would change, and the chat service stores a refused turn's model calls through both (ADR 0093, PR #341 review) |
 | `events.ts` | `progressEvent`, `answerEvent`, `errorEvent` | the `POST /turns` stream events: `progress` has only `phase` (`thinking`, `querying_data`, `validating_view`), no tool names or data; `answer` has the `conversation` and an `answered` turn; `error` has the `conversation` and a turn in any other status, since the turn is recorded either way |
 | `index.ts` (re-exported from `runtime-agnostic-shared-data-contracts`) | `checkActionRules`, `fieldSchema`, `fieldRefusal`, `formatDefault`, `messageDescriptor`, `todayIn`, `fieldMessageKeys`, `fieldMessages`, `ruleMessageKeys`, `ruleMessages`, and the types `ActionRule`, `FieldMetadata`, `MessageDescriptor`, `Messages` | the checks a Form runs before sending, the same the server runs ([ADR 0069](../../../../docs/adr/0069-action-driven-forms-and-turn-events.md)), and the messages of their refusals, so the browser takes them from here |
 
@@ -203,6 +207,11 @@ file; decisions: [ADR 0042](../../../../docs/adr/0042-generic-results-and-presen
     (#271) `meResponse` has `firstName` and `lastName` in place of `displayName`, and `role` is text, not a closed
     list of role names. The login itself is 12-1. Diagram: `api.ts` above. Row: the same name in
     [8. Security](../../../../docs/competencies.md#8-security).
+  - The `daily_limit_reached` code, the chat service's refusal at the daily model-call cap: Built (#164); since the
+    PR #341 review a prompt must be storable text, and `storableText` and `storableValue` let the chat service keep a
+    refused turn's model calls, so every call counts. Diagram: `api.ts` and `storable-text.ts` above. Row: "Model cost
+    cap for the public demo" in
+    [9. Performance and cost](../../../../docs/competencies.md#9-performance-and-cost).
 - Planned:
   - A sent Form's amounts in the surface currency: the Form's fields gain the column's `measure`, Later, #243.
     Diagram: `catalog.ts` above. Row: "Generic metadata-driven Form" in
@@ -235,3 +244,5 @@ file; decisions: [ADR 0042](../../../../docs/adr/0042-generic-results-and-presen
 - **Cognito, PKCE (code verifier), redirect URI:** see [docs/glossary.md](../../../../docs/glossary.md); the session
   cookie is the one the chat service sets after it trades the sign-in code.
 - **Role key, role access:** see [docs/glossary.md](../../../../docs/glossary.md) (Data).
+- **NUL, lone surrogate, storable text:** see [docs/glossary.md](../../../../docs/glossary.md); in short, the two
+  characters PostgreSQL cannot store, and text without them.

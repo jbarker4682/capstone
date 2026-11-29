@@ -150,7 +150,10 @@ What `src/demo-stack.ts` adds (names from `src/names.ts`):
   `INTERNAL_CONTEXT_CURRENT_SECRET` and `ANTHROPIC_API_KEY_SECRET`; `DATA_MCP_URL` (the data-mcp URL plus `mcp`),
   `DATA_MCP_AUTH=aws_iam`, `AI_PROVIDER=claude-api` and `AI_MODEL=claude-haiku-5-5` (the Claude API while Bedrock's
   quotas are zero, #272), and the X-Ray traces endpoint. Its own Function URL stays `AWS_IAM` with
-  `RESPONSE_STREAM`, behind CloudFront's OAC.
+  `RESPONSE_STREAM`, behind CloudFront's OAC. Live settings (#164,
+  [ADR 0094](../../docs/adr/0094-live-settings-through-a-parameter-source.md)): `PARAMETER_SOURCE=aws-ssm-parameter-store`
+  (`PARAMETER_SOURCE_KEY`) and `PARAMETER_PREFIX=/capstone/demo/chat/` (`CHAT_PARAMETER_PREFIX`), with
+  `ssm:GetParameter` on `parameter/capstone/demo/chat/*` only; see [Live settings in Parameter Store](#live-settings-in-parameter-store).
 - **Data-mcp Lambda** (`capstone-demo-data-mcp`): `run.sh` under the same web adapter layer, Node.js 22 on arm64,
   active tracing, in the egress subnets with its own security group, timeout 30 s (one MCP request is one database
   read). Its Function URL is `BUFFERED` with `AWS_IAM` auth, and only chat is granted it (`grantInvokeUrl`, which
@@ -170,8 +173,8 @@ What `src/demo-stack.ts` adds (names from `src/names.ts`):
   `us.anthropic.claude-haiku-5-5` and the foundation model `anthropic.claude-haiku-5-5` in `us-east-1`, `us-east-2`
   and `us-west-2` is granted to chat only when the stack is synthesized with `-c bedrockEnabled=true`
   (`BEDROCK_ENABLED_CONTEXT`). The default is off. Nothing passes the flag today (`package.json` scripts, `cdk.json`
-  and `deploy.yml` do not set it), so a deploy from `deploy.yml` has Bedrock off until the spend cap (#164) and
-  login (#93) land. Since #272 the chat function runs on the Claude API (`AI_PROVIDER=claude-api`) whatever the
+  and `deploy.yml` do not set it), so a deploy from `deploy.yml` has Bedrock off; the spend cap (#164) and login
+  (#93) are built, and Bedrock on the demo waits on the account's access, after 12-1 (#261). Since #272 the chat function runs on the Claude API (`AI_PROVIDER=claude-api`) whatever the
   flag says, so a Bedrock turn needs the flag and `AI_PROVIDER=bedrock` too.
 
 The only way out of the VPC is IPv6 through the egress-only gateway, so chat's calls to the data-mcp Function URL and
@@ -213,6 +216,29 @@ template, a setting or a file. The stack declares every secret, under `capstone/
   SSM grants, the files under `/tmp/secrets`, and `tools-infra:init-secrets`.
 - **Cost:** 10 secrets at $0.40 a month ($4.00), plus $0.05 per 10,000 API calls
   ([pricing](https://aws.amazon.com/secrets-manager/pricing/)), to be confirmed before the first deploy (P6).
+
+### Live settings in Parameter Store
+
+**Status: synthesized and unit-tested (#164), not deployed.** Decision:
+[ADR 0094](../../docs/adr/0094-live-settings-through-a-parameter-source.md). A live setting is read on each use, so
+a new value takes effect without a deploy. The chat function reads its own through the parameter source
+(`platform-shared-parameters`), which calls `GetParameter` for `/capstone/demo/chat/<setting>` on SSM's dual-stack
+endpoint (`ssm.us-east-1.api.aws`, over the subnets' IPv6 egress, like Secrets Manager) and keeps each result a
+minute per Lambda copy. SSM holds settings, never secrets: secrets stay in Secrets Manager (ADR 0089).
+
+| Parameter | Unset means | Read by |
+|---|---|---|
+| `/capstone/demo/chat/MODEL_CALLS_PER_DAY` | 200, the code's default | chat, on each turn: the daily model-call cap per signed-in user ([ADR 0093](../../docs/adr/0093-daily-model-call-cap.md)) |
+
+- **The stack writes no value:** it creates no parameter and grants only `ssm:GetParameter` under the prefix, so no
+  deploy changes or resets a value the owner set.
+- **Changing it (owner):** Systems Manager, Parameter Store, create or edit `/capstone/demo/chat/MODEL_CALLS_PER_DAY`
+  (Standard tier, type String, a whole number), or
+  `aws ssm put-parameter --name /capstone/demo/chat/MODEL_CALLS_PER_DAY --type String --value 200 --overwrite`. Every
+  chat copy uses it within a minute. An invalid value or a failed read gives 200 and a `setting unreadable` warn line.
+- **Cost:** standard parameters at standard throughput are free (up to 40 reads a second per account and Region,
+  shared by `GetParameter`, `GetParameters` and `GetParametersByPath`; AWS General Reference, "AWS Systems Manager
+  endpoints and quotas"); the cache keeps the demo to about one read a minute per copy.
 
 ### Budget ceiling: $50 a month
 
@@ -642,7 +668,8 @@ Decisions: [ADR 0062](../../docs/adr/0062-aws-demo-hosting.md) (hosting),
   (`MIGRATE_SECRETS`, `CHAT_SECRETS`, `DATA_MCP_SECRETS`): exactly the secrets the functions name are declared,
   each retained; no secret has a `SecretString`; each generated one has the 32-character rule and the Claude key has
   none; each function's `GetSecretValue` grant covers exactly its own secrets, and its settings name them with
-  `SECRET_SOURCE=aws-secrets-manager`; no SSM grant and no `*_FILE` or `SSM_*` setting; chat's `AI_PROVIDER` and
+  `SECRET_SOURCE=aws-secrets-manager`; no SSM grant but chat's `ssm:GetParameter` on its live-settings prefix (#164),
+  and no `*_FILE` or `SSM_*` setting; chat's `PARAMETER_SOURCE` and `PARAMETER_PREFIX`; chat's `AI_PROVIDER` and
   `AI_MODEL`; the master password as a Secrets Manager dynamic reference. For spec 014's sign-in (ADR 0091; expected
   values from `src/names.ts` and the stack's exported constants): the pool's admin-only creation, `admin_only`
   recovery, Essentials plan, password as the only first factor, unchanged sign-in attributes, and the `V2_0` trigger
@@ -744,10 +771,15 @@ whole system); diagrams in this README: the [overview diagram](#how-it-fits-toge
 [0068](../../docs/adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md),
 [0084](../../docs/adr/0084-split-ci-sonar-gate-and-verified-merges.md),
 [0085](../../docs/adr/0085-coverage-counts-code-with-logic.md),
-[0089](../../docs/adr/0089-secrets-off-the-file-system.md) and
-[0091](../../docs/adr/0091-demo-domain-and-cognito-sign-in.md).
+[0089](../../docs/adr/0089-secrets-off-the-file-system.md),
+[0091](../../docs/adr/0091-demo-domain-and-cognito-sign-in.md) and
+[0094](../../docs/adr/0094-live-settings-through-a-parameter-source.md).
 
 - Implemented:
+  - The chat function's live settings from Parameter Store: its `PARAMETER_SOURCE` and `PARAMETER_PREFIX`, and
+    `ssm:GetParameter` on its own prefix only, no parameter written by the stack: synthesized and unit-tested (#164),
+    not deployed ([chat in the VPC diagram](#chat-in-the-vpc); row "Live settings through a parameter source
+    (Parameter Store on AWS)" in [3. Backend and API](../../docs/competencies.md#3-backend-and-api), Built).
   - Tests for the pre-commit hook (in a temporary git repo) and the CI workflows (parsed YAML): Built
     ([overview diagram](#how-it-fits-together); the row of the same name in
     [10. Testing](../../docs/competencies.md#10-testing), Built).
@@ -880,6 +912,7 @@ whole system); diagrams in this README: the [overview diagram](#how-it-fits-toge
   Interface VPC endpoint, Amazon Bedrock, Inference profile, X-Ray, Transaction Search, OTLP, MCP
   (Model Context Protocol), Signed internal context, CloudFormation:** see [docs/glossary.md](../../docs/glossary.md).
 - **Login, tenant login, tenant, orchestrator, unit of work:** see [docs/glossary.md](../../docs/glossary.md).
+- **Live setting, parameter source, daily model-call cap:** see [docs/glossary.md](../../docs/glossary.md).
 - **AWS Secrets Manager, dynamic reference, dual-stack endpoint, secret source, secret-name setting, Claude API, AI
   library (`AI_PROVIDER`, `AI_MODEL`):** see [docs/glossary.md](../../docs/glossary.md).
 - **P6's checks:** the live checks #272's plan sets before the first deploy with Secrets Manager: the dual-stack

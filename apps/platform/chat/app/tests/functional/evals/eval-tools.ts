@@ -7,7 +7,7 @@ import { datasetQuery, resultShape, summaryQuery, type ToolResult } from 'runtim
 import type { ChatResponse, ModelClient, ToolDefinition } from 'runtime-agnostic-shared-model-contracts';
 import { z } from 'zod';
 import type { DataTools, ToolOutcome } from '../../../src/agent/data-tools.ts';
-import { PLAN_PROMPT, TOOLS_PROMPT } from '../../../src/agent/prompts.ts';
+import { dateMessage, PLAN_PROMPT, TOOLS_PROMPT } from '../../../src/agent/prompts.ts';
 
 // The eval's own data tools (Phase 7 plan Q8): platform-data-mcp-app's three read tools (its src/data-tools.ts), read
 // in-process on the fin_rdr_lgn login, with the descriptions and schemas that service lists. Moving that tool table
@@ -101,9 +101,18 @@ export function createEvalTools({ database, userId, tableRowLimit }: EvalToolsOp
   };
 }
 
-/** What the model was shown, hashed: a recording made against anything else no longer replays what a model would say. */
-export async function fingerprintOf(tools: DataTools): Promise<string> {
-  const shown = { TOOLS_PROMPT, PLAN_PROMPT, tools: await tools.list(new AbortController().signal), format: presentationPlanFormat };
+/**
+ * What the model was shown, hashed: a recording made against anything else no longer replays what a model would say.
+ * `day` is the eval's day and the service's time zone, which the turn's date message is made from.
+ */
+export async function fingerprintOf(tools: DataTools, day: { readonly today: string; readonly timeZone: string }): Promise<string> {
+  const shown = {
+    TOOLS_PROMPT,
+    DATE_MESSAGE: dateMessage(day.today, day.timeZone),
+    PLAN_PROMPT,
+    tools: await tools.list(new AbortController().signal),
+    format: presentationPlanFormat,
+  };
   return createHash('sha256').update(JSON.stringify(shown)).digest('hex');
 }
 

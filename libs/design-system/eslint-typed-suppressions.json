@@ -4,14 +4,9 @@
       "count": 1
     }
   },
-  "src/ConfirmDialog.tsx": {
-    "@typescript-eslint/unbound-method": {
-      "count": 1
-    }
-  },
   "src/NavList.tsx": {
     "@typescript-eslint/unbound-method": {
-      "count": 2
+      "count": 1
     }
   },
   "src/Table.tsx": {

@@ -103,6 +103,12 @@ deny|cd x && secret-tool clear service capstone account X
 deny|security find-generic-password -a CAPSTONE_LOCAL_BWS_TOKEN -s capstone -w
 deny|capstone_run env
 deny|capstone_run pnpm nx run platform-chat-app:serve
+deny|pnpm dev:up
+deny|pnpm run dev:up
+deny|bash scripts/dev-up.sh
+deny|node tools/dev/bin/dev-stack.js plan
+allow|pnpm dev:down
+allow|bash scripts/dev-down.sh
 deny|powershell.exe -c "(New-Object Windows.Security.Credentials.PasswordVault).Retrieve('capstone','X')"
 deny|env
 deny|env -0

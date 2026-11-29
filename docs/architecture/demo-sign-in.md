@@ -18,7 +18,7 @@ owner's live check are in tools-infra's [Demo sign-in](../../tools/infra/README.
   user-existence errors; ID, access and refresh tokens; claim:** see [docs/glossary.md](../glossary.md).
 - **JWT, JWKS; signed internal context; HMAC; role (`iam.roles`); role key; role access; schema DSL; group role,
   login; tenant login; RLS (row-level security); persona; go-live; install, recreate; seed and reset; migration
-  job:** see [docs/glossary.md](../glossary.md).
+  job; daily model-call cap:** see [docs/glossary.md](../glossary.md).
 - **Route 53, hosted zone; registrar, name servers; ACM, DNS validation; alias record; AAAA record; alternate domain
   name; SNI; CloudFront; Lambda; RDS; AWS Secrets Manager; CloudFormation, stack outputs; CDK; CloudWatch, alarm;
   OIDC; deploy workflow (`deploy.yml`); smoke test:** see [docs/glossary.md](../glossary.md).
@@ -368,8 +368,9 @@ The deploy workflow runs on every push to `main`
   `pnpm nx run tools-infra:invoke-migrate -- --command reset --tenant demo`. It soft-deletes the personas' expenses
   and adds their sample sets again; nothing is removed. On AWS the Lambda takes no persona, so it resets the default
   personas (`avery.collins`, `jordan.patel`); `reset --persona <login>` works on the migration job's own command line
-  ([platform-db-migrate-app commands](../../apps/platform/db-migrate/app/README.md#commands)). A scheduled reset is
-  #164.
+  ([platform-db-migrate-app commands](../../apps/platform/db-migrate/app/README.md#commands)). It leaves the chat
+  rows, so it does not reset anyone's daily model-call cap. A scheduled reset is Later (#164,
+  [ADR 0093](../adr/0093-daily-model-call-cap.md)).
 - **`recreate`** only before go-live (above).
 
 ## Where to see it

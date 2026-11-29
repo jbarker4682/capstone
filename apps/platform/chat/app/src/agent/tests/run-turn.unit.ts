@@ -1,11 +1,23 @@
 import { chatCatalog, isShowing, planComponentName, type ProgressEvent } from 'runtime-agnostic-chat-contracts';
-import { resultShape, rowsResult, type RowsResult } from 'runtime-agnostic-shared-data-contracts';
+import {
+  aggregate,
+  measure,
+  resultShape,
+  rowsResult,
+  summaryResult,
+  type Measure,
+  type MeasureValue,
+  type RowsResult,
+  type SummaryResult,
+  type ToolResult,
+} from 'runtime-agnostic-shared-data-contracts';
 import { ModelUnavailableError, type ChatRequest, type ChatResponse, type ModelClient } from 'runtime-agnostic-shared-model-contracts';
 import { generate } from 'tools-test-isolated/generate';
 import { z } from 'zod';
-import { fixture, rowsOf, SEEDS } from '../../../tests/support/generated-data.ts';
+import { fixture, rowsOf, SEEDS, someOf, summaryOf } from '../../../tests/support/generated-data.ts';
 import { buildSurface } from '../../a2ui/build-surface.ts';
 import type { DataTools, ToolOutcome } from '../data-tools.ts';
+import { dateMessage, TOOLS_PROMPT } from '../prompts.ts';
 import { runTurn, type TurnInput } from '../run-turn.ts';
 
 type Reply = ChatResponse | Error | ((request: ChatRequest) => Promise<ChatResponse>);
@@ -27,6 +39,9 @@ function scripted(replies: Reply[]): ModelClient & { readonly requests: ChatRequ
 
 const planOf = (value: unknown): ChatResponse => ({ content: JSON.stringify(value), toolCalls: [] });
 
+// How the plan step's user message that lists the turn's results begins; the list follows as JSON
+const RESULTS_LISTED = 'The results of this turn: ';
+
 describe.each(SEEDS)('runTurn (seed %i)', (seed) => {
   const source = fixture(seed);
   const { options, random, fresh } = source;
@@ -44,6 +59,9 @@ describe.each(SEEDS)('runTurn (seed %i)', (seed) => {
   if (shower === undefined || actor === undefined || published === undefined) throw new Error('nothing to show these rows or an action with');
   // The read tool's name is the data service's; the loop checks none
   const tool = fresh();
+  // The day and time zone the turn route hands in; the loop passes them on to the model as they are
+  const today = random.date();
+  const { timeZone } = options;
 
   const callTool = (name = tool): ChatResponse => ({ content: '', toolCalls: [{ id: fresh(), name, arguments: { dataset: source.kept } }] });
   const done: ChatResponse = { content: random.word(), toolCalls: [] };
@@ -63,12 +81,27 @@ describe.each(SEEDS)('runTurn (seed %i)', (seed) => {
     };
   }
 
+  // Tools that answer each call with the next of these results, as the data service answers each query with its own
+  function answering(results: readonly ToolResult[]): DataTools {
+    const left = [...results];
+    return {
+      ...tools(),
+      call: async () => {
+        const result = left.shift();
+        if (result === undefined) throw new Error('no result is left to answer with');
+        return { outcome: 'ok', content: JSON.stringify(resultShape(result)), result };
+      },
+    };
+  }
+
   function turn(client: ModelClient, overrides: Partial<TurnInput> = {}) {
     const progress: ProgressEvent['phase'][] = [];
     const input: TurnInput = {
       model: { client, provider: 'fake', model: 'fake-model' },
       tools: tools(),
       prompt: `${random.word()} ${random.word()}`,
+      today,
+      timeZone,
       actions: options.actions,
       maxSteps: 3,
       signal: new AbortController().signal,
@@ -100,6 +133,50 @@ describe.each(SEEDS)('runTurn (seed %i)', (seed) => {
       [true, false],
       [false, true],
     ]);
+  });
+
+  it("sends the first tool step the tools prompt, then today's date in the owner's time zone, then the question (#326)", async () => {
+    const model = scripted([callTool(), done, table]);
+    const prompt = `${random.word()} ${random.word()}`;
+    await turn(model, { prompt }).outcome;
+    expect(model.requests[0]?.messages).toEqual([
+      { role: 'system', content: TOOLS_PROMPT },
+      { role: 'system', content: dateMessage(today, timeZone) },
+      { role: 'user', content: prompt },
+    ]);
+  });
+
+  it("marks each result in the plan step's list empty when it matched nothing, and only then (#326)", async () => {
+    const metadata = source.dataset(source.kept);
+    const { key: column } = random.pick(metadata.columns);
+    const count = measure.parse({ column, fn: 'count' });
+    // The aggregates other than a count: null over no rows, where a count is 0
+    const nullable = someOf(random, aggregate.options).map((fn) => measure.parse({ column, fn }));
+    const nulls = nullable.map((item) => ({ ...item, value: null }));
+    const totals = (measures: MeasureValue[]): SummaryResult['rows'][number] => ({ ref: null, values: {}, measures });
+    const summary = (grouped: boolean) => summaryOf(source, source.kept, metadata, grouped);
+    // A summary with these measures and rows; totalRows counts the rows, as the data service's does
+    const withRows = (base: SummaryResult, measures: Measure[], rows: SummaryResult['rows']): SummaryResult =>
+      summaryResult.parse({ ...base, query: { ...base.query, measures }, rows, totalRows: rows.length });
+    const noRows = summary(true);
+    const measureless = summary(true);
+    const cases: readonly { readonly label: string; readonly result: ToolResult; readonly empty: boolean }[] = [
+      { label: 'rows, none matched', result: rowsResult.parse({ ...rowsOf(source, source.kept, metadata), rows: [], totalRows: 0 }), empty: true },
+      { label: 'a grouped summary with no rows', result: withRows(noRows, noRows.query.measures, []), empty: true },
+      { label: 'an ungrouped summary whose every measure is null', result: withRows(summary(false), nullable, [totals(nulls)]), empty: true },
+      { label: 'an ungrouped summary with a count of 0 beside null measures', result: withRows(summary(false), [count, ...nullable], [totals([{ ...count, value: 0 }, ...nulls])]), empty: false },
+      { label: 'a summary naming no measures, with rows', result: withRows(measureless, [], measureless.rows.map((row) => ({ ...row, measures: [] }))), empty: false },
+      { label: 'rows that matched', result: rowsResult.parse({ ...RESULT, resultId: source.freshId(), totalRows: RESULT.rows.length }), empty: false },
+    ];
+    const callEach: ChatResponse = { content: '', toolCalls: cases.map(() => ({ id: fresh(), name: tool, arguments: { dataset: source.kept } })) };
+    const model = scripted([callEach, done, planOf({ outcome: 'refused', title: random.word(), refusalReason: random.word() })]);
+    await turn(model, { tools: answering(cases.map((item) => item.result)) }).outcome;
+
+    const listed = model.requests.at(-1)?.messages.find((message) => message.content.startsWith(RESULTS_LISTED));
+    if (listed === undefined) throw new Error('the plan step lists no results');
+    const marked = z.array(z.object({ resultId: z.string(), empty: z.boolean() })).parse(JSON.parse(listed.content.slice(RESULTS_LISTED.length)));
+    const labels = new Map(cases.map((item) => [item.result.resultId, item.label]));
+    expect(marked.map((item) => [labels.get(item.resultId), item.empty])).toEqual(cases.map((item) => [item.label, item.empty]));
   });
 
   it('retries an invalid plan once with its issues, then answers', async () => {

@@ -1,8 +1,17 @@
-import { defaultDesignSystem, DesignSystemRoot, designSystems, isDesignSystemKey, PAGE_DESIGN_SYSTEM_ATTRIBUTE } from 'design-system';
 import { axe } from 'tools-test-isolated';
 import { render } from 'tools-test-isolated/react';
-import { applyStoredDesignSystem, chooseDesignSystem, DESIGN_SYSTEM_STORAGE_KEY, storedDesignSystem } from '../../src/design-system-choice.ts';
-import { DesignSystemPicker } from '../../src/views/design-system-picker.tsx';
+import {
+  applyStoredDesignSystem,
+  chooseDesignSystem,
+  defaultDesignSystem,
+  DESIGN_SYSTEM_STORAGE_KEY,
+  DesignSystemPicker,
+  DesignSystemRoot,
+  designSystems,
+  isDesignSystemKey,
+  PAGE_DESIGN_SYSTEM_ATTRIBUTE,
+  storedDesignSystem,
+} from '../../src/index.ts';
 
 // The registry's options, so the host's tests hold for whatever options are registered; the guard passed to filter
 // narrows each key to DesignSystemKey

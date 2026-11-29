@@ -1,6 +1,6 @@
 import { chatCatalog } from 'runtime-agnostic-chat-contracts';
 import { generate, randomSource } from 'tools-test-isolated/generate';
-import { formatCell, formatMoney, NO_VALUE, type DataTableColumn } from '../format-value.ts';
+import { formatCell, formatDate, formatMoney, NO_VALUE, type DataTableColumn } from '../format-value.ts';
 import { compareValues, viewRows, type BoundRow } from '../view-rows.ts';
 
 // Generated columns under keys no domain owns; the values are plain numbers, dates and words chosen for their order
@@ -90,11 +90,12 @@ describe.each(SEEDS)('table rows in client mode (seed %i)', (seed) => {
       expect(formatCell(amount, '12.50', undefined)).toBe(formatMoney('12.50', currency));
     });
 
-    it('formats only a money column as money, and shows missing values as a placeholder and others as sent', () => {
+    // Dates and times have their own tests (format-value.unit.ts); here only which column takes which format
+    it('formats only a money column as money and a date column as a date, and shows missing values as a placeholder and others as sent', () => {
       expect(formatCell(column('decimal'), '12.50', currency)).toBe('12.50');
       expect(formatCell(amount, null, currency)).toBe(NO_VALUE);
       expect(formatCell(day, undefined, currency)).toBe(NO_VALUE);
-      expect(formatCell(day, '2026-10-01', currency)).toBe('2026-10-01');
+      expect(formatCell(day, '2026-10-01', currency)).toBe(formatDate('2026-10-01'));
       expect(formatCell(count, 3, currency)).toBe('3');
     });
   });

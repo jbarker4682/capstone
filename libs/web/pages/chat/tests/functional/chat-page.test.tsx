@@ -1,4 +1,4 @@
-import { DesignSystemRoot } from 'design-system';
+import { DesignSystemRoot, vars } from 'design-system';
 import {
   A2UI_VERSION,
   componentDataPath,
@@ -8,12 +8,11 @@ import {
   type A2uiServerMessage,
   type ConversationSummary,
   type MessageDescriptor,
-  type Messages,
   type TurnView,
 } from 'runtime-agnostic-chat-contracts';
 import { tracePayload } from 'runtime-agnostic-shared-telemetry-contracts';
 import { axe } from 'tools-test-isolated';
-import { userEvent } from 'tools-test-isolated/browser';
+import { page as browser, userEvent } from 'tools-test-isolated/browser';
 import { render } from 'tools-test-isolated/react';
 import { traceparentOf, traceRelay } from 'web-shared-telemetry';
 import { chatPageMessages } from '../../src/ChatPage.tsx';
@@ -23,9 +22,12 @@ import { formatAsOf, formatCell } from '../../src/features/a2ui/format-value.ts'
 import { formMessageKeys } from '../../src/features/a2ui/FormView.tsx';
 import { formatMessage, type MessageValues } from '../../src/features/a2ui/messages.ts';
 import { surfaceMessageKeys } from '../../src/features/a2ui/Surface.tsx';
+import { PAGE_SIZE } from '../../src/features/a2ui/view-rows.ts';
+import { conversationSummary as headerSummary } from '../../src/features/conversations/ConversationHeader.tsx';
 import { rowHistoryMessageKeys } from '../../src/features/history/RowHistory.tsx';
 import { failureMessage } from '../../src/features/turns/failure-message.ts';
-import { ChatPage } from '../../src/index.ts';
+import { greeting } from '../../src/features/welcome/greeting.ts';
+import { ChatPage, type ChatPageProps } from '../../src/index.ts';
 // Outside tests/functional: in browser mode every file there is run as a test (tools-test-isolated functional config)
 import {
   actionFetch,
@@ -45,6 +47,7 @@ import {
   json,
   LATER,
   labelOf,
+  ME,
   NOW,
   rowOf,
   rowsMessages,
@@ -78,13 +81,44 @@ const say = (descriptor: MessageDescriptor, values?: MessageValues): string => f
 const runnerUrl = window.location.href;
 afterEach(() => window.history.replaceState(null, '', runnerUrl));
 
-function page(send?: typeof fetch, path = BASE, messages?: Messages) {
+function page(send?: typeof fetch, path = BASE, props: Pick<ChatPageProps, 'messages' | 'suggestions'> = {}) {
   return render(
     <DesignSystemRoot>
-      <ChatPage basePath={BASE} path={path} apiUrl="/api/chat" {...(send !== undefined && { fetch: send })} {...(messages !== undefined && { messages })} />
+      <ChatPage basePath={BASE} path={path} apiUrl="/api/chat" {...(send !== undefined && { fetch: send })} {...props} />
     </DesignSystemRoot>,
   );
 }
+
+/**
+ * The page as the chat app mounts it in the host: the host's area is a full-height flex column, and the app's root
+ * fills it (the micro-frontend contract), so the history panel and the answers each scroll on their own.
+ */
+function hostedPage(send: typeof fetch, path = BASE) {
+  return render(
+    <div style={{ height: '100dvh', display: 'flex', flexDirection: 'column' }}>
+      <DesignSystemRoot fill>
+        <ChatPage basePath={BASE} path={path} apiUrl="/api/chat" fetch={send} />
+      </DesignSystemRoot>
+    </div>,
+  );
+}
+
+/**
+ * Runs `body` on a desktop-sized window, above the design system's full-height size (40rem by 30rem), then gives the
+ * runner back its own window size, so the other tests keep the small-window layout.
+ */
+async function onFullHeightWindow(body: () => Promise<void>) {
+  const { innerWidth, innerHeight } = window;
+  await browser.viewport(1280, 800);
+  try {
+    await body();
+  } finally {
+    await browser.viewport(innerWidth, innerHeight);
+  }
+}
+
+/** The welcome's heading, the page's h1 with no conversation open: the greeting for now, with the first name if given. */
+const welcomeHeading = (screen: Screen, firstName?: string) => screen.getByRole('heading', { level: 1, name: greeting(new Date().getHours(), firstName), exact: true });
 
 async function ask(screen: Screen, prompt: string) {
   await userEvent.fill(screen.getByRole('textbox', { name: 'Your question' }).element(), prompt);
@@ -98,6 +132,33 @@ const grid = (screen: Screen, answer: Answer) => screen.getByRole('grid', { name
 const formOn = (screen: Screen, answer: Answer) => screen.getByRole('form', { name: answer.form?.title ?? '', exact: true });
 const submitButton = (screen: Screen) => screen.getByRole('button', { name: say({ id: KEYS.form.Submit }), exact: true });
 const cancelButton = (screen: Screen) => screen.getByRole('button', { name: say({ id: KEYS.form.Cancel }), exact: true });
+/** A table's count under it, in its pager group: "1-20 of 25 records". */
+const pagerOf = (screen: Screen, answer: Answer) => screen.getByRole('group', { name: `${answer.table.component.title} pages`, exact: true });
+/** An answer's A2UI components, in their raised block. */
+const answerBlocks = (screen: Screen) => screen.getByRole('group', { name: 'Answer', exact: true });
+/** The open conversation's turns; the list spans the chat column. */
+const turnList = (screen: Screen) => screen.getByRole('list', { name: 'Conversation', exact: true });
+const questionBox = (screen: Screen) => screen.getByRole('textbox', { name: 'Your question' });
+
+/** A text response's block starts at the chat column's start and takes at most 85% of its width. */
+function expectTextResponse(screen: Screen, block: Element | null) {
+  if (block === null) throw new Error('no text response block');
+  const column = turnList(screen).element().getBoundingClientRect();
+  const { left, width } = block.getBoundingClientRect();
+  expect(left).toBeCloseTo(column.left, 0);
+  // Within a pixel: layout rounds a percentage to its own units
+  expect(width).toBeLessThanOrEqual(column.width * 0.85 + 1);
+}
+
+/** A token's colour as the browser resolves it inside the design system's root, which defines the tokens. */
+function colourOf(token: string, inside: Element): string {
+  const probe = document.createElement('div');
+  probe.style.backgroundColor = token;
+  inside.append(probe);
+  const colour = getComputedStyle(probe).backgroundColor;
+  probe.remove();
+  return colour;
+}
 
 async function fill(screen: Screen, entries: readonly Entry[]) {
   for (const { field, input } of entries) await enter(screen, say(field.label), field, input);
@@ -123,8 +184,43 @@ function answerWithForm(source: Generated) {
 describe(`ChatPage (seed ${SEED})`, () => {
   test('the page renders in the design system with no accessibility violations', async () => {
     const screen = await page();
-    await expect.element(screen.getByRole('heading', { name: 'Chat' })).toBeVisible();
+    await expect.element(welcomeHeading(screen)).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1 }).elements()).toHaveLength(1);
     expect(await axe(screen.container)).toHaveNoViolations();
+  });
+
+  test('the welcome greets the person by the first name /me gives, with no accessibility violations', async () => {
+    const screen = await page(scriptedFetch([]).send);
+    await expect.element(welcomeHeading(screen, ME.firstName)).toBeVisible();
+    expect(screen.getByRole('heading', { level: 1 }).elements()).toHaveLength(1);
+    expect(await axe(screen.container)).toHaveNoViolations();
+  });
+
+  test('the welcome greets without a name when /me fails, and shows no error for it', async () => {
+    const { send, requests } = apiFetch((request) => (request.path === '/api/chat/me' ? json(500, { error: 'internal' }) : json(200, { conversations: [] })));
+    const screen = await page(send);
+    await vi.waitFor(() => expect(requests).toContainEqual({ method: 'GET', path: '/api/chat/me' }));
+    await expect.element(screen.getByText('No conversations yet.', { exact: true })).toBeVisible();
+    await expect.element(welcomeHeading(screen)).toBeVisible();
+    expect(screen.getByRole('alert').elements()).toHaveLength(0);
+  });
+
+  test("a suggested question on the welcome sends that question, and the answer takes the welcome's place", async () => {
+    const source = generated(SEED);
+    const suggestions = [wordsOf(source), wordsOf(source), wordsOf(source)];
+    const chosen = source.random.pick(suggestions);
+    const answer = answerOf(source, { rows: 1 });
+    const { send, bodies } = scriptedFetch([answerEvent(chosen, answer)]);
+    const screen = await page(send, BASE, { suggestions });
+    const offered = screen.getByRole('list', { name: 'Suggested questions', exact: true });
+    await expect.element(offered).toBeVisible();
+    expect(texts(offered.getByRole('button'))).toEqual(suggestions);
+
+    await offered.getByRole('button', { name: chosen, exact: true }).click();
+    await expect.element(grid(screen, answer)).toBeVisible();
+    expect(bodies).toEqual([{ prompt: chosen }]);
+    await expect.element(offered).not.toBeInTheDocument();
+    await expect.element(welcomeHeading(screen, ME.firstName)).not.toBeInTheDocument();
   });
 
   test('refuses an empty or too long question before sending it', async () => {
@@ -152,6 +248,80 @@ describe(`ChatPage (seed ${SEED})`, () => {
     await expect.element(grid(screen, answer)).toBeVisible();
     await expect.element(screen.getByRole('heading', { name: answer.card.component.title, exact: true })).toBeVisible();
     expect(bodies).toEqual([{ prompt }]);
+    // An answer that fits its block takes no tab stop of its own
+    await expect.element(answerBlocks(screen)).not.toHaveAttribute('tabindex');
+    expect(await axe(screen.container)).toHaveNoViolations();
+  });
+
+  test('Enter sends the question and Shift+Enter adds a line first; Enter while a turn runs sends nothing', async () => {
+    const source = generated(SEED);
+    const [first, second] = [wordsOf(source), wordsOf(source)];
+    const prompt = `${first}\n${second}`;
+    const answer = answerOf(source, { rows: 1 });
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    const { send, bodies } = scriptedFetch([answerEvent(prompt, answer)], gate);
+    const screen = await page(send);
+    await userEvent.type(questionBox(screen), `${first}{Shift>}{Enter}{/Shift}${second}`);
+    await expect.element(questionBox(screen)).toHaveValue(prompt);
+    expect(bodies).toEqual([]);
+
+    await userEvent.keyboard('{Enter}');
+    await expect.element(screen.getByText('Querying your data')).toBeVisible();
+    await userEvent.keyboard('{Enter}');
+    open();
+    await expect.element(grid(screen, answer)).toBeVisible();
+    expect(bodies).toEqual([{ prompt }]);
+  });
+
+  test("a question is a raised block at the column's end, its line breaks kept; its answer is a raised block the column's full width", async () => {
+    const source = generated(SEED);
+    const prompt = `${wordsOf(source)}\n${wordsOf(source)}`;
+    const answer = answerOf(source, { rows: 1 });
+    const { send } = scriptedFetch([answerEvent(prompt, answer)]);
+    const screen = await page(send);
+    await ask(screen, prompt);
+    await expect.element(grid(screen, answer)).toBeVisible();
+
+    const column = turnList(screen).element().getBoundingClientRect();
+    const [turn] = turnList(screen).getByRole('listitem').elements();
+    const question = turn?.firstElementChild;
+    if (!(question instanceof HTMLElement)) throw new Error('the turn shows no question');
+    // innerText follows the rendering, so a collapsed line break would read as a space
+    expect(question.innerText).toBe(prompt);
+    const asked = question.getBoundingClientRect();
+    expect(asked.right).toBeCloseTo(column.right, 0);
+    expect(asked.left).toBeGreaterThan(column.left);
+    expect(asked.width).toBeLessThanOrEqual(column.width * 0.7 + 1);
+
+    const block = answerBlocks(screen).element();
+    const answered = block.getBoundingClientRect();
+    expect(answered.left).toBeCloseTo(column.left, 0);
+    expect(answered.right).toBeCloseTo(column.right, 0);
+    const raised = colourOf(vars['theme.surface-raised'], turnList(screen).element());
+    expect(getComputedStyle(question).backgroundColor).toBe(raised);
+    expect(getComputedStyle(block).backgroundColor).toBe(raised);
+    expect(await axe(screen.container)).toHaveNoViolations();
+  });
+
+  test('an answer whose card holds a value too long to wrap scrolls inside its own block, which a keyboard can reach, and the page never widens', async () => {
+    const source = generated(SEED);
+    const answer = answerOf(source, { rows: 1 });
+    // One unbroken value for every measure: a value no measure's type formats shows as sent
+    const long = source.random.word(300, 300);
+    const values = Object.fromEntries(answer.card.component.measures.map((measure) => [measure.key, long]));
+    const prompt = wordsOf(source);
+    const { send } = scriptedFetch([answerEvent(prompt, { ...answer, messages: [...answer.messages, valuesMessage(answer, values)] })]);
+    const screen = await page(send);
+    await ask(screen, prompt);
+    const card = screen.getByRole('article', { name: answer.card.component.title, exact: true });
+    await expect.poll(() => texts(card.getByRole('definition'))).toEqual(answer.card.component.measures.map(() => long));
+
+    const block = answerBlocks(screen);
+    await vi.waitFor(() => expect(block.element().scrollWidth).toBeGreaterThan(block.element().clientWidth));
+    expect(document.documentElement.scrollWidth).toBe(document.documentElement.clientWidth);
+    await expect.element(block).toHaveAttribute('tabindex', '0');
+    // axe's scrollable-region-focusable among them
     expect(await axe(screen.container)).toHaveNoViolations();
   });
 
@@ -176,6 +346,8 @@ describe(`ChatPage (seed ${SEED})`, () => {
     await ask(screen, prompt);
     // The whole alert text, as a screen reader announces it: the hidden "Error: " first
     await expect.element(screen.getByRole('alert')).toHaveTextContent(`Error: ${failureMessage('timed_out')}`);
+    // A text response: at the column's start, at most 85% of its width (the live region is inside the Alert's box)
+    expectTextResponse(screen, screen.getByRole('alert').element().parentElement);
     await screen.getByRole('button', { name: 'Resend' }).click();
     await expect.element(grid(screen, answer)).toBeVisible();
     expect(bodies).toHaveLength(2);
@@ -212,16 +384,16 @@ describe(`ChatPage (seed ${SEED})`, () => {
   test('the table sorts, filters and pages its rows in the browser, with an empty state', async () => {
     const source = generated(SEED);
     const answer = answerOf(source, { rows: 25 });
-    const { component, name, amount, rows } = answer.table;
+    const { name, amount, rows } = answer.table;
     const [last, seventh] = [rows[rows.length - 1], rows[6]];
     if (last === undefined || seventh === undefined) throw new Error('expected 25 rows');
     const prompt = wordsOf(source);
     const { send } = scriptedFetch([answerEvent(prompt, answer)]);
     const screen = await page(send);
     await ask(screen, prompt);
-    await expect.element(screen.getByText('1-20 of 25')).toBeVisible();
+    await expect.element(pagerOf(screen, answer).getByText(`1-${PAGE_SIZE} of ${rows.length} records`, { exact: true })).toBeVisible();
     await screen.getByRole('button', { name: 'Next page' }).click();
-    await expect.element(screen.getByText('21-25 of 25')).toBeVisible();
+    await expect.element(pagerOf(screen, answer).getByText(`${PAGE_SIZE + 1}-${rows.length} of ${rows.length} records`, { exact: true })).toBeVisible();
 
     const header = screen.getByRole('columnheader', { name: say(amount.label), exact: true });
     await header.click();
@@ -230,9 +402,11 @@ describe(`ChatPage (seed ${SEED})`, () => {
     // The amounts are 1.00 to 25.00, so the last row leads the first page once sorted down
     await expect.element(screen.getByRole('rowheader', { name: String(last[name.key]), exact: true })).toBeVisible();
 
-    const filter = screen.getByRole('textbox', { name: `Filter ${component.title}`, exact: true });
+    const filter = screen.getByRole('textbox', { name: 'Filter rows', exact: true });
     await userEvent.fill(filter.element(), String(seventh[name.key]));
-    await expect.element(screen.getByText('1-1 of 1')).toBeVisible();
+    // One page left, so no page buttons; the count says how many rows the filter hides
+    await expect.element(pagerOf(screen, answer)).toHaveTextContent(`1-1 of 1 record (filtered from ${rows.length})`);
+    await expect.element(screen.getByRole('button', { name: 'Next page' })).not.toBeInTheDocument();
     // No generated name or amount holds a tilde
     await userEvent.fill(filter.element(), `${source.fresh()}~`);
     await expect.element(screen.getByText(say({ id: KEYS.table.Empty }), { exact: true })).toBeVisible();
@@ -354,7 +528,7 @@ describe(`ChatPage (seed ${SEED})`, () => {
     const prompt = wordsOf(source);
     const [submitText, columnText] = [source.fresh(), source.fresh()];
     const { send } = scriptedFetch([answerEvent(prompt, answer)]);
-    const screen = await page(send, BASE, { [KEYS.form.Submit]: submitText, [answer.table.name.label.id]: columnText });
+    const screen = await page(send, BASE, { messages: { [KEYS.form.Submit]: submitText, [answer.table.name.label.id]: columnText } });
     await ask(screen, prompt);
     await expect.element(screen.getByRole('button', { name: submitText, exact: true })).toBeVisible();
     await expect.element(screen.getByRole('columnheader', { name: columnText, exact: true })).toBeVisible();
@@ -397,12 +571,136 @@ describe(`ChatPage (seed ${SEED})`, () => {
     const { send, first, second } = savedConversations(generated(SEED));
     window.history.replaceState(null, '', `${BASE}/${first.summary.id}`);
     const screen = await page(send, `${BASE}/${first.summary.id}`);
-    await expect.element(screen.getByRole('navigation', { name: 'Conversations' })).toBeVisible();
+    await expect.element(screen.getByRole('navigation', { name: 'Past conversations' })).toBeVisible();
     await expect.element(screen.getByRole('link', { name: first.summary.title, exact: true })).toHaveAttribute('aria-current', 'page');
     await expect.element(screen.getByRole('link', { name: second.summary.title, exact: true })).not.toHaveAttribute('aria-current');
-    await expect.element(screen.getByRole('heading', { name: first.summary.title, exact: true })).toBeVisible();
+    await expect.element(screen.getByRole('heading', { level: 1, name: first.summary.title, exact: true })).toBeVisible();
     await expect.element(screen.getByText(first.prompt, { exact: true })).toBeVisible();
     await expect.element(grid(screen, first.answer)).toBeVisible();
+    expect(await axe(screen.container)).toHaveNoViolations();
+  });
+
+  test('the history panel hides behind a toggle, leaving a rail with New Chat, and shows again', async () => {
+    const { send, first } = savedConversations(generated(SEED));
+    const screen = await page(send);
+    const history = screen.getByRole('complementary', { name: 'Chat history' });
+    await expect.element(history.getByRole('link', { name: first.summary.title, exact: true })).toBeVisible();
+    // Open: the bar holds the toggle, then New Chat, with no heading; the Recents heading heads the list under it
+    const toggle = history.getByRole('button', { name: 'Hide chat history' }).element();
+    const newChat = history.getByRole('button', { name: 'New Chat', exact: true });
+    await expect.element(newChat).toBeVisible();
+    expect(toggle.nextElementSibling?.contains(newChat.element())).toBe(true);
+    const recents = history.getByRole('heading', { level: 2, name: 'Recents', exact: true });
+    await expect.element(recents).toBeVisible();
+    expect(toggle.parentElement?.contains(recents.element())).toBe(false);
+    expect(history.getByRole('heading', { name: 'Conversations', exact: true }).elements()).toHaveLength(0);
+
+    await history.getByRole('button', { name: 'Hide chat history' }).click();
+    await expect.element(history.getByRole('button', { name: 'Show chat history' })).toHaveAttribute('aria-expanded', 'false');
+    await expect.element(history.getByRole('link', { name: first.summary.title, exact: true })).not.toBeInTheDocument();
+    await history.getByRole('button', { name: 'New Chat', exact: true }).click();
+    expect(window.location.pathname).toBe(BASE);
+    expect(await axe(screen.container)).toHaveNoViolations();
+
+    await history.getByRole('button', { name: 'Show chat history' }).click();
+    await expect.element(history.getByRole('link', { name: first.summary.title, exact: true })).toBeVisible();
+  });
+
+  test("on a full-height window the panel sits beside the chat area at the page's edges, and the chat area's column is centred", async () => {
+    await onFullHeightWindow(async () => {
+      const screen = await hostedPage(scriptedFetch([]).send);
+      // The resize edge shows only on a full-height window, so it says the layout is the full-height one
+      await expect.element(screen.getByRole('separator', { name: 'Resize Chat history', exact: true })).toBeVisible();
+      const heading = welcomeHeading(screen, ME.firstName);
+      await expect.element(heading).toBeVisible();
+
+      // The panel and the chat area reach the sides of the host's area: the page row pads neither side
+      const row = screen.getByRole('complementary', { name: 'Chat history' }).element().closest('[data-ds] > div');
+      if (!(row instanceof HTMLElement)) throw new Error('no page row');
+      const { paddingInlineStart, paddingInlineEnd } = getComputedStyle(row);
+      expect([paddingInlineStart, paddingInlineEnd].map((padding) => Number.parseFloat(padding))).toEqual([0, 0]);
+
+      // The welcome's column, which holds its heading, is narrower than the chat area and has equal space each side
+      const column = heading.element().parentElement;
+      if (column === null) throw new Error('no chat column');
+      const { marginInlineStart, marginInlineEnd } = getComputedStyle(column);
+      expect(Number.parseFloat(marginInlineStart)).toBeGreaterThan(0);
+      expect(marginInlineEnd).toBe(marginInlineStart);
+    });
+  });
+
+  test("on a full-height window the history panel's bar and an open conversation's header share one height, so their bottom borders form one line", async () => {
+    await onFullHeightWindow(async () => {
+      const { send, first } = savedConversations(generated(SEED));
+      window.history.replaceState(null, '', `${BASE}/${first.summary.id}`);
+      const screen = await hostedPage(send, `${BASE}/${first.summary.id}`);
+      await expect.element(screen.getByRole('separator', { name: 'Resize Chat history', exact: true })).toBeVisible();
+      const heading = screen.getByRole('heading', { level: 1, name: first.summary.title, exact: true });
+      await expect.element(heading).toBeVisible();
+
+      // The bar holds the panel's toggle; the header holds the page's h1
+      const bar = screen.getByRole('button', { name: 'Hide chat history' }).element().parentElement;
+      const header = heading.element().parentElement;
+      if (bar === null || header === null) throw new Error('no panel bar or conversation header');
+      expect(header.getBoundingClientRect().top).toBeCloseTo(bar.getBoundingClientRect().top, 0);
+      expect(header.getBoundingClientRect().bottom).toBeCloseTo(bar.getBoundingClientRect().bottom, 0);
+      // Each draws the line as its own bottom border
+      expect(Number.parseFloat(getComputedStyle(bar).borderBottomWidth)).toBeGreaterThan(0);
+      expect(getComputedStyle(header).borderBottomWidth).toBe(getComputedStyle(bar).borderBottomWidth);
+    });
+  });
+
+  test('the question box shows "Your question" with equal space above and below it, Ask under the text at its end, and a muted line under the box', async () => {
+    const screen = await page(scriptedFetch([]).send);
+    const text = questionBox(screen).element();
+    await expect.element(questionBox(screen)).toBeVisible();
+    const form = text.closest('form');
+    if (form === null) throw new Error('the question box is not a form');
+    const label = screen.getByText('Your question', { exact: true }).element().getBoundingClientRect();
+    const field = text.getBoundingClientRect();
+    // The space above runs from inside the box's border
+    const above = label.top - (form.getBoundingClientRect().top + Number.parseFloat(getComputedStyle(form).borderTopWidth));
+    const below = field.top - label.bottom;
+    expect(above).toBeGreaterThan(0);
+    expect(Math.abs(below - above)).toBeLessThanOrEqual(1);
+
+    const ask = screen.getByRole('button', { name: 'Ask' }).element().getBoundingClientRect();
+    expect(ask.top).toBeGreaterThanOrEqual(field.bottom);
+    expect(ask.right).toBeCloseTo(field.right, 0);
+    await expect.element(screen.getByText('Answers can be wrong. Check important figures.', { exact: true })).toBeVisible();
+    expect(await axe(screen.container)).toHaveNoViolations();
+  });
+
+  test('a new question scrolls into view inside the answers, above the docked question box', async () => {
+    await onFullHeightWindow(async () => {
+      const source = generated(SEED);
+      const [firstPrompt, secondPrompt] = [wordsOf(source), wordsOf(source)];
+      // A first answer taller than the window, so the second question starts below the answers' visible part
+      const first = answerOf(source, { rows: 25 });
+      const { send } = scriptedFetch([answerEvent(firstPrompt, first), answerEvent(secondPrompt, answerOf(source, { rows: 1 }))]);
+      const screen = await hostedPage(send);
+      await expect.element(screen.getByRole('separator', { name: 'Resize Chat history', exact: true })).toBeVisible();
+      await ask(screen, firstPrompt);
+      await expect.element(grid(screen, first)).toBeVisible();
+
+      await ask(screen, secondPrompt);
+      const answers = screen.getByRole('region', { name: 'Conversation', exact: true });
+      await expect.element(answers.getByText(secondPrompt, { exact: true })).toBeInViewport();
+      await expect.element(screen.getByRole('textbox', { name: 'Your question' })).toBeInViewport();
+    });
+  });
+
+  test('an open conversation heads the chat area with its title, how many questions it holds and when the last was answered', async () => {
+    const { send, first } = savedConversations(generated(SEED));
+    window.history.replaceState(null, '', `${BASE}/${first.summary.id}`);
+    const screen = await page(send, `${BASE}/${first.summary.id}`);
+    const heading = screen.getByRole('heading', { level: 1, name: first.summary.title, exact: true });
+    await expect.element(heading).toBeVisible();
+    // The title is cut to one line, so its full text is also the heading's title
+    await expect.element(heading).toHaveAttribute('title', first.summary.title);
+    // The service's one saved turn of the conversation
+    const saved = savedTurn(first.answer, first.prompt);
+    await expect.element(screen.getByText(headerSummary(1, saved.createdAt), { exact: true })).toBeVisible();
     expect(await axe(screen.container)).toHaveNoViolations();
   });
 
@@ -448,7 +746,7 @@ describe(`ChatPage (seed ${SEED})`, () => {
     await expect.element(grid(screen, answer)).toBeVisible();
   });
 
-  test('New chat while a conversation is loading stays empty when that load returns', async () => {
+  test('New Chat while a conversation is loading stays empty when that load returns', async () => {
     const source = generated(SEED);
     const { send: saved, first } = savedConversations(source);
     const prompt = wordsOf(source);
@@ -465,7 +763,7 @@ describe(`ChatPage (seed ${SEED})`, () => {
     window.history.replaceState(null, '', `${BASE}/${first.summary.id}`);
     const screen = await page(send, `${BASE}/${first.summary.id}`);
     await expect.element(screen.getByText('Loading the conversation')).toBeVisible();
-    await screen.getByRole('button', { name: 'New chat' }).click();
+    await screen.getByRole('button', { name: 'New Chat', exact: true }).click();
     open();
 
     // Whichever comes first, the late load or this question, the new chat holds only its own turn
@@ -475,7 +773,7 @@ describe(`ChatPage (seed ${SEED})`, () => {
     expect(turns.bodies).toEqual([{ prompt }]);
   });
 
-  test('a saved turn with nothing left to show, such as a Form never acted on, shows its prompt alone', async () => {
+  test('a saved turn with nothing left to show, such as a Form never acted on, shows its prompt alone, with no answer block', async () => {
     const { send, replies, first } = savedConversations(generated(SEED));
     const turn = savedTurn({ surfaceId: first.answer.surfaceId, messages: [] }, first.prompt);
     replies.set(`GET /api/chat/conversations/${first.summary.id}`, () => json(200, { conversation: first.summary, turns: [turn] }));
@@ -483,6 +781,7 @@ describe(`ChatPage (seed ${SEED})`, () => {
     const screen = await page(send, `${BASE}/${first.summary.id}`);
     await expect.element(screen.getByText(first.prompt, { exact: true })).toBeVisible();
     expect(screen.getByRole('alert').elements()).toHaveLength(0);
+    expect(answerBlocks(screen).elements()).toHaveLength(0);
   });
 
   test('an unknown conversation shows a plain not-found message in its place', async () => {
@@ -490,29 +789,90 @@ describe(`ChatPage (seed ${SEED})`, () => {
     const missing = conversationSummary(9, 'missing').id;
     const screen = await page(send, `${BASE}/${missing}`);
     await expect.element(screen.getByRole('alert')).toHaveTextContent(`Error: ${failureMessage('not_found')}`);
-    await expect.element(screen.getByRole('navigation', { name: 'Conversations' })).toBeVisible();
+    await expect.element(screen.getByRole('navigation', { name: 'Past conversations' })).toBeVisible();
   });
 
-  test('delete asks first, and only a confirmed delete sends it and opens a new chat', async () => {
-    let deleted = false;
-    const { send, requests, replies, first, second } = savedConversations(generated(SEED));
-    replies.set('GET /api/chat/conversations', () => json(200, { conversations: deleted ? [second.summary] : [first.summary, second.summary] }));
-    replies.set(`DELETE /api/chat/conversations/${first.summary.id}`, () => {
-      deleted = true;
-      return json(204);
-    });
+  /** The saved conversations, with a delete route for `deleted` that drops it from the list once it answers. */
+  function deletable(source: Generated) {
+    const saved = savedConversations(source);
+    const gone = new Set<string>();
+    saved.replies.set('GET /api/chat/conversations', () =>
+      json(200, { conversations: [saved.first.summary, saved.second.summary].filter((summary) => !gone.has(summary.id)) }),
+    );
+    for (const { summary } of [saved.first, saved.second]) {
+      saved.replies.set(`DELETE /api/chat/conversations/${summary.id}`, () => {
+        gone.add(summary.id);
+        return json(204);
+      });
+    }
+    return saved;
+  }
+
+  const trashOf = (screen: Screen, summary: ConversationSummary) => screen.getByRole('button', { name: `Delete conversation ${summary.title}`, exact: true });
+  const deletes = (requests: readonly ApiRequest[]) => requests.filter((request) => request.method === 'DELETE');
+
+  test("each conversation's trash button asks first, naming it; Keep it deletes nothing and returns focus to the button", async () => {
+    const { send, requests, first } = deletable(generated(SEED));
     window.history.replaceState(null, '', `${BASE}/${first.summary.id}`);
     const screen = await page(send, `${BASE}/${first.summary.id}`);
-    await screen.getByRole('button', { name: 'Delete conversation' }).click();
-    await expect.element(screen.getByRole('alertdialog', { name: 'Delete this conversation?' })).toBeVisible();
-    expect(requests.filter((request) => request.method === 'DELETE')).toEqual([]);
+    await trashOf(screen, first.summary).click();
+    const dialog = screen.getByRole('alertdialog', { name: 'Delete this conversation?' });
+    await expect
+      .element(dialog.getByText(`"${first.summary.title}" and its answers will be removed from your history. You can't get it back, but a record of it is kept for audit.`, { exact: true }))
+      .toBeVisible();
     expect(await axe(document.body)).toHaveNoViolations();
 
+    await dialog.getByRole('button', { name: 'Keep it' }).click();
+    await expect.element(dialog).not.toBeInTheDocument();
+    await expect.element(trashOf(screen, first.summary)).toHaveFocus();
+    expect(deletes(requests)).toEqual([]);
+  });
+
+  test('a confirmed delete of the open conversation sends it, opens a new chat and moves focus to New Chat', async () => {
+    const { send, requests, first } = deletable(generated(SEED));
+    window.history.replaceState(null, '', `${BASE}/${first.summary.id}`);
+    const screen = await page(send, `${BASE}/${first.summary.id}`);
+    await trashOf(screen, first.summary).click();
     await screen.getByRole('button', { name: 'Delete', exact: true }).click();
+
     await expect.element(screen.getByRole('link', { name: first.summary.title, exact: true })).not.toBeInTheDocument();
-    expect(requests.filter((request) => request.method === 'DELETE')).toEqual([{ method: 'DELETE', path: `/api/chat/conversations/${first.summary.id}` }]);
+    expect(deletes(requests)).toEqual([{ method: 'DELETE', path: `/api/chat/conversations/${first.summary.id}` }]);
     expect(window.location.pathname).toBe(BASE);
     await expect.element(screen.getByText(first.prompt, { exact: true })).not.toBeInTheDocument();
+    await expect.element(screen.getByRole('button', { name: 'New Chat', exact: true })).toHaveFocus();
+  });
+
+  test('deleting another conversation leaves the open one open', async () => {
+    const { send, requests, first, second } = deletable(generated(SEED));
+    window.history.replaceState(null, '', `${BASE}/${first.summary.id}`);
+    const screen = await page(send, `${BASE}/${first.summary.id}`);
+    await expect.element(screen.getByText(first.prompt, { exact: true })).toBeVisible();
+    await trashOf(screen, second.summary).click();
+    await screen.getByRole('button', { name: 'Delete', exact: true }).click();
+
+    await expect.element(screen.getByRole('link', { name: second.summary.title, exact: true })).not.toBeInTheDocument();
+    expect(deletes(requests)).toEqual([{ method: 'DELETE', path: `/api/chat/conversations/${second.summary.id}` }]);
+    expect(window.location.pathname).toBe(`${BASE}/${first.summary.id}`);
+    await expect.element(screen.getByText(first.prompt, { exact: true })).toBeVisible();
+    await expect.element(screen.getByRole('heading', { level: 1, name: first.summary.title, exact: true })).toBeVisible();
+  });
+
+  test("the open conversation's trash button is disabled while its turn runs", async () => {
+    const source = generated(SEED);
+    const { send: saved, first, second } = deletable(source);
+    const prompt = wordsOf(source);
+    let open = () => {};
+    const gate = new Promise<void>((resolve) => (open = resolve));
+    const turns = scriptedFetch([answerEvent(prompt, answerOf(source, { rows: 1 }))], gate);
+    const send: typeof fetch = (input, init) => (init?.method === 'POST' && String(input).endsWith('/turns') ? turns.send(input, init) : saved(input, init));
+    window.history.replaceState(null, '', `${BASE}/${first.summary.id}`);
+    const screen = await page(send, `${BASE}/${first.summary.id}`);
+    await expect.element(screen.getByText(first.prompt, { exact: true })).toBeVisible();
+    await ask(screen, prompt);
+    await expect.element(trashOf(screen, first.summary)).toBeDisabled();
+    await expect.element(trashOf(screen, second.summary)).toBeEnabled();
+    open();
+    await expect.element(trashOf(screen, first.summary)).toBeEnabled();
   });
 
   test('a stale answer says so in words and Refresh replaces its data, clearing the mark', async () => {
@@ -522,12 +882,15 @@ describe(`ChatPage (seed ${SEED})`, () => {
     const refreshed = { ...savedTurn(answerOf(source, { rows: 3, surfaceId: first.answer.surfaceId }), first.prompt), asOf: LATER };
     replies.set(`POST ${refreshPath}`, () => json(200, { turn: refreshed }));
     const screen = await page(send, `${BASE}/${first.summary.id}`);
-    await expect.element(screen.getByText(/^This data may have changed since/)).toBeVisible();
-    await expect.element(screen.getByText('1-2 of 2')).toBeVisible();
+    const notice = screen.getByText(/^This data may have changed since/);
+    await expect.element(notice).toBeVisible();
+    // A text response: the notice and Refresh share one raised block at the column's start
+    expectTextResponse(screen, notice.element().parentElement);
+    await expect.element(pagerOf(screen, first.answer)).toHaveTextContent(`1-${first.answer.table.rows.length} of ${first.answer.table.rows.length} records`);
     expect(await axe(screen.container)).toHaveNoViolations();
 
     await screen.getByRole('button', { name: 'Refresh' }).click();
-    await expect.element(screen.getByText('1-3 of 3')).toBeVisible();
+    await expect.element(screen.getByText('1-3 of 3 records')).toBeVisible();
     await expect.element(screen.getByText(/^This data may have changed since/)).not.toBeInTheDocument();
     expect(requests).toContainEqual({ method: 'POST', path: refreshPath });
   });
@@ -538,7 +901,8 @@ describe(`ChatPage (seed ${SEED})`, () => {
     const screen = await page(send, `${BASE}/${first.summary.id}`);
     await screen.getByRole('button', { name: 'Refresh' }).click();
     await expect.element(screen.getByRole('alert')).toHaveTextContent("Error: The data couldn't be refreshed. Try again.");
-    await expect.element(screen.getByText('1-2 of 2')).toBeVisible();
+    expectTextResponse(screen, screen.getByRole('alert').element().parentElement);
+    await expect.element(screen.getByText('1-2 of 2 records')).toBeVisible();
   });
 
   test("selecting a row of a table with a history source shows that row's edit history, read from that source's route", async () => {
@@ -599,7 +963,7 @@ describe(`ChatPage (seed ${SEED})`, () => {
     expect(onUnauthorized).toHaveBeenCalledOnce();
   });
 
-  test("every request the page sends carries credentials 'same-origin': list, open, row history, Refresh, turn, action and delete", async () => {
+  test("every request the page sends carries credentials 'same-origin': list, me, open, row history, Refresh, turn, action and delete", async () => {
     const source = generated(SEED);
     const historySource = source.fresh();
     const saved = savedConversations(source, { stale: true, historySource });
@@ -623,17 +987,18 @@ describe(`ChatPage (seed ${SEED})`, () => {
     await screen.getByRole('rowheader', { name: String(row[first.answer.table.name.key]), exact: true }).click();
     await expect.element(screen.getByRole('list', { name: say({ id: KEYS.history.Label }), exact: true })).toBeVisible();
     await screen.getByRole('button', { name: 'Refresh' }).click();
-    await expect.element(screen.getByText('1-3 of 3')).toBeVisible();
+    await expect.element(screen.getByText('1-3 of 3 records')).toBeVisible();
     await ask(screen, prompt);
     await cancelButton(screen).click();
     await expect.element(screen.getByText(say({ id: KEYS.form.Cancelled }), { exact: true })).toBeVisible();
-    await screen.getByRole('button', { name: 'Delete conversation' }).click();
+    await screen.getByRole('button', { name: `Delete conversation ${first.summary.title}`, exact: true }).click();
     await screen.getByRole('button', { name: 'Delete', exact: true }).click();
     await vi.waitFor(() => expect(window.location.pathname).toBe(BASE));
 
     expect(requests.map(({ path, init }) => `${init?.method ?? 'GET'} ${path}`)).toEqual(
       expect.arrayContaining([
         'GET /api/chat/conversations',
+        'GET /api/chat/me',
         `GET /api/chat/conversations/${id}`,
         `GET ${historyRoute}`,
         `POST ${refreshPath}`,

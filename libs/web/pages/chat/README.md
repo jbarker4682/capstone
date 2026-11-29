@@ -21,7 +21,16 @@ Put each feature of this app in its own folder: `src/features/<feature>/`, with 
 
 ```mermaid
 flowchart LR
-  app(["chat-app mount<br/>(config.apiUrl, basePath, path, onUnauthorized)"]) --> page["ChatPage.tsx<br/>(sidebar, prompt form, turns, Resend, Refresh, delete)"]
+  app(["chat-app mount, DesignSystemRoot fill<br/>(config.apiUrl, basePath, path, onUnauthorized,<br/>suggestions)"]) --> page["ChatPage.tsx<br/>(full-height history panel and chat area, turns,<br/>AnswerBlock, Resend, Refresh, delete after confirm)"]
+  page --> chatLayout["chat-layout.ts<br/>(CHAT_COLUMN, HISTORY_PANEL)"]
+  page --> welcome["features/welcome/Welcome.tsx, greeting.ts<br/>(no conversation open: greeting h1,<br/>question box, suggested questions)"]
+  page --> header["features/conversations/ConversationHeader.tsx<br/>(a conversation's one-line h1 and summary,<br/>as tall as the history panel's bar)"]
+  page --> box["features/turns/QuestionBox.tsx<br/>(one raised box under the welcome, or docked<br/>under the answers; Enter sends)"]
+  box --> dsBox["design-system<br/>TextArea (bare), Button"]
+  page --> textResponse["features/turns/TextResponse.tsx<br/>(TextResponse, TEXT_BLOCK: text responses<br/>at the column's start, at most 85% wide)"]
+  page --> overflowHook["features/layout/use-overflow.ts<br/>(useOverflow: the A2UI block is a tab stop<br/>only while it overflows)"]
+  page --> me["features/me/me-client.ts<br/>(GET /me: the first name)"]
+  me -->|"session fetch: credentials same-origin,<br/>401 to the host"| meApi(["platform-chat-app<br/>/api/chat/me"])
   page -->|"the given fetch, wrapped once"| session["features/session/session-fetch.ts<br/>(sessionFetch: the fetch of every client below)"]
   session -->|"a 401: onUnauthorized,<br/>the host signs out"| app
   page --> check["features/turns/prompt-issue.ts"]
@@ -54,7 +63,9 @@ flowchart LR
   table --> ds["design-system<br/>Table, Card, Alert"]
   card --> ds
   form --> dsForm["design-system<br/>Form, TextField, NumberField, Select"]
-  page --> dsNav["design-system<br/>NavList, ConfirmDialog"]
+  page --> dsNav["design-system<br/>CollapsiblePanel (resizable, New Chat in its bar),<br/>NavList (raised blocks, trash actions), ConfirmDialog"]
+  table --> fmt["features/a2ui/format-value.ts<br/>(money, dates and times in the reader's locale)"]
+  card --> fmt
 ```
 
 - `turns`: sends one question at a time to `POST {apiUrl}/turns`, reads the event stream from the `fetch` body
@@ -87,12 +98,23 @@ flowchart LR
   answer's table and card update in place, without a new turn (live sync).
 - Tables run in client mode: the container holds the sort, filter and page over the rows it was given; the
   design-system `Table` only shows them and reports changes (ADR 0042).
-- `conversations`: the sidebar lists the owner's conversations (`NavList` "Conversations", most recent first) with a
-  "New chat" button. The open conversation is in the URL, `<basePath>/<conversation id>` (FR-008,
-  `conversation-path.ts`): picking one, or the first answer of a new chat, calls `history.pushState`, and `popstate`
-  (back and forward) opens the conversation the address names. All of it stays inside the app's base path, since the
-  host mounts the app once and passes the current `path`. A reopened conversation shows each answer as it was saved.
-  A "Delete conversation" button by the open conversation's title asks first in the design-system `ConfirmDialog`.
+- `conversations`: the history panel (#325), the design system's `CollapsiblePanel` "Chat history", open by default,
+  with no heading in its bar, lists the owner's conversations (`NavList` "Past conversations", most recent first,
+  each title on one line in its own raised block) under an h2 "Recents". Its bar holds the "Hide chat history"
+  toggle, then a "New Chat" button (a plus icon and the text) filling the rest of the line (the panel's `action`).
+  Hidden, it closes to a rail with the show toggle and an icon-only New Chat button under it. Its edge resizes it
+  (`resizable`, the widths in `chat-layout.ts`: 13.75rem to 33rem, 21.5rem at first): drag it or use the arrow keys;
+  dragged past the minimum the panel closes to the rail. The
+  open conversation is in the URL, `<basePath>/<conversation id>` (FR-008, `conversation-path.ts`): picking one, or
+  the first answer of a new chat, calls `history.pushState`, and `popstate` (back and forward) opens the conversation
+  the address names. All of it stays inside the app's base path, since the host mounts the app once and passes the
+  current `path`. A reopened conversation shows each answer as it was saved.
+- Delete (#325): each conversation has a trash button ("Delete conversation <title>", 44px, shown on hover or focus
+  where the screen has hover), disabled for the open conversation while its turn runs. It asks first in one
+  design-system `ConfirmDialog` ("Delete this conversation?", naming it; Delete or Keep it). Deletes stay soft: the
+  chat service keeps the record for audit. Only deleting the open conversation opens a new chat; any other leaves the
+  open one open. After a delete, focus moves to New Chat, since the deleted row's button is gone; Keep it returns
+  focus to the trash button. A failed delete shows an alert.
 - Stale answers and Refresh: an answer whose data changed since it was saved says "This data may have changed since
   <asOf>." with a `Refresh` button, which asks the service to read the data again (`POST /turns/:id/refresh`, no
   model call) and replaces the answer with the fresh one. A failure says "The data couldn't be refreshed. Try
@@ -113,8 +135,8 @@ flowchart LR
   prompt or the values typed. Finished spans go to the relay at
   `<apiUrl>/traces`; tests pass their own through the `telemetry` prop. A failed relay post shows the user nothing.
 - `session` (spec 014 Phase 3, T010): `sessionFetch` wraps the page's `fetch` (the `fetch` prop, else the browser's)
-  once, and every chat API call goes through it: turns, conversations (list, open, delete), Refresh, row history and
-  actions. It sends each call with `credentials: 'same-origin'`, over whatever the caller set, so the browser sends the
+  once, and every chat API call goes through it: turns, conversations (list, open, delete), Refresh, row history,
+  actions and the welcome's first name (`GET /me`). It sends each call with `credentials: 'same-origin'`, over whatever the caller set, so the browser sends the
   session cookie, and on a `401` it calls the `onUnauthorized` prop: the session ended, and the host signs out. The
   response still reaches its client, so the page shows its own plain-words failure too. The page reads the callback
   through a ref, so a host that passes a new one on each render never makes it fetch again. A host with no sign-in
@@ -125,13 +147,125 @@ flowchart LR
   chat service's Function URL ([ADR 0062](../../../../docs/adr/0062-aws-demo-hosting.md)).
 - Web Vitals are not recorded here: `host-app` records them once per page load, and since the host shares
   `web-shared-telemetry` as a singleton, its Web Vitals spans and this page's spans carry the same `session.id`.
-- Layout (#309): the page's columns are the design system's `Stack`, with gaps from its space tokens. The page adds no
-  padding at its outer edge: the host's `Page` container pads its sides.
+- Layout (#309, #325), the full-height layout: the app's root sets `fill`, so the history panel and the chat area
+  each take the whole height the host gives the page under its header and scroll on their own. The chat area is one
+  of two views:
+  - `welcome`, with no conversation open and no question sent: a centred h1 greeting by the browser's clock ("Good
+    morning", "Good afternoon" from noon, "Good evening" from 6 PM), with the signed-in person's first name from
+    `GET {apiUrl}/me` (`me-client.ts`, checked with the chat contracts' `meResponse` schema), and without it until it loads or when the call
+    fails; then the question box and the suggested questions as buttons that send that question. The questions come
+    from the app (`suggestions`), so the page names no data of its own.
+  - A conversation (open, or a new chat's first question): a one-line header across the chat area
+    (`ConversationHeader.tsx`, as tall as the history panel's bar), whose h1 is the title cut with an ellipsis (its
+    full text in `title`; "New Chat" for a first question still running), with "N questions · last answer <date>" at
+    its end; the answers' cards are h2 below it. The answers scroll in a region named "Conversation" that a keyboard
+    can focus, and sending a question scrolls to it. Each turn is its question, then its text responses, then its
+    A2UI answer, each a block of its own (see [Layout and style rules](#layout-and-style-rules)). The question box
+    (`QuestionBox.tsx`) is docked below: one rounded box with the "Your question" label, a text area that grows to 8
+    lines (Enter sends, Shift+Enter adds a line) and Ask in a row under it, then the line "Answers can be wrong.
+    Check important figures."
+  - The welcome, the answers and the docked box share one centred column (`CHAT_COLUMN` in `chat-layout.ts`, at
+    most 47.5rem), so questions, cards and tables share one width; a wider or longer table scrolls inside its own
+    area.
+  - On a window under 40rem wide or 30rem tall the full-height rules switch off: the open panel spans its row, the
+    chat area moves below it, and the whole page scrolls (WCAG 1.4.10). The page pads its own sides and top and
+    bottom: the host gives a micro-frontend the full area with no padding.
+- Dates and times (#325, `format-value.ts`): a `timestamp` value shows as the reader's local date and time, and a
+  `date` value as a medium local date (a year and month as the month and year), built from its parts so it never
+  moves a day across time zones; anything that does not parse shows as sent. A table's filter matches the text shown.
+
+## Layout and style rules
+
+The chat tab follows these rules (the chat layout, #325), which the owner approved on 2026-11-28: one synthesis of a
+Claude design canvas and a Gemini layout drawing, less what the demo does not support. The plan and its review are in
+[325-layout-rules](../../../../docs/issues/262-batch-0-demo-blockers/reviews/325-layout-rules/01-claude.md); the
+numbers are the plan's, where 13a and 21 were added in review. Sizes are design tokens, so each design-system option
+sets its own: `space.3` is 12px in ours and 16px in the template.
+
+Whole page:
+
+- (1) Spacing between elements is a multiple of `space.2`; `space.1` only inside small controls. Borders are 1px
+  `theme.border`.
+- (2) Every clickable control is at least 44 x 44px (the design system's `Button` is at least 44px tall, and its
+  `iconOnly` buttons are 44 x 44).
+- (3) The conversation, the welcome and the question box share one centred column (`CHAT_COLUMN` in
+  `chat-layout.ts`, at most 47.5rem). Nothing leaves it: a wide or long table scrolls inside its own area (rule 21).
+- (4) The history panel's bar and the conversation header have one height (the design system's `BAR_HEIGHT`: a 44px
+  control with `space.3` above and below), so their bottom borders form one line.
+- (21) Anything wider or taller than the space it is given scrolls inside that space; the page never widens. Text
+  wraps first (the question and text-response blocks break long words); a title that must stay on one line ends in
+  an ellipsis (the conversation header, the Recents entries). Where it applies:
+  - the question, text-response and A2UI blocks each scroll inside themselves, so a wide Card value, a Form or long
+    unbroken text stays in its block;
+  - a table scrolls in its own area (the design system's `Table`): on the plain surface with a border, at most 60% of
+    the window's height and never under 12rem, its header row sticky, and a row reached by the arrow keys stops
+    below that header;
+  - the question box's text area, past 8 lines;
+  - the history list, inside the panel;
+  - the conversation, in its region under the header.
+
+Host header (`host-app`, `src/views/frame.tsx`; see its
+[README](../../../../apps/web/ui/host/app/README.md#design-system-and-layout)):
+
+- (5) The account menu stays at the top right, with the same space above, below and to the right of the avatar, name
+  and caret. Its button fills the header's height and touches the window's top and right edges, so the design
+  system's `MenuButton` draws its focus ring inside it.
+
+History panel (the design system's `CollapsiblePanel`):
+
+- (6) It starts 21.5rem wide (it was 17.5rem) and still resizes, from 13.75rem to 33rem (`HISTORY_PANEL` in
+  `chat-layout.ts`).
+- (7) The bar holds the toggle, then "+ New Chat" filling the rest of the line (the panel's `action`); the icon and
+  the text are centred with a `space.2` gap.
+- (8) Hidden, the rail shows the toggle and under it an icon-only "+" New Chat button, both 44 x 44 and centred.
+- (9) The bar's bottom border is the divider above "Recents", with `space.3` between them; "Recents" is an h2 at
+  `font.size.md`, medium weight, in `theme.text`.
+- (10) Each conversation is its own raised block (`radius.md` corners, `space.2` by `space.3` padding, `space.2`
+  apart; the design system's vertical `NavList`), its title left aligned on one line with an ellipsis.
+- (11) The open conversation has an accent tint, an accent border and medium weight, not an underline, so it is not
+  shown by colour alone; hover lightens a block; the trash button still shows on hover or focus.
+
+Conversation:
+
+- (12) Each question is a raised block at the column's end, at most 70% of its width, its text left aligned inside,
+  `space.3` padding, `2 x radius.md` corners with a `radius.sm` bottom-end corner. A line break typed with
+  Shift+Enter is kept.
+- (13) Each A2UI answer is a raised block the column's full width: `space.4` padding, `radius.md` corners, its
+  components inside (`AnswerBlock` in `ChatPage.tsx`). A table in it scrolls inside its own area (rule 21). The block
+  is a group named "Answer" (a group, not a region, so many answers do not repeat a landmark); while its content
+  overflows it is also a tab stop, so a keyboard can scroll it, and once the content fits it is not (`useOverflow`,
+  `features/layout/use-overflow.ts`, which checks again when the block's size or content changes).
+- (13a) A text response is any part of a turn made of words rather than components: the page's own (the progress
+  line, the stale notice with Refresh, a failure) and the agent's own reply when it has no A2UI component. Each is
+  aligned to the column's start, at most 85% of its width, wraps, and sits in a raised block (`space.3` padding,
+  `radius.md` corners); a failure is its `Alert`, a box of its own, with the same alignment and cap.
+  `TextResponse` (`features/turns/TextResponse.tsx`, with the block's style, `TEXT_BLOCK`) is the one place text
+  responses are laid out. The agent's own text reply does not reach the page yet: the turn contract carries only an
+  answer's A2UI messages, and the catalog has no text component (agent text replies, #339).
+- (14) A turn's blocks are `space.4` apart, in this order: question, text responses, A2UI answer. A saved turn with
+  nothing to show is its question block alone.
+- (15) Every table shows its count, such as "1-4 of 4 records" ("1-1 of 1 record" for one), plus "(filtered from
+  N)" while its filter hides rows; Previous page and Next page show only when there is more than one page (the design
+  system's `Table`; `DataTableView` hands it the rows before the filter).
+
+Question box (`features/turns/QuestionBox.tsx`):
+
+- (16) One raised container, `2 x radius.md` corners, a 1px border.
+- (17) The "Your question" label stays visible, with equal space above and below it.
+- (18) The text area is bare (the design system's `TextArea` with `bare`): it wraps, grows to 8 lines, then scrolls;
+  Enter sends, Shift+Enter adds a line, and Enter sends nothing while a turn runs.
+- (19) Ask sits in a row under the text, at its end.
+- (20) One muted line under the box: "Answers can be wrong. Check important figures."
+
+Left out, since the demo has no such feature: a logo, chat search and its shortcut, primary navigation, date groups,
+settings, a model picker, share, an overflow menu, per-answer actions, code blocks, attachments, tools, voice, and
+stop.
 
 ## Tests
 
 - Unit: `pnpm nx run chat-page:unit` (`src/tests/`, `src/features/*/tests/`): `ChatPage.unit.tsx`; in `a2ui`,
-  `DataTableView`, `action-context`, `form-errors`, `messages`, `read-surface` and `view-rows`; `action-client`;
+  `DataTableView`, `action-context`, `format-value` (generated dates and times, a date keeping its day west of UTC),
+  `form-errors`, `messages`, `read-surface` and `view-rows`; `action-client`;
   `conversation-client` and `conversation-path`; `history-client`; `session-fetch` (the credentials added and the
   caller's other options kept, a `401` calls `onUnauthorized` once, any other status does not); `prompt-issue`,
   `sse-parser` and `turn-client`.
@@ -147,7 +281,18 @@ flowchart LR
     relayed body holds the prompt or the typed value, and a failed relay post shows no alert. Its session tests
     (spec 014 T010) check that a `401` from the conversation list calls `onUnauthorized` once and shows the list's
     failure, and that every request the page sends (list, open, row history, Refresh, turn, action, delete) carries
-    `credentials: 'same-origin'`.
+    `credentials: 'same-origin'`. The layout tests (#325) check the one h1, the history panel hiding to its rail and
+    showing again, each trash button's dialog, Keep it and Delete with where focus goes, the trash disabled during a
+    turn, and the page's own side padding. Since the layout and style rules they also check: the bar holds the
+    toggle and New Chat, and its bottom border lines up with the conversation header's; the question block ends at
+    the column's end and keeps a typed line break; an answered turn's A2UI block spans the column, and a prompt-only
+    turn has none; a stale turn's notice and a failed turn's Alert start at the column's start, at most 85% of its
+    width; Enter sends, Shift+Enter does not, and Enter during a turn sends nothing; the label has equal space above
+    and below, Ask sits under the text at its end, and the disclaimer shows; the tables' counts; and an answer whose
+    Card holds a 300-character unbroken value leaves the page with no sideways scroll while its A2UI block scrolls and
+    is focusable (axe finds no `scrollable-region-focusable`), where an answer that fits is not focusable.
+  - `tests/functional/use-overflow.test.tsx`: `useOverflow` is false for content that fits, true once a child grows
+    wider, and false again when it shrinks.
 - Test data (#222): the tests use generated data, never expenses. `tests/support/answer-fixture.ts` builds surfaces
   for generated results and actions through the catalog's own shapes (with `tools-test-isolated/generate`), and
   `tests/support/form-input.ts` fills a generated Form by its generated labels. Each test puts its seed in its name.
@@ -208,6 +353,23 @@ docs/competencies.md; decisions:
     spec branch; its plain-words `unauthorized`, `forbidden` and `unavailable` messages are in since Phase 1 (#270).
     Diagram: `session-fetch.ts` above. Row: the same name in
     [8. Security](../../../../docs/competencies.md#8-security).
+  - The plain-words message for `daily_limit_reached`, the chat service's refusal at the daily model-call cap: Built
+    (#164). Diagram: `turn-client.ts` above (the request failures). Row: "Model cost cap for the public demo" in
+    [9. Performance and cost](../../../../docs/competencies.md#9-performance-and-cost).
+  - The demo layout's chat page: one h1, the collapsible history panel with a trash button per conversation and its
+    confirm, one centred column, and dates and times in the reader's locale; then the full-height chat: the
+    resizable history panel and the chat area each scrolling on their own, the welcome with the person's first name
+    and the app's suggested questions, the one-line conversation header, and the docked question box: Built on this
+    branch, #325 (Batch 0, #262). Diagram: `ChatPage.tsx`, `Welcome.tsx`, `ConversationHeader.tsx`,
+    `QuestionBox.tsx` and `me-client.ts` above. Row: "Demo layout" in
+    [2. Frontend](../../../../docs/competencies.md#2-frontend).
+  - The chat tab's [layout and style rules](#layout-and-style-rules): New Chat in the history panel's bar and on its
+    rail, each conversation, question, text response and A2UI answer a raised block of its own (`AnswerBlock`,
+    `TextResponse`), every table's count with page buttons only past one page, the question box as one rounded box
+    whose text area grows to 8 lines (Enter sends, Shift+Enter adds a line), and overflow scrolling inside its own
+    space, the A2UI block a tab stop only while it overflows (`useOverflow`): Built on this branch, #325 (Batch 0,
+    #262). Diagram: `ChatPage.tsx`, `chat-layout.ts`, `QuestionBox.tsx`, `TextResponse.tsx`, `use-overflow.ts` and
+    the design-system nodes above. Row: "Demo layout" in [2. Frontend](../../../../docs/competencies.md#2-frontend).
 - Planned:
   - Login as a predefined demo user (Amazon Cognito), live: the host's sign-in, which signs out on the page's `401`
     signal (spec 014 Phase 4), then the demo deploy: 12-1, #93. Diagram: `session-fetch.ts` above. Row: the same name
@@ -227,6 +389,9 @@ docs/competencies.md; decisions:
   - Regenerate a reply from a reviewer's note, the page's part: Later, #249. Diagram: `ChatPage.tsx` above. Row:
     "Regenerate a reply from a reviewer's note (first to cut)" in
     [11. AI systems](../../../../docs/competencies.md#11-ai-systems).
+  - Agent text replies: the agent's own reply when an answer has no A2UI component, shown as a text response through
+    `TextResponse` (rule 13a): Later, #339. Diagram: `TextResponse.tsx` above. Row: "Demo layout" in
+    [2. Frontend](../../../../docs/competencies.md#2-frontend), which names it.
 
 ## Terms
 
@@ -242,10 +407,28 @@ docs/competencies.md; decisions:
 - **Action:** what a component sends the service when the user acts on it: a Form's submit or cancel of one published
   action.
 - **Live sync:** an action's reply updates the other components of the same answer in place.
+- **Daily model-call cap:** see the glossary; past it, a question is refused until the next day.
 - **Message descriptor, `formatMessage` stand-in, published action, action rule, form state, generated fixture:** see
   [docs/glossary.md](../../../../docs/glossary.md). **react-intl:** the React library for formatjs's message
   formatting, whose shape the stand-in copies.
 - **Binding:** a component property that points into the surface's data model (`{ path }`).
+- **Collapsible panel, landmark, full-height layout, window splitter, reflow (WCAG 1.4.10):** see
+  [docs/glossary.md](../../../../docs/glossary.md). **Docked:** fixed at the bottom of the chat area while the
+  answers above it scroll.
+- **Rail, raised surface, pager, bare field, sticky header, focus ring, tab stop, A2UI answer, text response:** see
+  [docs/glossary.md](../../../../docs/glossary.md). **Bar:** the history panel's top row, holding its toggle and New
+  Chat. **Accent:** the design system's highlight colour (`theme.accent`); a **tint** is a little of it mixed into a
+  background.
+- **Token names (`space.2`, `radius.md`, `font.size.md`, `theme.surface-raised`):** design tokens for a spacing step,
+  a corner radius, a text size and a colour; `2 x radius.md` is twice that radius.
+- **Avatar, caret:** in the host's account menu button, the circle with the person's initials and the small arrow
+  that shows the button opens a menu.
+- **Group (ARIA `group` role):** a named set of related parts that is not a landmark, so it can repeat on a page.
+  **axe, `scrollable-region-focusable`:** axe is the automated accessibility checker; that rule of its fails a
+  scrolling area a keyboard cannot reach.
+- **rem:** a CSS length in multiples of the reader's root font size, so the widths follow their font size.
+  **Ellipsis:** "…" at the end of text cut to fit one line.
+- **UTC:** Coordinated Universal Time, the zone a bare date string such as `2026-11-22` is read in by `new Date`.
 - **Micro-frontend, registry, Cognito (Amazon Cognito):** see [docs/glossary.md](../../../../docs/glossary.md).
   **`401`, `403`, `503`:** HTTP's "not signed in", "not allowed" and "service unavailable" statuses.
 - **Session cookie (`HttpOnly`):** see [docs/glossary.md](../../../../docs/glossary.md).
@@ -256,8 +439,6 @@ docs/competencies.md; decisions:
 - **Ref (React `useRef`):** a value a component keeps between renders without rendering again when it changes.
 - **Stale (answer), Refresh, row selection details, change event, client-side navigation, soft delete:** see
   [docs/glossary.md](../../../../docs/glossary.md).
-- **`Stack`, `Page` (design system):** a vertical column with a gap from a space token, and a centred page container
-  of limited width with padding at its sides; see the [design-system README](../../../design-system/README.md).
   **Design token:** see [docs/glossary.md](../../../../docs/glossary.md).
 - **Base path:** the address the host mounts the app under (`/capstone/chat`); the page's own addresses start with it.
 - **Span, trace, `traceparent` (W3C Trace Context), OAC, Lambda Function URL, CloudFront:** see

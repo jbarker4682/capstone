@@ -38,4 +38,8 @@ cmd_matches '\$\{?!?(BWS_ACCESS_TOKEN|CAPSTONE_[A-Z_]*BWS_TOKEN)' && reason 'exp
 cmd_matches '/proc/[^[:space:]]*/environ' && reason "reading a process's environment (ADR 0089)"
 # It rewrites the Nx block of the agents' rules files, which docs/ai-workflow/nx.md now holds (ADR 0066).
 cmd_matches '(^|[[:space:]/])nx[[:space:]]+configure-ai-agents([[:space:]]|$)' && reason 'nx configure-ai-agents rewrites the agent rules files'
+# dev:up reads the local Bitwarden token inside the tabs it opens (ADR 0089). dev:down does not.
+cmd_matches '(^|[[:space:];&|(])(pnpm[[:space:]]+(run[[:space:]]+)?)?dev:up([[:space:]]|$)' && reason 'dev:up reads the local Bitwarden token (ADR 0089)'
+cmd_matches '(^|[[:space:];&|(])([^[:space:];&|]*/)?scripts/dev-up\.sh([[:space:]]|$)' && reason 'dev:up reads the local Bitwarden token (ADR 0089)'
+cmd_matches '(^|[[:space:];&|(])([^[:space:];&|]*/)?dev-stack(\.js)?([[:space:]]|$)' && reason 'dev-stack is part of dev:up, which reads the local Bitwarden token (ADR 0089)'
 allow

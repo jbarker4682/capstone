@@ -37,3 +37,19 @@ export function WarningIcon() {
 export function ErrorIcon() {
   return <Icon path="M8 1.5a6.5 6.5 0 1 0 0 13a6.5 6.5 0 1 0 0-13M5.75 5.75l4.5 4.5M10.25 5.75l-4.5 4.5" />;
 }
+
+export function TrashIcon() {
+  return <Icon path="M2.5 4h11M6.5 4V2.5h3V4M4 4l.75 9.5h6.5L12 4M6.75 6.5v4.5M9.25 6.5v4.5" />;
+}
+
+export function PlusIcon() {
+  return <Icon path="M8 3v10M3 8h10" />;
+}
+
+export function ChevronLeftIcon() {
+  return <Icon path="M10 4l-4 4 4 4" />;
+}
+
+export function ChevronRightIcon() {
+  return <Icon path="M6 4l4 4-4 4" />;
+}

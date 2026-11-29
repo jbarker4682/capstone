@@ -1,9 +1,24 @@
 # Capstone
 
-A capstone project that demonstrates core competencies in **web UI engineering** and **AI-driven
-development**: a micro-frontend platform (a host that loads independently released apps at runtime),
-an accessible design system, first-class tooling projects, and a spec-driven workflow in which AI
-agents do the implementation under explicit human approval.
+A one-developer project that shows, end to end, how a production-minded platform is designed, built, delivered and
+run, with most of the code written by AI coding agents under explicit human approval. It is organized around twelve
+competencies (system design, frontend, backend and API, data, cloud and CI/CD, reliability, observability, security,
+performance and cost, testing, AI systems, leadership and process); the [competency register](docs/competencies.md)
+lists each item with its status (Built, due for the 2026-12-01 demo, or Later) and its evidence.
+
+The demo runs on AWS at [https://<demo-domain>](https://<demo-domain>): you sign in as one of the
+predefined demo users (sign-in returns you to `/capstone`) and ask an agent chat about that user's expenses; the
+answer comes back as a table, a card or a form, with every figure read from the database by tools the model chooses.
+Which parts are already proven live and which are being finished for 2026-12-01 is the register's status column
+(12-1).
+
+Start here:
+
+- [Executive view by competency](docs/README.md): what is built in each competency and why, linking down.
+- [Walkthrough](docs/walkthrough/README.md): developer setup, using the demo, and a presentation script.
+- [Architecture overview](docs/architecture/README.md): the system and its parts, with the topic docs.
+- [Competency register](docs/competencies.md): every item, its status, and its evidence.
+- [Known limitations and roadmap](docs/limitations-and-roadmap.md): what is not built, and what comes next.
 
 - [Purpose](#purpose)
 - [Architecture](#architecture)
@@ -14,6 +29,7 @@ agents do the implementation under explicit human approval.
 - [AI-assisted workflow](#ai-assisted-workflow)
 - [Getting started](#getting-started)
 - [Status and roadmap](#status-and-roadmap)
+- [Terms](#terms)
 - [License](#license)
 
 ## Purpose
@@ -27,9 +43,34 @@ another, and rolling back is pointing the entry at the previous version.
 and axe checks run in unit, functional, and end-to-end tests.
 - **Tooling as code.** Lint, build, test, design tokens, and deploy are workspace projects with their
 own bins and tests, so every app uses them the same way and upgrades happen in one place.
+- **Pluggable by injection.** Every replaceable part (a model provider, the secret source, a design-system option, a
+  sign-in method) is an interface with injected implementations, chosen by one setting from one registry per layer
+  ([ADR 0081](docs/adr/0081-pluggable-by-injection.md)).
+- **Agent chat on MCP over deterministic operations.** The model chooses read-only data tools, served over MCP by
+  their own service, and a presentation plan; the tools run checked queries, every figure in an answer comes from a
+  tool result, and data is written only when the user submits a form, never by the model
+  ([ADR 0041](docs/adr/0041-mcp-tools-through-an-agent-host.md),
+  [ADR 0078](docs/adr/0078-shape-only-replies-red-team-and-eval-set.md)).
+- **A tenant database with roles and row-level security.** One PostgreSQL database per tenant, one schema per domain,
+  least-privilege logins, RLS limiting each user to their own rows, and an audit trail on every row
+  ([ADR 0036](docs/adr/0036-database-per-tenant.md), [ADR 0038](docs/adr/0038-roles-and-row-level-security.md),
+  [ADR 0034](docs/adr/0034-audit-standard.md)).
+- **An AWS demo environment defined in CDK.** CloudFront and S3 for the web apps, the chat and data services on
+  Lambda in a dual-stack VPC with IPv6 egress only and no NAT gateway, RDS PostgreSQL, Cognito sign-in, secrets read
+  by name from Secrets Manager, under a $50 a month ceiling
+  ([ADR 0062](docs/adr/0062-aws-demo-hosting.md), [ADR 0068](docs/adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md)).
+  Deployed from GitHub Actions through OIDC on every push to `main`: the owner first deployed the current stack (VPC,
+  Cognito, Secrets Manager) from the spec 014 branch on 2026-11-25 (#307), and `deploy.yml` deployed the merge on
+  2026-11-26 (run 45898782669: deploy, seed, release and smoke test passed; the run shows failed only because its
+  shortcut job for already-verified merges crashed on the large diff, so the full checks ran instead).
+- **OpenTelemetry tracing across every hop.** Manual spans in the browser, the chat and data services, each model call
+  and each SQL statement share one trace ID, exported to X-Ray through a same-origin relay with no collector
+  ([ADR 0063](docs/adr/0063-tracing-manual-spans-and-browser-relay.md),
+  [ADR 0079](docs/adr/0079-browser-web-vitals-and-gen-ai-spans.md)); the per-hop spans are built and tested, and the
+  whole browser-to-SQL chain is not yet seen on AWS (12-1).
 - **AI-driven development, with guardrails.** Features are specified with Spec Kit, implemented by AI
-agents (Claude Code, Cursor) under an operating contract (`AGENTS.md`), and delivered as one GitHub
-issue, branch, and squash-merged pull request per phase.
+agents (Claude Code, and Gemini in Antigravity) under an operating contract (`AGENTS.md`), and delivered as one GitHub
+issue and commit per phase, and one branch and squash-merged pull request per spec.
 
 ## Architecture
 
@@ -72,6 +113,26 @@ flowchart LR
 Details: [docs/architecture/micro-frontends.md](docs/architecture/micro-frontends.md).
 Why it is built this way: the [architecture decision records](docs/adr/README.md).
 
+### Behind the web front end
+
+- **Sign-in.** When the registry names Cognito as the sign-in option, the host checks the session first and loads no
+  micro-frontend until the user signs in through Cognito's Managed Login
+  ([demo-sign-in.md](docs/architecture/demo-sign-in.md)).
+- **Chat.** The chat micro-frontend (`chat-app`, its page `chat-page`) talks only to the chat service
+  (`platform-chat-app`), on the same origin under `/api/chat`. For each question the service runs the agent loop on
+  the chosen model provider, calls the data service (`platform-data-mcp-app`) over MCP with a signed internal
+  context, streams the answer as A2UI messages over SSE, and records the turn in the tenant database
+  ([agent-chat.md](docs/architecture/agent-chat.md)).
+- **Data.** The data service reads PostgreSQL through a read-only login; the migration job
+  (`platform-db-migrate-app`) installs, migrates and seeds each tenant database; every row carries who wrote it and
+  the request's trace ([audit-standard.md](docs/architecture/audit-standard.md)).
+- **Secrets.** Every service reads its secrets by name through one injected secret source: Bitwarden locally, AWS
+  Secrets Manager on AWS, generated in memory in tests ([secrets.md](docs/architecture/secrets.md)).
+
+The whole system and the outside services around it: [architecture overview](docs/architecture/README.md). Its
+deployable parts (C4 container level), kept current with every change:
+[the register's architecture overview](docs/competencies.md#architecture-overview-c4-container-level-draft).
+
 ## Repository layout
 
 ```text
@@ -80,24 +141,40 @@ apps/web/ui/<name>/e2e     its end-to-end tests and test micro-frontends (<name>
 apps/platform/<name>/app   Node service (platform-<name>-app), optional e2e beside it
 libs/web/pages/<name>      a web app's page (<name>-page): the screen and its feature folders
 libs/<family>/<group>/<name>  libraries by family (web, platform, runtime-agnostic), group (scope), and layer
-libs/*                     earlier libraries (design system, federation contract, model client), moving in #13
-packages/<name>            publishable MIT packages (@jrb-capstone/<name>), built into their own dist/
-tools/*                    tooling projects (lint, build, test, design tokens, deploy, review, generators)
+libs/design-system, libs/federation/core   earlier libraries outside that layout, moving in the cleanup spec (#13)
+packages/<name>            publishable MIT packages (@jrb-capstone/<name>), built into their own dist/; none yet
+tools/*                    tooling projects (lint, build, test, design tokens, schema, deploy, infra, review,
+                           secrets, login, observability, generators)
+docs/                      the executive view, walkthrough, architecture, ADRs, competency register, glossary
 specs/NNN-*                Spec Kit specifications, plans, tasks, and research per feature
 .specify/                  Spec Kit templates, scripts, and the project constitution
+.agents/                   the hooks both agents run, plan files, agent exchanges, Antigravity settings
 .claude/, .cursor/         agent skills, commands, and rules
 ```
 
 | Project | Path | Role |
 |---|---|---|
 | `host-app` | `apps/web/ui/host/app` | the site shell at `/capstone` ([README](apps/web/ui/host/app/README.md)) |
-| `host-e2e` | `apps/web/ui/host/e2e` | host behavior end to end, with its own test micro-frontends |
+| `host-e2e` | `apps/web/ui/host/e2e` | host behavior end to end, with its own test micro-frontends, and the post-deploy smoke test ([README](apps/web/ui/host/e2e/README.md)) |
+| `chat-app` | `apps/web/ui/chat/app` | the chat micro-frontend ([README](apps/web/ui/chat/app/README.md)) |
+| `chat-page` | `libs/web/pages/chat` | the chat screen: renders A2UI answers through its catalog ([README](libs/web/pages/chat/README.md)) |
+| `chat-e2e` | `apps/web/ui/chat/e2e` | the chat journeys through the host, on the built services and a fresh database ([README](apps/web/ui/chat/e2e/README.md)) |
 | `design-system-sample-app` | `apps/web/ui/design-system-sample/app` | a micro-frontend built from the design system |
 | `design-system` | `libs/design-system` | accessible components ([README](libs/design-system/README.md)) |
 | `federation-core` | `libs/federation/core` | host/micro-frontend contract, registry, routing, overrides ([README](libs/federation/core/README.md)) |
+| `platform-chat-app` | `apps/platform/chat/app` | the chat service: sign-in, the agent loop, streamed answers, forms, history ([README](apps/platform/chat/app/README.md)) |
+| `platform-data-mcp-app` | `apps/platform/data-mcp/app` | the MCP data service: read-only data tools ([README](apps/platform/data-mcp/app/README.md)) |
+| `platform-db-migrate-app` | `apps/platform/db-migrate/app` | the migration job: install, migrate, seed and reset a tenant ([README](apps/platform/db-migrate/app/README.md)) |
+| `platform-audit-app` | `apps/platform/audit/app` | the audit export ([README](apps/platform/audit/app/README.md)) |
+| `platform-*-e2e` | `apps/platform/<name>/e2e` | each service's build output tested from outside ([chat](apps/platform/chat/e2e/README.md), [data-mcp](apps/platform/data-mcp/e2e/README.md), [db-migrate](apps/platform/db-migrate/e2e/README.md)) |
+| `platform-shared-iam-data`, `-fin-data`, `-chat-data` | `libs/platform/shared/*-data` | one data domain each: its schema, migrations and queries ([iam](libs/platform/shared/iam-data/README.md), [fin](libs/platform/shared/fin-data/README.md), [chat](libs/platform/shared/chat-data/README.md)) |
+| `platform-shared-postgres` | `libs/platform/shared/postgres` | the database pool, tenant bootstrap, platform roles ([README](libs/platform/shared/postgres/README.md)) |
 | `platform-shared-ai` | `libs/platform/shared/ai` | picks the AI provider, then its model, from settings ([README](libs/platform/shared/ai/README.md)) |
 | `platform-shared-ai-providers` | `libs/platform/shared/ai-providers` | the provider adapters (Ollama, Bedrock, the Claude API) and their registry ([README](libs/platform/shared/ai-providers/README.md)) |
-| `platform-shared-logging` | `libs/platform/shared/logging` | JSON-line logging with request IDs for platform code ([README](libs/platform/shared/logging/README.md)) |
+| `platform-shared-secrets`, `-parameters` | `libs/platform/shared/{secrets,parameters}` | the secret source and the live-settings source, each with its options ([secrets](libs/platform/shared/secrets/README.md), [parameters](libs/platform/shared/parameters/README.md)) |
+| `platform-shared-logging`, `-tracing`, `-telemetry` | `libs/platform/shared/{logging,tracing,telemetry}` | JSON-line logging with request and trace IDs, OpenTelemetry spans, and the X-Ray exporter ([logging](libs/platform/shared/logging/README.md), [tracing](libs/platform/shared/tracing/README.md), [telemetry](libs/platform/shared/telemetry/README.md)) |
+| `web-shared-telemetry` | `libs/web/shared/telemetry` | browser spans and Web Vitals, sent through the chat service's relay ([README](libs/web/shared/telemetry/README.md)) |
+| `runtime-agnostic-*` | `libs/runtime-agnostic/*/*` | contracts and settings shared by browser and server: chat, data, model, secret and telemetry contracts, the model modules, the settings reader ([chat contracts](libs/runtime-agnostic/chat/contracts/README.md), [data contracts](libs/runtime-agnostic/shared/data-contracts/README.md)) |
 | `tools-*` | `tools/*` | see [Tooling projects](#tooling-projects) |
 
 The live list is always `pnpm nx show projects`. New projects come from the generators
@@ -155,37 +232,89 @@ The design system builds on React Aria for behavior, keyboard support, and ARIA 
 components only from design tokens. `tools-design-tokens` uses Terrazzo to turn DTCG token files into
 a typed TypeScript module with light and dark themes. Styles are added when components render, scoped
 to their container, and removed on unmount, so two micro-frontends never affect each other's styles.
+Two design-system options (ours and one from a Figma Community template) are chosen at run time from the host's
+header, and the build fails on any contrast pair below WCAG 2.2 AA
+([ADR 0092](docs/adr/0092-design-system-options-chosen-at-run-time.md)).
 
-### ESLint 10 and jsx-a11y
+### ESLint 10, jsx-a11y and knip
 
 One flat config in `tools-lint` (with `typescript-eslint` and `eslint-plugin-jsx-a11y`) used by every
 project through the tool's `eslint` bin. It also enforces the module boundaries (tags, a rule table through
-`@nx/enforce-module-boundaries`, and file cycles with `import-x/no-cycle`). Zero warnings is part of the
-definition of done.
+`@nx/enforce-module-boundaries`, and file cycles with `import-x/no-cycle`) and complexity limits; type-aware rules run
+inside each project's `typecheck` (`eslint-typed`). knip finds unused files, exports and dependencies across the
+workspace on every CI run ([ADR 0080](docs/adr/0080-code-analysis-next-to-greptile.md)). Zero warnings is part of
+the definition of done.
 
-### Vitest 5
+### Vitest 5 and Testcontainers
 
 `tools-test-isolated` provides Vitest for **unit** tests (Node, or jsdom by opt-in; `*.unit.ts` in a `tests/` folder next to the code) and
-**functional** tests (Vitest browser mode in real Chromium via Playwright, under `tests/functional`).
+**functional** tests (Vitest browser mode in real Chromium via Playwright, under `tests/functional`). Tests that need
+a database start a real PostgreSQL in Docker through Testcontainers
+([ADR 0033](docs/adr/0033-test-database-testcontainers.md)). Every run writes LCOV coverage for SonarQube Cloud.
 
-### Playwright and axe-core
+### Playwright, axe-core and Lighthouse CI
 
 `tools-test-e2e` provides Playwright for **end-to-end** tests against built, deployed output, plus
 `checkA11y` (axe-core) and re-exported Playwright types. One axe-core version serves all three test
-levels.
+levels. It also starts a throwaway PostgreSQL for a suite (`with-postgres`), a scripted stand-in for the model
+(`fake-ollama`), and Lighthouse CI's lab gate on the host and chat pages (`e2e-lhci`).
 
 ### Zod
 
-Validates untrusted data at boundaries: the registry document in `federation-core`, and the model's
-presentation plan in `platform-chat-app`.
+Validates untrusted data at boundaries: the registry document in `federation-core`, the contracts the browser and the
+services share (`runtime-agnostic-*`), and the model's presentation plan in `platform-chat-app`.
+
+### PostgreSQL 17, pg and Drizzle
+
+PostgreSQL is the platform database ([ADR 0031](docs/adr/0031-postgresql.md)): one database per tenant, one schema
+per domain (`iam`, `fin`, `chat`, plus `sys`), roles and row-level security. Each domain's schema is one TypeScript
+module written with Drizzle ORM's schema builder; `tools-schema` runs drizzle-kit to generate forward-only SQL
+migrations from it, and the migration job applies them ([ADR 0035](docs/adr/0035-schema-as-code.md)). Queries run
+through `pg` behind `platform-shared-postgres`, which accepts only query objects built from the schema, never raw SQL
+text.
 
 ### AI providers and MCP
 
 The chat service calls one `ModelClient` interface. `platform-shared-ai` picks the provider
 (`AI_PROVIDER`), then one of the models that provider lists (`AI_MODEL`), from the registry in
-`platform-shared-ai-providers`: Ollama locally and in the e2e suites, Amazon Bedrock, and the Claude
-API, the demo's provider while Bedrock's quotas are zero ([ADR 0088](docs/adr/0088-ai-library-providers-and-models.md)).
-No app calls a model provider directly. The chat service reaches its data through the MCP SDK.
+`platform-shared-ai-providers`: Ollama locally (the e2e suites use its scripted stand-in), Amazon Bedrock (through
+the AWS SDK's Converse API), and the Claude API (through `@anthropic-ai/sdk`), the demo's provider while Bedrock's
+quotas are zero ([ADR 0088](docs/adr/0088-ai-library-providers-and-models.md)). No app calls a model provider
+directly. The chat service reaches its data through the MCP SDK (`@modelcontextprotocol/sdk`): its MCP client calls
+the data service's MCP server over Streamable HTTP, each request signed with an HMAC internal context
+([ADR 0077](docs/adr/0077-signed-internal-context-between-services.md)). Answers stream to the page as A2UI messages
+over server-sent events ([ADR 0075](docs/adr/0075-chat-turns-stream-as-server-sent-events.md)).
+
+### AWS CDK and the AWS services
+
+`tools-infra` defines the demo environment as AWS CDK stacks in TypeScript (`aws-cdk-lib` 2), checked by unit tests on
+the synthesized template with no AWS access ([ADR 0062](docs/adr/0062-aws-demo-hosting.md)). The stack uses
+CloudFront and S3 (web apps and registry), Lambda (the chat, data and migration services), RDS PostgreSQL 17, Amazon
+Cognito (sign-in, [ADR 0091](docs/adr/0091-demo-domain-and-cognito-sign-in.md)), AWS Secrets Manager (secrets,
+[ADR 0089](docs/adr/0089-secrets-off-the-file-system.md)), SSM Parameter Store (live settings such as the daily
+model-call cap, [ADR 0094](docs/adr/0094-live-settings-through-a-parameter-source.md)), X-Ray and CloudWatch
+(traces and logs), and AWS Budgets (the cost alarm). The chat service checks Cognito's tokens with `aws-jwt-verify`.
+
+### OpenTelemetry
+
+Manual spans through the OpenTelemetry API and trace SDK (`platform-shared-tracing`), with no auto-instrumentation and
+no collector: a SigV4-signed OTLP exporter sends them to X-Ray (`platform-shared-telemetry`), and the browser's
+spans and Web Vitals (`web-vitals`) go through the chat service's same-origin relay
+([ADR 0063](docs/adr/0063-tracing-manual-spans-and-browser-relay.md)). Every log line carries the trace ID.
+
+### GitHub Actions, SonarQube Cloud, Greptile and gitleaks
+
+`ci.yml` runs the affected checks, the end-to-end suites and SonarQube Cloud's analysis, and reports one required
+`verify` status; `deploy.yml` deploys the CDK stacks and the web apps on every push to `main` through a short-lived
+GitHub OIDC role, then runs a smoke test against the live site
+([ADR 0065](docs/adr/0065-github-actions-ci-and-cd.md), [ADR 0084](docs/adr/0084-split-ci-sonar-gate-and-verified-merges.md)).
+Greptile reviews each pull request; gitleaks scans the staged changes for secrets before each commit, and `ci.yml`
+scans the branch's commits again.
+
+### Bitwarden Secrets Manager
+
+Each developer's local secrets and the review tools' API keys are in their own Bitwarden projects, reached through
+`bws` and never written to a file ([developer setup](docs/walkthrough/developer-setup.md#3-developer-credentials-bitwarden)).
 
 ## Tooling projects
 
@@ -195,15 +324,19 @@ in an application's runtime output.
 
 | Tool | Bin(s) | Docs |
 |---|---|---|
-| `tools-lint` | `eslint` | [docs/tooling](docs/tooling/README.md#tools-lint) |
+| `tools-lint` | `eslint`, `eslint-typed`; the `knip` target | [docs/tooling](docs/tooling/README.md#tools-lint) |
 | `tools-build` | `build web`, `build node`, `build package`, `check-package` | [README](tools/build/README.md) |
 | `tools-design-tokens` | `design-tokens` | [README](tools/design-tokens/README.md) |
-| `tools-deploy` | `publish`, `release`, `serve-cdn`, `publish-package` | [README](tools/deploy/README.md) |
+| `tools-schema` | `schema sync`, `schema add-sql` (a domain's migrations from its schema) | [README](tools/schema/README.md) |
+| `tools-deploy` | `publish`, `release`, `publish-s3`, `release-s3`, `serve-cdn`, `publish-package` | [README](tools/deploy/README.md) |
 | `tools-test-common` | (shared browser and axe helpers) | [docs/tooling](docs/tooling/README.md#tools-test-common) |
 | `tools-test-isolated` | `vitest` | [docs/tooling](docs/tooling/README.md#tools-test-isolated) |
-| `tools-test-e2e` | `playwright`, `serve-static`, `e2e-fixtures`, `e2e-deploy` | [docs/tooling](docs/tooling/README.md#tools-test-e2e) |
+| `tools-test-e2e` | `playwright`, `serve-static`, `e2e-fixtures`, `e2e-deploy`, `e2e-lhci`, `with-postgres`, `fake-ollama` | [docs/tooling](docs/tooling/README.md#tools-test-e2e) |
+| `tools-observability` | (test helpers: span capture, in-memory exporter, log-line capture) | [README](tools/observability/README.md) |
+| `tools-infra` | the AWS CDK app; `aws-check`, `invoke-migrate`, `provision-demo-users`, `verify-guardrails`, `ci-base`, `verified-pr`, `stack-policy`; tests for the pre-commit hook and the workflows | [README](tools/infra/README.md) |
 | `tools-review` | `review` (plan critique and PR review checks) | [README](tools/review/README.md) |
 | `tools-secrets` | `seed-local-secrets` (tooling keys read from Bitwarden; the local project seeded once) | [README](tools/secrets/README.md) |
+| `tools-login` | `login-check` (each account a command needs is signed in, before it runs) | [README](tools/login/README.md) |
 | `tools-workspace-generators` | Nx generators `create-web-app`, `create-platform-app`, `create-library`, `create-package`, `create-tooling-project` | [README](tools/workspace/generators/README.md) |
 
 Overview: [docs/tooling/README.md](docs/tooling/README.md).
@@ -220,6 +353,12 @@ New behavior ships with tests and bug fixes with a regression test. End-to-end s
 CI shape **build → deploy → test**: Nx builds the apps, a deploy step publishes them to a test CDN,
 and Playwright only serves and tests. Reports go to `dist/reports/{projectRoot}/{unit|functional|e2e}/`.
 
+Tests that touch data run on a real PostgreSQL (Testcontainers, `with-postgres`). Agent turns run against a scripted
+model (`fake-ollama`); a recorded eval set checks each turn's tools, plan and figures, and red-team suites attack both
+services with a compromised model, injected text and forged calls
+([ADR 0078](docs/adr/0078-shape-only-replies-red-team-and-eval-set.md)). Tests of the shared, domain-free layers run
+on data generated from each contract's own schema.
+
 Details: [docs/testing/strategy.md](docs/testing/strategy.md).
 
 ## AI-assisted workflow
@@ -233,12 +372,23 @@ flowchart LR
 
 - **Spec Kit** turns a feature description into `spec.md`, `plan.md`, `research.md`, contracts, and a
 phased `tasks.md` under `specs/NNN-*`, checked against the project constitution
-(`.specify/memory/constitution.md`).
+(`.specify/memory/constitution.md`). Gemini (in Antigravity) writes each spec; Claude Code plans and implements its
+phases ([ADR 0060](docs/adr/0060-one-spec-workflow.md)).
 - `AGENTS.md` is the operating contract for every agent (Claude Code reads it through `CLAUDE.md`):
 no edits without an approved plan, stop on any failing target, a fixed definition of done, and
-hard limits (no history rewrites, no secrets, no new dependencies without approval).
-- **Milestone workflow**: one GitHub issue per spec phase in the spec's milestone, one branch and one
-squash-merged pull request per issue; every change to tracked files is tied to an issue.
+hard limits (no history rewrites, no secrets, no new dependencies without approval). The owner approves a plan file
+with an `approve <code>` line, and a hook refuses any edit or commit the approval does not cover
+([ADR 0072](docs/adr/0072-owner-approval-records.md)).
+- **Reviews across models**: Grok, Gemini and a blind Claude critique each spec before its phases start; Gemini reviews
+each phase plan through an exchange of watched turn files; Greptile reviews each pull request, and SonarQube Cloud's
+quality gate is part of the required status ([ADR 0022](docs/adr/0022-cross-family-ai-review.md),
+[ADR 0059](docs/adr/0059-agent-exchange-through-watched-files.md)).
+- **Hooks**: both agents run the same guard scripts from `.agents/hooks/` (deny list, open gates, approvals, the login
+check, hand-offs), tracked in git and tested in both agents' formats
+([ADR 0058](docs/adr/0058-repo-agent-settings-tracked.md)).
+- **Milestone workflow**: one GitHub issue and one commit per spec phase in the spec's milestone, one branch and one
+squash-merged pull request per spec, and one issue branch and pull request for any other change; every change to
+tracked files is tied to an issue.
 - **Context tools**: the Nx MCP server for project-level questions and graphify (a knowledge graph of
 the code) for code-level questions.
 
@@ -246,197 +396,95 @@ Details: [docs/ai-workflow/README.md](docs/ai-workflow/README.md).
 
 ## Getting started
 
-Requirements: Node 22.23.4 or later, pnpm (version pinned in `package.json`), Docker (functional and e2e tests),
-gitleaks v8.30.1 on the PATH (the pre-commit hook refuses every commit without it;
-[install](https://github.com/gitleaks/gitleaks#installing)), and `jq` (the agent hooks,
-[ADR 0058](docs/adr/0058-repo-agent-settings-tracked.md)). `pnpm install` turns on the pre-commit hook in `.githooks/`
-(secret scan, then generated schema files up to date and staged); if it was skipped, run `pnpm run prepare`.
+Prerequisites: Node 22.23.4 or later, pnpm 12.10.1 (pinned in `package.json`), Docker, gitleaks 8.30.1 and `jq`; the
+full list, with what each is for: [developer setup](docs/walkthrough/developer-setup.md#1-prerequisites).
 
 ```bash
-pnpm install
+pnpm install                                            # also turns on the pre-commit hook in .githooks/
 pnpm nx run tools-test-common:install-browsers          # Chromium for functional and e2e tests
 
-pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional
-pnpm nx run host-e2e:e2e                                # builds, deploys to a test CDN, tests
+pnpm nx affected -t schema-sync lint typecheck typecheck-unit unit typecheck-functional functional --skip-nx-cache
 ```
 
+The checks need no secrets: the tests generate theirs in memory. Credentials, the local database and services, the
+end-to-end suites, the AI workflow and AWS access: [docs/walkthrough/developer-setup.md](docs/walkthrough/developer-setup.md).
 Run the site locally: see [host-app's README](apps/web/ui/host/app/README.md#run-locally).
 
 ### Developer credentials (Bitwarden)
 
-No secret is in the repository or in a file it reads ([ADR 0089](docs/adr/0089-secrets-off-the-file-system.md)).
-Each developer keeps their own secrets in Bitwarden Secrets Manager and the two Bitwarden access tokens in the OS
-keychain. The tests need none of this: they generate their secrets in memory. Every credential a developer holds, and
-where it lives: [docs/tooling/developer-credentials.md](docs/tooling/developer-credentials.md).
-
-1. **Install `bws` 2.1.0**, Bitwarden's Secrets Manager CLI, the version this repo declares (`BWS_VERSION` in
-   `tools/secrets/src/bws.ts`). On Linux and macOS:
-   `curl -fsSL https://bws.bitwarden.com/install | BWS_VERSION=2.1.0 sh`. The script downloads that release and
-   checks its SHA-256 sum ([1]). On Windows, unzip the `bws-v2.1.0` release for your machine from the sdk-sm releases
-   page ([10]) onto your `PATH`. The login check fails when `bws --version` is another version. A bump changes
-   `BWS_VERSION` and this line in one commit.
-2. **Turn off its state files.** `bws` otherwise keeps a session file under `~/.config/bws/state`. In
-   `~/.config/bws/config` (TOML ([2])), set `state_opt_out` to `"true"` or `"1"` ([1]) in the profile you use. bws
-   2.1.0 reads it only as a quoted string, and refuses a bare `true` ("invalid type: boolean, expected a string").
-   Once a profile exists, bws 2.1.0 also takes its server from it ([11]), and refuses a profile without one
-   ("Profile has no `server_base` or `server_identity`"). So name the server too. These are the US cloud addresses,
-   the ones bws uses when there is no config; on the EU cloud use `bitwarden.eu` in both:
-
-   ```toml
-   [profiles.default]
-   server_api = "https://api.bitwarden.com"
-   server_identity = "https://identity.bitwarden.com"
-   state_opt_out = "true"
-   ```
-
-   The login check passes without it, but adds a warning.
-3. **Create the projects and tokens** in your own Bitwarden organization, in Secrets Manager:
-   - project `capstone-tooling`, holding `XAI_API_KEY` and `GEMINI_API_KEY` (the review seats' keys);
-   - project `capstone-local`, which `seed-local-secrets` fills (step 6), plus `ANTHROPIC_API_KEY` (step 7);
-   - one machine account with "Can read" on `capstone-tooling` and one with "Can read" on `capstone-local` ([3]),
-     and an access token for each. Note each project's id; ids are not secrets.
-4. **Store the two tokens in the OS keychain**, under service `capstone` and the variable's name as the account. Each
-   store command asks for the token, so it never goes on a command line.
-
-   Linux, WSL included (`secret-tool` from libsecret ([4])). It needs a running Secret Service, such as
-   gnome-keyring. Where WSL runs systemd (`[boot] systemd=true` in `/etc/wsl.conf`), every terminal shares one user
-   session bus and gnome-keyring starts on demand, so unlock it once per WSL start with
-   `gnome-keyring-daemon --unlock`, which reads the keyring password from stdin ([5]); type the password, never
-   store it. Without systemd or a desktop session, run each shell under `dbus-run-session -- bash` and unlock there.
-
-   ```bash
-   secret-tool store --label='capstone CAPSTONE_TOOLING_BWS_TOKEN' service capstone account CAPSTONE_TOOLING_BWS_TOKEN
-   secret-tool store --label='capstone CAPSTONE_LOCAL_BWS_TOKEN' service capstone account CAPSTONE_LOCAL_BWS_TOKEN
-   # each session
-   export CAPSTONE_TOOLING_BWS_TOKEN="$(secret-tool lookup service capstone account CAPSTONE_TOOLING_BWS_TOKEN)"
-   ```
-
-   macOS Keychain (`security` ([6]); `-w` last makes it prompt; add `-U` to replace an existing item):
-
-   ```bash
-   security add-generic-password -a CAPSTONE_TOOLING_BWS_TOKEN -s capstone -w
-   security add-generic-password -a CAPSTONE_LOCAL_BWS_TOKEN -s capstone -w
-   # each session
-   export CAPSTONE_TOOLING_BWS_TOKEN="$(security find-generic-password -a CAPSTONE_TOOLING_BWS_TOKEN -s capstone -w)"
-   ```
-
-   Windows Credential Manager, through the Credential Locker (`PasswordVault` ([7])). With a Microsoft account the
-   Credential Locker roams its entries to your other devices ([9]). This needs Windows PowerShell 5.1: PowerShell 7
-   runs on .NET, which no longer loads Windows Runtime types this way ([8]).
-
-   ```powershell
-   $null = [Windows.Security.Credentials.PasswordVault,Windows.Security.Credentials,ContentType=WindowsRuntime]
-   $vault = New-Object Windows.Security.Credentials.PasswordVault
-   $token = Read-Host -AsSecureString 'Token'
-   $vault.Add((New-Object Windows.Security.Credentials.PasswordCredential('capstone', 'CAPSTONE_TOOLING_BWS_TOKEN', [System.Net.NetworkCredential]::new('', $token).Password)))
-   # each session
-   $credential = $vault.Retrieve('capstone', 'CAPSTONE_TOOLING_BWS_TOKEN'); $credential.RetrievePassword()
-   $env:CAPSTONE_TOOLING_BWS_TOKEN = $credential.Password
-   ```
-
-   Do the same for `CAPSTONE_LOCAL_BWS_TOKEN`. Never put a token in a shell profile or any other file.
-5. **Export per session.**
-   - In a terminal where an agent works: the tooling token and both project ids
-     (`CAPSTONE_TOOLING_BWS_TOKEN`, `CAPSTONE_TOOLING_BWS_PROJECT_ID`, `CAPSTONE_LOCAL_BWS_PROJECT_ID`). The review
-     tool and the login check read the tooling project with `bws` inside their own process
-     ([tools-secrets](tools/secrets/README.md)).
-   - The local token is never exported. Start local services and `db-*` targets in your own terminals through a
-     function in `~/.bashrc` that reads it from the keychain for the one `bws run` process:
-
-     ```bash
-     capstone_run() {
-       BWS_ACCESS_TOKEN="$(secret-tool lookup service capstone account CAPSTONE_LOCAL_BWS_TOKEN)" \
-         bws run --project-id "$CAPSTONE_LOCAL_BWS_PROJECT_ID" -- "$@"
-     }
-     capstone_run pnpm nx run platform-db-migrate-app:db-quickstart
-     ```
-
-     Agents' hooks deny `secret-tool`, `security find-*-password`, `PasswordVault` and `capstone_run`, as they deny
-     `bws` (ADR 0089, #302).
-
-6. **Seed the local project once**, in your own terminal (an agent never runs it):
-
-   ```bash
-   node tools/secrets/bin/seed-local-secrets.js            # uses CAPSTONE_LOCAL_SEED_BWS_TOKEN
-   node tools/secrets/bin/seed-local-secrets.js --token-env <NAME>
-   ```
-
-   It creates each missing local database password and the local context key with a random value, never changes one
-   that exists, and prints key names only. Creating secrets needs "Can read, write" ([3]), so seed with a separate
-   machine account: give it "Can read, write" on `capstone-local` only, give its access token an expiry date, read the
-   token into `CAPSTONE_LOCAL_SEED_BWS_TOKEN` in that one terminal (`read -rs CAPSTONE_LOCAL_SEED_BWS_TOKEN && export
-   CAPSTONE_LOCAL_SEED_BWS_TOKEN`), run the command, then delete that machine account. It is never stored in the
-   keychain. The local token the services use keeps only "Can read" (owner, 2026-11-24).
-7. **Type the Claude API key** as `ANTHROPIC_API_KEY` into `capstone-local` in the Bitwarden web app. The seed command
-   reports it as missing until then.
-
-Sources:
-
-[1]: https://bitwarden.com/help/secrets-manager-cli.md
-[2]: https://github.com/bitwarden/sdk-sm/blob/bws-v2.1.0/crates/bws/src/config.rs
-[3]: https://bitwarden.com/help/machine-accounts.md
-[4]: https://manpages.debian.org/testing/libsecret-tools/secret-tool.1.en.html
-[5]: https://manpages.debian.org/testing/gnome-keyring/gnome-keyring-daemon.1.en.html
-[6]: https://github.com/apple-oss-distributions/Security/blob/main/SecurityTool/macOS/security.1
-[7]: https://learn.microsoft.com/en-us/uwp/api/windows.security.credentials.passwordvault
-[8]: https://learn.microsoft.com/en-us/dotnet/core/compatibility/interop/5.0/built-in-support-for-winrt-removed
-[9]: https://learn.microsoft.com/en-us/windows/apps/develop/security/credential-locker
-[10]: https://github.com/bitwarden/sdk-sm/releases/tag/bws-v2.1.0
-[11]: https://github.com/bitwarden/sdk-sm/blob/bws-v2.1.0/crates/bws/src/main.rs
-
-- [1] Bitwarden, Secrets Manager CLI: install, `config`, `state_opt_out`, `run --project-id`.
-- [2] Bitwarden's `bws` source at the 2.1.0 tag, the config module: the file is TOML, with `[profiles.<name>]`
-  sections, and `state_opt_out` is a string.
-- [3] Bitwarden, machine accounts: "Can read" and "Can read, write".
-- [4] `secret-tool(1)` (libsecret): `store` prompts for the secret, `lookup` prints it.
-- [5] `gnome-keyring-daemon(1)`: `--unlock` reads the password from stdin.
-- [6] `security(1)` (Apple): `add-generic-password`, `find-generic-password -w`.
-- [7] Microsoft Learn, `PasswordVault`, `PasswordCredential` and `RetrievePassword`.
-- [8] Microsoft Learn, ".NET 5: built-in support for WinRT is removed".
-- [9] Microsoft Learn, Credential Locker for Windows apps: roaming with the Microsoft account.
-- [10] Bitwarden, the `bws` 2.1.0 release: the binaries for each platform and their SHA-256 sums.
-- [11] Bitwarden's `bws` 2.1.0 source, `main.rs`: with a profile, the client's API and identity URLs come from it
-  (`server_api`, `server_identity` or `server_base`).
+Moved to the developer setup:
+[Developer credentials (Bitwarden)](docs/walkthrough/developer-setup.md#3-developer-credentials-bitwarden). Every
+credential a developer holds, and where it lives: [docs/tooling/developer-credentials.md](docs/tooling/developer-credentials.md).
 
 ## Status and roadmap
 
-| Spec | Delivered |
-|---|---|
-| 001 | `tools-workspace-generators`: scaffold a tooling project |
-| 002 – 004 | `tools-test-isolated` (unit, functional) and `tools-test-e2e` |
-| 005 | `tools-build`: web micro-frontends and Node processes |
-| 006 | `design-system` and `tools-design-tokens` |
-| 007 | `host-app`, `federation-core`, `tools-deploy`: host and registry |
-| 008 | `tools-review`: cross-family AI review of plans (Grok and Gemini, through their APIs) and pull requests (Greptile) |
-| 009 (in progress) | generators for web apps, platform apps, libraries, and packages; module boundaries; package build, checks, and dry-run release |
+| Spec | Title | Delivered | Merged in |
+|---|---|---|---|
+| 001 | Tooling project generator | `tools-workspace-generators`: scaffold a tooling project | direct commits, before pull requests |
+| 002 | Finish tools-test-unit | `tools-test-isolated` (unit) | direct commits |
+| 003 | Isolated test tooling (unit + functional) | `tools-test-isolated` (unit, functional) | direct commits |
+| 004 | Finish tools-test-e2e | `tools-test-e2e` | direct commits |
+| 005 | Finish tools-build | `tools-build`: web micro-frontends and Node processes | direct commits |
+| 006 | Design system library | `design-system` and `tools-design-tokens` | direct commits |
+| 007 | Host and registry | `host-app`, `federation-core`, `tools-deploy`: host and registry | phases 1-2 direct; [#22](https://github.com/jbarker4682/capstone/pull/22), [#25](https://github.com/jbarker4682/capstone/pull/25) to [#29](https://github.com/jbarker4682/capstone/pull/29) |
+| 008 | AI review agents | `tools-review`: cross-family AI review of plans (Grok and Gemini, through their APIs) and pull requests (Greptile) | [#43](https://github.com/jbarker4682/capstone/pull/43) |
+| 009 | Workspace generators for apps, libs, and packages | generators for web apps, platform apps, libraries, and packages; module boundaries; package build, checks, and dry-run release | [#72](https://github.com/jbarker4682/capstone/pull/72) |
+| 010 | PostgreSQL data platform | `platform-shared-postgres` (pool, queries, transactions, migrations), tested on a real PostgreSQL through Testcontainers | [#82](https://github.com/jbarker4682/capstone/pull/82) |
+| 011 | Data foundations for the agent | one database per tenant with least-privilege logins and the migration job, schema as code (`tools-schema`), row-level security and change history, metadata-driven data access, the audit export | [#149](https://github.com/jbarker4682/capstone/pull/149) |
+| 012 | Agent chat on MCP | the chat service and its agent loop, the MCP data service, A2UI answers over SSE, forms, history, the eval set and red-team suites | [#250](https://github.com/jbarker4682/capstone/pull/250) |
+| 013 | GitHub Actions CI and AWS demo deployment | the CI gate, the CDK stacks, deploys through OIDC, tracing to X-Ray, the cost ceiling | [#181](https://github.com/jbarker4682/capstone/pull/181) |
+| 014 | Demo login with persona users | Cognito sign-in as three persona users, the one AI library with the Claude API, secrets off the file system, design-system options | [#321](https://github.com/jbarker4682/capstone/pull/321) |
+| Batch 0 | Demo blockers ([#262](https://github.com/jbarker4682/capstone/issues/262)), in progress | demo hardening, with the daily model-call cap and the on-demand data reset ([#164](https://github.com/jbarker4682/capstone/issues/164)), done; docs by competency ([#111](https://github.com/jbarker4682/capstone/issues/111)), in progress | on its branch |
 
-Next (GitHub `Backlog` milestone): registry discovery without hand-written registry files
-([#9](../../issues/9)), the agent chat app and feature libraries ([#10](../../issues/10)), Storybook
-([#11](../../issues/11)), GitHub Actions CI ([#18](../../issues/18)), and a cleanup spec
-([#13](../../issues/13)) with a documentation pass ([#14](../../issues/14)).
+What is not built, and what comes next: [docs/limitations-and-roadmap.md](docs/limitations-and-roadmap.md).
 
 ## Terms
 
-- **gitleaks:** a scanner that finds secrets (keys, tokens, passwords) in files and git history.
-- **Pre-commit hook:** a script git runs before each commit; a non-zero exit stops the commit.
+- **Competency, competency register, executive view, C4 model, ADR, Nx, affected, pnpm, catalog (pnpm), Module
+  Federation, micro-frontend, host app, registry (`registry.json`), design token, Terrazzo, design-system option,
+  contrast pair, DTCG, ESLint, knip, type-aware rules, LCOV, code coverage, Testcontainers, Lighthouse CI, E2e test,
+  fake-ollama, eval set, red-team suite, A2UI, SSE, MCP, Streamable HTTP, signed internal context, HMAC, agent loop,
+  `ModelClient`, AI library, provider adapter, Claude API, Amazon Bedrock, Converse API, Ollama, RLS, tenant, persona,
+  migration, migration job, schema-sync, CDK, synth, CloudFront, S3, Lambda, RDS, Cognito, Managed Login v2, VPC,
+  AWS Secrets Manager, SSM Parameter Store, live setting, daily model-call cap, X-Ray, CloudWatch, OpenTelemetry,
+  OTLP, span, trace, trace ID, trace relay, CWV (Core Web Vitals), SigV4, OIDC, PR gate, smoke test, SonarQube Cloud,
+  quality gate, Spec Kit, critique, consult, exchange, turn file, plan file, approval code, approve line, agent
+  hook, gate, hand-off, milestone workflow, skill, secret source, Bitwarden / `bws`, gitleaks, Git hook (pre-commit),
+  pluggable by injection (injection rule), option registry, composition module:** see the
+  [glossary](docs/glossary.md).
 - **jq:** a command-line JSON processor.
-- **Bitwarden / `bws`, machine account, access token, OS keychain, `state_opt_out`, capstone-tooling /
-  capstone-local, tools-secrets, seed-local-secrets, secret source:** see the [glossary](docs/glossary.md).
-- **Secret Service, D-Bus:** the Linux standard for a keyring that programs ask for secrets, and the message bus
-  they ask over; gnome-keyring is one Secret Service.
-- **WSL:** Windows Subsystem for Linux, which runs Linux on Windows.
-- **systemd, user session bus:** the Linux service manager, which WSL can run; under it, one D-Bus bus per user
-  that every terminal shares, so one keyring unlock serves them all.
-- **`capstone_run`:** the shell function in step 5 that reads the local token from the keychain for one `bws run`
-  process, so no shell holds it.
-- **Deny list:** the commands the agents' hooks refuse to run (`.agents/hooks/deny-commands.sh`, and Claude Code's
-  `permissions.deny`).
-- **TOML:** a plain-text settings file format of `key = value` lines under `[section]` headings.
-- **Credential Locker:** the Windows store for saved credentials that `PasswordVault` reads and writes, part of
-  Windows' credential storage (Credential Manager); with a Microsoft account its entries roam to the user's other
-  devices.
-- The rest of this README's terms (Nx, affected, module federation, and others) and their plain-words definitions:
-  [docs/glossary.md](docs/glossary.md). Backfilling a full Terms section here is #152.
+- **Greptile:** an AI code reviewer that comments on each pull request through its GitHub app.
+- **CI/CD:** continuous integration (every change checked automatically) and continuous delivery (every merge
+  deployed automatically).
+- **ESM:** JavaScript's standard module format (`import` and `export`).
+- **jsdom:** a browser-like page environment that runs inside Node, for unit tests of UI code.
+- **ARIA, jsx-a11y:** the web standard that tells assistive technology what a page element is and does, and the lint
+  rules that check JSX for accessibility mistakes.
+- **WCAG 2.2 AA:** the Web Content Accessibility Guidelines, version 2.2, level AA, the accessibility standard the
+  site meets.
+- **Import maps:** a browser feature that maps module names to URLs, the alternative Module Federation was chosen
+  over.
+- **Constitution (Spec Kit):** the project's standing principles in `.specify/memory/constitution.md`, which every
+  spec and plan is checked against.
+- **MIT:** a permissive open-source license.
+- **12-1:** the register's status for an item that must be live in the demo by 2026-12-01.
+- **Walking skeleton:** the thinnest version of the whole system, deployed end to end early; features fill in after.
+- **Drizzle ORM, drizzle-kit:** a TypeScript library for describing database tables and building queries, and its
+  tool that writes SQL migrations from those table descriptions.
+- **pg:** the PostgreSQL client library for Node.js.
+- **React Aria Components:** Adobe's library of accessible, unstyled React components.
+- **TanStack Router:** a typed router for React apps.
+- **Vite, Rolldown, Oxc:** the build tool, its bundler, and its TypeScript and JSX compiler.
+- **Vitest, Playwright, axe-core:** the unit and functional test runner, the browser automation and end-to-end test
+  runner, and the accessibility rule engine.
+- **Zod:** a TypeScript library that checks data against a declared shape at run time.
+- **MCP SDK:** the official TypeScript library for MCP clients and servers.
+- **`aws-jwt-verify`:** AWS's library that checks a Cognito token's signature and claims.
+- **AWS Budgets:** AWS's spending limits, which email an alarm when spending passes a set amount.
+- **GitHub Actions:** GitHub's CI service, which runs the workflows in `.github/workflows/`.
+- **Antigravity:** Google's agent-based editor, in which Gemini works on this repository.
+- **graphify:** a tool that builds a searchable knowledge graph of the code; agents query it before reading files.
+- **Squash-merged pull request:** a pull request whose commits land on `main` as one commit.
 
 ## License
 

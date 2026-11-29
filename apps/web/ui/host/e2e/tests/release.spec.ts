@@ -30,7 +30,7 @@ async function shownVersion(context: BrowserContext): Promise<string | undefined
     const page = await context.newPage();
     const manifest = page.waitForRequest(/\/design-system-sample-app\/[^/]+\/mf-manifest\.json$/);
     await page.goto(`${ORIGIN}${DSS}`);
-    await expect(page.locator('[data-mfe-container]').getByText(`Base path: ${DSS}`, { exact: true })).toBeVisible();
+    await expect(page.locator('[data-mfe-container]').getByText(`Mounted at ${DSS} (path ${DSS})`, { exact: true })).toBeVisible();
     return new URL((await manifest).url()).pathname.split('/')[2];
   } finally {
     await context.close();

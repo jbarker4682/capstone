@@ -226,8 +226,8 @@ export async function loginOf(chat: ChatTenant, userId: string): Promise<string>
 }
 
 /**
- * The `local` option `AUTH_MODE=local` picks, with `OWNER_ID`'s default: every request acts as the seeded local
- * developer, found through the same active-person lookup as a signed-in session (spec 014 T008b).
+ * The `local` option `AUTH_MODE=local` picks, with `OWNER_ID`'s default: every request without a person cookie acts as
+ * the seeded local developer, found through the same active-person lookup as a signed-in session (spec 014 T008b).
  */
 export function localAuthOf(chat: ChatTenant, logger: Logger = quiet()): AuthStrategy {
   return createLocalAuth({ login: LOCAL_OWNER_LOGIN }, { people: () => Promise.resolve(chat.finReader), logger });
@@ -238,19 +238,27 @@ export interface ChatServer {
   close(): Promise<void>;
 }
 
-type ServeOptions = Partial<Pick<TurnsRouteOptions, 'promptMaxLength' | 'agentMaxSteps' | 'modelTimeoutMs' | 'dataTools'>> & {
+// No daily model-call cap: the harnesses' turns never reach one unless a test sets its own
+const unlimited = (): Promise<number> => Promise.resolve(Number.MAX_SAFE_INTEGER);
+
+type ServeOptions =Partial<Pick<TurnsRouteOptions, 'promptMaxLength' | 'agentMaxSteps' | 'modelTimeoutMs' | 'dataTools'>> & {
   readonly model: ModelClient;
   readonly tools?: DataTools;
   /** Limits the route as cli.ts does; unlimited when unset. */
   readonly limiter?: RateLimiter;
+  /** The daily model-call cap; unlimited when unset, so no other test depends on how many calls ran before it. */
+  readonly modelCallsPerDay?: number;
   /** What each step records as its provider and model; `fake` and `fake-model` when unset (a live eval names the real one). */
   readonly provider?: string;
   readonly modelName?: string;
+  /** The time a turn starts at, which sets the day the model is told; the route's own clock when unset. */
+  readonly clock?: () => Date;
 };
 
 /** The chat service's `POST /turns` on a free port, for the seeded local developer, with a scripted model and tools. */
 export async function serveTurns(chat: ChatTenant, options: ServeOptions): Promise<ChatServer> {
   const tools = options.tools ?? scriptedTools();
+  const cap = options.modelCallsPerDay;
   const route = turnsRoute({
     database: () => Promise.resolve(chat.chatApp),
     model: () => ({ client: options.model, provider: options.provider ?? 'fake', model: options.modelName ?? 'fake-model' }),
@@ -259,8 +267,10 @@ export async function serveTurns(chat: ChatTenant, options: ServeOptions): Promi
     promptMaxLength: options.promptMaxLength ?? 2000,
     agentMaxSteps: options.agentMaxSteps ?? 3,
     modelTimeoutMs: options.modelTimeoutMs ?? 5000,
+    modelCallsPerDay: cap === undefined ? unlimited : () => Promise.resolve(cap),
     surface: SURFACE_OPTIONS,
     logger: quiet(),
+    ...(options.clock !== undefined && { clock: options.clock }),
   });
   const server: Server = createAppServer({
     logger: quiet(),
@@ -357,6 +367,7 @@ export async function serveChat(chat: ChatTenant, options: ChatServeOptions): Pr
       promptMaxLength: 2000,
       agentMaxSteps: 3,
       modelTimeoutMs: 5000,
+      modelCallsPerDay: unlimited,
       surface: SURFACE_OPTIONS,
     }),
     ...conversationsRoutes({ database: () => Promise.resolve(chat.chatApp), reader: () => Promise.resolve(chat.finReader), changesSince, appVersion: base.appVersion, surface: SURFACE_OPTIONS }),

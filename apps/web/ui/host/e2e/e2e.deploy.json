@@ -1,5 +1,5 @@
 {
-  "apps": [{ "project": "design-system-sample-app", "versions": ["0.0.2"] }],
+  "apps": [{ "project": "design-system-sample-app", "versions": ["0.0.3"] }],
   "fixtures": true,
   "host": "host-app",
   "registry": "fixtures/registry.json"

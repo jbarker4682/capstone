@@ -14,6 +14,8 @@
     "kill:gnome": "pkill -u \"$USER\" -f '^(/usr/bin/)?gnome-keyring-daemon'",
     "ollama:hydrate": "bash scripts/ollama-hydrate.sh",
     "ollama:drain": "bash scripts/ollama-drain.sh",
+    "dev:up": "bash scripts/dev-up.sh",
+    "dev:down": "bash scripts/dev-down.sh",
     "ollama:resume": "docker start nomad_ollama",
     "prepare": "git config core.hooksPath .githooks || true"
   },

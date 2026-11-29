@@ -1,3 +1,4 @@
+import { Page } from 'design-system';
 import { useDocumentTitle } from './title.ts';
 
 export function SitePending() {
@@ -10,5 +11,9 @@ export function SitePending() {
 
 export function EntryPending({ name }: { name: string }) {
   useDocumentTitle(name);
-  return <p role="status">Loading {name}…</p>;
+  return (
+    <Page>
+      <p role="status">Loading {name}…</p>
+    </Page>
+  );
 }

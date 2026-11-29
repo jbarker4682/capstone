@@ -3,9 +3,9 @@ import { vars } from './generated/tokens.ts';
 import { useStyles } from './styles.ts';
 
 // Parts follow Nocturne's card (kicker, title, body, meta); colours and spacing stay on our tokens until the
-// Storybook spec maps Nocturne's (spec 011 Phase 2 group 3). The card sits on `surface`, not `surface-raised`:
-// muted kicker and meta text is 4.47:1 on the light raised surface, under WCAG 1.4.3's 4.5:1, and 4.83:1 on surface
-// (the border marks the card's edge)
+// Storybook spec maps Nocturne's (spec 011 Phase 2 group 3). The card sits on `surface`, not `surface-raised`, so it
+// stands apart inside a raised block (a chat's answer), the border marking its edge: muted kicker and meta text is
+// 5.00:1 on the light surface and 4.62:1 on the light raised surface, both over WCAG 1.4.3's 4.5:1
 export interface CardProps {
   title: string;
   /** Heading level of the title in the page outline. Default 3. */

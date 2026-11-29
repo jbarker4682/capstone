@@ -1,5 +1,4 @@
-import { createHash } from 'node:crypto';
-import { challengeOf, randomText, sha256Hex } from '../pkce.ts';
+import { challengeOf, randomText } from '../pkce.ts';
 
 describe('PKCE helpers', () => {
   // RFC 7636 Appendix B: the published verifier and its S256 challenge
@@ -13,10 +12,5 @@ describe('PKCE helpers', () => {
     const values = Array.from({ length: 5 }, () => randomText(globalThis.crypto));
     for (const value of values) expect(value).toMatch(/^[A-Za-z0-9_-]{43}$/);
     expect(new Set(values).size).toBe(values.length);
-  });
-
-  it('hashes a body to lower-case hex SHA-256', async () => {
-    const body = JSON.stringify({ code: randomText(globalThis.crypto) });
-    await expect(sha256Hex(body, globalThis.crypto)).resolves.toBe(createHash('sha256').update(body).digest('hex'));
   });
 });

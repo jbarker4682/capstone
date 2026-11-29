@@ -29,6 +29,8 @@ catalog:
   '@aws-sdk/client-bedrock-runtime': 3.1166.0
   # Secrets Manager reads for the secret source (ADR 0089), at that one version so one @smithy set is installed
   '@aws-sdk/client-secrets-manager': 3.1166.0
+  # Parameter Store reads for the parameter source (ADR 0094), at that one version so one @smithy set is installed
+  '@aws-sdk/client-ssm': 3.1166.0
   '@aws-sdk/credential-provider-node': 3.972.96
   '@axe-core/playwright': 4.14.0
   '@lhci/cli': 0.16.0
@@ -75,7 +77,7 @@ catalog:
   drizzle-kit: 0.31.11
   drizzle-orm: 0.45.4
   drizzle-zod: 0.8.3
-  eslint-plugin-import-x: 4.17.1
+  eslint-plugin-import-x: 4.18.1
   # Unused files, exports and dependencies across the workspace, only through tools-lint's knip script (#255)
   knip: 6.46.1
   # PostgreSQL 17's parser for schema add-sql's checks; the pg17 line matches the server version (issue #140)
@@ -110,6 +112,10 @@ overrides:
   '@esbuild-kit/core-utils>esbuild': 0.25.12
   # nx 23.2.1 pins follow-redirects 1.16.0, and every nx 23.3.x pins undici 7.29.0 instead, both vulnerable (#31)
   'nx>follow-redirects': 1.16.3
+  # api-extractor 7.60.2 still pins minimatch 10.2.3; it calls only minimatch(), which 11 keeps (#331)
+  '@microsoft/api-extractor>minimatch': 11.0.9
+  # archiver-utils 5.0.2 (under testcontainers' archiver 7) asks for glob ^10; it calls only glob.sync, which 14 keeps (#331)
+  'archiver-utils>glob': 14.0.6
 
   # single React instance workspace-wide (spec 003 FR-009)
   '@types/react-dom': 'catalog:'

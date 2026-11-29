@@ -12,7 +12,11 @@ export interface ColumnInfo {
   readonly value: PgColumn | undefined;
 }
 
-const AUDIT_TIMES = new Set(['created_at', 'updated_at', 'deleted_at']);
+const AUDIT_TIMES = new Set(['created_at', 'updated_at']);
+
+// The soft-delete columns are null in every row a read can return (every read adds deleted_at IS NULL from the raw
+// column, not from metadata), so publishing them only invited a filter that matches nothing (#326)
+const SOFT_DELETE_PREFIX = 'deleted_';
 
 /** A column's value type for metadata; undefined for a type metadata has none for (jsonb, boolean). */
 export function columnType(column: PgColumn): ColumnType | undefined {
@@ -39,6 +43,7 @@ function referencedTables(table: PgTable): Map<string, PgTable> {
 /** The columns the helpers add are named by fixed rules: identity, update, soft delete, and row owner. */
 function helperRole(name: string): ColumnRole {
   if (name === 'owner_user_id') return 'key';
+  if (name.startsWith(SOFT_DELETE_PREFIX)) return 'internal';
   if (AUDIT_TIMES.has(name)) return 'audit_time';
   if (name.endsWith('_by_user_id')) return 'audit_user';
   return 'internal';

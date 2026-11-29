@@ -1,4 +1,4 @@
-import { Button, DesignSystemRoot } from 'design-system';
+import { Button, DesignSystemRoot, Page } from 'design-system';
 import { useDocumentTitle } from './title.ts';
 
 function reason(error: unknown): string {
@@ -14,11 +14,13 @@ export interface EntryErrorProps {
 export function EntryError({ name, error, onRetry }: EntryErrorProps) {
   useDocumentTitle(name);
   return (
-    <div role="alert">
-      <h1>{name} could not be shown</h1>
-      <p>{reason(error)}</p>
-      <Button onPress={onRetry}>Try again</Button>
-    </div>
+    <Page>
+      <div role="alert">
+        <h1>{name} could not be shown</h1>
+        <p>{reason(error)}</p>
+        <Button onPress={onRetry}>Try again</Button>
+      </div>
+    </Page>
   );
 }
 

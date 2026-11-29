@@ -16,7 +16,8 @@ describe('chat-app', () => {
 
     mount(container, props({ apiUrl: '/api/chat' }));
     await vi.waitFor(() => {
-      expect(container.querySelector('h2')?.textContent).toBe('Chat');
+      // The page opens on its welcome, whose h1 greets by the time of day (the page's own greeting is internal to it)
+      expect(container.querySelector('h1')?.textContent).toMatch(/^Good (morning|afternoon|evening)/);
     });
 
     unmount(container);

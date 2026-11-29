@@ -1,9 +1,9 @@
 import { RouterProvider } from '@tanstack/react-router';
+import { applyStoredDesignSystem } from 'design-system';
 import { parseOverrides, type AppliedOverrides } from 'federation-core';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { startWebVitals, traceRelay } from 'web-shared-telemetry';
-import { applyStoredDesignSystem } from './design-system-choice.ts';
 import { createFederation, createLoader } from './loader.ts';
 import { saveOverrides, storedOverrides } from './overrides.ts';
 import { loadRegistry } from './registry.ts';

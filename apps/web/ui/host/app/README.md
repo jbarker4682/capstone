@@ -1,6 +1,6 @@
 # host-app
 
-The site shell at `/capstone`. It loads the registry, shows home and navigation, and mounts the
+The site shell at `/capstone`. It loads the registry, shows one tab per entry, and mounts the
 micro-frontend that owns the current URL, loaded at runtime with Module Federation. It is built once;
 micro-frontends are released without rebuilding it.
 
@@ -9,7 +9,9 @@ micro-frontends are released without rebuilding it.
 1. The page (`page/index.html`, filled in by `publish --host`) names the registry URL in
    `<meta name="mfe-registry">`. The registry starts loading at page load and is validated with
    `federation-core`.
-2. TanStack Router resolves the path to the entry that owns it (`resolve`), or home, or not found.
+2. TanStack Router resolves the path to the entry that owns it (`resolve`), or home, or not found. Home
+   (`/capstone`, where sign-in returns) redirects to the first entry's path, replacing the history entry; its list of
+   entries shows only for a registry with none (#325).
 3. The loader registers the entry's `mf-manifest.json` with `@module-federation/runtime`, loads its
    `./mount` module (10 s timeout), and checks it has `mount` and `unmount`.
 4. `Slot` calls `mount(container, { basePath, path, navigate, onError, config })` and `unmount` when leaving.
@@ -39,7 +41,9 @@ flowchart TD
   startRegistry -->|"fetch, parseRegistry, applyOverrides"| loadRegistry["loadRegistry<br/>(registry.ts)"]
   loadRegistry -->|"registry promise"| router["createHostRouter<br/>(router.tsx)"]
   router -->|"resolve(registry, path)"| kind{"home, entry,<br/>or not found"}
-  kind -->|"home / not found"| views["Home / NotFound<br/>(views/)"]
+  kind -->|"home"| first["beforeLoad: redirect to the<br/>first entry (Home if none)"]
+  first -->|"first entry's path"| router
+  kind -->|"not found"| views["NotFound<br/>(views/)"]
   kind -->|"entry"| load["Loader.load<br/>(loader.ts)"]
   load -->|"registerRemotes(location + mf-manifest.json),<br/>loadRemote ./mount, 10 s timeout"| runtime["@module-federation/runtime<br/>(createFederation: HOST_SHARED)"]
   tel -.->|"shared singleton, with React,<br/>React DOM, TanStack Router"| runtime
@@ -58,16 +62,23 @@ module that names them (spec 014, contracts/auth-and-api.md section 2). With no 
 option implements the `SignIn` interface (`src/sign-in/sign-in.ts`) and checks its own `auth.settings`; a `kind` that
 is not in the table shows the site error.
 
-| Option | Settings | Does |
-|---|---|---|
-| `none` (default) | none | no sign-in: the workspace for everyone, as local and e2e runs |
-| `cognito` | `domain` (the Cognito domain's origin), `clientId`, `redirectUri`, `logoutUri`; filled in from the demo stack's `HostAuth` by `release-s3` | Managed Login with PKCE; the chat service trades the code and keeps the token in an `HttpOnly` cookie |
+| Option | Settings | Does | Account menu |
+|---|---|---|---|
+| `none` (default) | none | no sign-in: the workspace for everyone, as the e2e runs (their registries have no `auth`) | none (never signed in) |
+| `cognito` | `domain` (the Cognito domain's origin), `clientId`, `redirectUri`, `logoutUri`; filled in from the demo stack's `HostAuth` by `release-s3` | Managed Login with PKCE; the chat service trades the code and keeps the token in an `HttpOnly` cookie | headed `Signed in as <login>`, one item: Sign out |
+| `local` (#335) | none | local runs only (`registry/local.json`): the chat service's `local` option decides who a request is; this option lists the personas and switches between them | headed `Test as (local runs only)`, one item per persona (`First Last · Title`), the current one checked |
+
+The option gives the frame its name menu: `accountMenu(person)` returns an `AccountMenu`, a heading, the items (`id`,
+`label`, `onAction`) and, for a menu that is a choice between its items, the `selected` item's id. The frame adds no
+item of its own, so it names no option's choices.
 
 `main.tsx` starts the session check once per page load, next to the registry. The option reports one of five
 states, and the root view shows:
 
-- `open` (no sign-in) and `signed-in`: the workspace. When signed in, the header shows `First Last (login) · Title`
-  and Sign out, and `Slot` passes the sign-out to each micro-frontend as `onUnauthorized`.
+- `open` (no sign-in) and `signed-in`: the workspace. When signed in, the header shows the name menu: a
+  `MenuButton` named `First Last · Title` (with the initials beside it), with the heading and items of the option's
+  account menu, and its `selected` item checked when it gives one. `Slot` passes the option's sign-out to each
+  micro-frontend as `onUnauthorized`.
 - `leaving`: nothing. The option has already sent the browser to the sign-in page, so no host UI shows before
   sign-in.
 - `signed-out`: the Sign-in prompt only, after a sign-in return that did not finish: "Sign-in did not finish", the
@@ -78,7 +89,8 @@ The `cognito` option, step by step:
 1. A return from Managed Login (`?code`, `?state` or `?error`): removes them from the address bar first
    (`history.replaceState`), then checks `state` against the one kept in `sessionStorage`. On a match it sends
    `POST /api/chat/session` with `{ code, codeVerifier, redirectUri }`, `credentials: 'same-origin'` and
-   `x-amz-content-sha256`. Any failure shows the prompt with "Sign-in did not finish" and never signs out.
+   `x-amz-content-sha256` (`sha256Hex` in `src/sign-in/body-hash.ts`, shared by every option that posts to the chat
+   service). Any failure shows the prompt with "Sign-in did not finish" and never signs out.
 2. `GET /api/chat/me`: `200` is signed in, anything other than `401` unavailable. A `401` goes straight to step 3
    and reports `leaving`. The loop guard: after a sign-in return, a `401` shows the prompt instead, since Managed
    Login still has its own session and would send the browser straight back, forever.
@@ -122,13 +134,31 @@ sequenceDiagram
   O->>ML: /logout with client_id and logout_uri
 ```
 
+The `local` option (`src/sign-in/local/local-sign-in.ts`, #335), step by step; never deployed, since `release-s3`
+replaces the registry's `auth` with the demo stack's `HostAuth`:
+1. Session check: `GET /api/chat/me` and `GET /api/chat/people` together, both with `credentials: 'same-origin'`.
+   Both `200`, with a `login`, names and title for the person and for every persona: `signed-in`. Anything else,
+   including no chat service at all (the site run on its own) or a chat service without the `local` option
+   (`GET /people` `404`): `open`, the workspace with no name menu, and one console warning. The host cannot import the
+   chat contracts (it is `scope:host`, they are `scope:chat`), so it checks the fields it uses, as the `cognito`
+   option checks `GET /me`.
+2. The name menu: headed `Test as (local runs only)`, one item per persona from `GET /people`, labelled
+   `First Last · Title`, the current login `selected`. Picking one sends `POST /api/chat/session` with `{ login }` and
+   `x-amz-content-sha256`; on `204` (the chat service has set the person cookie) the page reloads and every request
+   from then on acts as that persona. Any other answer, or a failed request, is logged to the console and the page
+   stays as it is.
+3. Sign out has no menu item. A micro-frontend's `401` (`onUnauthorized`, for example a persona no longer active)
+   sends `DELETE /api/chat/session`, then reloads, back to the chat service's `OWNER_ID`; a second call while one runs
+   joins it, and the page reloads even when the `DELETE` fails. Sign in reloads the page.
+
 ## Design system and layout
 
-The header has a "Design system" picker: the design system's `Select`, with one item per design-system option in the
-design system's registry (`designSystems`), so the host names none of them (`src/views/design-system-picker.tsx`).
+The design system's picker, `DesignSystemPicker`, is a `Select` with one item per design-system option in the design
+system's registry (`designSystems`), so no page names any of them. The picker and the stored choice belong to the
+design-system library, and since #325 the Design system page shows the picker, not the host's header.
 Picking one keeps it in `localStorage` under `capstone.design-system` (per browser, not per person) and sets the page
 design-system attribute, `data-ds-system` on `<html>`, which every micro-frontend's root follows without a remount.
-`main.tsx` applies the stored choice before the first render (`src/design-system-choice.ts`), so the page never shows
+`main.tsx` applies the stored choice before the first render (the library's `applyStoredDesignSystem`), so the page never shows
 the default first; a stored value that names no option gives the default. The failed sign-in prompt and the sign-in
 unavailable notice stay on the default design system (`DesignSystemRoot system`), since they show before sign-in. How
 the choice reaches every micro-frontend, and why it is an attribute and not a mount setting:
@@ -138,18 +168,34 @@ the choice reaches every micro-frontend, and why it is an attribute and not a mo
 The app shell (`src/views/frame.tsx`), inside `DesignSystemRoot page` (it fills the viewport and removes the body's
 margin):
 
-- a header row: the site name, the picker, the signed-in person and Sign out;
-- the design system's `NavList` "Micro-frontends", one link per registry entry, the current one marked, each click
-  routed in the page with no reload;
-- `main` beside it, which wraps the content in the design system's `Page` (a centred, maximum-width container with
-  padding at the sides).
+- a header row (#325): the design system's horizontal `NavList` "Workspace", one tab-style link per registry entry in
+  the registry's order, the current one underlined and marked `aria-current`, each click routed in the page with no
+  reload; and, when someone is signed in, the name menu at the end, with the account menu the sign-in option gives.
+  The tabs sit on the header's bottom border. The name menu's button fills the header's height at its top right, so
+  its avatar, name and caret have the same space above, below and to their right (`space.3`; the header is at least
+  `2rem + 2 x space.3` plus its border tall, and has no padding on its top, right or bottom). The button touches the
+  window's top and right edges, so the design system's `MenuButton` draws its focus ring inside it (rule 5 of the
+  chat page's [layout and style rules](../../../../../libs/web/pages/chat/README.md#layout-and-style-rules), #325);
+- `main` below it, at the full width and with no padding of its own. Each micro-frontend renders its page's one `h1`
+  and sets its own width and padding ([the contract](../../../../../docs/architecture/micro-frontends.md#contract));
+  the host's own views (home, not found, an entry's loading and error views) wrap themselves in the design system's
+  `Page` (a centred, maximum-width container with padding on every side).
 
-The header and the navigation wrap onto new lines on a narrow screen (WCAG 1.4.10, reflow).
+Full-height layout (#325): on a window at least 40rem wide and 30rem tall the root is exactly the window's height, a
+column. The header keeps its height (`flex: none`) and `main` takes the rest (`flex: 1; min-height: 0`), scrolls when
+its content is taller (`overflow-y: auto`), and is itself a column. `Slot`'s container fills `main` the same way, so
+a micro-frontend whose root sets `fill` (the chat app) fills the area and scrolls its own parts, and one that does not
+(the Design system page) grows and scrolls inside `main` under a header that stays put. `main` needs no media query
+of its own: below that window size the root is not a fixed-height column, so `main` just grows and the whole page
+scrolls.
+
+The header wraps onto new lines on a narrow screen (WCAG 1.4.10, reflow).
 
 ## Registry
 
-`registry/local.json` lists the entries (`id`, `name`, `path`, `location`, optional `description` and `config`).
-Making a version live is editing an entry's `location` and running `release`; see
+`registry/local.json` lists the entries (`id`, `name`, `path`, `location`, optional `description` and `config`) and
+`"auth": { "kind": "local" }`, the `local` sign-in option (see [Sign-in](#sign-in)); the live release replaces `auth`
+with the demo stack's, and the e2e registries have none, so they use `none`. Making a version live is editing an entry's `location` and running `release`; see
 [`tools/deploy/README.md`](../../../../../tools/deploy/README.md).
 
 `config` holds text settings for one app, such as an API path, passed to its `mount` as `config`. The registry is
@@ -165,7 +211,7 @@ An override replaces only the `location`; the entry keeps its `config`.
 ## Run locally
 
 ```bash
-pnpm nx run-many -t publish -p design-system-sample-app host-app   # builds first
+pnpm nx run-many -t publish -p chat-app design-system-sample-app host-app   # builds first
 pnpm nx run host-app:release                                      # registry/local.json → dist/cdn
 pnpm exec serve-cdn                                               # from this folder; port 4300
 ```
@@ -173,17 +219,30 @@ pnpm exec serve-cdn                                               # from this fo
 Open `http://127.0.0.1:4300/capstone`. Versions are immutable: bump an app's `package.json` version
 (or empty `dist/cdn`) before publishing it again.
 
+`/capstone` opens the first tab, Chat, which needs the chat API behind `/api/chat`: [developer setup, The Chat tab
+against the local stack](../../../../../docs/walkthrough/developer-setup.md#the-chat-tab-against-the-local-stack).
+Without it, open `http://127.0.0.1:4300/capstone/design-system`; the header then has no name menu, since the `local`
+option finds no chat service. With it, the name menu switches the persona.
+
 ## Tests
 
 - Unit: `pnpm nx run host-app:unit` (registry loading, loader, and that `HOST_SHARED` shares the same telemetry module
-  the host imports, as a singleton at its package version; the sign-in selection and its default, `none`, and the
-  `cognito` option's settings, PKCE, return, session check and sign-out, against fake page dependencies).
-- Functional (real Chromium): `pnpm nx run host-app:functional` (the header's identity and Sign out, the Sign-in
-  prompt, the unavailable notice, each with an axe check, and `Slot` passing `onUnauthorized` only when given; the
-  navigation's links, current entry and in-page routing; the design-system picker; and the two sign-in failure
-  screens staying on the default design system when the page chose another).
-- End to end: `pnpm nx run host-e2e:e2e` (project `apps/web/ui/host/e2e`, with its own test micro-frontends).
-  Its accessibility checks include WCAG 2.2 target size, so the header's links (site name and navigation) and the home page's list of micro-frontends are padded to 24px or more.
+  the host imports, as a singleton at its package version; the sign-in selection and its default, `none`, the option
+  table's keys, the `cognito` option's settings, PKCE, return, session check, sign-out and account menu, the body
+  hash, and the `local` option's session check (`signed-in`, or `open` for each refusal, missing field or absent chat
+  service), its account menu (heading, every persona, the current one selected; an item posts its login with the
+  body hash, then reloads) and its sign-out (`DELETE`, then reload, repeat calls joined, a reload even when the
+  `DELETE` fails), against fake page dependencies).
+- Functional (real Chromium): `pnpm nx run host-app:functional` (the name menu with the heading and items it is
+  given, an item running its own action, and a selected item shown checked, the others not; a header of only the tabs
+  and the menu, the Sign-in prompt, the unavailable notice, each with an axe check; in the header, the avatar's space
+  to its top and to its bottom border and the caret's space to its right edge, equal within 1px (the header spacing
+  rule, #325); and `Slot` passing `onUnauthorized` only when given; the tabs' links in registry order, current entry,
+  in-page routing and focus moving to `main`; and the two sign-in failure screens staying on the default design system when the page chose another).
+- End to end: `pnpm nx run host-e2e:e2e` (project `apps/web/ui/host/e2e`, with its own test micro-frontends),
+  including the redirect from `/capstone` to the first entry and no host `h1` around an entry.
+  Its accessibility checks include WCAG 2.2 target size: the tabs and the name menu are 44px high, and the home
+  page's list of micro-frontends is padded to 24px or more.
 
 ## Competencies
 
@@ -230,6 +289,18 @@ and the architecture overview in docs/competencies.md.
     [design-system choice flow](../../../../../docs/architecture/micro-frontends.md#design-system-choice). Row:
     "Design-system options with a run-time picker and build-time contrast checks" in
     [2. Frontend](../../../../../docs/competencies.md#2-frontend).
+  - The demo layout's header: workspace tabs from the registry, the name menu with Sign out, `/capstone` opening the
+    first tab, and each page owning its `h1` and width; then the full-height layout, `main` and `Slot`'s container
+    giving the page the whole height under the header, each page owning its padding; then the header's spacing rule,
+    equal space around the name menu's avatar, name and caret with its focus ring drawn inside: Built on this branch,
+    #325 (Batch 0, #262). Diagram: "How it works" above (`Slot`). Row: "Demo layout" in
+    [2. Frontend](../../../../../docs/competencies.md#2-frontend).
+  - Local persona switching: the `local` sign-in option in `registry/local.json`, whose name menu lists the chat
+    service's active personas with the current one checked and switches the person every request acts as; the
+    account menu given by each sign-in option, so the frame names no option's items: built on the Batch 0 branch
+    (#335, #262), 12-1 until it merges. Diagram: [Sign-in](#sign-in) above (the `cognito` sequence; the `local`
+    steps follow it). Row: "Login as a predefined demo user (Amazon Cognito)" in
+    [8. Security](../../../../../docs/competencies.md#8-security).
 - Planned:
   - Web Vitals spans seen in CloudWatch Transaction Search: 12-1, after the merge deploys spec 012 Phase 7. Diagram:
     the browser-to-SQL trace. Row: "Core Web Vitals: field data through OTel, lab data from Lighthouse CI in the PR
@@ -253,12 +324,26 @@ and the architecture overview in docs/competencies.md.
 - **Amazon Cognito:** AWS's managed login service.
 - **Host sign-in option, Sign-in prompt, sign-in return, redirect loop guard, Managed Login, PKCE, code verifier, code challenge, `state`, session cookie
   (`HttpOnly`), `x-amz-content-sha256`, `HostAuth`:** see [docs/glossary.md](../../../../../docs/glossary.md).
-- **Design-system option, page design-system attribute, reflow (WCAG 1.4.10), client-side navigation:** see
-  [docs/glossary.md](../../../../../docs/glossary.md).
+- **Design-system option, page design-system attribute, reflow (WCAG 1.4.10), client-side navigation, full-height
+  layout:** see [docs/glossary.md](../../../../../docs/glossary.md).
+- **`flex`, `min-height: 0`, `overflow-y: auto`:** CSS for a flex column's parts: `flex: 1` takes the space left,
+  `flex: none` keeps its own size, `min-height: 0` lets a part be shorter than its content so it can scroll, and
+  `overflow-y: auto` shows a vertical scroll bar only when the content is taller. **Media query:** a CSS rule that
+  applies only at some window sizes. **rem:** a CSS length in multiples of the reader's root font size.
 - **`localStorage`:** the browser's per-site storage that lasts across visits, unlike `sessionStorage`, which lasts
   for one tab.
-- **`DesignSystemRoot`, `Page`, `NavList`, `Select`:** the design system's root component, page container, navigation
-  list and select field; see the [design-system README](../../../../../libs/design-system/README.md).
+- **`DesignSystemRoot`, `Page`, `NavList`, `Select`, `MenuButton`:** the design system's root component, page
+  container, navigation list, select field and menu button; see the
+  [design-system README](../../../../../libs/design-system/README.md).
+- **Menu button, account menu, persona:** see [docs/glossary.md](../../../../../docs/glossary.md).
+- **Focus ring, design token (`space.3`):** see [docs/glossary.md](../../../../../docs/glossary.md). **Avatar,
+  caret:** the circle with the person's initials and the small arrow that shows the button opens a menu.
+- **Person cookie:** the chat service's `capstone_local_person` cookie, naming the persona a local run acts as; the
+  host never reads it (it is `HttpOnly`), it only asks the chat service to set or clear it.
+- **Scope tag (`scope:host`, `scope:chat`):** see [docs/glossary.md](../../../../../docs/glossary.md).
+- **`aria-current`:** the attribute that tells a screen reader which link is the page being shown.
+- **`beforeLoad` redirect:** TanStack Router's step that runs before a route loads; throwing its `redirect` sends the
+  browser to another path, here with `replace`, so Back does not return to `/capstone` and bounce forward again.
 - **React StrictMode:** React's development check that runs each effect twice, so one `401` can reach the host
   twice.
 - **CSP (Content Security Policy):** a response header telling the browser which sources a page may load code from.

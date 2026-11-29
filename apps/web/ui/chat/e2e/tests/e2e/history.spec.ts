@@ -25,7 +25,7 @@ test('reopened conversations show each acted-on Form view-only: submitted with i
   const expense = newExpense();
   await openChat(page);
   await submitExpense(page, submittedPrompt, expense);
-  await page.getByRole('button', { name: 'New chat' }).click();
+  await page.getByRole('button', { name: 'New Chat', exact: true }).click();
   const cancelForm = componentOf(cancelled, 'Form').title;
   const cancelling = await ask(page, cancelledPrompt);
   await cancelling.getByRole('form', { name: cancelForm }).getByRole('button', { name: 'Cancel' }).click();
@@ -71,7 +71,7 @@ test("selecting a row shows its edit history, starting with when and by whom it 
   await openChat(page);
   const turn = await submitExpense(page, prompt, expense);
 
-  await turn.getByRole('textbox', { name: `Filter ${table}` }).fill(expense.description);
+  await turn.getByRole('textbox', { name: 'Filter rows' }).fill(expense.description);
   await turn.getByRole('grid', { name: table }).getByRole('row').filter({ hasText: expense.description }).click();
   const history = turn.getByRole('group', { name: `${table}: selected row`, exact: true }).getByRole('list', { name: 'Edit history' });
   await expect(history.getByRole('listitem').first()).toContainText(/^Created /);

@@ -62,5 +62,6 @@ export function Slot({ module, name, basePath, path, config, onUnauthorized }: S
   // Error boundaries do not see errors raised in effects or callbacks; rethrowing while rendering hands them to the route's error view
   if (failure) throw failure.error instanceof Error ? failure.error : new Error(String(failure.error));
 
-  return <div ref={container} data-mfe-container="" />;
+  // The page fills main (micro-frontend contract): a column its root fills with DesignSystemRoot's fill
+  return <div ref={container} data-mfe-container="" style={{ flex: 1, minHeight: 0, display: 'flex', flexDirection: 'column' }} />;
 }

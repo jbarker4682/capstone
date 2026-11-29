@@ -14,7 +14,7 @@ import { ModelTimeoutError, ModelUnavailableError, type ChatMessage, type ChatRe
 import { labelOf } from '../a2ui/build-surface.ts';
 import type { PublishedActions } from '../published-actions.ts';
 import type { DataTools, ToolOutcome } from './data-tools.ts';
-import { PLAN_PROMPT, TOOLS_PROMPT } from './prompts.ts';
+import { dateMessage, PLAN_PROMPT, TOOLS_PROMPT } from './prompts.ts';
 
 /** One model attempt, as `chat.agent_steps` stores it (data-model.md); the turn id is added when the turn is written. */
 export interface StepRecord {
@@ -48,6 +48,9 @@ export interface TurnInput {
   readonly model: Ai;
   readonly tools: DataTools;
   readonly prompt: string;
+  /** The day the turn runs (`YYYY-MM-DD`) in `timeZone`, the owner's, so the model can turn "the past week" into dates. */
+  readonly today: string;
+  readonly timeZone: string;
   /** The actions a plan's components may name: the ones the datasets publish (ADR 0069), by name. */
   readonly actions: PublishedActions;
   readonly maxSteps: number;
@@ -77,7 +80,17 @@ export interface TurnOutcome {
 /** One more try after an invalid plan, then the turn fails (FR-014). Exported for the eval set's step bounds. */
 export const PLAN_ATTEMPTS = 2;
 
-// What Phase 2 needs to know about each result: enough to bind it, not its rows
+// A result that matched nothing: no rows, or a summary whose every measure is null (sum, avg, min and max over zero
+// rows; count gives 0, a real answer). An ungrouped summary is one row even over nothing, so its totalRows can't say;
+// a summary query may name no measures, and one with none is judged by its rows alone (#326)
+function isEmptyResult(result: ToolResult): boolean {
+  if (result.totalRows === 0) return true;
+  if (result.kind === 'rows' || result.query.measures.length === 0) return false;
+  return result.rows.length > 0 && result.rows.every((row) => row.measures.every((measure) => measure.value === null));
+}
+
+// What Phase 2 needs to know about each result: enough to bind it, not its rows; `empty` says only that nothing
+// matched, as totalRows 0 does for rows
 function resultList(results: ReadonlyMap<string, ToolResult>): string {
   const list = [...results.values()].map((result) => ({
     resultId: result.resultId,
@@ -86,6 +99,7 @@ function resultList(results: ReadonlyMap<string, ToolResult>): string {
     grouped: result.kind === 'summary' && (result.query.groupBy?.length ?? 0) > 0,
     columns: result.columns.map((column) => column.key),
     totalRows: result.totalRows,
+    empty: isEmptyResult(result),
   }));
   return `The results of this turn: ${JSON.stringify(list)}`;
 }
@@ -116,7 +130,7 @@ function parsePlan(raw: string, results: ReadonlyMap<string, ToolResult>, action
  * recorded for the turn's audit rows, whatever the outcome.
  */
 export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
-  const { model, tools, prompt, actions, maxSteps, signal, stopped, onProgress, view, now = () => performance.now() } = input;
+  const { model, tools, prompt, today, timeZone, actions, maxSteps, signal, stopped, onProgress, view, now = () => performance.now() } = input;
   const actionMetadata = new Map([...actions].map(([name, published]): [string, ActionMetadata] => [name, published.action]));
   const steps: StepRecord[] = [];
   const toolCalls: ToolCallRecord[] = [];
@@ -166,6 +180,7 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
   // Phase 1: tools, no format
   const messages: ChatMessage[] = [
     { role: 'system', content: TOOLS_PROMPT },
+    { role: 'system', content: dateMessage(today, timeZone) },
     { role: 'user', content: prompt },
   ];
   let definitions: Awaited<ReturnType<DataTools['list']>>;

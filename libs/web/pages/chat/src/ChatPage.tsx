@@ -1,5 +1,5 @@
-import { Alert, Button, ConfirmDialog, NavList, ProgressIndicator, Stack, TextField, vars } from 'design-system';
-import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type FormEvent } from 'react';
+import { Alert, Button, CollapsiblePanel, ConfirmDialog, NavList, PlusIcon, ProgressIndicator, TrashIcon, vars } from 'design-system';
+import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import type { ConversationSummary, FormAction, Messages, ProgressEvent, TurnView } from 'runtime-agnostic-chat-contracts';
 import { sessionId, startSpan, traceRelay, type SpanAttributes, type TraceRelay } from 'web-shared-telemetry';
 import { postAction, type ActionResult } from './features/actions/action-client.ts';
@@ -9,14 +9,22 @@ import { formatAsOf } from './features/a2ui/format-value.ts';
 import { formMessages } from './features/a2ui/FormView.tsx';
 import { MessagesProvider, sharedMessages } from './features/a2ui/messages.ts';
 import { Surface, surfaceMessages } from './features/a2ui/Surface.tsx';
+import { CHAT_COLUMN, HISTORY_PANEL } from './chat-layout.ts';
 import { deleteConversation, getConversation, listConversations, refreshTurn } from './features/conversations/conversation-client.ts';
+import { ConversationHeader, type ConversationHeaderProps } from './features/conversations/ConversationHeader.tsx';
 import { conversationIdOf, conversationPath } from './features/conversations/conversation-path.ts';
 import { getRowHistory } from './features/history/history-client.ts';
 import { rowHistoryMessages } from './features/history/RowHistory.tsx';
+import { useOverflow } from './features/layout/use-overflow.ts';
+import { firstNameOf } from './features/me/me-client.ts';
 import { sessionFetch } from './features/session/session-fetch.ts';
 import { failureMessage } from './features/turns/failure-message.ts';
 import { promptIssue } from './features/turns/prompt-issue.ts';
+import { QuestionBox } from './features/turns/QuestionBox.tsx';
+import { TEXT_BLOCK, TextResponse } from './features/turns/TextResponse.tsx';
 import { postTurn } from './features/turns/turn-client.ts';
+import { greeting } from './features/welcome/greeting.ts';
+import { Welcome } from './features/welcome/Welcome.tsx';
 
 export interface ChatPageProps {
   /** The path the host gives the app, e.g. "/capstone/chat"; the base for the page's own routes. */
@@ -33,6 +41,8 @@ export interface ChatPageProps {
   messages?: Messages;
   /** Called when a chat API call answers `401`: the session ended, and the host signs out. */
   onUnauthorized?: () => void;
+  /** Questions the welcome offers to start with; the app's, so the page names no data of its own. */
+  suggestions?: readonly string[];
 }
 
 /** Every message the answers' views show, in `en-US`: the shared checks' and the catalog's, then each view's own. */
@@ -69,8 +79,69 @@ const PHASE_LABELS: Readonly<Record<ProgressEvent['phase'], string>> = {
 
 const column: CSSProperties = { display: 'flex', flexDirection: 'column' };
 
-// The host already shows the app name as the page's h1, so the page starts at h2
-export function ChatPage({ basePath, path, apiUrl, fetch: send, telemetry, messages, onUnauthorized }: ChatPageProps) {
+// The panel and the chat area fill the page's height, each scrolling on its own; when the window is too small for a
+// full-height page the open panel spans the row and the chat moves below it (WCAG 1.4.10, the panel's own CSS)
+const pageRow: CSSProperties = { flex: 1, minHeight: 0, display: 'flex', flexWrap: 'wrap', alignItems: 'stretch' };
+// A row wraps by its items' minimum widths: on a small window the open panel spans the row, so the chat area's 20rem
+// minimum moves it below; on a full-height window it takes the width the panel leaves. A wrapping row sizes its line
+// to its tallest item's content (CSS Flexbox 9.4 step 8), so the chat area is capped at the row's height: on a
+// full-height window that height is definite and the answers scroll above the docked box; stacked, 100% is `none`
+const chatArea: CSSProperties = { flex: '1 1 0', minWidth: 'min(20rem, 100%)', minHeight: 0, maxHeight: '100%', ...column };
+
+// A question: a raised block at the column's end, at most 70% of its width, with its line breaks kept and long words
+// wrapped; its smaller bottom-end corner marks the asker's side
+const questionBlock: CSSProperties = {
+  alignSelf: 'flex-end',
+  maxWidth: '70%',
+  minWidth: 0,
+  overflow: 'auto',
+  margin: 0,
+  padding: vars['space.3'],
+  borderStartStartRadius: `calc(2 * ${vars['radius.md']})`,
+  borderStartEndRadius: `calc(2 * ${vars['radius.md']})`,
+  borderEndStartRadius: `calc(2 * ${vars['radius.md']})`,
+  borderEndEndRadius: vars['radius.sm'],
+  background: vars['theme.surface-raised'],
+  textAlign: 'start',
+  whiteSpace: 'pre-wrap',
+  overflowWrap: 'anywhere',
+  fontWeight: vars['font.weight.medium'],
+};
+
+// An answer's A2UI components: a raised block the column's full width; anything wider scrolls inside it
+const answerBlock: CSSProperties = {
+  alignSelf: 'stretch',
+  minWidth: 0,
+  overflow: 'auto',
+  padding: vars['space.4'],
+  borderRadius: vars['radius.md'],
+  background: vars['theme.surface-raised'],
+};
+
+// A card holds no control, so while the block's content overflows the block takes a tab stop of its own for a keyboard
+// to scroll it (axe scrollable-region-focusable), and none while it fits. A named group, not a region: a conversation
+// shows many answers, and landmarks are the page's own areas, each named once
+function AnswerBlock({ children }: { children: ReactNode }) {
+  const [ref, overflows] = useOverflow();
+  return (
+    <div ref={ref} role="group" aria-label="Answer" {...(overflows && { tabIndex: 0 })} style={answerBlock}>
+      {children}
+    </div>
+  );
+}
+
+/**
+ * The conversation header's values: its h1 is the open conversation's title, New Chat for a first question still
+ * running, and a placeholder while an opened one is not in the list yet; then how many questions it shows and when
+ * its newest answer was recorded.
+ */
+function headerOf(entries: readonly Entry[], openTitle: string | undefined, openId: string | undefined): ConversationHeaderProps {
+  let lastAnswer: string | undefined;
+  for (const entry of entries) if (entry.state === 'answered') lastAnswer = entry.turn.createdAt;
+  return { title: openTitle ?? (openId === undefined ? 'New Chat' : 'Conversation'), questions: entries.length, lastAnswer };
+}
+
+export function ChatPage({ basePath, path, apiUrl, fetch: send, telemetry, messages, onUnauthorized, suggestions = [] }: ChatPageProps) {
   // One relay per URL for the page's lifetime (web-shared-telemetry), so this is a lookup after the first render
   const relay = telemetry ?? traceRelay(`${apiUrl}/traces`);
   const [entries, setEntries] = useState<readonly Entry[]>([]);
@@ -87,6 +158,14 @@ export function ChatPage({ basePath, path, apiUrl, fetch: send, telemetry, messa
   const [listFailed, setListFailed] = useState(false);
   const [listVersion, setListVersion] = useState(0);
   const [deleteIssue, setDeleteIssue] = useState<string>();
+  // The conversation whose trash button was pressed, while its dialog asks
+  const [deleting, setDeleting] = useState<ConversationSummary>();
+  const [firstName, setFirstName] = useState<string>();
+  // Counts questions sent, so the answers scroll to each new one
+  const [sent, setSent] = useState(0);
+  const lastEntry = useRef<HTMLLIElement>(null);
+  // Holds the panel's New Chat button (the design system's Button takes no ref)
+  const newChat = useRef<HTMLDivElement>(null);
   const nextKey = useRef(0);
   // Counts the user's moves between conversations, so a turn or load that ends after one changes nothing on the screen
   // now shown
@@ -139,6 +218,22 @@ export function ChatPage({ basePath, path, apiUrl, fetch: send, telemetry, messa
       current = false;
     };
   }, [apiUrl, api, listVersion]);
+
+  // The welcome's name; without it the welcome greets without one
+  useEffect(() => {
+    let current = true;
+    void firstNameOf(apiUrl, { fetch: api }).then((name) => {
+      if (current) setFirstName(name);
+    });
+    return () => {
+      current = false;
+    };
+  }, [apiUrl, api]);
+
+  // The question box is docked under the answers, so a new question scrolls into view above it
+  useEffect(() => {
+    if (sent > 0) lastEntry.current?.scrollIntoView({ block: 'start' });
+  }, [sent]);
 
   useEffect(() => {
     const { id } = loadRequest;
@@ -197,14 +292,18 @@ export function ChatPage({ basePath, path, apiUrl, fetch: send, telemetry, messa
     else mark('failed');
   }
 
+  // Deletes stay soft (the chat service keeps the record for audit). Only deleting the open conversation leaves it
   async function remove(id: string): Promise<void> {
+    setDeleteIssue(undefined);
     const result = await deleteConversation(apiUrl, id, options);
     if (result.kind === 'failed') {
       setDeleteIssue("The conversation couldn't be deleted. Try again.");
       return;
     }
-    go(undefined);
+    if (id === openId) go(undefined);
     setListVersion((version) => version + 1);
+    // The deleted row's trash button goes with it, so focus would fall to the page; New Chat is the panel's next stop
+    newChat.current?.querySelector('button')?.focus();
   }
 
   async function submit(text: string): Promise<void> {
@@ -221,6 +320,7 @@ export function ChatPage({ basePath, path, apiUrl, fetch: send, telemetry, messa
     setPending(true);
     const key = nextKey.current++;
     setEntries((current) => [...current, { key, prompt: text, state: 'pending', phase: undefined }]);
+    setSent((count) => count + 1);
     // The turn's outcome and status only, never the prompt (#210); held in an object, since callbacks set it
     const span = startSpan('chat.turn.submit', { 'session.id': sessionId() });
     const seen: { status?: number; outcome: string } = { outcome: 'network' };
@@ -264,126 +364,153 @@ export function ChatPage({ basePath, path, apiUrl, fetch: send, telemetry, messa
     }
   }
 
-  const onSubmit = (event: FormEvent) => {
-    event.preventDefault();
-    void submit(prompt);
-  };
-
   const open = conversations.find((conversation) => conversation.id === openId);
+  // No conversation open and no question sent yet: the welcome, whose greeting is the page's one h1; otherwise the
+  // conversation's header holds it
+  const welcoming = openId === undefined && entries.length === 0;
+  const questionBox = <QuestionBox prompt={prompt} onChange={setPrompt} pending={pending} issue={issue} onSubmit={() => void submit(prompt)} />;
+  const deleteAlert = deleteIssue !== undefined && <Alert tone="error">{deleteIssue}</Alert>;
 
   return (
     <MessagesProvider value={{ ...chatPageMessages, ...messages }}>
-      {/* The host's page container pads the sides */}
-      <Stack gap="space.4">
-        <h2>{'Chat'}</h2>
-        {/* The list beside the conversation; it moves above it when the two don't fit side by side (WCAG 1.4.10) */}
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: vars['space.4'] }}>
-          <div style={{ flex: '0 1 16rem', minWidth: 0 }}>
-            <Stack gap="space.2">
-              <div>
-                <Button variant="secondary" onPress={() => go(undefined)}>
-                  New chat
-                </Button>
+      {/* The history panel beside the chat area, each the page's full height (micro-frontend contract: the host gives
+          the page the whole area under its header, and the page pads its own sides) */}
+      <div style={pageRow}>
+        <CollapsiblePanel
+          label="Chat history"
+          showLabel="Show chat history"
+          hideLabel="Hide chat history"
+          resizable={HISTORY_PANEL}
+          // In the panel's top bar after the toggle, filling the rest of its line; a column, so the button spans it
+          action={
+            <div ref={newChat} style={column}>
+              <Button variant="secondary" onPress={() => go(undefined)}>
+                <PlusIcon />
+                New Chat
+              </Button>
+            </div>
+          }
+          rail={
+            <Button variant="secondary" iconOnly aria-label="New Chat" onPress={() => go(undefined)}>
+              <PlusIcon />
+            </Button>
+          }
+        >
+          <h2 style={{ margin: 0, paddingInline: vars['space.2'], fontSize: vars['font.size.md'], fontWeight: vars['font.weight.medium'], color: vars['theme.text'] }}>Recents</h2>
+          {listFailed ? (
+            <Alert tone="error">Your conversations couldn&apos;t be loaded.</Alert>
+          ) : conversations.length === 0 ? (
+            <p style={{ margin: 0, paddingInline: vars['space.2'], color: vars['theme.text-muted'] }}>No conversations yet.</p>
+          ) : (
+            <NavList
+              label="Past conversations"
+              items={conversations.map((conversation) => ({
+                id: conversation.id,
+                href: conversationPath(basePath, conversation.id),
+                label: conversation.title,
+                ...(conversation.id === openId && { current: true }),
+                // The open conversation's turn would land in a deleted one, so its delete waits for the turn
+                action: { label: 'Delete conversation', icon: <TrashIcon />, onPress: () => setDeleting(conversation), isDisabled: pending && conversation.id === openId },
+              }))}
+              onNavigate={(href) => go(conversationIdOf(basePath, href))}
+            />
+          )}
+        </CollapsiblePanel>
+        <div style={chatArea}>
+          {welcoming ? (
+            <Welcome heading={greeting(new Date().getHours(), firstName)} suggestions={suggestions} onAsk={(question) => void submit(question)} pending={pending}>
+              {deleteAlert}
+              {questionBox}
+            </Welcome>
+          ) : (
+            <>
+              <ConversationHeader {...headerOf(entries, open?.title, openId)} />
+              {/* The answers scroll on their own; focusable, so a keyboard can scroll them when they hold no control. They
+                  start from their content's height, so stacked on a small window they keep it */}
+              <div role="region" aria-label="Conversation" tabIndex={0} style={{ flex: '1 1 auto', minHeight: 0, overflowY: 'auto', padding: vars['space.4'] }}>
+                <div style={{ ...CHAT_COLUMN, ...column, gap: vars['space.4'] }}>
+                  {deleteAlert}
+                  {loading && <ProgressIndicator label="Loading the conversation" />}
+                  {loadIssue !== undefined && <Alert tone="error">{loadIssue}</Alert>}
+                  <ol aria-label="Conversation" style={{ listStyle: 'none', padding: 0, margin: 0, ...column, gap: vars['space.4'] }}>
+                    {entries.map((entry, index) => (
+                      // A turn's blocks in order: the question, its text responses, then its A2UI answer
+                      <li key={entry.key} ref={index === entries.length - 1 ? lastEntry : undefined} style={{ ...column, gap: vars['space.4'] }}>
+                        <p style={questionBlock}>{entry.prompt}</p>
+                        {entry.state === 'pending' && (
+                          <TextResponse>
+                            <div style={TEXT_BLOCK}>
+                              <ProgressIndicator label={entry.phase === undefined ? 'Sending' : PHASE_LABELS[entry.phase]} />
+                            </div>
+                          </TextResponse>
+                        )}
+                        {entry.state === 'answered' && (
+                          <>
+                            {entry.turn.stale && (
+                              // Said in words, not by colour alone (FR-007a)
+                              <TextResponse>
+                                <div style={{ ...TEXT_BLOCK, display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: vars['space.2'] }}>
+                                  <p style={{ margin: 0 }}>
+                                    {entry.turn.asOf === null ? 'This data may have changed.' : `This data may have changed since ${formatAsOf(entry.turn.asOf)}.`}
+                                  </p>
+                                  <Button variant="secondary" isDisabled={entry.refresh === 'pending'} onPress={() => void refresh(entry.key, entry.turn)}>
+                                    Refresh
+                                  </Button>
+                                </div>
+                              </TextResponse>
+                            )}
+                            {entry.refresh === 'failed' && (
+                              <TextResponse>
+                                <Alert tone="error">The data couldn&apos;t be refreshed. Try again.</Alert>
+                              </TextResponse>
+                            )}
+                            {/* A saved turn with nothing left to show, such as a Form never acted on, comes with no messages
+                                and is its question alone (the chat service's historySurface); Surface reads no messages as invalid */}
+                            {entry.turn.messages.length > 0 && (
+                              <AnswerBlock>
+                                <Surface
+                                  messages={entry.turn.messages}
+                                  asOf={entry.turn.asOf}
+                                  onAction={(componentId, name, kind, context) => act(entry.key, entry.turn, componentId, name, kind, context)}
+                                  loadHistory={loadHistory}
+                                />
+                              </AnswerBlock>
+                            )}
+                          </>
+                        )}
+                        {entry.state === 'failed' && (
+                          <TextResponse>
+                            <Alert tone="error" {...(!pending && { action: { label: 'Resend', onPress: () => void submit(entry.prompt) } })}>
+                              {entry.message}
+                            </Alert>
+                          </TextResponse>
+                        )}
+                      </li>
+                    ))}
+                  </ol>
+                </div>
               </div>
-              {listFailed ? (
-                <Alert tone="error">Your conversations couldn&apos;t be loaded.</Alert>
-              ) : conversations.length === 0 ? (
-                <p style={{ margin: 0, color: vars['theme.text-muted'] }}>No conversations yet.</p>
-              ) : (
-                <NavList
-                  label="Conversations"
-                  items={conversations.map((conversation) => ({
-                    id: conversation.id,
-                    href: conversationPath(basePath, conversation.id),
-                    label: conversation.title,
-                    ...(conversation.id === openId && { current: true }),
-                  }))}
-                  onNavigate={(href) => go(conversationIdOf(basePath, href))}
-                />
-              )}
-            </Stack>
-          </div>
-          <div style={{ flex: '1 1 30rem', minWidth: 0 }}>
-            <Stack gap="space.4">
-              {open !== undefined && (
-                <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: vars['space.2'] }}>
-                  <h3 style={{ margin: 0 }}>{open.title}</h3>
-                  <ConfirmDialog
-                    title="Delete this conversation?"
-                    message="It will no longer be listed. Its record is kept for the audit trail."
-                    confirmLabel="Delete"
-                    onConfirm={() => void remove(open.id)}
-                  >
-                    <Button variant="secondary" isDisabled={pending}>
-                      Delete conversation
-                    </Button>
-                  </ConfirmDialog>
-                </div>
-              )}
-              {deleteIssue !== undefined && <Alert tone="error">{deleteIssue}</Alert>}
-              {loading && <ProgressIndicator label="Loading the conversation" />}
-              {loadIssue !== undefined && <Alert tone="error">{loadIssue}</Alert>}
-              <ol aria-label="Conversation" style={{ listStyle: 'none', padding: 0, margin: 0, ...column, gap: vars['space.4'] }}>
-                {entries.map((entry) => (
-                  <li key={entry.key} style={{ ...column, gap: vars['space.2'] }}>
-                    <p style={{ margin: 0, fontWeight: vars['font.weight.medium'] }}>{entry.prompt}</p>
-                    {entry.state === 'pending' && <ProgressIndicator label={entry.phase === undefined ? 'Sending' : PHASE_LABELS[entry.phase]} />}
-                    {entry.state === 'answered' && (
-                      <>
-                        {entry.turn.stale && (
-                          // Said in words, not by colour alone (FR-007a)
-                          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: vars['space.2'] }}>
-                            <p style={{ margin: 0 }}>
-                              {entry.turn.asOf === null ? 'This data may have changed.' : `This data may have changed since ${formatAsOf(entry.turn.asOf)}.`}
-                            </p>
-                            <Button variant="secondary" isDisabled={entry.refresh === 'pending'} onPress={() => void refresh(entry.key, entry.turn)}>
-                              Refresh
-                            </Button>
-                          </div>
-                        )}
-                        {entry.refresh === 'failed' && <Alert tone="error">The data couldn&apos;t be refreshed. Try again.</Alert>}
-                        {/* A saved turn with nothing left to show, such as a Form never acted on, comes with no messages and
-                            is its prompt alone (the chat service's historySurface); Surface reads no messages as invalid */}
-                        {entry.turn.messages.length > 0 && (
-                          <Surface
-                            messages={entry.turn.messages}
-                            asOf={entry.turn.asOf}
-                            onAction={(componentId, name, kind, context) => act(entry.key, entry.turn, componentId, name, kind, context)}
-                            loadHistory={loadHistory}
-                          />
-                        )}
-                      </>
-                    )}
-                    {entry.state === 'failed' && (
-                      <Alert tone="error" {...(!pending && { action: { label: 'Resend', onPress: () => void submit(entry.prompt) } })}>
-                        {entry.message}
-                      </Alert>
-                    )}
-                  </li>
-                ))}
-              </ol>
-              <form onSubmit={onSubmit} aria-busy={pending} style={{ ...column, gap: vars['space.2'] }}>
-                <TextField
-                  label="Your question"
-                  value={prompt}
-                  onChange={setPrompt}
-                  isDisabled={pending}
-                  isInvalid={issue !== undefined}
-                  // Shown through ARIA only: native validation would mark the input invalid and the browser would then block
-                  // every later submit, so a corrected prompt could never be sent
-                  validationBehavior="aria"
-                  {...(issue !== undefined && { errorMessage: issue })}
-                />
-                <div>
-                  <Button type="submit" isDisabled={pending}>
-                    Ask
-                  </Button>
-                </div>
-              </form>
-            </Stack>
-          </div>
+              {/* Docked under the answers, in the same column */}
+              <div style={{ flex: 'none', padding: `${vars['space.2']} ${vars['space.4']} ${vars['space.4']}` }}>
+                <div style={CHAT_COLUMN}>{questionBox}</div>
+              </div>
+            </>
+          )}
         </div>
-      </Stack>
+      </div>
+      {deleting !== undefined && (
+        <ConfirmDialog
+          isOpen
+          onOpenChange={(isOpen) => {
+            if (!isOpen) setDeleting(undefined);
+          }}
+          title="Delete this conversation?"
+          message={`"${deleting.title}" and its answers will be removed from your history. You can't get it back, but a record of it is kept for audit.`}
+          confirmLabel="Delete"
+          cancelLabel="Keep it"
+          onConfirm={() => void remove(deleting.id)}
+        />
+      )}
     </MessagesProvider>
   );
 }

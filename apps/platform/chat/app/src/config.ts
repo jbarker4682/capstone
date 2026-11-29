@@ -112,6 +112,15 @@ export const RATE_LIMIT_PER_MINUTE: Setting<number> = {
   expected: 'a positive integer',
 };
 
+// The daily model-call cap per signed-in user (#164, ADR 0093). A live setting, read on each turn through the parameter
+// source (Parameter Store on AWS, ADR 0094), so it is not in readConfig: a new value takes effect without a deploy
+export const MODEL_CALLS_PER_DAY = {
+  name: 'MODEL_CALLS_PER_DAY',
+  default: 200,
+  parse: (raw: string) => integer(raw, 1, Number.MAX_SAFE_INTEGER),
+  expected: 'a positive integer',
+} satisfies Setting<number> & { default: number };
+
 // The runtime's own list of ISO 4217 codes, which the browser's Intl.NumberFormat also accepts
 const CURRENCIES = new Set(Intl.supportedValuesOf('currency'));
 

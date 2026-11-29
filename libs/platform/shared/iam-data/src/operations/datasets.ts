@@ -101,7 +101,8 @@ export function datasetPlanOf(table: PgTable): DatasetPlan {
       continue;
     }
     // One rule for every reference: join the value column's table on its primary key, each under its own alias so the
-    // three user columns can each join the profiles. Left joins, since a reference such as updated_by may be null
+    // two shown user columns (created by, updated by) can each join the profiles. Left joins, since a reference such as
+    // updated_by may be null
     const target = value.table;
     const joined = alias(target, `${key}_value`);
     const targetKey = columnOf(joined, keyOf(target, recordInfo(target).primaryKey));

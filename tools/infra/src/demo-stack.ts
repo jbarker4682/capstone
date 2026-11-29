@@ -97,6 +97,15 @@ export const BEDROCK_ENABLED_CONTEXT = 'bedrockEnabled';
 /** The secret source each function reads its secrets through (ADR 0089): the `SECRET_SOURCE` key. */
 export const SECRET_SOURCE_KEY = 'aws-secrets-manager';
 
+/** The parameter source the chat function reads its live settings through (ADR 0094): the `PARAMETER_SOURCE` key. */
+export const PARAMETER_SOURCE_KEY = 'aws-ssm-parameter-store';
+
+/**
+ * The Parameter Store path of the chat function's live settings, such as `MODEL_CALLS_PER_DAY` (#164). The stack
+ * grants the read under it and creates no parameter, so no deploy ever writes a value; an unset one is the code's default.
+ */
+export const CHAT_PARAMETER_PREFIX = '/capstone/demo/chat/';
+
 /**
  * The registry key of the sign-in option the demo uses, in both the chat service (its `AUTH_MODE`) and the host (the
  * `kind` of the registry's `auth`, the `HostAuth` output): the stack is the deployment's composition, so it picks the
@@ -485,6 +494,9 @@ export class CapstoneDemoStack extends Stack {
         AI_PROVIDER: CHAT_AI_PROVIDER,
         AI_MODEL: CHAT_AI_MODEL,
         MODEL_TIMEOUT_MS: '120000',
+        // Live settings, read on each use from Parameter Store over its dual-stack endpoint (ADR 0094)
+        PARAMETER_SOURCE: PARAMETER_SOURCE_KEY,
+        PARAMETER_PREFIX: CHAT_PARAMETER_PREFIX,
         // The sign-in option and its settings (spec 014 research.md); the chat code reads them from Phase 3
         AUTH_MODE: DEMO_AUTH_KIND,
         COGNITO_USER_POOL_ID: userPool.userPoolId,
@@ -534,6 +546,10 @@ export class CapstoneDemoStack extends Stack {
 
     // lambda:InvokeFunctionUrl and lambda:InvokeFunction, with the Function URL conditions (research-t032a section 5)
     dataMcpUrl.grantInvokeUrl(chat);
+    // Its own live settings only: in a parameter's ARN, the path's leading slash follows `parameter` directly
+    chat.addToRolePolicy(
+      new PolicyStatement({ actions: ['ssm:GetParameter'], resources: [`arn:aws:ssm:${REGION}:${ACCOUNT}:parameter${CHAT_PARAMETER_PREFIX}*`] }),
+    );
     // Off until the spend cap and login land (Q12): without the grant the service still starts, and a turn fails at
     // its first model call
     const bedrockEnabled: unknown = this.node.tryGetContext(BEDROCK_ENABLED_CONTEXT);

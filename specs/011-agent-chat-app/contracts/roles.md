@@ -71,7 +71,7 @@ never edits `iam` (ADR 0037).
 
 The `UPDATE` columns come from the column roles (data-model.md "Column roles"): a user-data table's dimension and
 measure columns for roles granted `update`, plus `deleted_at` for roles granted `soft-delete`; never keys, identity,
-or internal columns (amended 2026-11-04). `pg_trgm` (FR-061) is installed into schema `sys` by `migrate()`
+or other internal columns (amended 2026-11-04 and 2026-11-28, #326). `pg_trgm` (FR-061) is installed into schema `sys` by `migrate()`
 (`REQUIRED_EXTENSIONS`) on every run, not by a domain migration file (ADR 0055): it is a trusted extension, and the migrator holds `CREATE` on the database (bootstrap step 4), so no superuser
 is needed; its operators and functions are reached schema-qualified (`OPERATOR(sys.%)`, `sys.gin_trgm_ops`).
 

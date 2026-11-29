@@ -1,16 +1,17 @@
 import { checkA11y, expect, test, type Page } from 'tools-test-e2e';
 
 const DSS = '/capstone/design-system';
-const DSS_MANIFEST = '**/design-system-sample-app/0.0.1/mf-manifest.json';
+const DSS_MANIFEST = '**/design-system-sample-app/0.0.2/mf-manifest.json';
 const NAV_MANIFEST = '**/nav-sample/0.0.1/mf-manifest.json';
 
 const containers = (page: Page) => page.locator('[data-mfe-container]');
-const alert = (page: Page) => page.getByRole('alert');
+// The host's own alerts: the Design system page shows a sample error alert inside its container (#325)
+const alert = (page: Page) => page.locator('[role="alert"]:not([data-mfe-container] [role="alert"])');
 const navLink = (page: Page, name: string) =>
-  page.getByRole('navigation', { name: 'Micro-frontends' }).getByRole('link', { name });
+  page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name });
 
 async function showsDss(page: Page): Promise<void> {
-  await expect(containers(page).getByText(`Base path: ${DSS}`, { exact: true })).toBeVisible();
+  await expect(containers(page).getByText(`Mounted at ${DSS} (path ${DSS})`, { exact: true })).toBeVisible();
 }
 
 async function showsEntryError(page: Page, name: string, reason?: string): Promise<void> {

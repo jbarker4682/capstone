@@ -19,8 +19,3 @@ export function randomText(crypto: PageCrypto): string {
 export async function challengeOf(verifier: string, crypto: PageCrypto): Promise<string> {
   return base64url(await sha256(verifier, crypto));
 }
-
-/** Lower-case hex SHA-256 of a body, for `x-amz-content-sha256`, which CloudFront OAC needs on a POST to a Lambda URL. */
-export async function sha256Hex(text: string, crypto: PageCrypto): Promise<string> {
-  return Array.from(await sha256(text, crypto), (byte) => byte.toString(16).padStart(2, '0')).join('');
-}

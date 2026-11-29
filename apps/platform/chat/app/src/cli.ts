@@ -6,10 +6,11 @@ import { CHAT_WRITER, chatDomain } from 'platform-shared-chat-data';
 import { changesSince, FIN_READER, finDatasets, finDomain, recordHistory } from 'platform-shared-fin-data';
 import { readContextSecret } from 'platform-shared-iam-data';
 import { createLogger, type Logger } from 'platform-shared-logging';
+import { readParameterSource } from 'platform-shared-parameters';
 import { baseOfGroup, lazyDatabase, orchestratorBase, tenantLoginUrl, type Database, type LazyDatabase } from 'platform-shared-postgres';
 import { readSecretSource } from 'platform-shared-secrets';
 import { relayedSpan, relayResource, sigv4Fetch, startTracing, type SignedFetch, type Tracing } from 'platform-shared-telemetry';
-import type { Env } from 'runtime-agnostic-shared-config';
+import type { Env, ParameterSource } from 'runtime-agnostic-shared-config';
 import type { SecretSource } from 'runtime-agnostic-shared-secret-contracts';
 import { actionsRoute } from './api/actions.ts';
 import { conversationsRoutes } from './api/conversations.ts';
@@ -25,7 +26,8 @@ import type { AuthInputs, AuthOption, AuthStrategy } from './auth/auth-strategy.
 import { cognitoAuth } from './auth/cognito/cognito-auth.ts';
 import { localAuth } from './auth/local/local-auth.ts';
 import { selectAuth } from './auth/select-auth.ts';
-import { readConfig, type AppConfig } from './config.ts';
+import { MODEL_CALLS_PER_DAY, readConfig, type AppConfig } from './config.ts';
+import { liveSetting } from './live-setting.ts';
 import { publishedActions } from './published-actions.ts';
 import { createAppServer, DEFAULT_ROUTES, shutdown } from './server.ts';
 
@@ -71,6 +73,7 @@ function poolOf(config: AppConfig, secrets: SecretSource) {
 function chatRoutes(
   config: AppConfig,
   ai: AiWiring,
+  parameters: ParameterSource,
   reader: () => Promise<Database>,
   logger: Logger,
   appVersion: string,
@@ -112,6 +115,7 @@ function chatRoutes(
         promptMaxLength: config.promptMaxLength,
         agentMaxSteps: config.agentMaxSteps,
         modelTimeoutMs: config.modelTimeoutMs,
+        modelCallsPerDay: liveSetting(parameters, MODEL_CALLS_PER_DAY, logger),
         surface,
         logger,
       }),
@@ -135,11 +139,13 @@ function chatRoutes(
 export interface Settings {
   readonly config: AppConfig;
   readonly ai: AiWiring;
+  /** Where live settings are read on each use: the environment locally, Parameter Store on AWS (ADR 0094). */
+  readonly parameters: ParameterSource;
   /** The sign-in option `AUTH_MODE` picked, built once the logger and the pools exist. */
   readonly auth: (inputs: AuthInputs) => AuthStrategy;
 }
 
-function serve({ config, ai, auth: buildAuth }: Settings, logger: Logger, tracing: Tracing, appVersion: string, dataMcpFetch: SignedFetch | undefined): void {
+function serve({ config, ai, parameters, auth: buildAuth }: Settings, logger: Logger, tracing: Tracing, appVersion: string, dataMcpFetch: SignedFetch | undefined): void {
   const limit = (): RateLimiter => createRateLimiter({ capacity: config.rateLimitBurst, refillPerSecond: config.rateLimitPerMinute / 60 });
   const traces = rateLimited(tracesRoute({ relay: (spans) => tracing.exportSpans(spans.map((span) => relayedSpan(span, BROWSER))) }), limit());
   // Read-only like the MCP server's pool of the same login: it reads change events and the sign-in lookup, never writes
@@ -155,7 +161,7 @@ function serve({ config, ai, auth: buildAuth }: Settings, logger: Logger, tracin
       // The sign-in option's session routes, each on its own bucket shared by all anonymous callers (Phase 3 D6)
       ...auth.routes.map((route) => rateLimited(route, limit())),
       meRoute(),
-      ...chatRoutes(config, ai, reader, logger, appVersion, limit, dataMcpFetch),
+      ...chatRoutes(config, ai, parameters, reader, logger, appVersion, limit, dataMcpFetch),
     ],
     flush: () => tracing.forceFlush(),
   });
@@ -176,19 +182,23 @@ function serve({ config, ai, auth: buildAuth }: Settings, logger: Logger, tracin
 }
 
 /**
- * The service's settings, the secret source, the AI choice and the sign-in option, with every error from the four at
- * once (FR-012a).
+ * The service's settings, the secret source, the parameter source, the AI choice and the sign-in option, with every
+ * error from the five at once (FR-012a).
  */
 export function readSettings(env: Env): Settings | { errors: string[] } {
   const result = readConfig(env);
   const secrets = readSecretSource(env);
+  const parameters = readParameterSource(env);
   const ai = selectAi(env, providers);
   const auth = selectAuth(env, AUTH_OPTIONS);
-  if (result.ok && 'source' in secrets && 'choice' in ai && auth.ok) return { config: result.config, ai: { choice: ai.choice, secrets: secrets.source }, auth: auth.build };
+  if (result.ok && 'source' in secrets && 'source' in parameters && 'choice' in ai && auth.ok) {
+    return { config: result.config, ai: { choice: ai.choice, secrets: secrets.source }, parameters: parameters.source, auth: auth.build };
+  }
   return {
     errors: [
       ...(result.ok ? [] : result.errors),
       ...('errors' in secrets ? secrets.errors : []),
+      ...('errors' in parameters ? parameters.errors : []),
       ...('errors' in ai ? ai.errors : []),
       ...(auth.ok ? [] : auth.errors),
     ],

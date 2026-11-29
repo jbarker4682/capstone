@@ -4,8 +4,10 @@ import {
   A2UI_VERSION,
   errorBody,
   formAction,
+  localSessionRequest,
   meResponse,
   messageDescriptor,
+  peopleResponse,
   postActionRequest,
   postTurnRequest,
   rowHistoryResponse,
@@ -45,6 +47,12 @@ describe.each(SEEDS)('HTTP API bodies (seed %i)', (seed) => {
     const blank = Array.from({ length: random.int(1, 6) }, () => random.pick([' ', '\t', '\n'])).join('');
     expect(postTurnRequest.safeParse({ ...request, prompt: blank }).success).toBe(false);
     expect(postTurnRequest.safeParse({ ...request, conversationId: random.key() }).success).toBe(false);
+  });
+
+  it('refuses a prompt the database cannot store: one holding a NUL or a lone surrogate', () => {
+    const { prompt } = make(postTurnRequest, seed);
+    const unstorable = random.pick([`${prompt}\u0000`, `${prompt}\ud800`, `\udc00${prompt}`]);
+    expect(postTurnRequest.safeParse({ prompt: unstorable }).success).toBe(false);
   });
 
   it('wraps a Form action, which says whether the Form was sent or cancelled', () => {
@@ -87,6 +95,30 @@ describe.each(SEEDS)('HTTP API bodies (seed %i)', (seed) => {
     expect(sessionRequest.safeParse({ ...request, code: '' }).success).toBe(false);
     expect(sessionRequest.safeParse({ ...request, redirectUri: random.word() }).success).toBe(false);
     expect(sessionRequest.safeParse({ ...request, accessToken: random.key() }).success).toBe(false);
+  });
+
+  it("takes a local run's chosen login and nothing else", () => {
+    const request = make(localSessionRequest, seed);
+    expect(localSessionRequest.parse(request)).toEqual(request);
+    expect(localSessionRequest.safeParse({ login: '' }).success).toBe(false);
+    expect(localSessionRequest.safeParse({}).success).toBe(false);
+    // A digit-ended key is never `login`, which has none
+    expect(localSessionRequest.safeParse({ ...request, [`${random.key()}0`]: random.word() }).success).toBe(false);
+  });
+
+  it('lists each local person by login, first and last name and title, and nothing else', () => {
+    const list = make(peopleResponse, seed);
+    expect(peopleResponse.parse(list)).toEqual(list);
+    expect(peopleResponse.safeParse(list.people).success).toBe(false);
+    const entry = peopleResponse.shape.people.element;
+    const person = make(entry, seed);
+    expect(peopleResponse.safeParse({ people: [person] }).success).toBe(true);
+    for (const field of Object.keys(entry.shape)) {
+      expect(peopleResponse.safeParse({ people: [{ ...person, [field]: '' }] }).success).toBe(false);
+      const partial = Object.fromEntries(Object.entries(person).filter(([key]) => key !== field));
+      expect(peopleResponse.safeParse({ people: [partial] }).success).toBe(false);
+    }
+    expect(peopleResponse.safeParse({ people: [{ ...person, [`${random.key()}0`]: random.word() }] }).success).toBe(false);
   });
 
   it('carries each refused field as a message descriptor the page formats, never as finished text', () => {

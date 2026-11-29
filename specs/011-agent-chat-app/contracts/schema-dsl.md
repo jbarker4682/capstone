@@ -132,7 +132,7 @@ Change tables:
 - **Images**, the `before` and `after` row snapshots, are `jsonb` objects that hold every value as text (or null),
   so no value passes through a number (`"0.10"` stays `"0.10"`).
 - **Updates** that change dimension or measure columns write kind `updated` (amended 2026-11-04); an update that
-  changes a key, identity, or internal column raises `feature_not_supported`, so no change goes unrecorded.
+  changes a key or identity column raises `feature_not_supported`, so no change goes unrecorded.
 - **Reading**: readers (the audit trail) query the exported Drizzle table, e.g. `expenseChanges`; `changesOf` returns
   the same object for the same record table.
 - **Loops over the schema entry's exports** (e.g. `finDatasets`) skip change tables: they are not record tables.
@@ -147,7 +147,8 @@ audit time, audit user, key, internal), `type` (`text`, `date`, `timestamp`, `de
 `oneOf` rule, or a lookup's declared values, which are static because the lookup is declared in code; null for an
 open set such as user names), `measure` (the unit, from `meta`), `pii` (from `meta`), and `constraints` (`FieldConstraints`:
 `{ required, minLength, maxLength, trim, minValue, maxValue, pattern }`, from the column definition and its rules). Only visible columns are listed: keys and
-internal columns are left out. A reference column is listed under its own key with the referenced value column's
+internal columns (the soft-delete columns `deleted_at` and `deleted_by_user_id` among them, amended 2026-11-28, #326)
+are left out. A reference column is listed under its own key with the referenced value column's
 type and value set (`categoryId`: text, the seven category values). No `label`: the UI owns labels. Exported per
 domain as `finDatasets`, one entry per dataset (domain record table), plain data with no Drizzle types. The same
 definitions give the domain's value schemas (`drizzle-zod` plus the rules), which the server always uses; the

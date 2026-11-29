@@ -7,10 +7,10 @@ const NAV_MANIFEST = '**/nav-sample/0.0.1/mf-manifest.json';
 const containers = (page: Page) => page.locator('[data-mfe-container]');
 const mounts = (page: Page) => page.evaluate(() => window.__mounts);
 const navLink = (page: Page, name: string) =>
-  page.getByRole('navigation', { name: 'Micro-frontends' }).getByRole('link', { name });
+  page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name });
 
 async function showsDss(page: Page): Promise<void> {
-  await expect(containers(page).getByText(`Base path: ${DSS}`, { exact: true })).toBeVisible();
+  await expect(containers(page).getByText(`Mounted at ${DSS} (path ${DSS})`, { exact: true })).toBeVisible();
 }
 
 async function showsNav(page: Page, path: string): Promise<void> {
@@ -95,22 +95,23 @@ test.describe('links and history', () => {
     await showsDss(page);
 
     expect([...manifests].sort()).toEqual([
-      '/design-system-sample-app/0.0.1/mf-manifest.json',
+      '/design-system-sample-app/0.0.2/mf-manifest.json',
       '/nav-sample/0.0.1/mf-manifest.json',
     ]);
   });
 
   for (const intent of ['hover', 'focus'] as const) {
-    test(`a link starts downloading its app on ${intent} without mounting it`, async ({ page }) => {
-      await page.goto('/capstone');
-      const link = page.getByRole('main').getByRole('link', { name: 'Nav sample' });
+    test(`a tab starts downloading its app on ${intent} without mounting it`, async ({ page }) => {
+      await page.goto(DSS);
+      await showsDss(page);
+      const link = navLink(page, 'Nav sample');
       const requested = page.waitForRequest(NAV_MANIFEST);
 
       await (intent === 'hover' ? link.hover() : link.focus());
       await requested;
 
-      await expect(page).toHaveURL('/capstone');
-      await expect(containers(page)).toHaveCount(0);
+      await expect(page).toHaveURL(DSS);
+      await expect(containers(page)).toHaveCount(1);
       expect(await mounts(page)).toBeUndefined();
     });
   }

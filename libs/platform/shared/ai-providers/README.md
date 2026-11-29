@@ -108,7 +108,9 @@ Ollama locally and in tests.
 - **Client:** `createModelClient({ host, model, timeoutMs })` wraps the official `ollama` package. The client's
   non-streamed `chat` takes no signal, so the timeout and the caller's signal ride on the `fetch` it is given.
 
-Every request sends `stream: false`, `think: false` and `options: { temperature: 0 }`.
+Every request sends `stream: false`, `think: false` and `options: { temperature: 0 }`. Consecutive system messages
+are joined into one, separated by a newline, before sending (`joinSystem` in `src/ollama/client.ts`): a model's chat
+template may honor only the first, and the chat agent sends its rules, then today's date (#326).
 
 | `ModelClient` side | Ollama side |
 |---|---|
@@ -402,6 +404,9 @@ above and the architecture overview in that file; the chat service in the VPC wi
 - **Finish reason (`stopReason`, `stop_reason`):** why the model stopped writing, e.g. it finished, hit the token
   limit, or asked for a tool.
 - **Token:** the unit a model counts text in; usage and billing are per token.
+- **Chat template:** a model's own rule, shipped with it, for turning a list of messages into the one text it reads;
+  some take only the first system message as the system prompt.
+- **System message:** a message that sets the model's rules for the conversation, sent before the user's messages.
 - **HTTP/2:** the newer version of HTTP, which sends many requests over one connection; the AWS SDK uses it for
   Bedrock's runtime API.
 - **Abort signal:** a standard JavaScript object that cancels a request when it fires, here on the timeout or the

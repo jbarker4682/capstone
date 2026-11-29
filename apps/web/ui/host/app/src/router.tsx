@@ -4,6 +4,7 @@ import {
   createRouter,
   notFound,
   Outlet,
+  redirect,
   useRouter,
   useRouterState,
   type ErrorComponentProps,
@@ -68,7 +69,8 @@ function RootView(): ReactElement | null {
     return <SignInPrompt {...(session.problem !== undefined && { problem: session.problem })} onSignIn={() => void signIn.signIn()} />;
   }
   if (session.state === 'unavailable') return <SignInUnavailable onRetry={() => window.location.reload()} />;
-  const account = session.state === 'signed-in' ? { person: session.person, onSignOut: () => void signIn.signOut() } : {};
+  // The option gives the name menu, so the frame shows whatever choices it has (AGENTS.md 0.0)
+  const account = session.state === 'signed-in' ? { person: session.person, menu: signIn.accountMenu(session.person) } : {};
   return (
     <Frame entries={registry.entries} overrides={overrides} viewKey={viewKey(resolve(registry, pathname))} {...account}>
       <Outlet />
@@ -79,9 +81,19 @@ function RootView(): ReactElement | null {
 // Parent of home (index) and entries (splat): an index ranks above a splat, so /capstone is always home
 const siteRoute = createRoute({ getParentRoute: () => rootRoute, path: SITE_ROOT });
 
+// The workspace is its tabs, so /capstone (where sign-in returns) opens the first one; the list of entries is left
+// only for a registry with none. A registry that failed to load is the root loader's site error, so it is not
+// rethrown here. redirect's throw option throws the router's redirect itself (router-core redirect.d.ts)
 const homeRoute = createRoute({
   getParentRoute: () => siteRoute,
   path: '/',
+  beforeLoad: async ({ context }) => {
+    const first = await context.registry.then(
+      ({ registry }) => registry.entries[0],
+      () => undefined,
+    );
+    if (first) redirect({ to: first.path, replace: true, throw: true });
+  },
   component: function HomeView() {
     return <Home entries={rootRoute.useLoaderData().registry.entries} />;
   },
@@ -127,19 +139,17 @@ const entryRoute = createRoute({
     const { entry, basePath, path, module, onUnauthorized } = entryRoute.useLoaderData();
     useDocumentTitle(entry.name);
     if (module === undefined) return null;
+    // The micro-frontend renders its page's one h1 (micro-frontend contract)
     return (
-      <>
-        <h1>{entry.name}</h1>
-        <Slot
-          key={entry.id}
-          module={module}
-          name={entry.name}
-          basePath={basePath}
-          path={path}
-          config={entry.config ?? EMPTY_CONFIG}
-          {...(onUnauthorized !== undefined && { onUnauthorized })}
-        />
-      </>
+      <Slot
+        key={entry.id}
+        module={module}
+        name={entry.name}
+        basePath={basePath}
+        path={path}
+        config={entry.config ?? EMPTY_CONFIG}
+        {...(onUnauthorized !== undefined && { onUnauthorized })}
+      />
     );
   },
 });
@@ -151,4 +161,12 @@ export function createHostRouter(context: HostContext) {
     defaultPreload: 'intent',
     defaultNotFoundComponent: NotFound,
   });
+}
+
+// A route's hooks (useLoaderData, useRouteContext, useRouter) read their types through the registered router
+// (react-router useLoaderData.d.ts, TRouter = RegisteredRouter); unregistered, that is AnyRouter and every read is any
+declare module '@tanstack/react-router' {
+  interface Register {
+    router: ReturnType<typeof createHostRouter>;
+  }
 }

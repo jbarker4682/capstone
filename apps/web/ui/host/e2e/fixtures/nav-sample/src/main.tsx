@@ -28,8 +28,10 @@ function App({ basePath, path, navigate, config }: Pick<MountProps, 'basePath' |
     setCurrent(inner);
   };
 
+  // One root element, as a real page has: the host's slot lays its children out as a flex column
   return (
-    <>
+    <div>
+      <h1>Nav sample</h1>
       <p>Path: {current}</p>
       <p>Config: {JSON.stringify(config)}</p>
       <a href={inner} onClick={openInner}>
@@ -38,7 +40,7 @@ function App({ basePath, path, navigate, config }: Pick<MountProps, 'basePath' |
       <button type="button" onClick={() => navigate('/capstone/design-system')}>
         Go to design system
       </button>
-    </>
+    </div>
   );
 }
 

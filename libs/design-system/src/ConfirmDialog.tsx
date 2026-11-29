@@ -11,9 +11,15 @@ export interface ConfirmDialogProps {
   confirmLabel: string;
   /** Default "Cancel". */
   cancelLabel?: string;
-  onConfirm(): void;
-  /** The control that opens the dialog, e.g. a Button; focus returns to it on close. */
-  children: ReactElement;
+  onConfirm: () => void;
+  /**
+   * The control that opens the dialog, e.g. a Button; focus returns to it on close. Without one, the caller opens the
+   * dialog with `isOpen` and hears every close through `onOpenChange`; focus returns to the element focused before
+   * it opened, while that element is still on the page.
+   */
+  children?: ReactElement;
+  isOpen?: boolean;
+  onOpenChange?: (isOpen: boolean) => void;
 }
 
 const dialog = '[data-ds] .ds-dialog';
@@ -28,41 +34,49 @@ ${focusRing(dialog)}
 ${preferences(dialog)}`;
 
 /** Asks before an action that cannot be undone; Escape and Cancel close it without acting. */
-export function ConfirmDialog({ title, message, confirmLabel, cancelLabel = 'Cancel', onConfirm, children }: ConfirmDialogProps) {
+export function ConfirmDialog({ title, message, confirmLabel, cancelLabel = 'Cancel', onConfirm, children, isOpen, onOpenChange }: ConfirmDialogProps) {
   useStyles('dialog', dialogCss);
   const messageId = useId();
+  const overlay = (
+    <ModalOverlay
+      className="ds-dialog-backdrop"
+      {...(isOpen !== undefined && { isOpen })}
+      {...(onOpenChange !== undefined && { onOpenChange })}
+    >
+      <Modal>
+        <Dialog role="alertdialog" aria-describedby={messageId} className="ds-dialog">
+          {({ close }) => (
+            <>
+              <Heading slot="title" className="ds-dialog-title">
+                {title}
+              </Heading>
+              <p id={messageId} className="ds-dialog-body">
+                {message}
+              </p>
+              <div className="ds-dialog-actions">
+                <Button variant="secondary" onPress={close}>
+                  {cancelLabel}
+                </Button>
+                <Button
+                  onPress={() => {
+                    onConfirm();
+                    close();
+                  }}
+                >
+                  {confirmLabel}
+                </Button>
+              </div>
+            </>
+          )}
+        </Dialog>
+      </Modal>
+    </ModalOverlay>
+  );
+  if (children === undefined) return overlay;
   return (
     <DialogTrigger>
       {children}
-      <ModalOverlay className="ds-dialog-backdrop">
-        <Modal>
-          <Dialog role="alertdialog" aria-describedby={messageId} className="ds-dialog">
-            {({ close }) => (
-              <>
-                <Heading slot="title" className="ds-dialog-title">
-                  {title}
-                </Heading>
-                <p id={messageId} className="ds-dialog-body">
-                  {message}
-                </p>
-                <div className="ds-dialog-actions">
-                  <Button variant="secondary" onPress={close}>
-                    {cancelLabel}
-                  </Button>
-                  <Button
-                    onPress={() => {
-                      onConfirm();
-                      close();
-                    }}
-                  >
-                    {confirmLabel}
-                  </Button>
-                </div>
-              </>
-            )}
-          </Dialog>
-        </Modal>
-      </ModalOverlay>
+      {overlay}
     </DialogTrigger>
   );
 }

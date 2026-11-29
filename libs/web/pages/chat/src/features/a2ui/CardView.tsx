@@ -31,7 +31,7 @@ export function CardView({ component, values, asOf, currency }: CardViewProps) {
   const format = useFormatMessage();
   const byKey = isRecord(values) ? values : {};
   return (
-    <Card title={component.title} {...(typeof asOf === 'string' && { meta: format({ id: cardMessageKeys.Components.Chat.A2ui.Card.AsOf }, { asOf: formatAsOf(asOf) }) })}>
+    <Card title={component.title} level={2} {...(typeof asOf === 'string' && { meta: format({ id: cardMessageKeys.Components.Chat.A2ui.Card.AsOf }, { asOf: formatAsOf(asOf) }) })}>
       <dl style={{ display: 'grid', gap: vars['space.2'], margin: 0 }}>
         {component.measures.map((measure) => (
           <div key={measure.key}>

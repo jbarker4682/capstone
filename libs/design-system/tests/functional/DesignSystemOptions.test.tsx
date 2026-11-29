@@ -1,3 +1,4 @@
+import { page } from 'tools-test-isolated/browser';
 import { render } from 'tools-test-isolated/react';
 import {
   Button,
@@ -8,6 +9,7 @@ import {
   PAGE_DESIGN_SYSTEM_ATTRIBUTE,
   setPageDesignSystem,
 } from '../../src/index.ts';
+import { fullHeight } from '../../src/Root.tsx';
 
 // Any registered option other than the default; the registry test requires more than one
 const other = Object.keys(designSystems)
@@ -82,4 +84,37 @@ test('the page root fills the viewport and removes the body margin, until it unm
   expect(root && getComputedStyle(root).minHeight).not.toBe('0px');
   await screen.unmount();
   expect(document.head.querySelector('style[data-ds-style$=":document"]')).toBeNull();
+});
+
+describe('a full-height window', () => {
+  let before = { width: 0, height: 0 };
+  beforeEach(async () => {
+    before = { width: window.innerWidth, height: window.innerHeight };
+    await page.viewport(1280, 800);
+    await vi.waitFor(() => expect(window.matchMedia(fullHeight).matches).toBe(true));
+  });
+  afterEach(async () => {
+    await page.viewport(before.width, before.height);
+  });
+
+  test('the page root is the window height, and a root with fill takes the space left in it', async () => {
+    const screen = await render(
+      <DesignSystemRoot page>
+        <Button>Above</Button>
+        <DesignSystemRoot fill>
+          <Button>Fill</Button>
+        </DesignSystemRoot>
+      </DesignSystemRoot>,
+    );
+    const pageRoot = rootOf(screen.getByRole('button', { name: 'Above' }).element());
+    const fillRoot = rootOf(screen.getByRole('button', { name: 'Fill' }).element());
+    if (!pageRoot || !fillRoot) throw new Error('a root did not render');
+    expect(pageRoot.hasAttribute('data-ds-fill')).toBe(false);
+    expect(fillRoot.hasAttribute('data-ds-fill')).toBe(true);
+    await vi.waitFor(() => expect(pageRoot.getBoundingClientRect().height).toBeCloseTo(window.innerHeight, 0));
+    const above = screen.getByRole('button', { name: 'Above' }).element().getBoundingClientRect();
+    const filled = fillRoot.getBoundingClientRect();
+    expect(filled.top).toBeCloseTo(above.bottom, 0);
+    expect(filled.bottom).toBeCloseTo(pageRoot.getBoundingClientRect().bottom, 0);
+  });
 });

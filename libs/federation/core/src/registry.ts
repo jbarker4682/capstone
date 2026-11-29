@@ -24,7 +24,7 @@ export interface Registry {
   /** Shared libraries the host provides (name → version); informational. */
   shared: Record<string, string>;
   entries: RegistryEntry[];
-  /** Absent in local and non-auth e2e runs: the host then uses its default option, which shows the workspace ungated. */
+  /** Absent in non-auth e2e runs: the host then uses its default option, which shows the workspace ungated. */
   auth?: RegistryAuth;
 }
 

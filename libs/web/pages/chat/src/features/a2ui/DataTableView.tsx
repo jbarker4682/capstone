@@ -98,7 +98,8 @@ export function DataTableView({ component, rows: bound, boundAsOf, currency, asO
           setFilter(next);
           setPageIndex(0);
         }}
-        page={{ index: view.pageIndex, size: PAGE_SIZE, total: view.matched }}
+        // Every row the answer holds, so a filtered count says how many it was filtered from
+        page={{ index: view.pageIndex, size: PAGE_SIZE, total: view.matched, unfiltered: rows.length }}
         onPageChange={setPageIndex}
         {...(source !== undefined &&
           loadHistory !== undefined && {

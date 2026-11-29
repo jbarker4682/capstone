@@ -4,10 +4,10 @@ import { TIME_ZONE } from './service-settings.ts';
 
 // What a user does and sees in the chat, by role and accessible name, for the journeys the specs walk through
 
-/** Opens the chat from home through the host, as a user does. */
+/** Opens the site through the host, as a user does; its first tab is the chat. */
 export async function openChat(page: Page): Promise<void> {
   await page.goto('/capstone');
-  await page.getByRole('main').getByRole('link', { name: 'Chat' }).click();
+  await expect(page).toHaveURL('/capstone/chat');
   await expect(page.getByRole('textbox', { name: 'Your question' })).toBeVisible();
 }
 
@@ -36,20 +36,23 @@ export async function conversationId(page: Page): Promise<string> {
   return id;
 }
 
-/** Leaves the open conversation, then opens the one titled `title` from the Conversations list. */
+/** Leaves the open conversation, then opens the one titled `title` from the history panel's Recents list. */
 export async function reopen(page: Page, title: string): Promise<void> {
-  await page.getByRole('button', { name: 'New chat' }).click();
-  await page.getByRole('navigation', { name: 'Conversations' }).getByRole('link', { name: title, exact: true }).click();
-  await expect(page.getByRole('heading', { name: title, exact: true })).toBeVisible();
+  await page.getByRole('button', { name: 'New Chat', exact: true }).click();
+  await page.getByRole('navigation', { name: 'Past conversations' }).getByRole('link', { name: title, exact: true }).click();
+  await expect(page.getByRole('heading', { level: 1, name: title, exact: true })).toBeVisible();
 }
 
-/** A table's pager, a named group whose range says how many rows the table holds ("1-20 of 61"). */
+/**
+ * A table's pager, a named group whose count says how many rows the table holds ("1-20 of 61 records", and
+ * "(filtered from N)" while a filter hides rows).
+ */
 export const pagerOf = (turn: Locator, table: string): Locator => turn.getByRole('group', { name: `${table} pages`, exact: true });
 
-/** A pager's range ending in exactly `total` rows ("1-20 of 61"). */
-export const ofTotal = (total: number): RegExp => new RegExp(`of ${total}(?!\\d)`);
+/** A pager's count ending in exactly `total` rows ("of 61 records", "of 1 record"). */
+export const ofTotal = (total: number): string => `of ${total} ${total === 1 ? 'record' : 'records'}`;
 
-/** How many rows a table holds, read off its pager. */
+/** How many rows a table holds (after any filter), read off its pager. */
 export async function tableTotal(turn: Locator, table: string): Promise<number> {
   const text = (await pagerOf(turn, table).textContent()) ?? '';
   const total = /of (\d+)/.exec(text)?.[1];

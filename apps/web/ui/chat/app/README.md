@@ -1,7 +1,9 @@
 # chat-app
 
 The chat micro-frontend: the host loads it at `/capstone/chat` and calls its `mount`, which renders
-[`chat-page`](../../../../libs/web/pages/chat) inside `DesignSystemRoot`. The app holds no UI of its own.
+[`chat-page`](../../../../libs/web/pages/chat) inside `DesignSystemRoot fill`, so the page fills the area the host
+gives it and its history panel and answers scroll on their own. The app holds no UI of its own, only the welcome's
+three suggested questions, which name this app's data (the signed-in person's expenses) so the page never does.
 
 ## How it fits together
 
@@ -12,7 +14,7 @@ flowchart LR
   host(["host-app<br/>registry entry: config.apiUrl"]) -->|"mount(container, props)"| mount["mount<br/>(src/main.tsx)"]
   mount --> check["apiUrlOf(props.config)"]
   check -->|"missing or invalid"| error["props.onError: the host shows its error view"]
-  check -->|"a path or an http(s) URL:<br/>basePath, path, apiUrl, onUnauthorized"| page["ChatPage<br/>(chat-page)"]
+  check -->|"a path or an http(s) URL:<br/>basePath, path, apiUrl, onUnauthorized, suggestions"| page["ChatPage<br/>(chat-page, in DesignSystemRoot fill)"]
   page -.->|"a chat API call answered 401:<br/>props.onUnauthorized, the host signs out"| host
   host -->|"unmount(container)"| unmount["unmount<br/>(src/main.tsx)"]
   host -.->|"shared singletons (peerDependencies):<br/>react, react-dom, web-shared-telemetry"| page
@@ -67,6 +69,9 @@ architecture overview in docs/competencies.md; decisions:
     predefined demo user (Amazon Cognito)"): Built, spec 014 Phase 3, T010 (#308), on the spec branch. Diagram: the
     one above (the dashed link back to the host). Row: the same name in
     [8. Security](../../../../docs/competencies.md#8-security).
+  - The page filling the host's area (`DesignSystemRoot fill`) and the welcome's suggested questions (the app's part
+    of the demo layout): 12-1, #325, on the issue branch. Diagram: the one above (`suggestions`, `fill`). Row: "Demo
+    layout" in [2. Frontend](../../../../docs/competencies.md#2-frontend).
 - Planned:
   - Login as a predefined demo user (Amazon Cognito), live: the host's sign-in and its sign-out on the `401` signal
     (spec 014 Phase 4), then the demo deploy: 12-1, #93. Diagram: the one above. Row: the same name in
@@ -87,5 +92,7 @@ architecture overview in docs/competencies.md; decisions:
 - **Peer dependency, Module Federation, span:** see [docs/glossary.md](../../../../docs/glossary.md).
 - **CloudFront, S3, OpenTelemetry, X-Ray:** see [docs/glossary.md](../../../../docs/glossary.md).
 - **E2e (end-to-end) test:** a test that drives the built apps from outside, as a user does.
+- **`fill` (`DesignSystemRoot`), full-height layout:** the root fills the space the host gives the page, so its areas
+  scroll on their own; see [docs/glossary.md](../../../../docs/glossary.md) ("Full-height layout").
 - **Shared singleton, `session.id`, relay:** see the
   [web-shared-telemetry README](../../../../libs/web/shared/telemetry/README.md#terms).

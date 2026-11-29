@@ -14,7 +14,12 @@ describe.each([1, 2, 3])('selectSignIn (seed %i)', (seed) => {
       key,
       {
         create: (settings, deps): SignIn => {
-          const signIn: SignIn = { session: () => Promise.resolve({ state: 'open' }), signIn: () => Promise.resolve(), signOut: () => Promise.resolve() };
+          const signIn: SignIn = {
+            session: () => Promise.resolve({ state: 'open' }),
+            signIn: () => Promise.resolve(),
+            signOut: () => Promise.resolve(),
+            accountMenu: () => ({ heading: '', items: [] }),
+          };
           made.push({ key, settings, deps, signIn });
           return signIn;
         },

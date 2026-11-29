@@ -5,7 +5,7 @@ const NAV = '/capstone/nav';
 
 const containers = (page: Page) => page.locator('[data-mfe-container]');
 const navLink = (page: Page, name: string) =>
-  page.getByRole('navigation', { name: 'Micro-frontends' }).getByRole('link', { name });
+  page.getByRole('navigation', { name: 'Workspace' }).getByRole('link', { name });
 
 interface Manifest {
   shared: { name: string; assets: { js: { async: string[]; sync: string[] } } }[];
@@ -37,12 +37,12 @@ test.describe('shared libraries', () => {
     page.on('request', (request) => requested.push(new URL(request.url()).pathname));
 
     await page.goto(DSS);
-    await expect(containers(page).getByText(`Base path: ${DSS}`, { exact: true })).toBeVisible();
+    await expect(containers(page).getByText(`Mounted at ${DSS} (path ${DSS})`, { exact: true })).toBeVisible();
     await navLink(page, 'Nav sample').click();
     await expect(containers(page).getByText(`Path: ${NAV}`, { exact: true })).toBeVisible();
 
     const own = [
-      ...(await ownSharedFiles(page, '/design-system-sample-app/0.0.1/')),
+      ...(await ownSharedFiles(page, '/design-system-sample-app/0.0.2/')),
       ...(await ownSharedFiles(page, '/nav-sample/0.0.1/')),
     ];
     expect(own.length).toBeGreaterThan(0);
@@ -54,28 +54,24 @@ test.describe('the design-system sample keeps its behavior in the host', () => {
   test('without a theme it follows the user preference', async ({ page }) => {
     await page.emulateMedia({ colorScheme: 'light' });
     await page.goto(DSS);
-    await expect(containers(page).getByRole('textbox', { name: 'Name' })).toBeVisible();
+    await expect(containers(page).getByRole('heading', { level: 1, name: 'Design system' })).toBeVisible();
     const light = await accent(page);
 
     await page.emulateMedia({ colorScheme: 'dark' });
     expect(await accent(page)).not.toBe(light);
   });
 
-  test('the lazy form loads on use and its popover stays inside the container', async ({ page }) => {
+  test('the form loads in its own chunk and its popover stays inside the container', async ({ page }) => {
     const chunks: string[] = [];
     page.on('request', (request) => {
       if (request.url().includes('/chunks/form-')) chunks.push(request.url());
     });
 
     await page.goto(DSS);
-    await expect(containers(page).getByRole('textbox', { name: 'Name' })).toBeVisible();
-    expect(chunks).toEqual([]);
-
-    await containers(page).getByRole('button', { name: 'Show form' }).click();
-    await expect(containers(page).getByRole('form', { name: 'Preferences' })).toBeVisible();
+    await expect(containers(page).getByRole('form', { name: 'Sample form' })).toBeVisible();
     expect(chunks).toHaveLength(1);
 
-    await containers(page).getByRole('button', { name: /Fruit/ }).click();
+    await containers(page).getByRole('button', { name: /Category/ }).click();
     const listbox = page.getByRole('listbox');
     await expect(listbox).toBeVisible();
     expect(await listbox.evaluate((element) => element.closest('[data-mfe-container] [data-ds-portal]') !== null)).toBe(true);
@@ -84,8 +80,7 @@ test.describe('the design-system sample keeps its behavior in the host', () => {
 
   test('leaving it removes all of its styles', async ({ page }) => {
     await page.goto(DSS);
-    await containers(page).getByRole('button', { name: 'Show form' }).click();
-    await expect(containers(page).getByRole('form', { name: 'Preferences' })).toBeVisible();
+    await expect(containers(page).getByRole('form', { name: 'Sample form' })).toBeVisible();
     const styles = page.locator(`style[data-ds-style^="${await dssInstance(page)}:"]`);
     expect(await styles.count()).toBeGreaterThan(0);
 

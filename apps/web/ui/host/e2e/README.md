@@ -9,7 +9,7 @@ audit and the post-deploy smoke test. Its build, deploy and serve steps are `too
 
 | Target | What it does |
 |---|---|
-| `e2e` | fills the test CDN (`e2e-deploy`, `e2e.deploy.json`: the host, the design-system sample and its extra version 0.0.2, the fixtures, `fixtures/registry.json`), then runs `tests/*.spec.ts` |
+| `e2e` | fills the test CDN (`e2e-deploy`, `e2e.deploy.json`: the host, the design-system sample and its extra version 0.0.3, the fixtures, `fixtures/registry.json`), then runs `tests/*.spec.ts` |
 | `lhci` | Lighthouse CI on `/capstone` and `/capstone/chat` with the real apps (`lhci.deploy.json`) and the chat API on port 4371 |
 | `smoke` | the smoke test in `smoke/live.spec.ts`; builds and deploys nothing, so `deploy.yml` can run it on the live site |
 | `smoke-deploy` | builds `host-app`, `chat-app`, `design-system-sample-app` and `platform-chat-app`, then fills the test CDN from `lhci.deploy.json` |

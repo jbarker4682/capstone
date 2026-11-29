@@ -1,10 +1,19 @@
 import { createHash, randomUUID } from 'node:crypto';
 import type { Ai } from 'platform-shared-ai';
-import { ConversationNotFoundError, conversationTitle, getConversation, recordTurn, type TurnBundle } from 'platform-shared-chat-data';
+import { ConversationNotFoundError, conversationTitle, getConversation, modelCallsToday, recordTurn, type TurnBundle } from 'platform-shared-chat-data';
 import { failureFields, withDataContext } from 'platform-shared-iam-data';
 import type { Logger } from 'platform-shared-logging';
 import type { Database, Queryable } from 'platform-shared-postgres';
-import { answerEvent, errorEvent, postTurnRequest, type ConversationSummary, type TurnView } from 'runtime-agnostic-chat-contracts';
+import {
+  answerEvent,
+  errorEvent,
+  postTurnRequest,
+  storableText,
+  storableValue,
+  todayIn,
+  type ConversationSummary,
+  type TurnView,
+} from 'runtime-agnostic-chat-contracts';
 import { buildSurface, type SurfaceOptions } from '../a2ui/build-surface.ts';
 import { historySurface } from '../a2ui/history-surface.ts';
 import type { DataTools } from '../agent/data-tools.ts';
@@ -31,10 +40,17 @@ export interface TurnsRouteOptions {
   readonly promptMaxLength: number;
   readonly agentMaxSteps: number;
   readonly modelTimeoutMs: number;
+  /**
+   * The most model calls one user's turns may make in a local day (`MODEL_CALLS_PER_DAY`, ADR 0093): a live setting,
+   * read on each turn, so a new value takes effect without a deploy.
+   */
+  readonly modelCallsPerDay: () => Promise<number>;
   /** The currency, the owner's time zone, and the handed-in datasets and actions every surface is built from. */
   readonly surface: SurfaceOptions;
   readonly logger: Logger;
   readonly heartbeatMs?: number;
+  /** The time a turn starts at: its local day for the daily cap and the model's "today"; tests fix the day. */
+  readonly clock?: () => Date;
 }
 
 /** What each data service call is signed with: only the server-resolved caller's user and role, and the trace (FR-011). */
@@ -90,6 +106,28 @@ export function bundleOf({ outcome, turnId, conversationId, isNew, prompt, ids, 
   };
 }
 
+/** A turn's outcome when its own rows were refused: failed, holding nothing the model wrote. */
+const NOT_STORED: TurnOutcome = { status: 'failed', reason: 'not_stored', plan: undefined, messages: [], results: new Map(), steps: [], toolCalls: [] };
+
+type StepRow = TurnBundle['agentSteps'][number];
+const storableStep = (step: StepRow): StepRow => ({
+  ...step,
+  messagesSent: storableValue(step.messagesSent),
+  rawReply: step.rawReply === null ? null : storableText(step.rawReply),
+  toolCallsRequested: storableValue(step.toolCallsRequested),
+  validationErrors: storableValue(step.validationErrors),
+});
+
+/**
+ * What a turn writes when its own rows were refused (text the database cannot store, a value a check rejects): the
+ * turn as failed, `not_stored`, with every model call it made, their text made storable, so the daily cap still
+ * counts them (ADR 0093). Its plan, tool calls and results are left out, since any of them may be what was refused;
+ * a new conversation takes the prompt's title.
+ */
+export function notStoredBundle(refused: TurnBundle, input: Omit<BundleInput, 'outcome'>): TurnBundle {
+  return { ...bundleOf({ ...input, outcome: NOT_STORED }), agentSteps: refused.agentSteps.map(storableStep) };
+}
+
 // The turn's own ids, so rows the database writes from the context (a conversation's change row) carry the same trace
 // as the rows the turn writes itself, with tracing off too
 async function inContext<T>(
@@ -107,14 +145,14 @@ async function inContext<T>(
  * after the turn and all its rows are committed in one transaction (data-model.md persistence protocol).
  */
 export function turnsRoute(options: TurnsRouteOptions): Route {
-  const { promptMaxLength, agentMaxSteps, modelTimeoutMs, surface, logger, heartbeatMs } = options;
+  const { promptMaxLength, agentMaxSteps, modelTimeoutMs, surface, logger, heartbeatMs, clock = () => new Date() } = options;
   return {
     method: 'POST',
     path: '/turns',
     handler: async (request, response, { caller, ids }) => {
       const body = await readJson(request, postTurnRequest);
       if (!body.ok) {
-        // An empty or blank prompt is the schema's prompt issue; anything else is malformed input
+        // A blank prompt, or one the database cannot store, is the schema's prompt issue; anything else is malformed input
         const promptIssue = body.status === 400 && body.fields.includes('prompt');
         sendJson(response, body.status, promptIssue ? { error: 'invalid_prompt' } : body.body);
         return;
@@ -124,6 +162,16 @@ export function turnsRoute(options: TurnsRouteOptions): Route {
         // The length only: the prompt may hold personal data (FR-019)
         logger.info('prompt refused', { promptLength: prompt.length, traceId: ids.traceId });
         sendJson(response, 400, { error: 'invalid_prompt' });
+        return;
+      }
+      // The daily model-call cap: counted from the user's stored model calls, so every Lambda copy agrees; checked once
+      // before the turn, so a turn begun under the cap may pass it by at most its own calls (ADR 0093)
+      const limit = await options.modelCallsPerDay();
+      const now = clock();
+      const modelCalls = await inContext(options, caller.userId, ids, (tx) => modelCallsToday(tx, { now, timeZone: surface.timeZone }));
+      if (modelCalls >= limit) {
+        logger.info('turn refused', { reason: 'daily_limit_reached', userId: caller.userId, modelCalls, limit, traceId: ids.traceId });
+        sendJson(response, 429, { error: 'daily_limit_reached' });
         return;
       }
       if (conversationId !== undefined) {
@@ -153,6 +201,8 @@ export function turnsRoute(options: TurnsRouteOptions): Route {
           model: options.model(),
           tools,
           prompt,
+          today: todayIn(surface.timeZone, now),
+          timeZone: surface.timeZone,
           actions: surface.actions,
           maxSteps: agentMaxSteps,
           signal,
@@ -172,13 +222,23 @@ export function turnsRoute(options: TurnsRouteOptions): Route {
 
       const isNew = conversationId === undefined;
       const conversation = conversationId ?? randomUUID();
-      const bundle = bundleOf({ outcome, turnId, conversationId: conversation, isNew, prompt, ids, surface });
-      // The turn is written even when the client left: an aborted turn is still recorded (spec.md Edge Cases)
-      const saved = await inContext(options, caller.userId, ids, async (tx) => {
-        await recordTurn(tx, bundle);
-        return getConversation(tx, conversation);
+      const input = { turnId, conversationId: conversation, isNew, prompt, ids, surface };
+      const store = async (ended: TurnOutcome, rows: TurnBundle) => ({
+        ended,
+        rows,
+        // The turn is written even when the client left: an aborted turn is still recorded (spec.md Edge Cases)
+        saved: await inContext(options, caller.userId, ids, async (tx) => {
+          await recordTurn(tx, rows);
+          return getConversation(tx, conversation);
+        }),
       });
-      logger.info('turn', { status: outcome.status, steps: outcome.steps.length, toolCalls: outcome.toolCalls.length, traceId: ids.traceId });
+      const bundle = bundleOf({ outcome, ...input });
+      // A refused row must not take the turn's model calls with it: the daily cap counts them (ADR 0093)
+      const { ended, rows, saved } = await store(outcome, bundle).catch((error: unknown) => {
+        logger.warn('turn not stored', { traceId: ids.traceId, steps: bundle.agentSteps.length, ...failureFields(error) });
+        return store(NOT_STORED, notStoredBundle(bundle, input));
+      });
+      logger.info('turn', { status: ended.status, steps: rows.agentSteps.length, toolCalls: rows.toolCalls.length, traceId: ids.traceId });
       if (clientGone.signal.aborted) return;
 
       const row = saved.turns.find((turn) => turn.id === turnId);
@@ -186,9 +246,9 @@ export function turnsRoute(options: TurnsRouteOptions): Route {
       const turn: TurnView = {
         id: turnId,
         prompt,
-        status: outcome.status,
-        messages: outcome.messages,
-        asOf: bundle.turnResults.map((result) => result.asOf).sort().at(-1) ?? null,
+        status: ended.status,
+        messages: ended.messages,
+        asOf: rows.turnResults.map((result) => result.asOf).sort().at(-1) ?? null,
         stale: false,
         createdAt: row?.createdAt ?? new Date().toISOString(),
       };

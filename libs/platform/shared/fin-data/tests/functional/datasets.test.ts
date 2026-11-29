@@ -45,12 +45,11 @@ test('a row shows references by value and nothing but the visible columns', asyn
     amount: '0.10',
     createdByUserId: 'Local developer',
     updatedAt: null,
-    deletedByUserId: null,
   });
   const visible = (finDatasets['expenses']?.columns ?? []).map((column) => column.key).sort();
   expect(Object.keys(result.rows[0]?.values ?? {}).sort()).toEqual(visible);
   expect(result.columns.map((column) => column.key).sort()).toEqual(visible);
-  for (const hidden of ['id', 'ownerUserId', 'createdByAppId', 'createdByDbRole']) expect(visible).not.toContain(hidden);
+  for (const hidden of ['id', 'ownerUserId', 'createdByAppId', 'createdByDbRole', 'deletedAt', 'deletedByUserId']) expect(visible).not.toContain(hidden);
 });
 
 test('sums are exact decimals', async () => {

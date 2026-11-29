@@ -37,12 +37,14 @@ flowchart TD
   get -->|"turnEventRow"| source
   get --> errors["ConversationNotFoundError<br/>src/operations/errors.ts"]
   softDelete["softDeleteConversation()<br/>src/operations/soft-delete-conversation.ts"] --> errors
-  list & get & source & softDelete -->|"run(): SQL in the caller's transaction"| schemaIndex
+  calls["modelCallsToday()<br/>src/operations/model-calls-today.ts"]
+  list & get & source & softDelete & calls -->|"run(): SQL in the caller's transaction"| schemaIndex
   auditChat["auditChat()<br/>src/audit-chat.ts"] -->|"auditDomain()"| iamSchema(["platform-shared-iam-data/schema"])
   auditChat --> schemaIndex
   turnsApi(["platform-chat-app api/turns.ts<br/>POST /turns"]) --> record
   turnsApi --> title["conversationTitle()<br/>src/operations/conversation-title.ts"]
   turnsApi --> get
+  turnsApi -->|"the daily model-call cap"| calls
   convApi(["platform-chat-app api/conversations.ts<br/>GET and DELETE /conversations"]) --> list
   convApi --> get
   convApi --> softDelete
@@ -78,6 +80,7 @@ The generated ERD, [erd.md](erd.md), shows the seven tables and their links. Sch
 | `listConversations(tx)` | the acting user's live conversations, newest activity first: `ConversationRow[]` |
 | `getConversation(tx, id)` | one conversation and its turns, oldest first, each with its result snapshots and its turn events: `{ conversation, turns: TurnRow[] }` |
 | `turnSource(tx, turnId)`, `TurnSource` | an answered turn of the acting user's in a live conversation: its `prompt`, `createdAt` (ISO with an offset), stored plan, messages, the tool calls that produced results (`toolName`, `arguments`, `resultId`), in the order they ran, and its turn events; `undefined` for any other turn, so a caller cannot tell why. Used to replay a turn's reads (`POST /actions`, `POST /turns/:id/refresh`); Refresh answers with the turn's prompt and creation time |
+| `modelCallsToday(tx, { now, timeZone })`, `ModelCallsTodayOptions` | the acting user's model calls (`chat.agent_steps` rows, whatever their outcome) since midnight of `now`'s day in `timeZone`; the chat service's daily model-call cap counts with it (#164, [ADR 0093](../../../../docs/adr/0093-daily-model-call-cap.md)); `now` is a parameter, so a test never depends on the hour |
 | `softDeleteConversation(tx, id)` | sets `deleted_at` on a live conversation of the acting user; the change table records it |
 | `ConversationRow`, `TurnRow` | `{ id, title, createdAt, lastActivityAt }`; a turn's columns plus `results` (`resultId`, `toolResult`, `fingerprint`, `asOf`) and `events` (`componentId`, `kind`, `actionName`, `payload`, `createdAt`), oldest first |
 | `ConversationNotFoundError` | a conversation that is unknown, another user's, or soft-deleted; one error for all three, and it never names the id |
@@ -166,7 +169,9 @@ migrates `iam` then `chat` into a throwaway tenant, adds a second user, and open
 (`db_mgrtr_lgn`, `chat_wrtr_lgn`, `audit_rdr_lgn`). The files cover writing a turn, append-only refusals (turn events
 included), the conversation change table, isolation between users (including a row inserted for another owner,
 refused by `WITH CHECK`), the audit reader, the turn source, and `turn-events.test.ts`: the history read returns each
-turn's events with the values as sent, and a second event for the same Form is refused by the unique key.
+turn's events with the values as sent, and a second event for the same Form is refused by the unique key; and
+`model-calls-today.test.ts`: each user counts only their own model calls of the day, and none from a later day's
+start.
 
 ## Competencies
 
@@ -195,6 +200,9 @@ Rows in [docs/competencies.md](../../../../docs/competencies.md). Diagrams: the 
     through `withUnitOfWork`). Rows: "Turn events: an append-only record of what the user did with each Form" and,
     for the write, "Atomic writes across domains, each under its own domain's writer group (unit of work)" in
     [4. Data](../../../../docs/competencies.md#4-data) (Built).
+  - `modelCallsToday`, the count behind the chat service's daily model-call cap (#164). Diagram: the module flow
+    (`modelCallsToday()` and `POST /turns`). Row: "Model cost cap for the public demo" in
+    [9. Performance and cost](../../../../docs/competencies.md#9-performance-and-cost) (Built).
   - The module flow drawn from the code, and the ERD's copy in Mermaid Chart (spec 012 T036). Row: "Docs by
     competency, kept current per spec" in
     [12. Leadership and process](../../../../docs/competencies.md#12-leadership-and-process) (12-1).
@@ -218,6 +226,8 @@ Rows in [docs/competencies.md](../../../../docs/competencies.md). Diagrams: the 
 - **Soft delete:** marking a row deleted (`deleted_at`) instead of removing it, so its history stays.
 - **Trigger:** a database function that runs before or after a row changes; here it fills or refuses columns.
   **Helpers-only migration:** one that changes only triggers, grants or functions, not tables.
+- **Daily model-call cap, local day:** see the glossary; the most model calls one user's turns may make from midnight
+  in the service's time zone.
 - **Turn:** one prompt and the reply to it. **Agent step:** one model call within a turn. **Tool call:** the model
   asking to run one of its tools. **Presentation plan:** the model's description of which components show the answer.
 - **A2UI surface:** one area of the chat page that a turn's UI messages fill.

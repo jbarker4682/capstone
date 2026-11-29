@@ -1,4 +1,5 @@
 import type { IncomingMessage } from 'node:http';
+import { cookieValue } from '../cookie-value.ts';
 
 /** The session cookie, which holds the access token where page script cannot read it (spec 014 Option 2b). */
 export const SESSION_COOKIE = 'capstone_demo_session';
@@ -28,13 +29,5 @@ export function clearedSessionCookie(): string {
  * access control overwrites it with its own signature (#268).
  */
 export function sessionTokenOf(request: IncomingMessage): string | undefined {
-  const header = request.headers.cookie;
-  if (header === undefined) return undefined;
-  for (const pair of header.split(';')) {
-    const at = pair.indexOf('=');
-    if (at === -1 || pair.slice(0, at).trim() !== SESSION_COOKIE) continue;
-    const value = pair.slice(at + 1).trim();
-    return value === '' ? undefined : value;
-  }
-  return undefined;
+  return cookieValue(request, SESSION_COOKIE);
 }

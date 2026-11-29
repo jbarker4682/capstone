@@ -53,29 +53,39 @@ Rules:
   `setPageDesignSystem`), live, or the default when none is set or the value names no option this copy knows.
   `system={key}` pins one option (the host's sign-in failure screens pin `defaultDesignSystem`).
 - `page` is for the page's outermost root only (the host): it fills the viewport and removes the body margin, the
-  one rule outside the root's scope.
+  one rule outside the root's scope. On a window at least 40rem wide and 30rem tall (`fullHeight` in `Root.tsx`) it is
+  exactly the window's height, a column whose areas scroll on their own (full-height layout); below that it grows
+  and the whole page scrolls, so nothing needs scrolling in two directions (WCAG 1.4.10).
+- `fill` is for a micro-frontend's root that fills the space the host gives it, so its own areas can scroll on their
+  own (the chat app's); at the same window size it becomes a column that takes the remaining height. Without it the
+  root grows with its content and the host's `main` scrolls.
 - An app's `unmount(container)` only needs `root.unmount()`; the styles clean themselves up.
 
 ## Components
 
 | Component | Required props | Main optional props |
 |---|---|---|
-| `Button` | `children` | `variant: 'primary' \| 'secondary'`, `onPress`, `isDisabled`, `type` |
+| `Button` | `children` | `variant: 'primary' \| 'secondary'`, `onPress`, `isDisabled`, `type`; `iconOnly` (a 44px square showing only its icon, named by its `aria-label`, e.g. a rail's New Chat). Every button is at least 44px tall, an icon and its text centred on one line, `space.2` apart |
 | `TextField` | `label` | `value`/`defaultValue`, `onChange`, `description`, `errorMessage`, `isRequired`, `isInvalid`, `isDisabled`, `type`, `placeholder` |
+| `TextArea` | `label` | the `TextField` props, plus `maxRows` (default 8: one line at first, it grows with its text, shrinks when text is deleted, then scrolls past `maxRows` lines), `submitOnEnter` (Enter calls its form's `requestSubmit()` and Shift+Enter adds a line; not while an input method is composing or the field is disabled) and `bare` (no border, background or padding of its own, for a container that draws them, with `space.3` under its label; the focus ring stays on the text area) |
 | `Checkbox` | `children` (label) | `isSelected`/`defaultSelected`, `onChange`, `isIndeterminate`, `isDisabled` |
 | `Select` | `label`, `items: { id, label }[]` | `selectedKey`/`defaultSelectedKey`, `onSelectionChange`, `placeholder`, `description`, `errorMessage`, `isRequired`, `isDisabled` |
 | `RadioGroup` | `label`, `options: { value, label }[]` | `value`/`defaultValue`, `onChange`, `orientation`, `description`, `errorMessage`, `isDisabled` |
 | `Switch` | `children` (label) | `isSelected`/`defaultSelected`, `onChange`, `isDisabled` |
 | `Form` | `children` | `validationErrors` (server field errors, by field `name`), `onSubmit`, `validationBehavior` |
 | `NumberField` | `label` | `currency` (ISO 4217, formats money), `minValue`, `value`/`defaultValue`, `onChange`, `name`, `description`, `errorMessage` |
-| `Table` | `title` (visible, names the table), `columns: { id, label, numeric?, sortable? }[]`, `rows: { id, cells }[]` | `emptyState`; `sort` + `onSortChange` (sortable headers, `aria-sort`); `filter` + `onFilterChange` (a field labelled `Filter <title>`); `page: { index, size, total }` + `onPageChange` (previous and next, "1-20 of 57"); `selectedRowId` + `onRowSelect(id \| undefined)` (one row at a time: click, Space or Enter selects it, again clears it); `renderRowDetails(id)` (row selection details, see below). Presentational: it reports each change and shows what it is given (ADR 0042) |
+| `Table` | `title` (visible, names the table), `columns: { id, label, numeric?, sortable? }[]`, `rows: { id, cells }[]` | `emptyState`; `sort` + `onSortChange` (sortable headers, `aria-sort`); `filter` + `onFilterChange` (a field labelled "Filter rows"); `page: { index, size, total, unfiltered? }`: the pager group under the table shows the range and count, "1-4 of 4 records" ("1-1 of 1 record", "0 of 0 records"), plus "(filtered from N)" while `unfiltered` is above `total`; with `onPageChange` and more than one page, Previous page and Next page beside it; `selectedRowId` + `onRowSelect(id \| undefined)` (one row at a time: click, Space or Enter selects it, again clears it); `renderRowDetails(id)` (row selection details, see below). The table scrolls inside its own area, sideways when wider than its column and down when taller than `max(12rem, 60dvh)`, on `theme.surface` with a border, so its rows keep their contrast inside a raised block; the header row sticks to the area's top, a row focused by arrowing up stops below it (scroll padding, WCAG 2.4.11), and focus rings are drawn inside rows, cells and headers. The grid's cells take focus, so the area adds no tab stop. Presentational: it reports each change and shows what it is given (ADR 0042) |
 | `Card` | `title`, `children` | `level: 2 \| 3 \| 4`, `kicker`, `meta` |
-| `ConfirmDialog` | `title`, `message`, `confirmLabel`, `onConfirm`, `children` (the trigger) | `cancelLabel`; Escape and Cancel close without acting; focus returns to the trigger |
-| `ProgressIndicator` | `label` | (indeterminate; still under reduced motion) |
+| `ConfirmDialog` | `title`, `message`, `confirmLabel`, `onConfirm`, and either `children` (the trigger) or `isOpen` + `onOpenChange` (opened by the caller, e.g. one dialog for a list's row buttons) | `cancelLabel`; Escape and Cancel close without acting; focus returns to the trigger, or to the element focused before it opened while that is still on the page |
+| `ProgressIndicator` | `label` | (indeterminate; still under reduced motion; its track is a tint of the text colour, so it shows on the surface and on a raised block) |
 | `Alert` | `tone: 'info' \| 'warning' \| 'error'`, `children` | `action: { label, onPress }`; tone shown by icon and a hidden word, `role="alert"` for errors, `status` otherwise |
 | `Stack` | `gap` (a space token, e.g. `'space.2'`), `children` | (vertical; children keep their own width) |
-| `Page` | `children` | (width up to `layout.page-width`, centred, `space.4` inline padding) |
-| `NavList` | `label`, `items: { id, href, label, current?, action? }[]` | `current` sets `aria-current="page"`; an action button is named `<action> <item>`; `onNavigate(href)`: a plain primary click calls it instead of loading the page (client-side navigation), while a click with a modifier key (new tab or window) stays the browser's |
+| `Page` | `children` | (width up to `layout.page-width`, centred, `space.4` padding on every side: the top and bottom padding the host's `main` gave every page before #325) |
+| `NavList` | `label`, `items: { id, href, label, current?, action? }[]` | `current` sets `aria-current="page"`; an action button is named `<action> <item>`; `action.icon` makes it a 44px icon-only button, shown on a screen with hover only while its item is hovered or holds focus (always on touch screens), and `action.isDisabled`; vertical (the default), each item is a raised block (`theme.surface-raised`, `radius.md`, `space.2` apart, its link at least 44px tall, text at the start), hover lightens it, and the current item has an accent border and tint and a medium-weight link with no underline, so it is not shown by colour alone (WCAG 1.4.1); `orientation: 'horizontal'`: one row of tab-style links, 44px high, the current one underlined (page navigation, so links with `aria-current`, not ARIA tabs); `onNavigate(href)`: a plain primary click calls it instead of loading the page (client-side navigation), while a click with a modifier key (new tab or window) stays the browser's; `onPreload(href)`: called when a link is hovered or focused, so a client-side router can start loading its page (the host's tabs preload their app); in the full-height layout a vertical item keeps to one line, cut with an ellipsis, its full label in the link's `title` and accessible name, and below it items wrap, so the whole label stays readable at 400% zoom |
+| `MenuButton` | `label` (the trigger's content and name), `items: { id, label, onAction }[]` | `heading` (a line over the items, e.g. "Signed in as …"); `selected` (an item's id: the menu becomes a choice between its items, react-aria's single selection, so each item is a `menuitemradio` with `aria-checked`, and the selected one shows a check mark in a fixed space that keeps every label lined up; choosing an item still runs its `onAction`, and the check stays on the given id until the caller passes another, e.g. the host's local persona menu); without `selected` the items are plain `menuitem`s with no check; the trigger has `aria-haspopup` and `aria-expanded`, arrows move between items, Escape closes, focus returns to the trigger; the trigger's focus ring is drawn inside it, so a trigger flush with the window's edge (the host's name menu) shows the whole ring |
+| `CollapsiblePanel` | `label` (the side area's landmark name), `showLabel`, `hideLabel`, `children` | `heading` (an h2 after the toggle), `action` (shown in the bar after the toggle and heading while open, filling the rest of the line, e.g. a New Chat button), `defaultExpanded` (default open), `rail` (shown while closed, centred under the toggle, e.g. an `iconOnly` button); an `aside` that closes to a 4rem rail, the 44px toggle first in its bar, carrying `aria-expanded`. The bar is `BAR_HEIGHT` tall (exported: a 44px control with `space.3` above and below, its bottom border included), and its bottom border, open or closed, divides it from the content, which starts `space.3` under it; a header beside the panel takes `BAR_HEIGHT` too, so the two borders form one line. In the full-height layout the open panel is 17.5rem wide and its children scroll inside it; below it the open panel spans its row and the content beside it wraps below. `resizable: { min, max, initial }` (rem lengths) adds a window splitter after the panel, shown only in the full-height layout: a focusable `separator` named "Resize <label>", with the width in pixels as `aria-valuenow`; drag it or press ArrowLeft and ArrowRight (1rem a step) to resize between `min` and `max`; past `min` the panel closes to its rail, a move right from the rail reopens it at `min`, and Enter closes and reopens it. The width is not saved |
+| `DesignSystemPicker` | (none) | `storage`; a `Select` over every design-system option, labelled "Design system (every page, saved in this browser)"; the choice switches every page and is kept in this browser (`chooseDesignSystem`, `applyStoredDesignSystem` at page load) |
+| `TrashIcon`, `PlusIcon` | (none) | decorative SVG icons, hidden from assistive technology, for icon-only buttons that carry their own name; `CollapsiblePanel`'s toggle draws its own chevrons |
 
 `Table` row selection details: with `renderRowDetails`, a details panel, `<div role="group" aria-label="<title>: selected row">`,
 sits to the right of the table and wraps under it when the two don't fit (flex wrap, no media query), which meets
@@ -85,7 +95,8 @@ not shift. The DOM order is table, then panel, so reading and focus order follow
 font weight, and `Highlight` in forced colors. `NavList`'s `onNavigate` uses react-aria `Link`'s `render` prop, so
 the anchor keeps every prop react-aria gives it.
 
-No component part is a landmark. The details panel and the `Table` pager (`<div role="group" aria-label="<title>
+No component part is a landmark; `NavList` (a `nav`) and `CollapsiblePanel` (an `aside`) are whole page areas,
+each shown once on a page under its own name. The details panel and the `Table` pager (`<div role="group" aria-label="<title>
 pages">`) are named groups, and a `Card` is an `article` named by its title. A page can show many cards and tables
 with one title (a chat's answers), and landmarks are for the page's own areas, each named once (axe's
 `landmark-unique`); a conversation with two answers repeated three landmark names before (spec 012 Phase 8).
@@ -113,6 +124,12 @@ and WCAG 2.2 AA wins wherever the two differ.
 - Contrast: `tokens/contrast.json` lists every foreground and background pair the components use, with where; the
   build fails if any pair is below WCAG 2.2 AA (4.5:1 text, 3:1 boundaries, focus rings, icons) in any option or theme.
   Disabled states are exempt and not listed. axe checks the rendered components in tests too.
+- Raised surface (#325): a chat's questions, answers and question box sit on `theme.surface-raised`, so its pairs are
+  listed as for the surface: normal text for `text`, `text-muted`, `accent` and `danger`, boundaries and focus rings
+  for `border` and `focus`. Two primitives were darkened to pass them: ours `color.neutral.500` (light `text-muted` and
+  `border`) from `#6b7280` to `#68707d` (4.62:1 on the raised surface, 5.00:1 on the surface), and the template's
+  `color.grey.500` (its `border` in both modes) from `#8d8f9b` to `#878995` (light 3.16:1 and 3.42:1, dark 3.68:1 and
+  5.10:1).
 - The template's mapping and the values adjusted for contrast (its borders in both modes; its dark accent, accent
   text and focus ring) are in the issue plan's table
   ([01-claude.md](../../specs/014-demo-login/issues/309-web-ui-layout-pass/reviews/layout-plan/01-claude.md)).
@@ -140,6 +157,9 @@ importing anything from `design-system` put every component in the entry bundle 
 Every interactive component is keyboard operable, has an accessible name and role, shows a visible focus ring
 (`theme.focus`), respects `prefers-reduced-motion` and `forced-colors`, and passes axe with 0 violations in
 both themes.
+
+The library's lint (`eslint.config.ts`) lets a `separator` take focus: a focusable separator is a widget in WAI-ARIA
+1.2 (the window splitter `CollapsiblePanel` uses), but the lint rule's role data lists it only as structure.
 
 ## Tests
 
@@ -176,6 +196,20 @@ diagrams: the one above and the architecture overview in that file; decisions:
     roots follow the page's choice; `Stack` and `Page` layout primitives and a scoped reset. Diagram: "How it fits
     together" above (option registry). Row: "Design-system options with a run-time picker and build-time contrast
     checks" in [2. Frontend](../../docs/competencies.md#2-frontend); decision: [ADR 0092](../../docs/adr/0092-design-system-options-chosen-at-run-time.md).
+  - The demo layout's parts (#325): tab-style `NavList`, icon actions, `MenuButton`, `CollapsiblePanel`, a
+    caller-opened `ConfirmDialog`, sideways-scrolling `Table`, and the design-system picker moved into the library;
+    then the full-height layout (`DesignSystemRoot`'s full-height `page` and `fill`, `Page` padded on every side),
+    the resizable `CollapsiblePanel` (window splitter, optional heading, toggle first) and one-line vertical `NavList`
+    items; then the layout and style rules (#325, round 2): `TextArea` (grows to `maxRows`, Enter sends, `bare`),
+    `Button`'s `iconOnly` and centred icons, `CollapsiblePanel`'s `action` and `BAR_HEIGHT`, raised vertical `NavList`
+    items, every `Table`'s record count and its own scroll area with a sticky header, the `MenuButton` focus ring
+    drawn inside, and the raised-surface contrast pairs: built on the Batch 0 branch (#262), 12-1 until it merges.
+    Diagram: "How it fits together" above (`DesignSystemRoot`, components). Row: "Demo layout" in
+    [2. Frontend](../../docs/competencies.md#2-frontend).
+  - `MenuButton`'s `selected`, a menu that is a choice between its items (radio items, the current one checked), for
+    the host's local persona switcher: built on the Batch 0 branch (#335, #262), 12-1 until it merges. Diagram: "How
+    it fits together" above (components). Row: "Login as a predefined demo user (Amazon Cognito)" in
+    [8. Security](../../docs/competencies.md#8-security).
 - Planned:
   - Template icons: Later, see the template license issue (#311).
   - Server-mode paging and virtualization for large tables: Later, #97. Row: "Server-side table paging and
@@ -199,9 +233,32 @@ diagrams: the one above and the architecture overview in that file; decisions:
   server for each page.
 - **`aria-sort`:** the attribute that tells assistive technology how a column is sorted.
 - **`aria-selected`:** the attribute that tells assistive technology a row is selected.
+- **`menuitem`, `menuitemradio`, `aria-checked`:** the ARIA roles for an item in a menu that runs an action, and for
+  one of a set of items of which one is chosen; `aria-checked` tells assistive technology which one is.
+- **Single selection (react-aria):** a collection where at most one item is selected at a time
+  (`selectionMode="single"`, the selected one named in `selectedKeys`).
+- **Persona:** see [docs/glossary.md](../../docs/glossary.md).
 - **Row selection details, Reflow (WCAG 1.4.10), forced colors, client-side navigation:** see
   [docs/glossary.md](../../docs/glossary.md).
 - **Modifier key:** Ctrl, Shift, Alt or Cmd held during a click, which asks the browser for a new tab or window.
+- **Menu button, collapsible panel, full-height layout, window splitter:** see
+  [docs/glossary.md](../../docs/glossary.md).
+- **`separator`:** the ARIA role for a line between two areas; a focusable one is a control that moves that line.
+  **`aria-valuenow`:** the attribute that tells assistive technology a control's current value, here the panel's width.
+- **WAI-ARIA 1.2:** the version of the W3C specification that defines ARIA's roles and attributes.
+- **rem:** a CSS length in multiples of the reader's root font size. **Ellipsis:** "…" at the end of text cut to fit
+  one line. **`1lh`:** a CSS length of one line of the element's text. **`dvh`:** a CSS length in hundredths of the
+  window's visible height.
+- **Raised surface, rail, pager, bare field:** see [docs/glossary.md](../../docs/glossary.md).
+- **Input method (IME):** the system tool that builds characters from several keys (e.g. for Japanese or Chinese);
+  while it is composing, Enter picks the composed text instead of sending.
+- **Sticky header:** a header row that stays at the top of its scroll area while the rows scroll under it. **Scroll
+  padding:** the space a scroll area keeps clear along an edge when it scrolls an element into view.
+- **Target size (WCAG 2.5.5), use of colour (WCAG 1.4.1), non-text contrast (WCAG 1.4.11), focus not obscured
+  (WCAG 2.4.11):** the WCAG rules that a control is at least 44 by 44 pixels, that colour is never the only sign of a
+  state, that boundaries and focus rings have 3:1 contrast, and that a focused element is not hidden by something
+  else on the page, such as a sticky header.
+- **`aside`, `complementary`:** the HTML element for a page's side area and the landmark role it has.
 - **Design-system option, page design-system attribute, contrast pair:** see [docs/glossary.md](../../docs/glossary.md).
 - **Option registry:** the one module that names the options, and its table of them (ADR 0081).
 - **Primitive token:** a raw value (`color.grey.50`); a **semantic token** (`theme.surface`) names a role and aliases one.

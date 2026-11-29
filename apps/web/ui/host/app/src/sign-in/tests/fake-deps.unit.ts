@@ -7,7 +7,7 @@ export interface SentRequest {
 
 export type Answer = (request: SentRequest) => Response | Promise<Response>;
 
-/** Page dependencies that record what an option does, in order: every request, navigation and address-bar change. */
+/** Page dependencies that record what an option does, in order: every request, navigation, reload and address-bar change. */
 export function fakeDeps(href: string, answer: Answer = () => new Response(null, { status: 404 })) {
   const events: string[] = [];
   const requests: SentRequest[] = [];
@@ -23,6 +23,9 @@ export function fakeDeps(href: string, answer: Answer = () => new Response(null,
       href,
       assign: (url: string | URL) => {
         events.push(`assign ${String(url)}`);
+      },
+      reload: () => {
+        events.push('reload');
       },
     },
     history: {

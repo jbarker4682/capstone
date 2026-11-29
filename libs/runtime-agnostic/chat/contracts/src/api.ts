@@ -1,6 +1,7 @@
 import { historyEvent, messageDescriptor } from 'runtime-agnostic-shared-data-contracts';
 import { z } from 'zod';
 import { a2uiServerMessage, formAction } from './a2ui.ts';
+import { storableText } from './storable-text.ts';
 
 // Bodies of platform-chat-app's HTTP API (spec 012 contracts/http-api.md), validated on both sides
 
@@ -37,10 +38,16 @@ export type TurnView = z.infer<typeof turnView>;
  */
 export const DEFAULT_PROMPT_MAX_LENGTH = 2000;
 
-/** `POST /turns`; the length limit is the server's PROMPT_MAX_LENGTH setting. */
+/**
+ * `POST /turns`; the length limit is the server's PROMPT_MAX_LENGTH setting. The prompt is stored as sent, so one the
+ * database cannot store is refused before any model call (ADR 0093).
+ */
 export const postTurnRequest = z.strictObject({
   conversationId: z.uuid().optional(),
-  prompt: z.string().refine((value) => value.trim().length > 0, 'is required'),
+  prompt: z
+    .string()
+    .refine((value) => value.trim().length > 0, 'is required')
+    .refine((value) => storableText(value) === value, 'holds a character that cannot be stored'),
 });
 export type PostTurnRequest = z.infer<typeof postTurnRequest>;
 
@@ -95,16 +102,39 @@ export const sessionRequest = z.strictObject({
 });
 export type SessionRequest = z.infer<typeof sessionRequest>;
 
+/**
+ * `POST /session` on a local run (the chat service's `local` auth option, never deployed): the persona to act as from
+ * now on. The service checks the login against the profile's login rule and the active-person lookup, which this
+ * runtime-agnostic library cannot import.
+ */
+export const localSessionRequest = z.strictObject({ login: z.string().min(1) });
+export type LocalSessionRequest = z.infer<typeof localSessionRequest>;
+
+/** `GET /people` on a local run: the active personas the name menu offers, ordered by login. */
+export const peopleResponse = z.strictObject({
+  people: z.array(
+    z.strictObject({
+      login: z.string().min(1),
+      firstName: z.string().min(1),
+      lastName: z.string().min(1),
+      title: z.string().min(1),
+    }),
+  ),
+});
+export type PeopleResponse = z.infer<typeof peopleResponse>;
+
 export const errorBody = z.strictObject({
   // conflict: the component's action was already taken, so its state is recorded (409)
   // unauthorized: no valid session (401); forbidden: an Auditor's finance write (403);
   // unavailable: the sign-in checks cannot run, such as Cognito's keys out of reach (503)
+  // daily_limit_reached: the user's model calls today reached the daily cap (429, #164)
   error: z.enum([
     'invalid_prompt',
     'invalid_input',
     'not_found',
     'conflict',
     'rate_limit_exceeded',
+    'daily_limit_reached',
     'internal',
     'unauthorized',
     'forbidden',

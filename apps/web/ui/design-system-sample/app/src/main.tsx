@@ -1,29 +1,35 @@
-import { StrictMode, Suspense, lazy, useState } from 'react';
+import { StrictMode } from 'react';
 import { createRoot, type Root } from 'react-dom/client';
-import { Button, DesignSystemRoot, Stack, TextField } from 'design-system';
+import { DesignSystemPicker, DesignSystemRoot, Page, Stack, vars } from 'design-system';
 import type { MicroFrontendModule, MountProps } from 'federation-core';
-
-const Form = lazy(async () => ({ default: (await import('./lazy/Form.tsx')).Form }));
+import { muted } from './samples/muted.ts';
+import { SampleGrid } from './samples/sample-grid.tsx';
 
 const roots = new Map<Element, Root>();
 
 function App({ basePath, path }: Pick<MountProps, 'basePath' | 'path'>) {
-  const [showForm, setShowForm] = useState(false);
   return (
     <DesignSystemRoot>
-      <Stack gap="space.3">
-        <p style={{ margin: 0 }}>Base path: {basePath}</p>
-        <p style={{ margin: 0 }}>Path: {path}</p>
-        <TextField label="Name" />
-        <div>
-          <Button onPress={() => setShowForm(true)}>Show form</Button>
-        </div>
-        {showForm && (
-          <Suspense fallback={null}>
-            <Form />
-          </Suspense>
-        )}
-      </Stack>
+      <Page>
+        <Stack gap="space.4">
+          <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'flex-end', justifyContent: 'space-between', gap: vars['space.3'] }}>
+            <div>
+              <h1 style={{ margin: 0 }}>Design system</h1>
+              <p style={{ ...muted, fontSize: vars['font.size.md'] }}>The components every page uses, in the design system picked here.</p>
+            </div>
+            <DesignSystemPicker />
+          </div>
+          <p style={muted}>
+            Every component the design system exports, with sample values. Each reads the picked system&apos;s tokens;
+            contrast is checked per system and theme at build time.
+          </p>
+          <SampleGrid />
+          {/* host-e2e reads the mount props here */}
+          <p style={muted}>
+            Mounted at {basePath} (path {path})
+          </p>
+        </Stack>
+      </Page>
     </DesignSystemRoot>
   );
 }

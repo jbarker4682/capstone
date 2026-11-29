@@ -116,6 +116,19 @@ describe('createModelClient', () => {
     });
   });
 
+  it('sends consecutive system messages as one, joined by a newline, and every other message unchanged and in order', async () => {
+    handler = reply({ content: 'done' });
+    const rules: ChatMessage = { role: 'system', content: 'You read data.' };
+    const date: ChatMessage = { role: 'system', content: 'Today is 2026-10-14.' };
+    const answered: ChatMessage = { role: 'assistant', content: 'hi' };
+    const followUp: ChatMessage = { role: 'user', content: 'and then?' };
+    await createModelClient({ host, model: 'm' }).chat({ messages: [rules, date, ...messages, answered, followUp] });
+    // An array matches only at its own length, so a second system message would fail this
+    expect(received).toMatchObject({
+      messages: [{ role: 'system', content: `${rules.content}\n${date.content}` }, ...messages, answered, followUp],
+    });
+  });
+
   it('refuses format and tools together before any request', async () => {
     const chat = createModelClient({ host, model: 'm' }).chat({ messages, tools: [tool], format: { type: 'object' } });
     await expect(chat).rejects.toMatchObject({ name: ModelConfigError.name, setting: 'format' });

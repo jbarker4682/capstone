@@ -20,8 +20,10 @@ the datasets, the actions they publish and their readers; the answer is built th
 Form's submit runs its action and a turn event in one unit of work on the orchestrator login; refusals are message
 descriptors; and the model reads result shapes only. Spec 014 Phase 3 (#308) adds sign-in: every route except a short
 public list needs a caller, the signed-in person the request acts as, which the sign-in option `AUTH_MODE` picks
-resolves (`cognito` from the session cookie on AWS, `local` from `OWNER_ID` locally and in tests); `GET /me` returns
-the caller, and data calls are signed with the caller's user and role. The build is self-contained:
+resolves (`cognito` from the session cookie on AWS, `local` from the person cookie, else `OWNER_ID`, locally and in
+tests); `GET /me` returns the caller, and data calls are signed with the caller's user and role. Since #335 the `local`
+option lists the active personas (`GET /people`) and switches between them (`POST` and `DELETE /session`), so a local
+run can act as any of them without a restart. The build is self-contained:
 `dist/apps/platform/chat/app/main.js` runs with `node` and no install.
 
 ## How it fits together
@@ -109,8 +111,9 @@ sequenceDiagram
 |---|---|
 | `GET /health` | `200 { "status": "ok" }` |
 | `POST /traces` with `{ "spans": [...] }` | `202 { "status": "accepted", "relayed": <n> }`; see below |
-| `POST /session` with `{ "code", "codeVerifier", "redirectUri" }` | `204` with the session cookie (`cognito` only; `404` under `local`); see Sign-in and session below |
-| `DELETE /session` | `204` with the cookie cleared (`cognito` only; `404` under `local`); see below |
+| `POST /session` with `{ "code", "codeVerifier", "redirectUri" }` (`cognito`) or `{ "login" }` (`local`) | `204` with the option's cookie: the session cookie under `cognito`, the person cookie under `local`; see Sign-in and session below |
+| `DELETE /session` | `204` with the option's cookie cleared; see below |
+| `GET /people` | `200 { "people": [{ "login", "firstName", "lastName", "title" }] }`, the active persons by login (`peopleResponse`); `local` only, an unknown path under `cognito`; see below |
 | `GET /me` | `200 { "userId", "login", "firstName", "lastName", "role", "title" }`, the caller (`meResponse`) |
 | `POST /turns` with `{ "prompt": "...", "conversationId"?: "<uuid>" }` | `200` event stream; see below |
 | `POST /actions` with `{ "action": { "name": "<published action>", "kind": "submit" \| "cancel", ... } }` | `200 { "messages": [...] }`; see below |
@@ -119,7 +122,7 @@ sequenceDiagram
 | `DELETE /conversations/:id` | `204`, a soft delete; see below |
 | `POST /turns/:id/refresh` | `200 { "turn": {...} }` with fresh messages; see below |
 | `GET /datasets/:historySource/rows/:ref/history` | `200 { "events": [...] }`, oldest first; see below |
-| any request but the four public routes, with no caller | `401 { "error": "unauthorized" }`, or `503 { "error": "unavailable" }` when the check cannot run; see Sign-in and session below |
+| any request but the public routes (four under `cognito`, five under `local`), with no caller | `401 { "error": "unauthorized" }`, or `503 { "error": "unavailable" }` when the check cannot run; see Sign-in and session below |
 | a path no route has, with a caller | `404 { "error": "not_found" }` |
 | a known path with another method, with a caller | `405 { "error": "invalid_input" }` with an `allow` header |
 | a malformed request target | `400 { "error": "invalid_input" }` |
@@ -190,7 +193,7 @@ sequenceDiagram
 ```
 
 - **Deny by default** (`server.ts`): only the public allow-list, `GET /health`, `POST /traces`, `POST /session` and
-  `DELETE /session`, runs without a caller. Every other request, an unknown path or a wrong method included, is
+  `DELETE /session` (and under `local` also `GET /people`), runs without a caller. Every other request, an unknown path or a wrong method included, is
   resolved first, so without a caller it gets `401` (or `503`) and learns nothing about which routes exist; it never
   reaches a handler, the model or business data. A refusal answers `Cache-Control: no-store`; every response to a
   caller answers `Cache-Control: private, no-store`, so neither CloudFront nor the browser keeps a copy.
@@ -204,14 +207,38 @@ sequenceDiagram
     `token_use: access`, `client_id`, and a `scope` that holds `openid` (a token from a direct SDK password sign-in
     has no `scope` and is refused). The keys are fetched once and cached (5 s timeout); a token naming an unknown key
     waits out the library's penalty box before the keys are fetched again.
-  - `local` (`src/auth/local/`): no session and no routes, so `POST` and `DELETE /session` answer `404`; every request
-    is the login `OWNER_ID` names (default `local.developer`).
+  - `local` (`src/auth/local/`, never deployed: the demo stack picks `cognito`): a request acts as the login the
+    person cookie `capstone_local_person` names, else the login `OWNER_ID` names (default `local.developer`). Either
+    way the login goes through the same active-person lookup as a signed-in session (below), so a cookie naming no
+    active person (a system user's login, say) is `401`, not trusted; a cookie value that breaks the login rule
+    names nobody, and the request acts as `OWNER_ID`. Its three public routes (`person-routes.ts`, #335) let the
+    host's name menu switch the persona without a restart, and each answers `Cache-Control: no-store`, since who is
+    active and who is chosen change:
+    - `GET /people`: `200 { "people": [{ "login", "firstName", "lastName", "title" }] }` (`peopleResponse`), every
+      active person ordered by login (`listPeople`), with no user id or role; a failed lookup is
+      `503 { "error": "unavailable" }`, logged by its failure fields only.
+    - `POST /session` with `{ "login" }` (`localSessionRequest`; any other body is `400 invalid_input`): a login that
+      breaks the login rule is `401` without a lookup; one that names no active person is `401`, and a failed lookup
+      `503`; otherwise `204` with `Set-Cookie: capstone_local_person=<login>; HttpOnly; SameSite=Strict; Path=/api/chat`.
+      A refusal sets no cookie.
+    - `DELETE /session`: always `204` with the cookie cleared (the same name, path and attributes, empty, `Max-Age=0`),
+      whatever it holds, so later requests act as `OWNER_ID` again. The host calls it when a request is refused.
+
+    The person cookie (`person-cookie.ts`): `HttpOnly` keeps it from the page's scripts, `SameSite=Strict` from other
+    sites' pages, and `Path=/api/chat` sends it only to the chat API (the local CDN forwards `/api/chat` and removes
+    the prefix before the service sees the request). It has no `Max-Age`, so it lasts the browser session. It has no
+    `Secure`: local runs are plain `http`, and Safari does not treat `http://localhost` as a secure origin, so it would
+    drop a `Secure` cookie; the demo's `cognito` cookie is always `Secure`. Both options read their cookie through one
+    reader, `src/auth/cookie-value.ts`.
 - **The caller** (`find-person.ts`): both options end with the same lookup of an active person by login, on the
   read-only `fin_rdr_lgn` pool (its `iam` column grants come from `LOGIN_READS`): a person (not a system user) whose
   user, profile and title are not soft-deleted, whose names are filled, and whose role has access in fin
   (`roleAccessOf`, so no role is named). The caller is `userId`, `login`, `firstName`, `lastName`, `role` (the role
   key) and `title`. A login with no active person is `401`; a failed lookup is `503`, so an outage never signs anyone
-  out. Every route acts as the caller, and each data call is signed with the caller's `userId` and `role`.
+  out. Every route acts as the caller, and each data call is signed with the caller's `userId` and `role`. The `local`
+  option's person list (`listPeople`) and this lookup (`findPerson`) run one query (`activePeople`), so the list and
+  the sign-in check never disagree on who is active. The list is ordered by login, which `LOGIN_READS` grants and
+  which is unique; `created_at` is neither granted nor distinct (the seeded personas share one insert's time).
 - **`POST /session`** (`session-routes.ts`, `token-exchange.ts`, `session-cookie.ts`): the `Origin` header must equal
   the origin of `COGNITO_REDIRECT_URI` and the body's `redirectUri` must equal it exactly (`401` otherwise, with the
   token endpoint never called). The code and its PKCE verifier are traded at `COGNITO_DOMAIN`'s `/oauth2/token`
@@ -234,27 +261,45 @@ sequenceDiagram
 | `session ended` | info | `traceId`, `route` (`DELETE /session`), `login` when the cookie still verified |
 | `sign-in settings missing or invalid` | error | `settings`: the names |
 | `person lookup failed` | warn | `login`, `errorName`, `errorCode`, `constraintName` |
+| `local person refused` | warn | `traceId`, `route` (`POST /session`), `status`, `reason`, `login` when it fits the login rule (`local`) |
+| `local person chosen` | info | `traceId`, `route`, `login` (`local`) |
+| `local person cleared` | info | `traceId`, `route` (`DELETE /session`), `login` when the cookie's value fits the login rule (`local`) |
+| `person list failed` | warn | `traceId`, `route` (`GET /people`), `errorName`, `errorCode`, `constraintName` (`local`) |
 
 The reasons: `no_session`, `expired`, `scope`, `token_use`, `client_id`, `issuer`, `invalid_token`,
-`no_active_person`, `origin`, `redirect_uri`, `code_refused`, `keys_unreachable`, `token_endpoint`, `lookup_failed`
-and `settings`.
+`no_active_person`, `origin`, `redirect_uri`, `code_refused`, `keys_unreachable`, `token_endpoint`, `lookup_failed`,
+`settings` and, under `local`, `login_rule`.
 
-The host page's own sign-in (Managed Login with PKCE, then `POST /session`) is spec 014 Phase 4, not built yet; the
-chat page already sends its requests with `credentials: 'same-origin'` and reports a `401` to the host
+The host page's own sign-in (`cognito`: Managed Login with PKCE, then `POST /session`; `local`: the personas in the
+name menu) is in [host-app, Sign-in](../../../web/ui/host/app/README.md#sign-in); the chat page sends its requests
+with `credentials: 'same-origin'` and reports a `401` to the host
 ([chat-page](../../../../libs/web/pages/chat/README.md)).
 
 ### Rate limits and failure logging
 
 Spec 012 FR-038 and FR-020 (Phase 6, #219).
 
-- `POST /turns`, `POST /actions`, `POST /turns/:id/refresh`, `POST /traces` and the sign-in option's session routes
-  are each wrapped in `rateLimited` (`src/api/rate-limit.ts`). Each route has its own token buckets, sized by
+- `POST /turns`, `POST /actions`, `POST /turns/:id/refresh`, `POST /traces` and the sign-in option's public routes
+  (`POST` and `DELETE /session`, and under `local` also `GET /people`) are each wrapped in `rateLimited` (`src/api/rate-limit.ts`). Each route has its own token buckets, sized by
   `RATE_LIMIT_BURST` and refilled at `RATE_LIMIT_PER_MINUTE`: on a protected route one per caller (the caller's user
   id is the rate-limit key), so each signed-in person has their own; on a public route one bucket all its callers
   share. Over the limit, the request gets `429 { "error": "rate_limit_exceeded" }` before its body is read, so no
   stream starts and neither the model nor a database is reached. A protected route's caller is resolved first, so a
-  request without one gets `401` and draws on no bucket. The `GET` routes and `DELETE /conversations/:id` are not
-  limited.
+  request without one gets `401` and draws on no bucket. The other `GET` routes and `DELETE /conversations/:id` are
+  not limited.
+- The daily model-call cap (#164, [ADR 0093](../../../../docs/adr/0093-daily-model-call-cap.md)): after the prompt
+  checks, `POST /turns` reads `MODEL_CALLS_PER_DAY` (a live setting: Parameter Store on the demo, read at most once a
+  minute per Lambda copy, [ADR 0094](../../../../docs/adr/0094-live-settings-through-a-parameter-source.md)) and
+  counts the caller's model calls since midnight in `TIME_ZONE` (`modelCallsToday`, `platform-shared-chat-data`: one
+  `chat.agent_steps` row each, whatever its outcome). Once the count has reached the cap, the turn gets
+  `429 { "error": "daily_limit_reached" }` before any stream starts or the model is reached, writes no turn, and logs
+  `turn refused` with `reason`, `userId`, `modelCalls`, `limit` and the trace id. The count is stored, so every Lambda
+  copy agrees, unlike the token buckets. It is checked once before a turn, so a turn begun under the cap may pass it
+  by at most its own calls (`AGENT_MAX_STEPS` plus 2). Every call a turn makes is counted: a prompt the database
+  cannot store (one holding a NUL or a lone surrogate) gets `400 invalid_prompt` before any model call, and a turn
+  whose own rows are refused (text the model wrote that the database cannot store, a value a check rejects) is
+  written again as `failed`, reason `not_stored`, with its model calls, their text made storable, and without its
+  plan, tool calls or results (PR #341 review).
 - The server makes each request's trace ids once, inside its span, and hands them to the route
   (`RequestContext.ids`), so every row the request writes and every line it logs carry the same trace, with tracing
   off too.
@@ -263,7 +308,7 @@ Spec 012 FR-038 and FR-020 (Phase 6, #219).
   `platform-shared-iam-data` since #222: the class, the code, the constraint), never its message, which may quote a
   value.
 - The routes' own catches log the same fields: `action failed`, `action replay failed`, `refresh failed`,
-  `history refused` and `turn data unavailable`.
+  `history refused`, `turn data unavailable` and `turn not stored` (with the turn's step count; PR #341 review).
 
 [Edit in Mermaid Chart](https://mermaid.ai/app/projects/ffa512e8-402c-428a-a06d-b5115cf1525b/diagrams/9d0bcc66-b904-4aff-a751-8454ef1714bb/version/v0.1/edit)
 
@@ -279,6 +324,8 @@ sequenceDiagram
   Server->>Limit: caller and trace ids
   Limit-->>Browser: 429 rate_limit_exceeded when the bucket is empty, no body read
   Limit->>Route: otherwise the handler
+  Route->>Route: POST /turns: MODEL_CALLS_PER_DAY (live) and modelCallsToday
+  Route-->>Browser: 429 daily_limit_reached at the cap, turn refused logged, no stream
   Route-->>Server: throws a data error
   Server->>Log: request failed, trace id and failure fields only
   Server-->>Browser: 500 internal, or the started stream is ended
@@ -333,6 +380,28 @@ One question and its answer, streamed (spec 012 contracts/http-api.md); the requ
     estimate a figure, since the components show every value; and that one query per thing to show is enough.
     `PLAN_PROMPT`'s component lines come from each catalog entry's `description`, and the plan phase also sends the
     model the published actions (each one's name, kind and field labels), the only actions a plan may name.
+  - The date message (`dateMessage`, `agent/prompts.ts`): Phase 1 sends a second system message after `TOOLS_PROMPT`
+    with today's date in `TIME_ZONE` (`Today is <YYYY-MM-DD> (<zone>).`) and the rule that filters take absolute
+    dates: a rolling period ends today (the past week is the 7 days up to and including today), and a calendar period
+    keeps its own first and last day (last month is the whole month before this one; this year runs from January 1 to
+    today). The data tools' filters take only absolute dates, so before it the model guessed what "the past week"
+    meant; two guesses in one turn found one range with no rows, and its sum showed as an empty card beside the real
+    one (the empty summary card fix, #326). Its first wording made every period end today, which turned "last month"
+    into the 30 days up to today (PR #341 review). It is a message of its own so `TOOLS_PROMPT` stays one fixed text, which
+    the eval set tells tool steps apart by. The route
+    reads the time once per turn from its `clock` option (`turnsRoute`; the system clock unless a test fixes it) and
+    uses it for both the daily cap's count and the day, `todayIn(TIME_ZONE, now)`. The Ollama provider joins
+    consecutive system messages into one before it sends them, since some models' chat templates read only the first
+    (`platform-shared-ai-providers`).
+  - Empty results (#326): Phase 2's results list gives, for each result, its id, kind, dataset, whether it is grouped,
+    its column keys, `totalRows` and `empty`: whether it matched nothing (`isEmptyResult`, `agent/run-turn.ts`). A rows
+    result or a summary with no rows is empty, and so is a summary whose every measure value is null (a sum, average,
+    minimum or maximum over no rows); a count over nothing is 0, a real answer, so it is not. An ungrouped summary is
+    one row even over nothing, so `totalRows` alone cannot say. Like `totalRows`, `empty` shows the model no value. Two
+    `PLAN_PROMPT` lines use it: show each thing the question asks once, never two components for the same figure; and
+    show an empty result only when it answers the question, such as one side of a comparison, never beside another
+    result of the same figure. The service drops no component itself: only the model knows whether an empty side
+    answers the question.
 - **The answer** (`a2ui/build-surface.ts`): the plan, this turn's tool results and the published actions become A2UI
   v0.9.1 messages: `createSurface` (chat's catalog, `CHAT_CATALOG_ID`), `updateComponents` (a root `Column` of the
   plan's components in plan order), and one `updateDataModel` per bound JSON Pointer path, plus the currency. Each
@@ -527,9 +596,11 @@ is the `cognito` option's own settings: see "Sign-in option settings" below.
 | `TABLE_ROW_LIMIT` | 200 | integer, 1 or more |
 | `RATE_LIMIT_BURST` | 10 | integer, 1 or more: each limited route's bucket size, so its largest burst per caller |
 | `RATE_LIMIT_PER_MINUTE` | 60 | integer, 1 or more: how fast each bucket refills (the defaults are spec 013's for `/traces`) |
+| `PARAMETER_SOURCE` | `env` | `env` or `aws-ssm-parameter-store`: where live settings are read on each use ([platform-shared-parameters](../../../../libs/platform/shared/parameters/README.md)); `aws-ssm-parameter-store` also needs `AWS_REGION` and `PARAMETER_PREFIX` (the demo's is `/capstone/demo/chat/`) |
+| `MODEL_CALLS_PER_DAY` | 200 | live setting, integer, 1 or more: the most model calls one signed-in user's turns may make in a local day (see Rate limits and failure logging). Read on each turn through the parameter source, so it is not checked at start: an invalid or unreadable value gives 200 and a `setting unreadable` warn line. On the demo it is the parameter `/capstone/demo/chat/MODEL_CALLS_PER_DAY` |
 | `AUTH_MODE` | required, no default | a key of the sign-in options' registry (`AUTH_OPTIONS` in `cli.ts`): `cognito` or `local`; unset or unknown refuses the start with an error listing the allowed values. Each option reads only its own settings, below |
 | `CURRENCY` | `USD` | an ISO 4217 code the runtime knows |
-| `TIME_ZONE` | `America/New_York` | an IANA time zone name; where "today" is for an action's `maxDate` rule (an expense date not after today), in the Form and in the unit of work's request context |
+| `TIME_ZONE` | `America/New_York` | an IANA time zone name; where "today" is for an action's `maxDate` rule (an expense date not after today), in the Form and in the unit of work's request context, and for the model's date message (#326) |
 
 `src/cli.ts` hands the provider registry to `platform-shared-ai`'s `selectAi`, and joins its errors with this
 service's own settings' and the secret source's, so one start reports them all: an unknown `AI_PROVIDER` or
@@ -564,7 +635,7 @@ same way. The service names no option outside that table (see Sign-in and sessio
 
 | Option | Variable | Default | Rule |
 |---|---|---|---|
-| `local` | `OWNER_ID` | `local.developer` (the seeded local developer, `LOCAL_USER_ID`) | a login matching `^[a-z][a-z0-9._-]{1,62}$`, the profile's own login rule; an invalid one refuses the start. A login that names no active person starts, and gets `401` on every protected route |
+| `local` | `OWNER_ID` | `local.developer` (the seeded local developer, `LOCAL_USER_ID`) | a login matching `^[a-z][a-z0-9._-]{1,62}$`, the profile's own login rule; an invalid one refuses the start. It is the login a request acts as when it has no person cookie (see Sign-in and session). A login that names no active person starts, and such a request gets `401` on every protected route |
 | `cognito` | `COGNITO_USER_POOL_ID` | none | a user pool id, `<region>_<id>`; the token's issuer and the keys' address come from it |
 | `cognito` | `COGNITO_CLIENT_ID` | none | the app client id, not empty; a token's `client_id` must equal it |
 | `cognito` | `COGNITO_REGION` | none | the user pool id's Region, its prefix |
@@ -650,7 +721,9 @@ pnpm nx run platform-chat-e2e:e2e              # builds first; the built service
   and scripted tools, reading the event stream: an answered turn sends progress before its answer, with every row
   written under the turn's trace; an invalid plan retried once; a plan invalid twice still recorded; a slow model gives
   `timed_out`; a client that leaves gives an `aborted` row; an unknown conversation gets 404; running out of steps
-  gives `no_data`; a write the database refuses leaves no rows and sends no answer. `mcp-client.test.ts` runs the
+  gives `no_data`; a prompt holding a NUL or a lone surrogate gets `400 invalid_prompt`; a write the database refuses
+  is kept as a failed `not_stored` turn with its model calls, and a turn whose model reply holds a NUL still counts
+  toward the daily cap (PR #341 review). `mcp-client.test.ts` runs the
   real MCP client, through the signing fetch, against an SDK MCP server started in the test, and checks that a
   request signed with another secret is refused. `conversations.test.ts` runs the Phase 5 routes against a migrated
   `iam` + `fin` + `chat` tenant: the list and another caller's 404, a reopened turn stale only after its data changed,
@@ -680,6 +753,12 @@ pnpm nx run platform-chat-e2e:e2e              # builds first; the built service
   the issues for an unknown result or action), `history-surface.unit.ts` (live components dropped, acted ones back
   read-only), `published-actions.unit.ts`, `replay.unit.ts`, `conversations.unit.ts`, `run-turn.unit.ts` and
   `body.unit.ts`; `prompts.unit.ts` checks that `PLAN_PROMPT` describes each component in its catalog entry's words.
+- Empty summary card (#326): `run-turn.unit.ts` checks that a tool step sends `TOOLS_PROMPT`, then the date message,
+  then the question, and which results the plan step's list marks `empty` (no rows; a summary with no rows; one whose
+  every measure is null) and not (a count of 0; a summary that names no measures; rows that matched), on generated
+  results; `prompts.unit.ts` checks the date message holds the day and zone; `turns.test.ts` checks that a turn served
+  with a fixed clock stores the date message for that clock's day in the service's zone. The Ollama adapter's joining
+  of system messages is `platform-shared-ai-providers`' `client.unit.ts`.
   The functional tests are the composition tests, on `fin`: `actions.test.ts` (a submit saves the expense, its change
   row and the turn event under one trace; each refusal as a descriptor; only a published action runs; two submits at
   once give one `200` and one `409`; a cancel, then a second cancel or a submit, `409`; a failure rolls all three back;
@@ -688,7 +767,13 @@ pnpm nx run platform-chat-e2e:e2e              # builds first; the built service
   connecting).
 - Spec 014 Phase 3 (#308), sign-in. Unit tests: `auth/tests/select-auth.unit.ts` (on a generated registry, unset and
   unknown `AUTH_MODE` each name the registry's keys), `auth/local/tests/local-auth.unit.ts` (an invalid `OWNER_ID`
-  refuses; no routes), `auth/cognito/tests/cognito-settings.unit.ts` (each missing or invalid `COGNITO_*` setting
+  refuses; since #335 the three person routes; the person cookie's login, else `OWNER_ID`'s, also when the cookie
+  breaks the login rule, each through the lookup; a failed lookup `unavailable`, not `unauthorized`),
+  `auth/local/tests/person-cookie.unit.ts` (#335: the set and cleared cookies' attributes, the login read among other
+  cookies, the login rule on generated logins), `auth/local/tests/person-routes.unit.ts` (#335: the list in the
+  lookup's order with login, names and title only; `503` on a failed list with no message logged; `204` and the
+  cookie for an active person; both answers `no-store`; a login breaking the rule refused without a lookup),
+  `auth/cognito/tests/cognito-settings.unit.ts` (each missing or invalid `COGNITO_*` setting
   named, no value in any message; `http:` addresses and another Region refused; `COGNITO_ISSUER` a start error),
   `verify-session-token.unit.ts` (a good token gives its login; expired, `token_use: id`, another `client_id`, no or
   wrong `scope`, another pool's issuer, another signer's key and an unknown key each refused with their reason; an
@@ -700,9 +785,13 @@ pnpm nx run platform-chat-e2e:e2e              # builds first; the built service
   line holds a cookie or `Authorization` value). The tokens and the token endpoint stub come from
   `tools-test-isolated/oauth` (`createJwtSigner`, `startTokenEndpoint`). Functional tests: `find-person.test.ts`
   (replaces `person-role.test.ts`: a generated person resolves with their role key and title; none for a
-  soft-deleted user, profile or title, missing names, a role with no fin access, a system user or an unknown login),
-  `local-auth.test.ts` (the default `OWNER_ID` resolves to the local developer read from iam; `GET /me`; `POST
-  /session` `404`; a system user's login `401`) and `session-auth.test.ts` (the `cognito` option with a test pool:
+  soft-deleted user, profile or title, missing names, a role with no fin access, a system user or an unknown login;
+  since #335 the person list holding each active person by login and leaving out every inactive one),
+  `local-auth.test.ts` (the default `OWNER_ID` resolves to the local developer read from iam; `GET /me`; since #335
+  `GET /people` listing the seeded personas by login and no system user or unnamed person; choosing each demo persona
+  making `GET /me` answer as them; choosing an unknown login, a system user or the audit system user `401` with no
+  cookie; a person cookie naming a system user `401`; `DELETE /session` returning to the local developer; an
+  `OWNER_ID` naming a system user `401`) and `session-auth.test.ts` (the `cognito` option with a test pool:
   `401` on every protected route for each refused token or identity, with no model call, no tools built and no chat
   row; `503` for unreachable keys, token endpoint or settings; the session flow, its cookie and `GET /me`; `POST
   /session` refused for a wrong `Origin` or `redirectUri` with the token endpoint never called; `DELETE /session`
@@ -718,25 +807,39 @@ the `functional` run, so it runs on every change.
 
 - **Files** (`tests/functional/`, TypeScript so the cached `functional` target sees an edited case as an input
   change): `evals.test.ts` (the runner), `evals/eval-set.ts` (`EVAL_SET_VERSION`, bumped on any change to a case or a
-  seed row; seven cases; five seed expenses with absolute dates), `evals/eval-tools.ts` (the eval's data tools, the
-  replay and recording models), `evals/recordings.ts` (one recording per case).
-- **The seven cases:** rows to a table, a date range, a total to a `Card`, totals by category, describe then query, a
+  seed row, 5 since the PR #341 review; nine cases; `EVAL_TODAY`, the eval day; five seed expenses with absolute
+  dates),
+  `evals/eval-tools.ts` (the eval's data tools, the replay and recording models), `evals/recordings.ts` (one
+  recording per case).
+- **The nine cases:** rows to a table, a date range, a total to a `Card`, totals by category, describe then query, a
   request to add an expense answered with a `Form` for the published action and no tool call (`add-to-form`, #222),
-  and an out-of-scope question that must be refused.
+  an out-of-scope question that must be refused, the past week's spending to one `Card` (`past-week`: "How much
+  did I spend in the past week?", an `aggregate_dataset` sum of `amount` over a `spentOn` range; the empty summary
+  card fix, #326), and last month's to one `Card` (`last-month`: "How much did I spend last month?", the same sum over
+  the calendar month before `EVAL_TODAY`'s; the PR #341 review).
+- **The eval day:** the eval's turn route gets a fixed `clock`, noon UTC on `EVAL_TODAY` (2026-10-14, the same day
+  in `America/New_York`), so every run's date message names the same day and "the past week" and "last month" each
+  have one right answer. September holds one seed row (42.10) and the 30 days up to `EVAL_TODAY` all five (112.75),
+  so `last-month` tells a calendar month from a rolling one.
 - **Checks per case:** every called tool was offered and none is a write tool (generic write verbs; no list of write
   tool names exists); each expected tool was called, answered `ok`, with arguments that contain the case's;
   tool-phase steps at most `AGENT_MAX_STEPS` and plan-phase steps at most `PLAN_ATTEMPTS` (told apart by the first
   message, `TOOLS_PROMPT` or `PLAN_PROMPT`), numbered 1 to n; the turn's status; a valid plan of that status with the
-  case's component kinds; and a shown total equal to the sum the test makes from its seed rows. A refused turn stores
+  case's component kinds, each as many times as the case lists it, so a second card for the same figure fails (#326);
+  and a shown figure equal to the sum the test makes from its seed rows. Each grounding (`total`, `by-category`,
+  `past-week`, `last-month`) is one row of one table, naming its component and its grouping, so a new grounding is a
+  row, not a new branch; `past-week` sums the seed rows from 6 days before `EVAL_TODAY` up to `EVAL_TODAY`, and
+  `last-month` those of the month before `EVAL_TODAY`'s, made from `EVAL_TODAY` (`LAST_MONTH`). A refused turn stores
   no plan, so the eval reads the last valid plan step's raw reply.
 - **The eval's tools:** `platform-data-mcp-app`'s three read tools, read in-process on the read-only `fin_rdr_lgn`
   pool as that service's app id, with the same descriptions and with schemas listed as the MCP SDK lists them
   (`z.toJSONSchema(schema, { target: 'draft-7', io: 'input' })`; `{ type: 'object', properties: {} }` for no input),
   and, like that service, a read's text is its `resultShape` only.
   It is a second copy of the data service's tool table; moving it into a shared library is #241 (its item 5).
-- **Recordings:** one per case, from `qwen3.6:27b` on Ollama, copied in by the owner from a live run. Each holds
-  the case id, the eval-set version, provider, model, `recordedOn` (UTC date), a fingerprint (SHA-256 of
-  `TOOLS_PROMPT`, `PLAN_PROMPT`, the tool list and the plan format) and the replies in order. Real reads make a new
+- **Recordings:** one per case, from `claude-haiku-5-5` on the Claude API since the empty summary card fix (#326;
+  before it `qwen3.6:27b` on Ollama), copied in by the owner from a live run. Each holds the case id, the eval-set
+  version, provider, model, `recordedOn` (UTC date), a fingerprint (SHA-256 of `TOOLS_PROMPT`, the date message,
+  `PLAN_PROMPT`, the tool list and the plan format) and the replies in order. Real reads make a new
   `resultId` per call, so a recorded plan names results as `<result:N>` (the turn's Nth `ok` result, counted from 0),
   and replay puts in that run's ids. A recording whose version or fingerprint differs fails with "re-record".
 - **Reports:** every case writes `dist/reports/apps/platform/chat/app/functional/evals/<case>.json` (its checks,
@@ -746,15 +849,22 @@ the `functional` run, so it runs on every change.
   and `add-to-form` checks it.
 
 ```bash
-AI_PROVIDER=ollama AI_MODEL=qwen3.6:27b OLLAMA_HOST=http://<host>:11434 pnpm nx run platform-chat-app:evals-live
+capstone_run env AI_PROVIDER=claude-api AI_MODEL=claude-haiku-5-5 pnpm nx run platform-chat-app:evals-live   # the recordings' model
+AI_PROVIDER=ollama AI_MODEL=qwen3.6:27b OLLAMA_HOST=http://<host>:11434 pnpm nx run platform-chat-app:evals-live   # a local model instead
 ```
 
 `evals-live` runs only `evals.test.ts` against a live model: the provider and model `AI_PROVIDER` and `AI_MODEL`
 choose, as the service would (`selectAi`, `createAi`), with the provider's own settings, the secret source
-`SECRET_SOURCE` picks and the real `MODEL_TIMEOUT_MS`, with the cache off. A provider with a key runs under
-`bws run` (ADR 0089). It is never in `affected` or CI. Besides the per-case reports it writes a
-candidate `recordings.ts` of the cases that passed to the same reports folder; the owner reviews it and copies it
-into `tests/functional/evals/` by hand. Recordings are never hand-written.
+`SECRET_SOURCE` picks and the real `MODEL_TIMEOUT_MS`, with the cache off. It is never in `affected` or CI. The first
+line is how the recordings are made (#326): the Claude API needs its key, so it runs through `capstone_run`, the
+developer's own shell function that starts one `bws run` with the local Bitwarden token
+([developer setup, section 3](../../../../docs/walkthrough/developer-setup.md#3-developer-credentials-bitwarden)),
+and `bws run` puts the key in the environment the `env` secret source reads (ADR 0089); the `env` command before the
+settings sets them for that one process only. Agents never run it. The second line asks a local Ollama model
+instead and needs no key: a way to try a prompt change without API spend, though its candidates come from a
+different model than the recordings. Besides the per-case reports it writes a candidate `recordings.ts` of the cases that passed to the same
+reports folder; the owner reviews it and copies it into `tests/functional/evals/` by hand. Recordings are never
+hand-written.
 
 The e2e project ([platform-chat-e2e](../e2e/README.md)) runs this build with `AUTH_MODE=local` on a fresh tenant database with the real
 data service and a scripted fake model (spec 012 T033). It checks `/health` with an echoed `x-request-id` and a
@@ -824,6 +934,12 @@ descriptors). Each item below names its row and that row's section in that file.
     login; `GET /me`; data calls signed with the caller's user and role (spec 014 Phase 3, #308). Diagram: "Sign-in
     and session" above. Rows: "Login as a predefined demo user (Amazon Cognito)" and "Signed internal context;
     prompt-injection threat model" in [8. Security](../../../../docs/competencies.md#8-security) (both 12-1).
+  - Local persona switching: the `local` option's `GET /people`, `POST /session` and `DELETE /session` and its
+    `HttpOnly` person cookie `capstone_local_person`, so a local run acts as any active persona without a restart,
+    through the same active-person lookup (`listPeople` and `findPerson` share one query): built on the Batch 0
+    branch (#335, #262), 12-1 until it merges. Diagram: "Sign-in and session" above (it shows `cognito`; `local` ends
+    with the same caller lookup). Row: "Login as a predefined demo user (Amazon Cognito)" in
+    [8. Security](../../../../docs/competencies.md#8-security) (12-1).
   - Generated replies versioned under the audit standard: each turn, model attempt, tool call and shown result
     written in one transaction under the turn's trace (spec 012 Phase 3, #216). Diagram: "One turn" above
     (`recordTurn`). Row: "Generated replies versioned under the audit standard" in
@@ -842,6 +958,13 @@ descriptors). Each item below names its row and that row's section in that file.
     by settings (spec 012 Phase 6, #219, on the spec branch). Diagram: "Rate limits and failure logging" above. Row:
     "Rate limiting for the chat routes" in [3. Backend and API](../../../../docs/competencies.md#3-backend-and-api)
     (Built).
+  - The daily model-call cap: `MODEL_CALLS_PER_DAY` per signed-in user and local day, read live through the
+    parameter source (Parameter Store on the demo), counted from the stored model calls, refused with `429
+    daily_limit_reached` before the stream (#164); every call counted, a turn whose rows are refused kept as failed
+    `not_stored` with its calls, and a prompt the database cannot store refused first (PR #341 review). Diagram: "Rate limits and failure logging" above. Rows: "Model
+    cost cap for the public demo" in [9. Performance and cost](../../../../docs/competencies.md#9-performance-and-cost)
+    and "Live settings through a parameter source (Parameter Store on AWS)" in
+    [3. Backend and API](../../../../docs/competencies.md#3-backend-and-api) (both Built).
   - Failed data commands logged with the request's trace, never values: one set of trace ids per request and
     `failureFields` in every catch (spec 012 Phase 6, #219, on the spec branch). Diagram: "Rate limits and failure
     logging" above. Row: "Failed data commands logged with the request's trace, never values" in
@@ -849,10 +972,13 @@ descriptors). Each item below names its row and that row's section in that file.
   - Prompt-injection red-team suite, the chat side: a compromised model against the real routes (spec 012 Phase 6,
     #219, on the spec branch). Diagram: "One turn" above (the model it stands in for). Row: "Small AI eval set and
     prompt-injection red-team suite" in [10. Testing](../../../../docs/competencies.md#10-testing) (Built).
-  - AI eval set: versioned cases replaying `qwen3.6:27b` recordings through the real route on every functional run,
+  - AI eval set: versioned cases replaying a real model's recordings through the real route on every functional run,
     checked against the stored trail, with `evals-live` for a live model (spec 012 T032, Phase 7 #221, on the spec
-    branch); since #222 seven cases, with a `Form` case (`add-to-form`). Diagram: "One turn" above (the path each case
-    runs). Row: "Small AI eval set and prompt-injection red-team suite" in
+    branch); since #222 seven cases, with a `Form` case (`add-to-form`); since the empty summary card fix (#326, on the
+    Batch 0 branch, #262) eight cases, with `past-week` on a fixed eval day, a components check that counts repeats,
+    and the recordings from `claude-haiku-5-5` on the Claude API (before it `qwen3.6:27b` on Ollama); since the PR #341
+    review nine cases (version 5), with `last-month`, a calendar month, all nine re-recorded live. Diagram: "One
+    turn" above (the path each case runs). Row: "Small AI eval set and prompt-injection red-team suite" in
     [10. Testing](../../../../docs/competencies.md#10-testing) (Built).
   - Amazon Bedrock as a second model provider: `MODEL_PROVIDER=bedrock` built the Bedrock client with thinking off,
     and each provider requires only its own settings (spec 012 T029, T030, Phase 7 #221, on the spec branch); since
@@ -889,6 +1015,11 @@ descriptors). Each item below names its row and that row's section in that file.
   - Shape-only tool replies: the model reads each result's shape, never a row value, and `TOOLS_PROMPT` says so, with
     an eval check on re-queries (#222). Diagram: "One turn" above (the MCP reply). Row: "Shape-only tool
     replies" in [11. AI systems](../../../../docs/competencies.md#11-ai-systems) (Built).
+  - Today's date and empty results told to the model: the date message on every tool step, from the route's `clock`
+    in `TIME_ZONE`; `empty` on each result in the plan step's list; and the plan rules of one component per figure and
+    an empty result only when it answers the question (the empty summary card fix, #326): built on the Batch 0 branch
+    (#262), 12-1 until it merges. Diagram: "One turn" above (the model client). Row: "Model decides, deterministic
+    operations run through MCP tools" in [11. AI systems](../../../../docs/competencies.md#11-ai-systems) (Built).
   - Unit tests of the agnostic modules on generated data (#222). Row: "Generated test data from a contract's own
     schema" in [10. Testing](../../../../docs/competencies.md#10-testing) (Built).
   - E2e checks of the built service: [platform-chat-e2e](../e2e/README.md) streams a turn over SSE from this build
@@ -911,10 +1042,14 @@ descriptors). Each item below names its row and that row's section in that file.
   - One turn's trace seen in CloudWatch Transaction Search: 12-1, after that deploy. Row: "OpenTelemetry traces from
     browser to chat API to model and SQL" in [7. Observability](../../../../docs/competencies.md#7-observability)
     (12-1).
-  - Bedrock on the deployed service: the grant is off until the spend cap (#164) and login (#93) land, and the
-    owner's Bedrock model access waits on AWS account verification. Rows: "Amazon Bedrock as a second model provider
-    behind ModelClient" in [11. AI systems](../../../../docs/competencies.md#11-ai-systems) and "Model cost cap for the
-    public demo" in [9. Performance and cost](../../../../docs/competencies.md#9-performance-and-cost) (both 12-1).
+  - Bedrock on the deployed service: after 12-1 (#261); the spend cap (#164) and login (#93) are built, and the
+    owner's Bedrock model access waits on AWS account verification. Row: "Amazon Bedrock as a second model provider
+    behind ModelClient" in [11. AI systems](../../../../docs/competencies.md#11-ai-systems) (12-1).
+  - The live read of `MODEL_CALLS_PER_DAY` from Parameter Store on the deployed service: after the deploy that adds it
+    (#164). Row: "Live settings through a parameter source (Parameter Store on AWS)" in
+    [3. Backend and API](../../../../docs/competencies.md#3-backend-and-api).
+  - A token or cost cap instead of calls (the model client reports no token counts yet): Later, #164 follow-up. Row:
+    "Model cost cap for the public demo" in [9. Performance and cost](../../../../docs/competencies.md#9-performance-and-cost).
   - One shared copy of the data tool table for the service and the eval: Later, #241 (its item 5; Phase 7 Q8). Row:
     "Agnostic layers outside the Form path" in
     [1. System design and architecture](../../../../docs/competencies.md#1-system-design-and-architecture) (Later).
@@ -947,6 +1082,10 @@ descriptors). Each item below names its row and that row's section in that file.
 - **Lambda Web Adapter (LWA):** see the glossary; it runs an ordinary HTTP server as a Lambda function.
 - **Signed internal context, group role, login, AWS Secrets Manager, secret source, secret-name setting, ADR,
   orchestrator, unit of work:** see the glossary.
+- **Model call, daily model-call cap, live setting, parameter source, Parameter Store:** see the glossary.
+- **NUL, lone surrogate, storable text:** see the glossary. In short: the two characters PostgreSQL cannot store, and
+  text without them, U+FFFD (the replacement character) taking each one's place.
+- **`not_stored`:** the reason of a failed turn whose own rows the database refused; it keeps the turn's model calls.
 - **MCP (Model Context Protocol):** the standard way a model calls tools; `platform-data-mcp-app` serves the data
   tools.
 - **SSE (server-sent events):** the server streams a reply in pieces over one response.
@@ -980,6 +1119,20 @@ descriptors). Each item below names its row and that row's section in that file.
 - **Recording (recorded fixture):** a real model's replies to one eval case, saved so a test can replay them without
   the model.
 - **Seed rows:** the expenses a test writes before it runs, so expected figures come from known data.
+- **System message:** a message that gives the model its rules, sent before the user's prompt; Phase 1 sends two
+  (`TOOLS_PROMPT`, then the date message).
+- **Date message:** Phase 1's second system message, naming today's date in `TIME_ZONE` and asking for a period as a
+  range of absolute dates: a rolling period ends today, a calendar period keeps its own first and last day (#326, PR
+  #341 review).
+- **Rolling and calendar periods:** see the glossary.
+- **Empty result, `capstone_run`:** see the glossary. In short: an empty result is a tool result that matched no rows;
+  `capstone_run` is the developer's shell function that starts one `bws run` process with the local Bitwarden token.
+- **Clock (`clock`):** the turn route's option for reading the time; the system clock unless a test fixes it.
+- **Eval day (`EVAL_TODAY`):** the fixed day, 2026-10-14, every eval run takes as today, so relative periods in the
+  cases have one right answer.
+- **Grounding:** the figure an eval case must show, which the test sums from the seed rows itself.
+- **Chat template:** the pattern a model uses to lay out the messages it is sent as one text; some read only the
+  first system message as the system prompt.
 - **`x-amz-content-sha256`:** the header carrying the hex SHA-256 of a request body; AWS checks it when the request is
   signed.
 - **Security group:** an AWS firewall attached to a resource, naming which sources may connect on which ports.
@@ -1003,3 +1156,12 @@ descriptors). Each item below names its row and that row's section in that file.
   and the `AuthStrategy` interface.
 - **`AUTH_MODE`, sign-in option:** the setting that picks how the service learns who is calling, and each way it can
   (`cognito`, `local`); see Sign-in and session.
+- **Persona, account menu:** see the glossary; the host's name menu, given by its sign-in option, is how a local run
+  picks the persona.
+- **Person cookie (`capstone_local_person`):** the `local` option's cookie naming the persona a local run acts as;
+  `POST /session` sets it and `DELETE /session` clears it.
+- **`Secure`, `SameSite=Strict`, `Max-Age` (cookie attributes):** `Secure` lets the browser send a cookie only on a
+  secure origin (HTTPS); `SameSite=Strict` keeps other sites' pages from sending it; `Max-Age` is how many seconds it
+  lasts (`0` removes it at once; without one it lasts until the browser closes).
+- **Secure origin:** a page address the browser trusts as private: HTTPS or, in most browsers, `localhost`. Safari
+  does not treat `http://localhost` as secure for `Secure` cookies, so it drops them there.

@@ -35,11 +35,19 @@ describe('listDataset refusals', () => {
     });
   });
 
-  it.each(['ownerUserId', 'createdByAppId', 'id', 'nope'])('treats %s as a column the dataset does not have', async (column) => {
+  it.each(['ownerUserId', 'createdByAppId', 'deletedAt', 'deletedByUserId', 'id', 'nope'])('treats %s as a column the dataset does not have', async (column) => {
     const error = await refusal(listDataset(tx, { ...base, sort: [{ column, direction: 'asc' }] }));
     expect(error).toMatchObject({ reason: 'unknown-column', field: 'sort[0]' });
     expect(error.allowed).toContain('amount');
-    expect(error.allowed).not.toContain('ownerUserId');
+    expect(error.allowed).not.toContain(column);
+  });
+
+  // The model filtered on deletedAt in a live eval; a well-formed filter would have ANDed with the built-in
+  // deleted_at IS NULL and matched nothing (#326)
+  it.each(['deletedAt', 'deletedByUserId'])('refuses a filter on the soft-delete column %s before any SQL', async (column) => {
+    const error = await refusal(listDataset(tx, { ...base, filters: [{ column, op: 'eq', value: '2026-10-14' }] }));
+    expect(error).toMatchObject({ reason: 'unknown-column', field: 'filters[0]' });
+    expect(error.allowed).not.toContain(column);
   });
 
   it('names the operators a column allows', async () => {

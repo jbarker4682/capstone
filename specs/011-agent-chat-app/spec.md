@@ -390,7 +390,8 @@ this spec keeps are restated below with their numbers.
   - Rows are restricted (FR-046); columns are not. Every column's role is deduced from the schema: dimension, measure,
     audit time, audit user, key, or internal (data-model.md "Column roles"). Dimensions, measures, audit times, and
     audit users are visible, filterable, and sortable; keys (primary, foreign, and relationship keys that are not a
-    dimension) and internal columns (app id, app version, database role) are not.
+    dimension) and internal columns (app id, app version, database role, and the soft-delete columns `deleted_at` and
+    `deleted_by_user_id`, which are null in every row a read returns) are not *(amended 2026-11-28, #326)*.
   - Only domain record tables are datasets. Lookups appear only as values of the columns that reference them;
     `iam.*`, `sys.*`, and change tables are never datasets (change tables feed auditable views only, FR-062).
   - A reference (a foreign key column that is a dimension or an audit user) is shown, filtered, grouped, and sorted

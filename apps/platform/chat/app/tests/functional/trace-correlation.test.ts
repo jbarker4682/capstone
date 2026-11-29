@@ -115,6 +115,7 @@ beforeAll(async () => {
     promptMaxLength: 2000,
     agentMaxSteps: 3,
     modelTimeoutMs: 5000,
+    modelCallsPerDay: () => Promise.resolve(Number.MAX_SAFE_INTEGER),
     surface: SURFACE_OPTIONS,
     logger: quiet(),
   });

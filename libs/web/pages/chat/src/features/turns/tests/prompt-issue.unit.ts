@@ -13,7 +13,7 @@ describe('promptIssue', () => {
   });
 });
 
-const FAILURES: Parameters<typeof failureMessage>[0][] = ['failed', 'timed_out', 'refused', 'aborted', 'not_found', 'rate_limit_exceeded', 'network', 'invalid_response'];
+const FAILURES: Parameters<typeof failureMessage>[0][] = ['failed', 'timed_out', 'refused', 'aborted', 'not_found', 'rate_limit_exceeded', 'daily_limit_reached', 'network', 'invalid_response'];
 
 describe('failureMessage', () => {
   it.each(FAILURES)(

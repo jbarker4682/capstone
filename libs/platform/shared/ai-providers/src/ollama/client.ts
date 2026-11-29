@@ -73,6 +73,18 @@ function messageOf(message: ChatMessage): Message {
   }
 }
 
+// Consecutive system messages become one: a model's chat template may take only the first message as its system
+// prompt and render a second one wrongly (the chat agent sends its rules, then today's date, #326)
+function joinSystem(messages: readonly ChatMessage[]): ChatMessage[] {
+  const joined: ChatMessage[] = [];
+  for (const message of messages) {
+    const last = joined.at(-1);
+    if (message.role === 'system' && last?.role === 'system') joined[joined.length - 1] = { role: 'system', content: `${last.content}\n${message.content}` };
+    else joined.push(message);
+  }
+  return joined;
+}
+
 // The client does not export its ResponseError class, so its HTTP failures are recognized by their status field
 function responseStatus(error: unknown): number | undefined {
   if (error instanceof Error && 'status_code' in error && typeof error.status_code === 'number') {
@@ -123,7 +135,7 @@ export function createModelClient({ host, model, timeoutMs = 120_000 }: OllamaCl
       // Ollama's non-streamed overload takes `stream: false`
       const request: OllamaChatRequest & { stream: false } = {
         model,
-        messages: messages.map(messageOf),
+        messages: joinSystem(messages).map(messageOf),
         stream: false,
         think: false,
         options: { temperature: 0 },

@@ -1,6 +1,7 @@
 import type { Person, SignIn, SignInDeps, SignInOption } from '../sign-in.ts';
 import { cognitoSettings, type CognitoSettings } from './cognito-settings.ts';
-import { challengeOf, randomText, sha256Hex } from './pkce.ts';
+import { sha256Hex } from '../body-hash.ts';
+import { challengeOf, randomText } from './pkce.ts';
 
 // The chat service owns the session (BFF, research.md R1); one deployment, one path (Phase 4 plan D5)
 const SESSION_API = '/api/chat';
@@ -73,6 +74,22 @@ function createCognitoSignIn(settings: CognitoSettings, deps: SignInDeps): SignI
 
   let leaving: Promise<void> | undefined;
 
+  // The page leaves at the end, so the promise is never reset: a second 401 (React StrictMode runs the chat page's
+  // effects twice) or a double click joins the first sign-out
+  const signOut = (): Promise<void> => {
+    leaving ??= (async () => {
+      try {
+        await deps.fetch(`${SESSION_API}/session`, { ...SAME_ORIGIN, method: 'DELETE' });
+      } catch (error) {
+        // Leave anyway: a page whose session is gone helps no one (Phase 4 plan D7)
+        console.error('sign-in cognito: DELETE /session failed', error);
+      }
+      const query = new URLSearchParams({ client_id: settings.clientId, logout_uri: settings.logoutUri });
+      deps.location.assign(`${settings.domain}/logout?${query}`);
+    })();
+    return leaving;
+  };
+
   return {
     // No session: straight to Managed Login, with no host UI (Phase 4 plan D8). The loop guard: a page load that was a
     // sign-in return never redirects again, since Managed Login's own session would send the browser straight back
@@ -98,21 +115,11 @@ function createCognitoSignIn(settings: CognitoSettings, deps: SignInDeps): SignI
       return { state: 'signed-in', person: personOf(await response.json()) };
     },
     signIn,
-    // The page leaves at the end, so the promise is never reset: a second 401 (React StrictMode runs the chat page's
-    // effects twice) or a double click joins the first sign-out
-    signOut() {
-      leaving ??= (async () => {
-        try {
-          await deps.fetch(`${SESSION_API}/session`, { ...SAME_ORIGIN, method: 'DELETE' });
-        } catch (error) {
-          // Leave anyway: a page whose session is gone helps no one (Phase 4 plan D7)
-          console.error('sign-in cognito: DELETE /session failed', error);
-        }
-        const query = new URLSearchParams({ client_id: settings.clientId, logout_uri: settings.logoutUri });
-        deps.location.assign(`${settings.domain}/logout?${query}`);
-      })();
-      return leaving;
-    },
+    signOut,
+    accountMenu: (person) => ({
+      heading: `Signed in as ${person.login}`,
+      items: [{ id: 'sign-out', label: 'Sign out', onAction: () => void signOut() }],
+    }),
   };
 }
 

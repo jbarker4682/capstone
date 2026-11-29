@@ -29,9 +29,9 @@ describe('iam user profiles', () => {
     expect(datasetMetadata(userProfiles).columns.map((item) => item.key)).not.toContain('userId');
   });
 
-  it("make every user column of iam.users show the user's display name", () => {
+  it("make the audit user columns of iam.users show the user's display name", () => {
     const userColumns = columnRoles(users).filter((info) => info.role === 'audit_user');
-    expect(userColumns.map((info) => info.key)).toEqual(['createdByUserId', 'updatedByUserId', 'deletedByUserId']);
+    expect(userColumns.map((info) => info.key)).toEqual(['createdByUserId', 'updatedByUserId']);
     for (const info of userColumns) expect(info.value).toBe(userProfiles.displayName);
   });
 });

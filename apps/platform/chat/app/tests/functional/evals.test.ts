@@ -15,8 +15,8 @@ import { PLAN_PROMPT, TOOLS_PROMPT } from '../../src/agent/prompts.ts';
 import { PLAN_ATTEMPTS } from '../../src/agent/run-turn.ts';
 import { AGENT_MAX_STEPS, MODEL_TIMEOUT_MS, TABLE_ROW_LIMIT, TIME_ZONE } from '../../src/config.ts';
 import { publishedActions } from '../../src/published-actions.ts';
-import { chatTenant, postTurn, serveTurns, type ChatTenant } from './chat-server.ts';
-import { EVAL_CASES, EVAL_SET_VERSION, SEED_EXPENSES, type EvalCase } from './evals/eval-set.ts';
+import { chatTenant, postTurn, serveTurns, SURFACE_OPTIONS, type ChatTenant } from './chat-server.ts';
+import { EVAL_CASES, EVAL_SET_VERSION, EVAL_TODAY, SEED_EXPENSES, type EvalCase, type SeedExpense } from './evals/eval-set.ts';
 import { createEvalTools, fingerprintOf, recordingModel, replayModel, type EvalTools, type RecordedReply, type Recording } from './evals/eval-tools.ts';
 import { RECORDINGS } from './evals/recordings.ts';
 
@@ -49,6 +49,9 @@ function liveAi(env: Env) {
 const live = process.env[AI_PROVIDER] === undefined ? undefined : liveAi(process.env);
 // A replayed turn answers at once; the default turn deadline is the live one
 const REPLAY_TIMEOUT_MS = 5000;
+// Noon UTC on the eval day: still that day in a time zone up to 12 hours behind UTC or under 12 ahead, the service's
+// among them, so the model is told EVAL_TODAY whenever the eval runs
+const EVAL_CLOCK = (): Date => new Date(`${EVAL_TODAY}T12:00:00Z`);
 
 const REPORTS = join(reportDir('functional'), 'evals');
 // The actions fin publishes, as the service's composition point hands them in (cli.ts)
@@ -71,7 +74,8 @@ beforeAll(async () => {
     await withDataContext(chat.finWriter, context, (tx) => addExpense(tx, expense, { timeZone: TIME_ZONE_NAME }));
   }
   tools = createEvalTools({ database: chat.finReader, userId: LOCAL_USER_ID, tableRowLimit: TABLE_ROWS });
-  fingerprint = await fingerprintOf(tools);
+  // The zone the served turn builds its date message from, so the fingerprint covers what the model is shown
+  fingerprint = await fingerprintOf(tools, { today: EVAL_TODAY, timeZone: SURFACE_OPTIONS.timeZone });
   offered = new Set((await tools.list(new AbortController().signal)).map((tool) => tool.name));
   await mkdir(REPORTS, { recursive: true });
 });
@@ -153,22 +157,56 @@ function sums(result: ToolResult | undefined, groupColumn: string | undefined): 
     .sort(([a], [b]) => a.localeCompare(b));
 }
 
-function expectedSums(grounding: NonNullable<EvalCase['grounding']>): [string, number][] {
-  if (grounding === 'total') return [['', sumOf(SEED_EXPENSES)]];
-  const categories = [...new Set(SEED_EXPENSES.map((expense) => expense.categoryId))];
-  return categories
-    .map((category): [string, number] => [category, sumOf(SEED_EXPENSES.filter((expense) => expense.categoryId === category))])
+/** How a grounding's figure is shown and made from the seed rows. */
+interface Grounding {
+  /** The kind of component that shows it. */
+  readonly kind: EvalCase['components'][number];
+  /** The column it is summed per value of, a seed row field of the same key; one total without it. */
+  readonly group?: keyof SeedExpense;
+  /** The seed rows it sums. */
+  readonly rows: readonly SeedExpense[];
+}
+
+// `YYYY-MM-DD` text sorts in date order, so a day and the one `days` before it bound a range of seed days
+function daysBefore(day: string, days: number): string {
+  const date = new Date(`${day}T00:00:00Z`);
+  date.setUTCDate(date.getUTCDate() - days);
+  return date.toISOString().slice(0, 10);
+}
+// The past week as the date message words it: the 7 days up to and including the eval day
+const WEEK_START = daysBefore(EVAL_TODAY, 6);
+// The calendar month before the eval day's, as `YYYY-MM`: the day before the 1st of the eval day's month
+const LAST_MONTH = daysBefore(`${EVAL_TODAY.slice(0, 7)}-01`, 1).slice(0, 7);
+
+// Each grounding a case may name, by name: a new one is a row here
+const GROUNDINGS: Readonly<Record<NonNullable<EvalCase['grounding']>, Grounding>> = {
+  total: { kind: 'Card', rows: SEED_EXPENSES },
+  'past-week': { kind: 'Card', rows: SEED_EXPENSES.filter((expense) => expense.spentOn >= WEEK_START && expense.spentOn <= EVAL_TODAY) },
+  'by-category': { kind: 'DataTable', group: 'categoryId', rows: SEED_EXPENSES },
+  'last-month': { kind: 'Card', rows: SEED_EXPENSES.filter((expense) => expense.spentOn.startsWith(LAST_MONTH)) },
+};
+
+function expectedSums({ group, rows }: Grounding): [string, number][] {
+  const keyOf = (expense: SeedExpense): string => (group === undefined ? '' : expense[group]);
+  return [...new Set(rows.map(keyOf))]
+    .map((key): [string, number] => [key, sumOf(rows.filter((expense) => keyOf(expense) === key))])
     .sort(([a], [b]) => a.localeCompare(b));
 }
 
 function groundingCheck(evalCase: EvalCase, plan: PresentationPlan | undefined, results: ReadonlyMap<string, ToolResult>): Check[] {
   if (evalCase.grounding === undefined) return [];
-  const kind = evalCase.grounding === 'total' ? 'Card' : 'DataTable';
-  const group = evalCase.grounding === 'total' ? undefined : 'categoryId';
-  const shown = plan?.outcome === 'answered' ? plan.components.filter((component) => component.component === kind) : [];
-  const found = shown.map((component) => sums(component.resultId === undefined ? undefined : results.get(component.resultId), group));
-  const expected = expectedSums(evalCase.grounding);
-  return [{ check: `a ${kind} shows the seed rows' ${evalCase.grounding} amount`, ok: found.some((item) => JSON.stringify(item) === JSON.stringify(expected)), detail: { expected, found } }];
+  const grounding = GROUNDINGS[evalCase.grounding];
+  const shown = plan?.outcome === 'answered' ? plan.components.filter((component) => component.component === grounding.kind) : [];
+  const found = shown.map((component) => sums(component.resultId === undefined ? undefined : results.get(component.resultId), grounding.group));
+  const expected = expectedSums(grounding);
+  return [
+    {
+      check: `a ${grounding.kind} shows the seed rows' ${evalCase.grounding} amount`,
+      ok: found.some((item) => JSON.stringify(item) === JSON.stringify(expected)),
+      // Whole cents on both sides (`cents`), so float rounding stays out of the comparison: 2815 is 28.15
+      detail: { unit: 'cents', expected, found },
+    },
+  ];
 }
 
 // The tools of the published MCP contract that read data (contracts/mcp-server.md). The model sees only each result's
@@ -197,7 +235,8 @@ function checksOf(evalCase: EvalCase, trail: readonly AuditEvent[], results: Rea
   const lastValid = steps.filter((step) => firstSent(step) === PLAN_PROMPT && step.values['validation_outcome'] === 'valid').at(-1);
   const parsed = presentationPlan.safeParse(jsonOf(lastValid?.values['raw_reply']));
   const plan = parsed.success ? parsed.data : undefined;
-  const kinds = plan?.outcome === 'answered' ? [...new Set(plan.components.map((component) => component.component))].sort() : [];
+  // Every component with its repeats, so two Cards for one figure fail a case that shows one (#326)
+  const kinds = plan?.outcome === 'answered' ? plan.components.map((component) => component.component).sort() : [];
 
   return [
     { check: 'every called tool was offered', ok: calls.every((call) => offered.has(call.name)), detail: calls.map((call) => call.name) },
@@ -237,6 +276,7 @@ test.each(EVAL_CASES)(
       modelTimeoutMs: live?.timeoutMs ?? REPLAY_TIMEOUT_MS,
       provider: model.provider,
       modelName: model.name,
+      clock: EVAL_CLOCK,
     });
     let events: Awaited<ReturnType<typeof postTurn>>['events'];
     try {

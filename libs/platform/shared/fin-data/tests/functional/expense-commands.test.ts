@@ -38,7 +38,6 @@ test('adds an expense and returns the stored row, references by value, the descr
     amount: '12.50',
     createdByUserId: 'Local developer',
     updatedAt: null,
-    deletedAt: null,
   });
 });
 

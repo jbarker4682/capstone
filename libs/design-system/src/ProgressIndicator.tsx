@@ -10,8 +10,9 @@ export interface ProgressIndicatorProps {
 
 const progress = '[data-ds] .ds-progress';
 
+// The track is a tint of the text colour, not a surface colour, so it shows on the surface and on a raised block alike
 export const progressCss = `${progress} { display: flex; flex-direction: column; gap: ${vars['space.1']}; font-family: ${vars['font.family.sans']}; font-size: ${vars['font.size.sm']}; color: ${vars['theme.text-muted']}; }
-${progress}-track { position: relative; overflow: hidden; height: ${vars['space.1']}; border-radius: ${vars['radius.full']}; background: ${vars['theme.surface-raised']}; }
+${progress}-track { position: relative; overflow: hidden; height: ${vars['space.1']}; border-radius: ${vars['radius.full']}; background: color-mix(in srgb, ${vars['theme.text']} 12%, transparent); }
 ${progress}-bar { position: absolute; inset-block: 0; width: 40%; border-radius: ${vars['radius.full']}; background: ${vars['theme.accent']}; animation: ds-progress-slide 1.4s ease-in-out infinite; }
 @keyframes ds-progress-slide { from { left: -40%; } to { left: 100%; } }
 ${preferences(`${progress}-bar`)}`;

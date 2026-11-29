@@ -10,12 +10,14 @@ import {
   BEDROCK_ENABLED_CONTEXT,
   CapstoneDemoStack,
   CHAT_API_PATH,
+  CHAT_PARAMETER_PREFIX,
   CHAT_SECRETS,
   DATA_MCP_SECRETS,
   DEMO_AUTH_KIND,
   HOST_PAGE_PATH,
   LWA_LAYER_ARN,
   MIGRATE_SECRETS,
+  PARAMETER_SOURCE_KEY,
   SECRET_SOURCE_KEY,
   SIGN_IN_RETURN_URL,
 } from '../demo-stack.ts';
@@ -327,9 +329,12 @@ describe('secrets', () => {
     expect(password).toEqual({ 'Fn::Join': ['', ['{{resolve:secretsmanager:', { Ref: secretId(ADMIN_PASSWORD_SECRET_NAME) }, ':SecretString:::}}']] });
   });
 
-  it('grants no SSM read and sets no secret file', () => {
+  // SSM holds live settings, never secrets (ADR 0094): the only SSM grant is the chat function's read of its own prefix
+  it("grants no SSM read but the chat function's live settings, and sets no secret file", () => {
     for (const name of FUNCTIONS) {
-      expect(statementsOf(name).flatMap((statement) => statement.actions).filter((action) => action.startsWith('ssm:'))).toEqual([]);
+      const ssm = statementsOf(name).filter((statement) => statement.actions.some((action) => action.startsWith('ssm:')));
+      const expected = name === CHAT_FUNCTION_NAME ? [{ actions: ['ssm:GetParameter'], resources: [`arn:aws:ssm:${REGION}:${ACCOUNT}:parameter${CHAT_PARAMETER_PREFIX}*`] }] : [];
+      expect(ssm).toEqual(expected);
       expect(Object.keys(settingsOf(name)).filter((key) => key.endsWith('_FILE') || key.startsWith('SSM_'))).toEqual([]);
     }
   });
@@ -367,6 +372,8 @@ describe('chat function', () => {
       AI_PROVIDER: CHAT_AI_PROVIDER,
       AI_MODEL: CHAT_AI_MODEL,
       MODEL_TIMEOUT_MS: '120000',
+      PARAMETER_SOURCE: PARAMETER_SOURCE_KEY,
+      PARAMETER_PREFIX: CHAT_PARAMETER_PREFIX,
     });
     expect(Object.keys(environment).sort()).toEqual(
       [
@@ -383,6 +390,8 @@ describe('chat function', () => {
         'AI_PROVIDER',
         'AI_MODEL',
         'MODEL_TIMEOUT_MS',
+        'PARAMETER_SOURCE',
+        'PARAMETER_PREFIX',
         'AUTH_MODE',
         'COGNITO_USER_POOL_ID',
         'COGNITO_CLIENT_ID',

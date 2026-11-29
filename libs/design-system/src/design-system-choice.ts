@@ -1,6 +1,10 @@
-import { defaultDesignSystem, isDesignSystemKey, setPageDesignSystem, type DesignSystemKey } from 'design-system';
+import { setPageDesignSystem } from './page-design-system.ts';
+import { defaultDesignSystem, isDesignSystemKey, type DesignSystemKey } from './systems.ts';
 
-/** Kept per browser, not per person (owner, 2026-11-25): the picker shows only after sign-in, the choice outlives it. */
+/**
+ * Kept per browser, not per person (owner, 2026-11-25): the picker shows only after sign-in, the choice outlives it.
+ * The library owns it so any page can show the picker (#325: the Design system page does) while the host applies it.
+ */
 export const DESIGN_SYSTEM_STORAGE_KEY = 'capstone.design-system';
 
 /** The stored choice, or the default when none is stored, it names no registered option, or storage can't be read. */

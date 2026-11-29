@@ -1,0 +1,25 @@
+{
+  "name": "tools-dev",
+  "version": "0.0.1",
+  "private": true,
+  "license": "UNLICENSED",
+  "description": "Local dev stack: a dev version from each web app's build output, and a gitignored registry that points at those versions.",
+  "type": "module",
+  "bin": {
+    "dev-stack": "./bin/dev-stack.js"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.json --pretty false && eslint-typed",
+    "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
+    "unit": "vitest run --passWithNoTests",
+    "dev-stack": "node bin/dev-stack.js"
+  },
+  "nx": {
+    "tags": ["scope:tooling", "type:tool", "runtime:node"]
+  },
+  "devDependencies": {
+    "tools-lint": "workspace:*",
+    "tools-test-isolated": "workspace:*"
+  }
+}

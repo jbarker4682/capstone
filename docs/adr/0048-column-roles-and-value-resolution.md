@@ -1,9 +1,23 @@
 # 0048. Column roles and value resolution from metadata
 
-- Status: Accepted
+- Status: Accepted; amended 2026-11-28 (the soft-delete columns are internal, #326)
 - Date: 2026-11-04
 - Source: spec 011 owner decisions (research R21; FR-038, FR-055, FR-057, FR-060, FR-062); refines
-  [0035](0035-schema-as-code.md) and [0042](0042-generic-results-and-presentational-table.md)
+  [0035](0035-schema-as-code.md) and [0042](0042-generic-results-and-presentational-table.md); amendment: owner,
+  2026-11-28 (#326)
+
+## Terms
+
+- **Column role:** the part a column plays, deduced from the schema: a dimension (a value to filter or group by), a
+  measure (a number to add up), an audit time or audit user (when a row was created or updated, and by whom), a key
+  (an id that links rows), or internal (bookkeeping no user needs, such as the app version that wrote a row).
+- **Dataset:** a table users read through the generic list and summary operations; its metadata lists the columns
+  they may use.
+- **Reference:** a foreign key (a column that holds another table's id), shown by that table's value column instead
+  of the id.
+- **`meta`:** the optional block on a column in a schema module, for what the schema cannot tell.
+- **base64url:** a text encoding of bytes that is safe in a URL or a header.
+- **Lookup, soft delete, RLS (row-level security):** see the [glossary](../glossary.md).
 
 ## Context
 
@@ -20,6 +34,13 @@ that used it.
   dimension, measure, audit time, audit user, key, or internal. Dimensions, measures, audit times, and audit users are
   visible, filterable, and sortable; keys (primary, foreign, and relationship keys that are not a dimension) and
   internal columns (app id, app version, database role) are not. A domain column may override its role once.
+- Amended 2026-11-28 (#326): narrowed, not reversed. Audit times (`created_at`, `updated_at`) and audit users
+  (`created_by_user_id`, `updated_by_user_id`) stay visible; the soft-delete columns `deleted_at` and
+  `deleted_by_user_id` join the internal ones. Every read already leaves deleted rows out (`deleted_at IS NULL`, from
+  the raw column, not from metadata), so both are null in every row a read returns, and publishing them only invited
+  a filter that matches nothing: a live eval showed the model filtering on `deletedAt`, the empty summary card of
+  #326. Reads and the update trigger are unchanged: the trigger refuses a change to a key or identity column, never
+  to a column for being internal.
 - Operators, grouping, and aggregates follow from role and type, never from a per-column list. `meta` holds only what
   the schema cannot tell: `pii`, a measure unit, and the role override.
 - No column label is stored or returned; labels are the UI's. Only lookup values are stored.

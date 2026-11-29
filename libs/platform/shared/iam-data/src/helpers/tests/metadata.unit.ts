@@ -94,9 +94,10 @@ describe.each(SEEDS)('a generated domain, seed %i', (seed) => {
         }),
         ['createdAt', 'audit_time'],
         ['updatedAt', 'audit_time'],
-        ['deletedAt', 'audit_time'],
         ['createdByUserId', 'audit_user'],
-        ['deletedByUserId', 'audit_user'],
+        ['updatedByUserId', 'audit_user'],
+        ['deletedAt', 'internal'],
+        ['deletedByUserId', 'internal'],
         ['createdByAppId', 'internal'],
         ['updatedByAppVersion', 'internal'],
         ['deletedByDbRole', 'internal'],
@@ -113,7 +114,7 @@ describe.each(SEEDS)('a generated domain, seed %i', (seed) => {
 
   describe('datasetMetadata', () => {
     it('lists only visible columns, in table order, each a valid ColumnMetadata', () => {
-      const audit = ['createdAt', 'createdByUserId', 'updatedAt', 'updatedByUserId', 'deletedAt', 'deletedByUserId'];
+      const audit = ['createdAt', 'createdByUserId', 'updatedAt', 'updatedByUserId'];
       expect(metadata.map((item) => item.key)).toEqual([...specs.map((spec) => spec.key), reference.key, code.key, ...audit]);
       for (const item of metadata) expect(columnMetadata.parse(item)).toEqual(item);
     });

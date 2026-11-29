@@ -23,7 +23,9 @@ export {
   errorBody,
   getConversationResponse,
   listConversationsResponse,
+  localSessionRequest,
   meResponse,
+  peopleResponse,
   postActionRequest,
   postActionResponse,
   postTurnRequest,
@@ -37,7 +39,9 @@ export {
   type ErrorBody,
   type GetConversationResponse,
   type ListConversationsResponse,
+  type LocalSessionRequest,
   type MeResponse,
+  type PeopleResponse,
   type PostActionRequest,
   type PostActionResponse,
   type PostTurnRequest,
@@ -118,3 +122,4 @@ export {
   type PlanComponent,
   type PresentationPlan,
 } from './presentation-plan.ts';
+export { storableText, storableValue } from './storable-text.ts';

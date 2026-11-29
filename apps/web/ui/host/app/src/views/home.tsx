@@ -1,4 +1,5 @@
 import { Link } from '@tanstack/react-router';
+import { Page } from 'design-system';
 import type { RegistryEntry } from 'federation-core';
 import { targetLink } from './target-link.ts';
 import { useDocumentTitle } from './title.ts';
@@ -6,7 +7,7 @@ import { useDocumentTitle } from './title.ts';
 export function Home({ entries }: { entries: RegistryEntry[] }) {
   useDocumentTitle('Home');
   return (
-    <>
+    <Page>
       <h1>Micro-frontends</h1>
       <ul>
         {entries.map((entry) => (
@@ -18,6 +19,6 @@ export function Home({ entries }: { entries: RegistryEntry[] }) {
           </li>
         ))}
       </ul>
-    </>
+    </Page>
   );
 }

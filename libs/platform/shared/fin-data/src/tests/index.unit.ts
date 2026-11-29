@@ -18,8 +18,6 @@ describe('platform-shared-fin-data', () => {
       'createdByUserId',
       'updatedAt',
       'updatedByUserId',
-      'deletedAt',
-      'deletedByUserId',
     ]);
   });
 

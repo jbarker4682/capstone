@@ -178,6 +178,17 @@ describe.each([1, 2, 3])('the cognito sign-in option (seed %i)', (seed) => {
     });
   });
 
+  describe('account menu', () => {
+    it('is headed by the login, with one Sign out item that signs out', async () => {
+      const page = fakeDeps(`${HOST}/capstone/chat`, answering());
+      const menu = cognitoSignIn.create(settings, page.deps).accountMenu(person);
+      expect(menu).toEqual({ heading: `Signed in as ${person.login}`, items: [{ id: 'sign-out', label: 'Sign out', onAction: expect.any(Function) }] });
+      menu.items[0]?.onAction();
+      const logout = `${settings.domain}/logout?${new URLSearchParams({ client_id: settings.clientId, logout_uri: settings.logoutUri })}`;
+      await vi.waitFor(() => expect(page.events).toEqual(['fetch DELETE /api/chat/session', `assign ${logout}`]));
+    });
+  });
+
   it('refuses settings that are not its own, naming the problem', () => {
     expect(() => cognitoSignIn.create({ ...settings, domain: undefined }, fakeDeps(HOST).deps)).toThrow('sign-in cognito: settings.domain is required');
   });

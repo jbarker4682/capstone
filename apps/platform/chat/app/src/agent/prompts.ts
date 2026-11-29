@@ -21,12 +21,27 @@ export const TOOLS_PROMPT = [
   'When each thing the question asks to show has a result, reply without calling a tool.',
 ].join('\n');
 
+/**
+ * Phase 1's second system message: the day the turn runs, in the owner's time zone. Filters take absolute dates only,
+ * so without it "the past week" was a guess, and two guesses in one turn showed a sum over no rows (#326). A rolling
+ * period ends today, while a calendar period keeps its own bounds: told every period ends today, "last month" became
+ * the 30 days up to today (PR #341 review). A message of its own, so `TOOLS_PROMPT` stays one fixed text the eval set
+ * recognizes tool steps by.
+ */
+export function dateMessage(today: string, timeZone: string): string {
+  return `Today is ${today} (${timeZone}). Filters take absolute dates. A rolling period ends today: the past week is the 7 days up to and including today. A calendar period keeps its own first and last day: last month is the whole month before this one, and this year runs from January 1 to today.`;
+}
+
 /** Phase 2: choose how to show the results, as a presentation plan; one line per component, from its catalog entry. */
 export const PLAN_PROMPT = [
   'You choose how to show the answer, as a presentation plan in the required JSON format.',
   'Use outcome "answered" with 1 to 4 components, or outcome "refused" with a short, polite refusalReason when the question can\'t be answered from the data.',
   ...planComponentDescriptions(),
   'Name a result only from the results list below, and an action only from the actions list below.',
+  // The model never sees values, so the list marks a result that matched nothing; whether an empty side answers the
+  // question (a comparison) only the model can tell (#326)
+  'Show each thing the question asks once: never two components for the same figure.',
+  'A result marked empty matched no data: show it only when it answers the question, such as one side of a comparison, never beside another result of the same figure.',
   'The title is 1 to 80 characters and says what the answer shows.',
   DATA_IS_DATA,
 ].join('\n');

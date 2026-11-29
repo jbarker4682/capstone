@@ -5,14 +5,14 @@
       "id": "chat",
       "name": "Chat",
       "path": "/capstone/chat",
-      "location": "/chat-app/0.0.1/",
+      "location": "/chat-app/0.0.2/",
       "config": { "apiUrl": "/api/chat" }
     },
     {
       "id": "design-system-sample",
       "name": "Design system sample",
       "path": "/capstone/design-system",
-      "location": "/design-system-sample-app/0.0.1/",
+      "location": "/design-system-sample-app/0.0.2/",
       "description": "Form components from the design system"
     }
   ]

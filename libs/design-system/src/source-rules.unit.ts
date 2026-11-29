@@ -5,17 +5,22 @@ import * as Alert from './Alert.tsx';
 import * as Button from './Button.tsx';
 import * as Card from './Card.tsx';
 import * as Checkbox from './Checkbox.tsx';
+import * as CollapsiblePanel from './CollapsiblePanel.tsx';
 import * as ConfirmDialog from './ConfirmDialog.tsx';
 import * as css from './css.ts';
+import * as designSystemChoice from './design-system-choice.ts';
+import * as DesignSystemPicker from './DesignSystemPicker.tsx';
 import * as Form from './Form.tsx';
 import * as icons from './icons.tsx';
 import * as index from './index.ts';
+import * as MenuButton from './MenuButton.tsx';
 import * as NavList from './NavList.tsx';
 import * as NumberField from './NumberField.tsx';
 import * as Page from './Page.tsx';
 import * as pageDesignSystem from './page-design-system.ts';
 import * as ProgressIndicator from './ProgressIndicator.tsx';
 import * as RadioGroup from './RadioGroup.tsx';
+import * as remPixels from './rem-pixels.ts';
 import * as Root from './Root.tsx';
 import * as Select from './Select.tsx';
 import * as Stack from './Stack.tsx';
@@ -24,6 +29,7 @@ import * as Switch from './Switch.tsx';
 import * as systemOption from './system-option.ts';
 import * as systems from './systems.ts';
 import * as Table from './Table.tsx';
+import * as TextArea from './TextArea.tsx';
 import * as TextField from './TextField.tsx';
 
 const project = join(import.meta.dirname, '..');
@@ -39,17 +45,22 @@ const MODULES: Record<string, Record<string, unknown>> = {
   'src/Button.tsx': Button,
   'src/Card.tsx': Card,
   'src/Checkbox.tsx': Checkbox,
+  'src/CollapsiblePanel.tsx': CollapsiblePanel,
   'src/ConfirmDialog.tsx': ConfirmDialog,
   'src/css.ts': css,
+  'src/design-system-choice.ts': designSystemChoice,
+  'src/DesignSystemPicker.tsx': DesignSystemPicker,
   'src/Form.tsx': Form,
   'src/icons.tsx': icons,
   'src/index.ts': index,
+  'src/MenuButton.tsx': MenuButton,
   'src/NavList.tsx': NavList,
   'src/NumberField.tsx': NumberField,
   'src/Page.tsx': Page,
   'src/page-design-system.ts': pageDesignSystem,
   'src/ProgressIndicator.tsx': ProgressIndicator,
   'src/RadioGroup.tsx': RadioGroup,
+  'src/rem-pixels.ts': remPixels,
   'src/Root.tsx': Root,
   'src/Select.tsx': Select,
   'src/Stack.tsx': Stack,
@@ -58,6 +69,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   'src/system-option.ts': systemOption,
   'src/systems.ts': systems,
   'src/Table.tsx': Table,
+  'src/TextArea.tsx': TextArea,
   'src/TextField.tsx': TextField,
 };
 

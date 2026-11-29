@@ -77,7 +77,7 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0045](0045-side-issues-branch-from-the-spec-branch.md) | Side issues branch from the spec branch in progress | Accepted; refined by 0054 | 2026-10-31 |
 | [0046](0046-schema-sync-names-migrations.md) | Schema sync writes migrations named after the change; a pre-commit hook enforces it | Accepted; amended by 0055 | 2026-10-31 |
 | [0047](0047-two-plan-reviewers-through-their-apis.md) | Grok and Gemini review each plan, through their APIs | Accepted; amended by 0053 | 2026-11-03 |
-| [0048](0048-column-roles-and-value-resolution.md) | Column roles and value resolution from metadata | Accepted | 2026-11-04 |
+| [0048](0048-column-roles-and-value-resolution.md) | Column roles and value resolution from metadata | Accepted; amended 2026-11-28 (#326) | 2026-11-04 |
 | [0049](0049-swappable-fuzzy-matcher.md) | Fuzzy matching through a swappable matcher (pg_trgm) | Accepted; amended by 0055 | 2026-11-04 |
 | [0050](0050-file-names-follow-primary-export.md) | Source file names take the hyphenated name of their primary export | Accepted | 2026-11-05 |
 | [0051](0051-multi-model-design-consult.md) | A design consult: three models answer blind, then cross-examine | Accepted; refined by 0052; amended by 0053 | 2026-11-05 |
@@ -121,3 +121,5 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0090](0090-roles-declared-in-the-schema-dsl.md) | Roles declared once in the schema DSL: `iam.roles` says which roles exist, each domain's `domain()` says what they may do | Accepted | 2026-11-24 |
 | [0091](0091-demo-domain-and-cognito-sign-in.md) | The demo on its own domain, and Cognito password sign-in with the self-service scope removed by a trigger | Accepted | 2026-11-24 |
 | [0092](0092-design-system-options-chosen-at-run-time.md) | Design-system options chosen at run time | Accepted | 2026-11-25 |
+| [0093](0093-daily-model-call-cap.md) | A daily model-call cap per user, counted from the stored model calls | Accepted | 2026-11-26 |
+| [0094](0094-live-settings-through-a-parameter-source.md) | Live settings through an injected parameter source: Parameter Store on AWS | Accepted | 2026-11-26 |

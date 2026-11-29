@@ -60,10 +60,11 @@ with the type, the operators (FR-055).
 | domain numeric column | measure | yes |
 | other domain column | dimension | yes |
 | foreign key to a lookup or record table | dimension (reference) | yes, as the referenced value |
-| `created_at`, `updated_at`, `deleted_at` | audit time | yes |
-| `created_by_user_id`, `updated_by_user_id`, `deleted_by_user_id` | audit user (reference to the profile name) | yes, as the user's display name |
+| `created_at`, `updated_at` | audit time | yes |
+| `created_by_user_id`, `updated_by_user_id` | audit user (reference to the profile name) | yes, as the user's display name |
 | primary key, `owner_user_id`, a change table's record column | key | no |
 | `*_by_app_id`, `*_by_app_version`, `*_db_role` | internal | no |
+| `deleted_at`, `deleted_by_user_id` (null in every row a read returns, since reads leave deleted rows out; amended 2026-11-28, #326) | internal | no |
 
 | Type | Operators |
 |---|---|
@@ -196,8 +197,8 @@ Written only by the expense's change trigger (`after insert or update`, `SECURIT
 in the same transaction: `trace_id` from `current_setting('ctx.trace_id')`, `span_id` from
 `current_setting('ctx.span_id', true)` (null when the setting is absent, as in migration runs); a missing trace or a
 failed check aborts the transaction (critique R6-C4). *(amended 2026-11-04)* An update that changes dimension or
-measure columns writes kind `updated` with the row before and after; an update that changes a key, identity, or
-internal column raises `feature_not_supported`. A `before update or delete` trigger refuses any change to a change
+measure columns writes kind `updated` with the row before and after; an update that changes a key or identity
+column raises `feature_not_supported`. A `before update or delete` trigger refuses any change to a change
 row. Row-level security forced, with `audit_read_every_user`, `history_insert` (critique R6-C1), and
 `read_accessible_changes` (`SELECT` for `fin_reader`, `owner_user_id = current_setting('ctx.user_id')::uuid`), so a
 user's auditable views read their own records' history.

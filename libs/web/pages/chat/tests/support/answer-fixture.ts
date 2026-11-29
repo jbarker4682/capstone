@@ -6,6 +6,7 @@ import {
   chatCatalog,
   componentDataPath,
   CURRENCY_PATH,
+  meResponse,
   ROOT_COMPONENT_ID,
   rowHistoryResponse,
   type A2uiServerMessage,
@@ -14,6 +15,7 @@ import {
   type ConversationSummary,
   type ErrorEvent,
   type FormState,
+  type MeResponse,
   type MessageDescriptor,
   type RowHistoryResponse,
   type TurnStatus,
@@ -334,17 +336,26 @@ export function apiFetch(handle: (request: ApiRequest) => Response | undefined) 
 
 const frame = (name: string, data: unknown) => `event: ${name}\ndata: ${JSON.stringify(data)}\n\n`;
 
-const isList = (input: RequestInfo | URL, init: RequestInit | undefined) => (init?.method ?? 'GET') === 'GET' && String(input).endsWith('/conversations');
+/**
+ * The signed-in person `GET /me` names, generated from its contract; the first name is one word, so it reads the same
+ * as the accessible name of the heading that greets it.
+ */
+export const ME: MeResponse = meResponse.parse(generate(meResponse, { seed: 1, overrides: { '/firstName': (random) => random.word(3, 10) } }));
+
+const isGet = (path: string) => (input: RequestInfo | URL, init: RequestInit | undefined) => (init?.method ?? 'GET') === 'GET' && String(input).endsWith(path);
+const isList = isGet('/conversations');
+const isMe = isGet('/me');
 
 /**
  * A fetch whose turns each answer with the next of `events`, after a progress event; `gate` holds a turn open. The
- * conversation list the page reads on mount and after each turn is empty.
+ * conversation list the page reads on mount and after each turn is empty, and `GET /me` names `ME`.
  */
 export function scriptedFetch(events: readonly (AnswerEvent | ErrorEvent)[], gate?: Promise<void>) {
   const bodies: unknown[] = [];
   let index = 0;
   const send: typeof fetch = async (input, init) => {
     if (isList(input, init)) return json(200, { conversations: [] });
+    if (isMe(input, init)) return json(200, ME);
     bodies.push(JSON.parse(String(init?.body)));
     const event = events[Math.min(index++, events.length - 1)];
     const encoder = new TextEncoder();

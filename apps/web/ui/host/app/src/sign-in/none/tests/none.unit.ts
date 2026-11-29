@@ -11,4 +11,10 @@ describe('the none sign-in option', () => {
     expect(page.events).toEqual([]);
     expect(page.stored.size).toBe(0);
   });
+
+  it('gives an empty account menu', () => {
+    const signIn = noSignIn.create(undefined, fakeDeps('https://host.example/capstone').deps);
+    const person = { firstName: 'a', lastName: 'b', login: 'a.b', title: 't' };
+    expect(signIn.accountMenu(person)).toEqual({ heading: '', items: [] });
+  });
 });

@@ -9,6 +9,8 @@ it.
 
 ## Workspace and workflow
 
+- **12-1:** the competency register's status for an item that must be live in the public demo by 2026-12-01 (the
+  definition of done, #115); see [competencies.md](competencies.md).
 - **Account option (login check):** one account's check in `tools/login/src/accounts/<key>/`: its status command, how
   it reads the reply, its fix, its expiry and how long a pass counts; an option of the login check's registry
   ([ADR 0086](adr/0086-login-check-before-commands.md)).
@@ -24,8 +26,13 @@ it.
   it declares (`AI_MODEL`), checked at start (`selectAi`), and builds that provider's client (`createAi`); it names
   no provider or model, and each call's span stays in the provider adapter. See
   [ADR 0088](adr/0088-ai-library-providers-and-models.md).
+- **Antigravity:** Google's agent-based editor, in which Gemini works on this repository: spec authoring and phase-plan
+  reviews.
 - **Boot ID:** `/proc/sys/kernel/random/boot_id`, a value Linux makes new at every boot (here also at every WSL
   restart); the login check's terminal key includes it.
+- **C4 model:** a standard set of architecture views at growing detail. Level 1 (system context) shows the system
+  with the people and outside services around it ([architecture overview](architecture/README.md)); level 2
+  (containers) shows its deployable parts ([competencies.md](competencies.md), Architecture overview).
 - **Catalog (pnpm):** the `catalog:` list in `pnpm-workspace.yaml` holding the one version of a package that projects
   refer to as `catalog:`.
 - **Code coverage:** the share of a project's code its tests execute, counted per line, branch and function. Every
@@ -36,6 +43,8 @@ it.
   needs ([ADR 0086](adr/0086-login-check-before-commands.md)).
 - **Competency:** a skill area the capstone demonstrates, tracked in [competencies.md](competencies.md) and in each
   project README's `## Competencies` section.
+- **Competency register:** [competencies.md](competencies.md), one row per item a competency shows, with its status
+  (Built, 12-1, Later), its projects and its evidence.
 - **Composition module:** the one module in a layer that imports the concrete options, registers them in its option
   registry, and hands the chosen one to generic code, which names none; a service's composition module is its
   composition point. See [ADR 0081](adr/0081-pluggable-by-injection.md).
@@ -50,6 +59,8 @@ it.
   ([ADR 0085](adr/0085-coverage-counts-code-with-logic.md)).
 - **Critique:** the plan review that Grok, Gemini and Claude run over a spec's artifacts before its phases start;
   see [ADR 0044](adr/0044-critique-covers-design-documents.md).
+- **Cross-model review:** a plan or spec reviewed by models from other families (Grok, Gemini) and by a Claude that has
+  not seen the work; see [ADR 0022](adr/0022-cross-family-ai-review.md).
 - **Cyclomatic complexity:** the number of independent paths through one function; each `if`, `else if`, loop,
   `case`, `&&`, `||` and `?:` adds one. `lint` holds production and tooling code to 15, with blocks nested at most 3
   deep, at most 4 parameters and at most 3 nested callbacks; see
@@ -58,6 +69,8 @@ it.
 - **Dependency analysis (SCA, SonarQube Cloud):** Sonar's check of the packages a repo installs against known
   vulnerabilities and licence risks; here it reads only the root `pnpm-lock.yaml` (`sonar.sca.npmNoResolve`,
   [ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
+- **Documented only (known limitation):** an item the capstone's v1 records as a limitation or roadmap entry instead
+  of building it, each with its owning issue ([known limitations and roadmap](limitations-and-roadmap.md)).
 - **E2e (end-to-end) test:** a test that drives the running services, and for a web app a real browser through
   Playwright, as a user would; each app's `<name>-e2e` project holds its suites.
 - **Entry-point library:** an internal shared library that wraps a third-party framework's common uses, so it is the
@@ -67,6 +80,10 @@ it.
   run in `typecheck` instead, through `eslint-typed` ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
 - **Exact pin:** a dependency declared as one version (`1.16.0`) rather than a range (`^1.16.0`); updates cannot move
   it, only a newer parent release or an override.
+- **Executive view:** [docs/README.md](README.md), one short section per competency for a reader who will not open
+  the code: what is built, why, its status, and links down to the register, the decisions and the projects.
+- **Front matter:** a metadata block at the top of a markdown file, between two `---` lines; per-doc front matter is
+  planned after v1 ([known limitations and roadmap](limitations-and-roadmap.md)).
 - **Generated fixture:** test data drawn at random from a contract's own schema with a seeded source
   (`generate` and `randomSource`, through `tools-test-isolated/generate`), in place of a hand-picked sample, so an
   agnostic layer's test holds for any data its interface accepts; each test names its seed, so a failure replays. A
@@ -75,6 +92,7 @@ it.
   [ADR 0074](adr/0074-chat-catalog-registry-and-message-descriptors.md).
 - **Git hook (pre-commit):** a script git runs before each commit; a non-zero exit stops the commit. The repo's
   hooks live in `.githooks/`, turned on by `pnpm install` (`core.hooksPath`).
+- **graphify:** a tool that builds a searchable knowledge graph of the code, which agents query before reading files.
 - **Hand-off:** the per-branch file a session writes so the next session can continue; see
   [ADR 0054](adr/0054-hand-off-per-branch.md); one writer per stage, see [ADR 0060](adr/0060-one-spec-workflow.md).
 - **Harness:** the agent loop that drives a model: in the chat service its own turn loop (`runTurn`), in `tools/review`
@@ -104,6 +122,9 @@ it.
   report as one ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
 - **Lighthouse CI (LHCI):** Google's runner that audits pages with Lighthouse several times and fails on score
   budgets; run here by `tools-test-e2e`'s `e2e-lhci`.
+- **Live setting:** a setting read on each use through the parameter source, not once at start, so a new value takes
+  effect without a restart or a deploy; an invalid or unreadable value gives its default. The first is the chat
+  service's `MODEL_CALLS_PER_DAY`. See [ADR 0094](adr/0094-live-settings-through-a-parameter-source.md).
 - **Lockfile (`pnpm-lock.yaml`):** the file recording the exact version pnpm installed for every package; written by
   `pnpm install`, never edited by hand.
 - **Login cache:** `.agents/state/logins.json`, gitignored: per account, when its login last passed, its expiry,
@@ -140,6 +161,10 @@ it.
   of the selection key. Not the app release map, `registry.json` (Web apps, **Registry**).
 - **Override (pnpm):** an `overrides:` entry in `pnpm-workspace.yaml` that forces a package's version across the
   workspace; `parent>child` limits it to one parent's dependency.
+- **Parameter source:** the one injected interface live settings are read through (`ParameterSource.get(name)`, in
+  `runtime-agnostic-shared-config`): the process environment locally and in tests, SSM Parameter Store on AWS under
+  each service's own prefix; chosen by `PARAMETER_SOURCE` (`platform-shared-parameters`). It holds settings, never
+  secrets (those go through the secret source). See [ADR 0094](adr/0094-live-settings-through-a-parameter-source.md).
 - **Pattern alternatives (regular expression):** the `a|b` choices in a pattern; a string matches when it matches
   any one. `generate` picks one at random for each string it draws, each equally likely.
 - **Peer dependency:** a package a library expects the project using it to install alongside it, instead of
@@ -196,6 +221,8 @@ it.
   count is reported, and a fixed one fails the run until it is pruned (`--prune-suppressions`). A project keeps
   `eslint-suppressions.json` for `lint` and `eslint-typed-suppressions.json` for `typecheck` while it has findings;
   #258 fixes them ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
+- **Talk track:** a presenter's ordered script: what to show, what to say and how long each part takes
+  ([presentation script](walkthrough/presentation-script.md)).
 - **Testcontainers:** the library that starts a real, throwaway PostgreSQL in a Docker container for one test run;
   the functional tests and the red-team suites use it. See [ADR 0033](adr/0033-test-database-testcontainers.md).
 - **Terminal key (login check):** a short hash of the boot ID and the terminal's session leader (its SID and start
@@ -210,6 +237,9 @@ it.
   awaits or a value typed `any` used as if checked; the type-aware rules of `recommendedTypeCheckedOnly` run in each
   project's `typecheck` target on production and tooling code only
   ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
+- **v1:** the capstone's first complete version: the public demo of 2026-12-01 (#115).
+- **Walking skeleton:** the thinnest version of the whole system, deployed end to end early, then filled in as each spec
+  merges.
 - **Wiring (code):** code that only starts or connects things, such as a `bin/*.js` launcher, a `cli.ts` command
   table or an app's `main.ts`; it holds no decisions of its own.
 
@@ -246,6 +276,8 @@ it.
   jobs in it.
 - **gitleaks allowlist:** entries in `.gitleaks.toml` that drop a finding when its rule and matched text fit a
   pattern (here: content digests next to key-like names); `.gitleaksignore` drops single findings by fingerprint.
+- **Greptile:** the AI service that reviews each pull request through its GitHub app; its findings are answered before a
+  merge.
 - **Issue number, PR number (`#N`):** the number GitHub gives an issue or a pull request (PR); issues and pull
   requests share one sequence, so a number names exactly one of them.
 - **Job summary:** the Markdown a GitHub Actions job writes to `$GITHUB_STEP_SUMMARY`, shown on the run's page.
@@ -269,6 +301,7 @@ it.
 - **Sonar baseline:** `main`'s latest SonarQube Cloud analysis, which each pull request analysis is compared with;
   `ci.yml` waits until it contains the pull request's base
   ([ADR 0084](adr/0084-split-ci-sonar-gate-and-verified-merges.md)).
+- **Squash merge:** a pull request whose commits land on `main` as one commit, its message the pull request body.
 - **Task-level retry:** rerunning only what failed: Vitest retries a failed test once on CI, and `ci.yml` reruns the
   failed Nx tasks once before it reports a failure.
 - **Tree hash (git):** the fingerprint of a commit's files; two commits with the same tree have the same files.
@@ -280,12 +313,19 @@ it.
 
 ## Web apps
 
+- **Account menu:** what the host's name menu holds, given by the host sign-in option rather than the frame
+  (`accountMenu` in `apps/web/ui/host/app/src/sign-in/sign-in.ts`): a heading, the items, and for a menu that is a
+  choice between its items the one shown checked. `cognito`'s is "Signed in as <login>" with Sign out; `local`'s is
+  "Test as (local runs only)" with one item per persona, the current one checked (#335,
+  [host-app README](../apps/web/ui/host/app/README.md#sign-in)).
 - **Alias (design token):** a token whose value is a reference to another token, such as `{color.neutral.0}`; a
   semantic token is usually an alias of a primitive one.
 - **Authorization code flow (OAuth 2.0):** the standard browser sign-in: the app sends the browser to the sign-in
   page, which sends it back with a one-time **code**, and a program trades that code for tokens at the token endpoint.
   With PKCE, a public client can use it safely. The demo's chat server trades the code
   ([docs/architecture/demo-sign-in.md](architecture/demo-sign-in.md)).
+- **Bare field:** a text field with no border or background of its own, inside a container that draws them; the
+  chat's question box holds one (the design system's `TextArea` with `bare`; the chat layout rules, #325).
 - **bfcache (back/forward cache):** the browser keeping a whole page in memory to show it again on back or forward,
   with no new load; `web-vitals` measures a page shown this way, which a hand-written `PerformanceObserver` would miss
   ([ADR 0079](adr/0079-browser-web-vitals-and-gen-ai-spans.md)).
@@ -295,35 +335,56 @@ it.
 - **Client-side navigation:** following a link inside the page: it changes the address with `history.pushState` and
   shows the new view without loading a page; the browser's back and forward buttons fire `popstate`, and the page
   shows the view for the address again.
+- **Collapsible panel:** a page's side area that a 44px button hides and shows (the design system's
+  `CollapsiblePanel`, an `aside` built on react-aria's `Disclosure`); the button carries `aria-expanded`, and the
+  closed panel leaves a narrow rail with the button. The chat history is one (#325); its edge is a window splitter.
 - **Contrast pair:** a foreground and a background token that a component puts together, with the WCAG 2.2 minimum
   it needs: 4.5:1 for text (1.4.3), 3:1 for boundaries, focus rings and meaningful graphics (1.4.11). The pairs are
   listed in the design system's `tokens/contrast.json`, and `tools-design-tokens` checks each one in every
   design-system option and theme at build time ([ADR 0092](adr/0092-design-system-options-chosen-at-run-time.md)).
+- **Design system:** the shared accessible UI components and design tokens every web app uses (`design-system`, [ADR
+  0016](adr/0016-design-system.md)).
 - **Design token:** a named design value, such as a color or a spacing step, that components use by name instead of
   a literal value.
 - **Design-system option:** one selectable set of token sources (ours, `capstone`, or the Figma Community template,
   `template`), each with light and dark, all defining the token IDs the components use. Each is a folder
-  `libs/design-system/tokens/<option>/`, registered in `libs/design-system/src/systems.ts`; the host's picker chooses
-  one at run time ([ADR 0092](adr/0092-design-system-options-chosen-at-run-time.md)).
+  `libs/design-system/tokens/<option>/`, registered in `libs/design-system/src/systems.ts`; the design system's picker
+  (`DesignSystemPicker`) chooses one at run time ([ADR 0092](adr/0092-design-system-options-chosen-at-run-time.md)).
 - **DTCG (Design Tokens Community Group):** the W3C community group whose JSON format the design system's token
   files and resolver files follow.
 - **`EventSource`:** the browser's built-in SSE reader; it can only send a `GET`, so the chat page reads
   `POST /turns` with `fetch` and its own parser
   ([ADR 0075](adr/0075-chat-turns-stream-as-server-sent-events.md)).
+- **Focus ring:** the outline drawn around the control that has keyboard focus, so a keyboard user can see where they
+  are (WCAG 2.4.7); the design system draws it in `theme.focus`. Where a control touches the edge of a scrolling or
+  clipped area, the ring is drawn inside the control so the edge does not cut it off (the chat layout rules, #325).
 - **Forced colors:** a browser mode (such as Windows contrast themes) that replaces the page's colors with the user's
   own; `Highlight` is its system color for a selection.
+- **Full-height layout:** the page is exactly the window's height: the host's header stays put and each area under
+  it, such as the chat history and the chat's answers, scrolls on its own, instead of the whole page scrolling. It
+  applies on a window at least 40rem wide and 30rem tall (640 by 480 pixels at the default font size; the design
+  system's `fullHeight`); below that the areas
+  stack and the whole page scrolls, so reflow holds (#325,
+  [docs/architecture/micro-frontends.md](architecture/micro-frontends.md#contract)).
 - **Host app:** the shell web app that loads the other web apps (micro-frontends) at runtime.
 - **Host sign-in option:** one way the host app signs people in, picked by the registry's `auth.kind` from the
-  host's sign-in table: `none` (the default, no sign-in, for local and e2e runs) or `cognito` (Managed Login with
-  PKCE). Each option checks its own `auth.settings` (spec 014, [host-app README](../apps/web/ui/host/app/README.md#sign-in)).
+  host's sign-in table: `none` (the default, no sign-in, for the e2e runs), `cognito` (Managed Login with PKCE) or
+  `local` (local runs: the name menu switches the persona, #335). Each option checks its own `auth.settings` and gives
+  the name menu its account menu (spec 014, [host-app README](../apps/web/ui/host/app/README.md#sign-in)).
 - **`HostAuth`:** the demo stack's output holding the registry's `auth` (the host sign-in option and its settings) as
   JSON; `release-s3` copies it into `registry.json` without reading it.
 - **Landmark:** a named area of a page that a screen reader can list and jump to: banner, navigation, main, region
   (a named `section`), a named form, and a few more. Landmarks are for the page's own areas, each role and name once
   (axe's `landmark-unique` rule), so a part that can repeat, such as a card or a table's pager in a chat's answers, is
   an `article` or a named `group` instead.
+- **Menu button:** a button that opens a list of actions (the design system's `MenuButton`, on react-aria's
+  `MenuTrigger` and `Menu`); it carries `aria-haspopup` and `aria-expanded`, the arrow keys move between the actions,
+  Escape closes the list, and focus returns to the button. The name menu is one (#325); with `selected` its items are
+  a choice, one checked (the local persona menu, #335).
 - **Micro-frontend:** a web app built and released on its own and loaded into the host at runtime; see
   [ADR 0015](adr/0015-micro-frontend-contract.md).
+- **Mock data:** made-up sample values written into a page itself, with no API call behind them; the Design system
+  page shows every component with mock data (#325).
 - **Modifier (DTCG resolver):** a named choice in a resolver file, with one set of token sources per value; the
   design system's `theme` modifier picks `light` or `dark`.
 - **Module Federation:** the bundler feature that lets the host load another app's code at runtime; see
@@ -334,6 +395,14 @@ it.
 - **Page design-system attribute:** `data-ds-system="<option>"` on the page's `<html>` element. The host sets it to
   the chosen design-system option, and every micro-frontend's `DesignSystemRoot` follows it, falling back to the
   default when it is absent or unknown ([docs/architecture/micro-frontends.md](architecture/micro-frontends.md#design-system-choice)).
+- **Pager:** the design system's `Table`'s count and page buttons under the table, a group named "<title> pages":
+  "1-20 of 61 records", plus "(filtered from N)" while its filter hides rows, and the Previous page and Next page
+  buttons only when there is more than one page (the chat layout rules, #325).
+- **Person cookie:** the chat service's `local` option's `capstone_local_person` cookie, naming the persona a local
+  run acts as: `POST /session` sets it, `DELETE /session` clears it. `HttpOnly`, `SameSite=Strict`, sent only to
+  `/api/chat`, lasting the browser session, and without `Secure`, since local runs are plain `http` and Safari drops a
+  `Secure` cookie on `http://localhost` (#335,
+  [platform-chat-app README](../apps/platform/chat/app/README.md#sign-in-and-session)).
 - **PKCE (Proof Key for Code Exchange):** the sign-in flow for a browser app with no secret. The page makes a random
   **code verifier** and sends only its hash to the sign-in page. When the one-time **code** comes back, whoever trades
   it for tokens must show the verifier, so a stolen code alone is useless. The hash sent is the **code challenge**
@@ -346,6 +415,11 @@ it.
 - **Primitive token:** a token holding a raw value, such as `color.neutral.50`; components never use one directly.
 - **Public client (OAuth):** an app that cannot keep a secret, such as a page in a browser, so its registration has
   no client secret; PKCE protects its sign-in instead. A **confidential client** runs on a server and can keep one.
+- **Rail:** the 4rem strip a collapsible panel shrinks to when hidden, holding its show button; the chat history's
+  rail also holds an icon-only New Chat button (the chat layout rules, #325).
+- **Raised surface:** the design system's second background colour (`theme.surface-raised`), one step off the page's
+  own surface (`theme.surface`), for a block that stands apart from the page (a **raised block**); in the chat, each
+  Recents entry, question, text response, A2UI answer and the question box is one (the chat layout rules, #325).
 - **Redirect loop guard:** the host's rule that a page load returning from the sign-in page never sends the browser
   back to it automatically; Managed Login keeps its own session, so a sign-in that failed after the return would
   otherwise bounce between the two sites forever. It shows the Sign-in prompt instead.
@@ -353,6 +427,8 @@ it.
   registered on the app client exactly.
 - **Reflow (WCAG 1.4.10):** the WCAG 2.2 AA rule that content works at a 320 CSS pixel wide screen without
   scrolling in two directions, so a side-by-side layout must stack on a narrow screen.
+- **Registry pointer:** the entry in `registry.json` naming which immutable release of an app is live; a release or
+  rollback changes only it.
 - **Registry (`registry.json`):** the file mapping each app to the release the host should load; changing it
   releases or rolls back an app. See [ADR 0018](adr/0018-registry-and-immutable-releases.md).
 - **Registry fixture:** an e2e project's own `fixtures/registry.json`, the registry its test run releases to the test
@@ -373,6 +449,12 @@ it.
 - **Session cookie, `HttpOnly`:** a cookie the server sets after sign-in, which the browser sends back on each
   request to that site. `HttpOnly` hides it from the page's scripts, so injected script cannot read the token in it;
   `SameSite=Strict` keeps other sites' pages from sending it. The demo's is `capstone_demo_session`.
+- **Sticky header (table):** a table's header row that stays at the top of the table's scroll area while the rows
+  scroll under it (CSS `position: sticky`); a row reached by the arrow keys stops below it, so the header never hides
+  the focused row (WCAG 2.4.11). The design system's `Table` has one (the chat layout rules, #325).
+- **Tab stop:** a place the Tab key moves focus to. Controls are tab stops; another element becomes one with
+  `tabIndex={0}`, as a chat answer block does only while its content overflows, so a keyboard can scroll it (the
+  chat layout rules, #325).
 - **Target size (WCAG 2.5.8):** the WCAG 2.2 AA rule that each clickable target is at least 24×24 CSS pixels, or has
   24px of clear space around it. axe-core ships it off; `checkA11y` and Lighthouse run it.
 - **Terrazzo:** the design-token tool `tools-design-tokens` uses to read DTCG files and resolvers, check them, and
@@ -381,6 +463,10 @@ it.
 - **Token endpoint:** the sign-in service's address where a one-time code is traded for tokens; Cognito's is
   `/oauth2/token` on the user pool's domain. In the demo the chat service calls it, never the browser
   ([docs/architecture/demo-sign-in.md](architecture/demo-sign-in.md)).
+- **Window splitter:** a draggable edge between two areas that resizes them, the ARIA Authoring Practices Guide
+  pattern: a focusable element with the `separator` role, its size as `aria-valuenow`, moved by dragging or the arrow
+  keys, with Enter closing and reopening the area. The design system's `CollapsiblePanel` adds one with `resizable`;
+  the chat history uses it (#325).
 
 ## Platform services
 
@@ -393,8 +479,8 @@ it.
 - **Body hash:** the SHA-256 of a request's exact body bytes. The signed internal context carries it (`bodyHash`), so
   a request whose body was changed is refused.
 - **Caller:** the signed-in person a protected request acts as: their user id, login, names, role and title, which
-  the server works out from the verified session (in the chat service, from the session cookie on AWS, or from
-  `OWNER_ID` locally), never from what the request body says. Its data calls are signed with its user id and role.
+  the server works out from the verified session (in the chat service, from the session cookie on AWS, or locally from
+  the person cookie `capstone_local_person`, else `OWNER_ID`), never from what the request body says. Its data calls are signed with its user id and role.
 - **Composition point:** a service's composition module (Workspace and workflow, **Composition module**): the one
   startup file that builds a service and plugs in its domains: it names the concrete datasets, their actions and
   their readers, and hands them to generic code, which names no domain (in `platform-chat-app`, `cli.ts`). See
@@ -404,7 +490,7 @@ it.
   context's signature this way.
 - **Deny by default, public allow-list:** every route needs a caller unless it is on a short list of public routes,
   the **public allow-list** (in the chat service `GET /health`, `POST /traces`, `POST /session` and
-  `DELETE /session`). A request with no caller to any other path, even one that does not exist, gets `401`.
+  `DELETE /session`, and on a local run also `GET /people`). A request with no caller to any other path, even one that does not exist, gets `401`.
 - **Failure fields:** what a service may log about a failed data command: the error's class name, its code (the
   database's SQLSTATE, or the fixed reason a query was refused) and a constraint name, never the error's message,
   which may quote a value the user sent (`failureFields`, `platform-shared-iam-data`; `platform-shared-fin-data`
@@ -440,6 +526,10 @@ it.
 
 - **A2UI:** the message format (version `v0.9.1`) in which the chat service describes an answer's UI: which
   components to show and the data they are bound to; the page renders only components from its catalog.
+- **A2UI answer:** the part of a chat turn made of A2UI components (its `Surface`: a `Column` holding a title,
+  `Card`, `DataTable` or `Form`). The chat page lays it out as one raised block the conversation column's full width,
+  which scrolls inside itself if its content overflows (`AnswerBlock`; the chat layout rules, #325). Compare text
+  response.
 - **Action (A2UI):** what a component sends the chat service when the user acts on it, such as a `Form`'s
   `addExpense`: its name, its kind (`submit` or `cancel`), the surface and component it came from, and the values
   (`POST /actions`).
@@ -465,10 +555,13 @@ it.
   `runtime-agnostic-chat-contracts`): its schema, what it shows (a layout, a result, or a published action), its
   state, and the description the model reads. The service's builders and the page's views are found through it, so
   no code checks a component name. See [ADR 0074](adr/0074-chat-catalog-registry-and-message-descriptors.md).
+- **Chat template:** a model's own rule, shipped with it, for turning a list of messages into the one text it reads;
+  some take only the first system message as the system prompt, so the Ollama adapter joins consecutive ones (#326).
 - **Claude API:** Anthropic's own Messages API; the `claude-api` provider in `platform-shared-ai-providers` is the
   adapter for it. It is the demo's provider, locally and on AWS (`AI_PROVIDER=claude-api`,
   `AI_MODEL=claude-haiku-5-5`), with its key read through the secret source
   ([ADR 0088](adr/0088-ai-library-providers-and-models.md), [ADR 0089](adr/0089-secrets-off-the-file-system.md)).
+  Since the empty summary card fix (#326) the eval recordings come from `claude-haiku-5-5` on it.
 - **Client mode:** the page sorts, filters and pages rows it already holds, in the browser, rather than asking the
   server for each page; see [ADR 0042](adr/0042-generic-results-and-presentational-table.md).
 - **Compromised model:** a scripted test model that does whatever an instruction hidden in the data tells it; the
@@ -480,11 +573,21 @@ it.
 - **Converse API:** Bedrock's one request shape for every model (`ConverseCommand`): messages, a system prompt, tools,
   and an optional output format. The `bedrock` provider adapter calls it, and asks for a JSON reply through
   `outputConfig.textFormat` (see structured output).
+- **Daily model-call cap:** the most model calls one signed-in user's turns may make in a **local day** (from
+  midnight in the chat service's `TIME_ZONE`), `MODEL_CALLS_PER_DAY`, 200 by default, a live setting; counted from the
+  user's stored `chat.agent_steps` rows, so every Lambda copy agrees. A turn asked once the count has reached it gets
+  `429 daily_limit_reached` before it starts. See [ADR 0093](adr/0093-daily-model-call-cap.md).
 - **Data container:** the component that holds a table's rows and its sort, filter and page state, and hands them to
   the presentational `Table`; see [ADR 0042](adr/0042-generic-results-and-presentational-table.md).
+- **Empty result:** a tool result that matched no rows: a rows result with no rows, a summary with no rows, or a
+  summary whose every measure value is null (a sum, average, minimum or maximum over no rows). A count over nothing
+  is 0, a real answer, so it is not empty. The chat agent's plan step sees `empty` on each result, never a value, and
+  shows an empty result only when it answers the question, such as one side of a comparison (#326).
 - **Eval set:** a small, versioned list of prompts run against the agent loop, each with what its turn must do: the
   tools it calls and their arguments, an answer's component kinds or a refusal, and the figure it must show
-  (`EVAL_SET_VERSION`, seven cases in `platform-chat-app`'s `tests/functional/evals/eval-set.ts`).
+  (`EVAL_SET_VERSION`, nine cases in `platform-chat-app`'s `tests/functional/evals/eval-set.ts`). Every case runs on
+  one fixed day, `EVAL_TODAY` (2026-10-14), so a relative period such as "the past week" or "last month" has one
+  right answer.
 - **fake-ollama:** `tools-test-e2e`'s stand-in for Ollama (the `fake-ollama` bin): a small HTTP server that answers
   Ollama's `POST /api/chat`, not streamed, from a replies file: per prompt, one reply per attempt (text, text after a
   delay, or tool calls), the last repeating. With `AI_PROVIDER=ollama` and `AI_MODEL=fake-model` the chat service
@@ -516,6 +619,8 @@ it.
   react-intl's shape (the `formatMessage` stand-in), so an app can replace any wording and, once formatjs lands, a
   locale can (#239). See
   [ADR 0074](adr/0074-chat-catalog-registry-and-message-descriptors.md).
+- **Model call:** one request to the model; a turn makes 1 to `AGENT_MAX_STEPS` + `PLAN_ATTEMPTS` of them, each stored
+  as a step (`chat.agent_steps`), whatever its outcome. The daily model-call cap counts them.
 - **`ModelClient`:** the one interface the agent loop calls a model through
   (`runtime-agnostic-shared-model-contracts`): `chat` sends the messages and either the tools or a reply format, and
   returns one reply, not streamed: its text and the tool calls it asks for. Each provider adapter in
@@ -523,7 +628,8 @@ it.
   `AI_PROVIDER` and `AI_MODEL`. See [ADR 0076](adr/0076-one-model-client-with-ollama-and-bedrock-adapters.md) and
   [ADR 0088](adr/0088-ai-library-providers-and-models.md).
 - **Ollama:** a local server that runs open models; locally the chat service calls it through the `ollama`
-  provider (`AI_PROVIDER=ollama`), and the eval recordings come from `qwen3.6:27b` on it.
+  provider (`AI_PROVIDER=ollama`). The eval recordings came from `qwen3.6:27b` on it until the empty summary card fix
+  (#326), and since then from the Claude API.
 - **`PLAN_ATTEMPTS`:** the plan phase's limit of model calls in one turn: 2, one try and one retry after an invalid
   plan, after which the turn fails as `invalid_plan` (`run-turn.ts` in `platform-chat-app`); see
   [ADR 0078](adr/0078-shape-only-replies-red-team-and-eval-set.md).
@@ -559,6 +665,11 @@ it.
 - **Presentational component:** a UI component that shows the data and state it is given and reports user changes,
   owning neither (the design-system `Table`); see
   [ADR 0042](adr/0042-generic-results-and-presentational-table.md).
+- **Rolling and calendar periods:** two kinds of relative period the date message names. A rolling period is
+  counted back from today and ends today ("the past week" is the 7 days up to and including today). A calendar
+  period keeps its own first and last day ("last month" is the whole month before this one, "this year" runs from
+  January 1 to today). Eval cases `past-week` and `last-month` check one of each (PR #341 review).
+- **Row history:** the list of one row's change events, shown in a table's details panel.
 - **Row selection details:** a panel beside a table that shows more about the one row the user selected (in the chat
   page, a row's edit history); it moves under the table when the two don't fit side by side. The design-system
   `Table` draws the panel, and the page decides what goes in it (`renderRowDetails`).
@@ -568,8 +679,9 @@ it.
 - **Shape-only reply:** what the model reads of a data tool's result: its id, kind, dataset, column keys and types,
   row count, `totalRows` and `asOf` (`resultShape`), never a row value, so text stored in a row cannot instruct the
   model. The full result goes only to the chat service, which renders the rows from it.
-- **Spend cap:** a limit on what the model calls may cost the AWS account (#164). Bedrock on AWS stays off until it
-  and login (#93) land ([ADR 0068](adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) item 6).
+- **Spend cap:** the demo's limit on model spend (#164): built as the daily model-call cap, model calls per user and
+  local day ([ADR 0093](adr/0093-daily-model-call-cap.md)); a token or cost cap is Later. Bedrock on AWS stays off
+  until after 12-1 (#261, [ADR 0068](adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) item 6).
 - **SSE (server-sent events):** a response that stays open while the server writes named events into it one at a
   time (`text/event-stream`); the chat page reads `POST /turns` this way. Each **event** is an `event:` line, one
   `data:` line of JSON and a blank line; a line starting with `:` is a **comment line**, which a reader skips (see
@@ -584,8 +696,14 @@ it.
 - **Structured output:** a request option that makes the model's reply match a given JSON Schema; Converse takes it
   as `outputConfig.textFormat`, with the schema as a JSON string.
 - **Surface (A2UI):** one answer's components and the data model they are bound to; its id is the turn id.
+- **System message:** a message that sets the model's rules for the conversation, sent before the user's messages;
+  the chat agent's tool steps send two, its rules (`TOOLS_PROMPT`) and today's date.
 - **Terminal status:** how a turn ended: `answered`, `refused`, `failed`, `timed_out` or `aborted`. A turn's
   `chat.turns` row is written once, at that status, and never updated.
+- **Text response:** a part of a chat turn made of words rather than components: the page's own (the progress line,
+  the stale notice with Refresh, a failure) and the agent's own reply when it has no A2UI component, which does not
+  reach the page yet (agent text replies, #339). The chat page lays each one out at the conversation column's start,
+  at most 85% of its width (`TextResponse`; the chat layout rules, #325). Compare A2UI answer.
 - **Tool call:** a model reply that asks for a named tool to be run with given arguments, instead of answering in
   text; the agent runs it and sends the result back to the model.
 - **Trajectory:** the steps and tool calls one turn took, in order (the `chat.agent_steps` and `chat.tool_calls`
@@ -594,6 +712,8 @@ it.
   sent, or `cancelled` (`chat.turn_events`, append-only, at most one per turn and component). A submit's event is
   written in the same unit of work as its action, so either both are saved or neither is. See
   [ADR 0069](adr/0069-action-driven-forms-and-turn-events.md).
+- **Two-phase agent turn:** a turn in which the model first calls data tools, then, with no tools, returns a
+  presentation plan.
 - **User path:** a write the user's own request makes through the chat service (`POST /actions`), checked and
   recorded like any other; the model has no write tool and never reaches it.
 - **Virtualization (table):** drawing only the rows on screen, so a long table stays fast; planned in #97
@@ -626,9 +746,16 @@ it.
 - **CONNECT grant:** the PostgreSQL right to open a session on a database. `bootstrapTenant` grants it on a tenant's
   database to that tenant's own logins only, so its holders are the tenant's logins, whatever their names;
   `dropTenant` finds them that way (#254).
+- **Connection pooler:** a process that shares a few database connections among many clients, so short-lived functions
+  do not each open their own; RDS Proxy (AWS's managed one) and PgBouncer are the usual choices. Not built in v1 ([known
+  limitations and roadmap](limitations-and-roadmap.md)).
+- **Database per tenant:** each customer organization (tenant) has its own PostgreSQL database; see [ADR
+  0036](adr/0036-database-per-tenant.md).
 - **Dataset plan:** what reads and writes need about one record table (its columns, the joins to the tables its
   references show, its writable columns, its value checks and its change table), built from schema metadata alone by
   `datasetPlanOf` in [platform-shared-iam-data](../libs/platform/shared/iam-data/README.md).
+- **Drizzle ORM, drizzle-kit:** a TypeScript library that describes database tables and builds queries, and its tool
+  that writes SQL migrations from those descriptions.
 - **Expand/contract migration:** a schema change made in steps so existing rows never break it: add the new columns
   as nullable, fill them, then make them required. Spec 014's persona migration is one (iam `0004` to `0006`).
 - **Generic write path:** `addRecord`, `updateRecord`, `softDeleteRecord` and `checkedValues`, which write any record
@@ -655,6 +782,9 @@ it.
   starts as its group, so the
   database sees the group (`current_user`), not the login, as the role acting. See
   [ADR 0070](adr/0070-unit-of-work-orchestrator.md).
+- **Lone surrogate:** half of a UTF-16 surrogate pair (the two 16-bit units that together write one character
+  outside Unicode's first 65,536, such as most emoji) with no partner next to it. A JavaScript string may hold one;
+  PostgreSQL's `jsonb` refuses its `\u` escape. See storable text.
 - **Lookup:** a table of shared rows declared in code with `lookup()` (`fin.categories`, `iam.roles`,
   `iam.titles`), written into the domain's migration by schema sync, with soft delete and a change table; a
   reference to it shows, filters and sorts by its value column. Its declared keys are also a type
@@ -672,12 +802,17 @@ it.
   (`ffffffff-ffff-ffff-ffff-ffffffffffff`). Both are valid ids, and zod's uuid check accepts them, so generated ids
   can repeat; a test that needs distinct ids draws until unused. A **uuid** is a 128-bit id written as 32 hex digits
   in five groups.
+- **NUL (U+0000):** the character with code zero. PostgreSQL's `text` cannot store it, and `jsonb` refuses its escape
+  `\u0000` ([8.3](https://www.postgresql.org/docs/18/datatype-character.html),
+  [8.14](https://www.postgresql.org/docs/18/datatype-json.html)). See storable text.
 - **Person-assignable role:** a role with access in at least one domain's `domain()` call, so a person may hold it.
   It is derived, never listed; `system` has access in none, so only system users hold it. See
   [ADR 0090](adr/0090-roles-declared-in-the-schema-dsl.md).
 - **Persona:** one of the predefined demo users: `avery.collins` (CEO), `jordan.patel` (Business Manager),
   `riley.morgan` (Auditor), plus the local developer, `local.developer`. Their iam rows come from a migration; their
-  sample expenses come from the migration job's `PERSONAS` registry (`platform-db-migrate-app`).
+  sample expenses come from the migration job's `PERSONAS` registry (`platform-db-migrate-app`). On the demo the first
+  three sign in through Cognito; on a local run the name menu switches between them (the chat service's person cookie,
+  `capstone_local_person`, else `OWNER_ID`, #335).
 - **Phantom type property:** an optional property that exists only in a type, never at run time. `lookup()` uses one
   (`'~lookupKeys'`) to carry a lookup's declared keys to the code typed against them.
 - **Platform group:** a group role no business domain owns: the migrator group (`db_mgrtr_grp`) and the audit reader
@@ -738,6 +873,11 @@ it.
   against them. Compare seed and reset, which loads the demo's sample data.
 - **Soft delete:** marking a row deleted (`deleted_at`) instead of removing it, so its history stays; a deleted
   conversation no longer lists or opens, but its rows remain for the audit trail.
+- **Storable text:** text with no NUL and no lone surrogate, so PostgreSQL's `text` and `jsonb` can hold it.
+  `storableText` (`runtime-agnostic-chat-contracts`) makes text storable by putting U+FFFD, the replacement
+  character, in each one's place; the chat service refuses a prompt that is not storable as given, and stores a
+  refused turn's model calls made storable, so the daily model-call cap counts them
+  ([ADR 0093](adr/0093-daily-model-call-cap.md), PR #341 review).
 - **Switch-only membership:** a role membership granted `WITH INHERIT FALSE, SET TRUE`: the member does not get the
   role's rights by itself, but may switch to the role with `SET ROLE` and then has them. `SET ROLE` through a chain
   of memberships needs `SET` on each. The orchestrator's memberships are all switch-only. See
@@ -791,6 +931,7 @@ it.
   their names (`repo:owner@id/repo@id:...`), so a deleted and re-created repository with the same name cannot assume
   a role trusted for the old one. The default for repositories created after July 15, 2026.
 - **KMS (Key Management Service):** the AWS service holding the encryption keys behind SecureStrings.
+- **Lockout (Cognito):** Cognito refusing a user's sign-in for a while after repeated wrong passwords.
 - **Managed Login v2:** the newer version of Cognito's hosted sign-in pages (`ManagedLoginVersion: 2`), styled per app
   client by a branding style; version 1 is the classic hosted UI.
 - **OIDC (OpenID Connect):** how GitHub Actions proves its repo and branch to AWS to assume a role with no stored
@@ -806,7 +947,8 @@ it.
 - **SigV4 (Signature Version 4):** how a request to an AWS API is signed with the caller's credentials, so AWS knows
   who sent it and that it was not changed on the way.
 - **SSM Parameter Store:** a free AWS key-value store for configuration that code and CloudFormation read by name.
-  The demo kept its passwords there as SecureStrings until #272 moved them to AWS Secrets Manager.
+  The demo kept its passwords there as SecureStrings until #272 moved them to AWS Secrets Manager; since #164 it holds
+  the chat service's live settings (`/capstone/demo/chat/`), read through the parameter source.
 - **User-existence errors (Cognito):** sign-in errors that say whether a username exists. With them hidden
   (`PreventUserExistenceErrors`), a wrong username and a wrong password get the same reply, so nobody can learn which
   usernames exist. The demo's app client hides them.
@@ -820,7 +962,8 @@ it.
   handles the request.
 - **Dual-stack:** a network or endpoint that supports both IPv4 and IPv6.
 - **Dual-stack endpoint:** an AWS service address that answers over IPv4 and IPv6 (`useDualstackEndpoint: true` in
-  the AWS SDK). The demo's functions reach Secrets Manager through one, since their subnets reach out over IPv6 only.
+  the AWS SDK). The demo's functions reach Secrets Manager, and chat SSM Parameter Store (`ssm.us-east-1.api.aws`),
+  through one, since their subnets reach out over IPv6 only.
 - **Egress-only internet gateway:** a free VPC gateway that lets IPv6 traffic out but not in.
 - **Interface VPC endpoint:** a private address inside a VPC for one AWS service (about $7.30 a month per zone); with
   private DNS on, the service's usual host name resolves to it, so code keeps its usual endpoint. The demo has two,
@@ -954,6 +1097,16 @@ it.
   holds each developer's local secrets and tooling keys; `bws run -- <command>` starts one command with a project's
   secrets as environment variables and without the access token. Agents never run it. See
   [ADR 0089](adr/0089-secrets-off-the-file-system.md).
+- **capstone_run:** the shell function that reads the local Bitwarden token from the keychain for one `bws run` process
+  ([developer setup](walkthrough/developer-setup.md)).
+- **dev:up / dev:down:** `pnpm dev:up` brings up the local site (database, local model, builds, a dev-version publish,
+  and the data, chat, and CDN processes in their own terminal tabs). `pnpm dev:down` stops those three processes and
+  leaves PostgreSQL and Ollama running. Agents cannot run `dev:up`. See
+  [developer setup](walkthrough/developer-setup.md).
+- **Dev version:** a CDN folder name of the form `<package.json version>-dev.<hash>` of that app's build output.
+  `dev:up` publishes it under `dist/cdn` and does not write it into `package.json` or the committed registry.
+- **Launch record:** the pid file a `dev:up` tab writes for itself. `dev:down` reads the process command line before
+  it stops that pid.
 - **capstone-tooling / capstone-local (Bitwarden projects):** the two projects in each developer's own Bitwarden
   organization. `capstone-tooling` holds the review seats' xAI and Gemini keys (`XAI_API_KEY`, `GEMINI_API_KEY`),
   read by `tools-secrets` with `CAPSTONE_TOOLING_BWS_TOKEN`; `capstone-local` holds the local database passwords,

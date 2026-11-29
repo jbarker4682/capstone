@@ -1,23 +1,29 @@
 import { cssDeclarations } from 'tools-test-isolated/css';
 import { buttonCss } from './Button.tsx';
 import { checkboxCss } from './Checkbox.tsx';
+import { collapsiblePanelCss } from './CollapsiblePanel.tsx';
 import { dialogCss } from './ConfirmDialog.tsx';
+import { menuButtonCss } from './MenuButton.tsx';
 import { navListCss } from './NavList.tsx';
 import { radioGroupCss } from './RadioGroup.tsx';
 import { selectCss } from './Select.tsx';
 import { switchCss } from './Switch.tsx';
 import { tableCss } from './Table.tsx';
+import { textAreaCss } from './TextArea.tsx';
 import { textFieldCss } from './TextField.tsx';
 
 const COMPONENT_CSS = {
   buttonCss,
   checkboxCss,
+  collapsiblePanelCss,
   dialogCss,
+  menuButtonCss,
   navListCss,
   radioGroupCss,
   selectCss,
   switchCss,
   tableCss,
+  textAreaCss,
   textFieldCss,
 };
 

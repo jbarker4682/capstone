@@ -36,6 +36,7 @@
     "platform-shared-iam-data": "workspace:*",
     "platform-shared-logging": "workspace:*",
     "platform-shared-postgres": "workspace:*",
+    "platform-shared-parameters": "workspace:*",
     "platform-shared-secrets": "workspace:*",
     "platform-shared-telemetry": "workspace:*",
     "platform-shared-tracing": "workspace:*",

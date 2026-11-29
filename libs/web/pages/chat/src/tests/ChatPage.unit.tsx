@@ -6,6 +6,7 @@ import { dataTableMessageKeys } from '../features/a2ui/DataTableView.tsx';
 import { formMessageKeys } from '../features/a2ui/FormView.tsx';
 import { surfaceMessageKeys } from '../features/a2ui/Surface.tsx';
 import { rowHistoryMessageKeys } from '../features/history/RowHistory.tsx';
+import { greeting } from '../features/welcome/greeting.ts';
 
 /** Every message key a keys object names, at any depth. */
 function keysOf(keys: unknown): string[] {
@@ -17,10 +18,16 @@ function keysOf(keys: unknown): string[] {
 // Each key from the export that owns it: every view's own, the shared checks' and the catalog's
 const KEYS = [formMessageKeys, dataTableMessageKeys, cardMessageKeys, surfaceMessageKeys, rowHistoryMessageKeys, catalogMessageKeys, fieldMessageKeys, ruleMessageKeys].flatMap(keysOf);
 
+// A fixed local clock, so the greeting's part of the day is known
+const NOW = new Date(2026, 10, 27, 15, 30);
+
 describe('ChatPage', () => {
-  it('starts with its heading and an empty question form', () => {
+  beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: NOW }));
+  afterEach(() => vi.useRealTimers());
+
+  it("starts with the welcome's greeting as its heading, without a name before /me answers, and an empty question form", () => {
     const html = renderToStaticMarkup(<ChatPage basePath="/capstone/chat" path="/capstone/chat" apiUrl="/api/chat" />);
-    expect(html).toContain(renderToStaticMarkup(<h2>{'Chat'}</h2>));
+    expect(html).toContain(`>${greeting(NOW.getHours())}</h1>`);
     expect(html).toContain('Your question');
     expect(html).toContain('Ask');
   });

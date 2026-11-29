@@ -10,6 +10,7 @@ export { type ConversationRow } from './operations/conversation-summary.ts';
 export { ConversationNotFoundError } from './operations/errors.ts';
 export { getConversation, type TurnRow } from './operations/get-conversation.ts';
 export { listConversations } from './operations/list-conversations.ts';
+export { modelCallsToday, type ModelCallsTodayOptions } from './operations/model-calls-today.ts';
 export { recordTurn } from './operations/record-turn.ts';
 export { softDeleteConversation } from './operations/soft-delete-conversation.ts';
 export { turnBundle, type TurnBundle } from './operations/turn-bundle.ts';
