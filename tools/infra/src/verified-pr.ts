@@ -64,8 +64,8 @@ function toPullRequestRef(entry: unknown): PullRequestRef[] {
 
 /**
  * The reads verifiedPr needs, over GitHub's REST API: `api` returns the parsed JSON reply for a path (the bin passes
- * `gh api`), and these turn the replies of "List pull requests associated with a commit", "Get a commit" and "Get the
- * combined status for a specific reference" into the values verifiedPr reads.
+ * `gh api`), and these turn the replies of "List pull requests associated with a commit", "Get a commit object" and
+ * "Get the combined status for a specific reference" into the values verifiedPr reads.
  */
 export function githubReads(api: (path: string) => Promise<unknown>, repo: string): VerifiedPrDeps {
   return {
@@ -74,8 +74,10 @@ export function githubReads(api: (path: string) => Promise<unknown>, repo: strin
       if (!Array.isArray(pulls)) throw new Error('verified-pr: the commit pulls API did not return a list');
       return pulls.flatMap((entry: unknown) => toPullRequestRef(entry));
     },
+    // The commit object has no file diffs. "Get a commit" adds every changed file's diff, and on a large merge its
+    // reply passes execFile's 1 MiB default output limit (#345)
     treeOf: async (commit) => {
-      const tree = stringOf(propertyOf(propertyOf(await api(`repos/${repo}/commits/${commit}`), 'commit'), 'tree'), 'sha');
+      const tree = stringOf(propertyOf(await api(`repos/${repo}/git/commits/${commit}`), 'tree'), 'sha');
       if (tree === undefined) throw new Error(`verified-pr: no tree for ${commit}`);
       return tree;
     },

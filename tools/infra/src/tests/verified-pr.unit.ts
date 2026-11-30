@@ -77,7 +77,7 @@ function api(replies: Readonly<Record<string, unknown>>): { asked: string[]; cal
 }
 
 const PULLS = `repos/${REPO}/commits/${MERGE}/pulls`;
-const COMMIT = (sha: string) => `repos/${REPO}/commits/${sha}`;
+const COMMIT = (sha: string) => `repos/${REPO}/git/commits/${sha}`;
 const STATUS = `repos/${REPO}/commits/${HEAD}/status?per_page=100`;
 
 describe('githubReads', () => {
@@ -103,8 +103,8 @@ describe('githubReads', () => {
     await expect(githubReads(api({ [PULLS]: { message: 'Not Found' } }).call, REPO).pullsForCommit(MERGE)).rejects.toThrow('did not return a list');
   });
 
-  it("reads a commit's tree, and fails without one", async () => {
-    const reads = githubReads(api({ [COMMIT(MERGE)]: { commit: { tree: { sha: 't1' } } }, [COMMIT(HEAD)]: { commit: {} } }).call, REPO);
+  it("reads a commit's tree from its commit object, and fails without one", async () => {
+    const reads = githubReads(api({ [COMMIT(MERGE)]: { tree: { sha: 't1' } }, [COMMIT(HEAD)]: {} }).call, REPO);
     await expect(reads.treeOf(MERGE)).resolves.toBe('t1');
     await expect(reads.treeOf(HEAD)).rejects.toThrow(`no tree for ${HEAD}`);
   });
@@ -120,11 +120,11 @@ describe('githubReads', () => {
     await expect(githubReads(api({ [STATUS]: {} }).call, REPO).verifyStatus(HEAD)).rejects.toThrow('did not return statuses');
   });
 
-  it('gives verifiedPr what it needs from real-shaped replies, asking only for the pulls, both commits and the status', async () => {
+  it('gives verifiedPr what it needs from real-shaped replies, asking only for the pulls, both commit objects and the status (#345)', async () => {
     const replies = api({
       [PULLS]: [{ number: 7, head: { sha: HEAD }, base: { ref: 'main' }, merged_at: '2026-11-22T00:00:00Z' }],
-      [COMMIT(MERGE)]: { commit: { tree: { sha: 't1' } } },
-      [COMMIT(HEAD)]: { commit: { tree: { sha: 't1' } } },
+      [COMMIT(MERGE)]: { tree: { sha: 't1' } },
+      [COMMIT(HEAD)]: { tree: { sha: 't1' } },
       [STATUS]: { statuses: [{ context: 'verify', state: 'success', target_url: RUN_URL }] },
     });
     await expect(verifiedPr(githubReads(replies.call, REPO), MERGE)).resolves.toMatchObject({ verified: true, runId: RUN_ID });

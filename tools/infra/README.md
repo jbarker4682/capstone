@@ -577,8 +577,8 @@ cache. A pass on the retry writes a `Flaky task` warning, a `## Flaky tasks` job
 
 `verified-pr --sha <commit>` (`src/verified-pr.ts`) decides whether a push to `main` needs new checks
 ([ADR 0084](../../docs/adr/0084-split-ci-sonar-gate-and-verified-merges.md)). It reads, through `gh api`, the pull
-requests GitHub associates with the commit, the commit's and the merged pull request head's trees, and the head's
-combined status; `githubReads` in `src/verified-pr.ts` parses those replies, and `cli.ts` only passes it `gh api`
+requests GitHub associates with the commit, the trees of the commit and of the merged pull request's head (each from
+its commit object, `git/commits/<sha>`, which has no file diffs), and the head's combined status; `githubReads` in `src/verified-pr.ts` parses those replies, and `cli.ts` only passes it `gh api`
 ([ADR 0085](../../docs/adr/0085-coverage-counts-code-with-logic.md)). It prints `verified=true` and the `run-id` of the `ci.yml` run that set the passing `verify` status
 when a merged pull request into `main` has a head with the same tree and that status passed; otherwise
 `verified=false` and the reason on stderr. `deploy.yml` (job `verified`) and `sonar-main.yml` (job
@@ -698,9 +698,9 @@ Decisions: [ADR 0062](../../docs/adr/0062-aws-demo-hosting.md) (hosting),
   `main` has a head with the same tree and a passing `verify` that points at a workflow run; not verified without
   such a pull request, with another tree (the status is then never read), with a pending, failed, errored or missing
   `verify`, or with a status that points elsewhere. `githubReads`, on replies shaped like GitHub's: each pull
-  request's number, head, base and merge, dropping entries without them; a non-list reply fails; the commit's tree,
-  failing without one; the `verify` entry among other status contexts, none when it is missing, failing without a
-  statuses list; and the whole check through `verifiedPr`, asking only for the pulls, both commits and the status.
+  request's number, head, base and merge, dropping entries without them; a non-list reply fails; the commit's tree
+  from its commit object, failing without one; the `verify` entry among other status contexts, none when it is missing, failing without a
+  statuses list; and the whole check through `verifiedPr`, asking only for the pulls, both commit objects and the status.
 - **`ci-workflow.unit.ts`:** `ci.yml` runs only when dispatched, with `skip_nx_cloud` and the owner-only
   `sonar_skip_reason`; jobs `checks`, then `e2e` and `sonar` after it, then `verify-status` after all three whatever
   happened ([ADR 0084](../../docs/adr/0084-split-ci-sonar-gate-and-verified-merges.md)); permissions are
@@ -939,7 +939,7 @@ whole system); diagrams in this README: the [overview diagram](#how-it-fits-toge
   [docs/glossary.md](../../docs/glossary.md).
 - **SonarQube Cloud, quality gate, secretless analysis, LCOV, knip:** see [docs/glossary.md](../../docs/glossary.md).
 - **Coverage exclusion, wiring:** see [docs/glossary.md](../../docs/glossary.md).
-- **Verified merge, tree hash, Sonar baseline, owner Sonar skip (`sonar_skip_reason`):** see
+- **Verified merge, tree hash, commit object, Sonar baseline, owner Sonar skip (`sonar_skip_reason`):** see
   [docs/glossary.md](../../docs/glossary.md).
 - **Hoisted install:** `pnpm install --config.node-linker=hoisted`, which puts every package in the root
   `node_modules` instead of linking each project's packages from pnpm's store.

@@ -254,6 +254,9 @@ it.
   turned on per repository (`allow_auto_merge`).
 - **CI base:** the commit `nx affected` compares against; `tools-infra`'s `ci-base` picks the last commit on the
   branch whose CI passed and that is still in the branch's history, else the merge base with `main`.
+- **Commit object (git):** a commit as git stores it: its tree, parents, author and message, without the changed
+  files' diffs. GitHub serves it at `repos/<owner>/<repo>/git/commits/<sha>`; `tools-infra`'s `verified-pr` reads
+  each commit's tree from it (#345).
 - **Commit status:** a named state (`pending`, `success`, `failure`, `error`) set on one commit through GitHub's API;
   `ci.yml` reports its result as the `verify` status on the commit it tested.
 - **CWV (Core Web Vitals):** Google's page experience measures: loading (LCP, largest contentful paint: when the main
