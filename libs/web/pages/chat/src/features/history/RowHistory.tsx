@@ -2,8 +2,9 @@ import { Alert, ProgressIndicator, vars } from 'design-system';
 import { useEffect, useState } from 'react';
 import type { Messages, RowHistoryResponse } from 'runtime-agnostic-chat-contracts';
 import type { Fetched } from '../conversations/conversation-client.ts';
-import { formatAsOf, formatCell, NO_VALUE, type DataTableColumn } from '../a2ui/format-value.ts';
-import { useFormatMessage } from '../a2ui/messages.ts';
+import { formatAsOf, NO_VALUE, type DataTableColumn } from '../a2ui/format-value.ts';
+import { useFormatMessage, useFormatMessageParts } from '../a2ui/messages.ts';
+import { renderValue } from '../a2ui/value-renderers.tsx';
 
 export type HistoryResult = Fetched<RowHistoryResponse>;
 
@@ -60,15 +61,17 @@ export interface RowHistoryProps {
 
 function ChangeLine({ change, columns, currency }: { change: HistoryEvent['changes'][number]; columns: RowHistoryProps['columns']; currency: string | undefined }) {
   const format = useFormatMessage();
-  // A column the table doesn't show still has a change: it reads by its key, as plain text
+  const formatParts = useFormatMessageParts();
+  // Each value in its kind's element, as the table shows it (#349). A column the table doesn't show still has a
+  // change: it reads by its key, its values as plain text
   const column = columns.find((item) => item.key === change.column);
   const label = column === undefined ? change.column : format(column.label);
-  const text = (value: HistoryEvent['changes'][number]['after']) => (column === undefined ? String(value ?? NO_VALUE) : formatCell(column, value, currency));
+  const shown = (value: HistoryEvent['changes'][number]['after']) => (column === undefined ? String(value ?? NO_VALUE) : renderValue(column, value, currency));
   return (
     <li>
       {change.before === null
-        ? format({ id: KEYS.Added }, { column: label, after: text(change.after) })
-        : format({ id: KEYS.Changed }, { column: label, before: text(change.before), after: text(change.after) })}
+        ? formatParts({ id: KEYS.Added }, { column: label, after: shown(change.after) })
+        : formatParts({ id: KEYS.Changed }, { column: label, before: shown(change.before), after: shown(change.after) })}
     </li>
   );
 }

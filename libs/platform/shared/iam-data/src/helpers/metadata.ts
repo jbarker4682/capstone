@@ -77,11 +77,15 @@ function columnsOf(table: PgTable): ColumnMetadata[] {
     if (field === undefined) {
       throw new TypeError(`${record.domain.name}.${record.name}: column ${key} is ${(value ?? column).getSQLType()}, which has no metadata type`);
     }
+    // Set when the helpers defined the table, so a visible column without one is a helper column the helpers left out
+    const messageKey = record.messageKeys[key];
+    if (messageKey === undefined) throw new TypeError(`${record.domain.name}.${record.name}: column ${key} has no message key`);
     const own = optionsOfColumn(column);
     const entered = value === undefined ? own : optionsOfColumn(value);
     const { type } = field;
     const item: ColumnMetadata = {
       key,
+      messageKey,
       role,
       type,
       filters: [...OPERATORS[type]],
@@ -106,10 +110,11 @@ function actionsMetadata(table: PgTable): ActionMetadata[] {
 }
 
 /**
- * The dataset as plain data (contracts/schema-dsl.md "Metadata"): its visible columns in table order, keys and
- * internal columns left out, a reference listed under its own key with its value column's type, value set, and rules;
- * its published actions; and whether its rows keep a history. Everything is deduced from the schema, the column's
- * rules (the same as its CHECK constraint), the table's action declarations, and its change table.
+ * The dataset as plain data (contracts/schema-dsl.md "Metadata"): its visible columns in table order, each with the
+ * label message key `table()` gave it, keys and internal columns left out, a reference listed under its own key with
+ * its value column's type, value set, and rules; its published actions; and whether its rows keep a history.
+ * Everything is deduced from the schema, the column's rules (the same as its CHECK constraint), the table's action
+ * declarations, and its change table.
  */
 export function datasetMetadata(table: PgTable): DatasetMetadata {
   return { columns: columnsOf(table), actions: actionsMetadata(table), history: hasChangeTable(table) };

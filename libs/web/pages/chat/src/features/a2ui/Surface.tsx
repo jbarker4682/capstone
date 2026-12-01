@@ -44,7 +44,7 @@ export const surfaceMessages: Messages = {
 export interface SurfaceProps {
   /** The answer's A2UI messages, as received; each is validated before anything renders. */
   messages: readonly unknown[];
-  /** The answer's `asOf`, shown under a table that binds none of its own. */
+  /** The answer's `asOf`, shown under a table, and on a card, that binds none of its own. */
   asOf: string | null;
   /** Sends a component's submit or cancel for this answer; its messages come back through `messages`. */
   onAction: SendAction;
@@ -83,11 +83,12 @@ const VIEWS: { readonly [Name in CatalogName]: View<Name> } = {
   DataTable: ({ component, bound, currency, asOf, loadHistory }) => (
     <DataTableView component={component} rows={bound['rows']} boundAsOf={bound['asOf']} currency={currency} asOf={asOf} loadHistory={loadHistory} />
   ),
-  Card: ({ component, bound, currency }) => <CardView component={component} values={bound['values']} asOf={bound['asOf']} currency={currency} />,
-  // A state that fails its schema shows in the Form's place; no state is made up for it
-  Form: ({ component, bound, onAction }) => {
+  Card: ({ component, bound, currency, asOf }) => <CardView component={component} values={bound['values']} boundAsOf={bound['asOf']} currency={currency} asOf={asOf} />,
+  // A state that fails its schema shows in the Form's place; no state is made up for it. A sent Form shows its amounts
+  // in the surface's currency, as the table and the card do (#243)
+  Form: ({ component, bound, onAction, currency }) => {
     const state = formState.safeParse(bound['state']);
-    return state.success ? <FormView component={component} state={state.data} onAction={onAction} /> : <ComponentUnshowable />;
+    return state.success ? <FormView component={component} state={state.data} onAction={onAction} currency={currency} /> : <ComponentUnshowable />;
   },
 };
 

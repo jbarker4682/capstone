@@ -56,7 +56,7 @@ const initials: CSSProperties = {
   background: vars['theme.accent'],
   color: vars['theme.accent-text'],
   fontSize: vars['font.size.sm'],
-  fontWeight: vars['font.weight.medium'],
+  fontWeight: vars['font.weight.bold'],
 };
 
 // A tab hovered or focused starts loading its app, as TanStack's own Link does for `defaultPreload: 'intent'`; a

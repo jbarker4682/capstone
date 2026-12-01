@@ -2,13 +2,13 @@ import {
   A2UI_VERSION,
   a2uiServerMessage,
   catalogComponents,
-  catalogMessageKeys,
   CHAT_CATALOG_ID,
   chatCatalog,
   componentDataPath,
   CURRENCY_PATH,
   isCatalogName,
   isShowing,
+  measureMessageKeys,
   ROOT_COMPONENT_ID,
   type A2uiServerMessage,
   type CatalogComponent,
@@ -19,7 +19,7 @@ import {
   type PlanComponent,
   type PresentationPlan,
 } from 'runtime-agnostic-chat-contracts';
-import type { ColumnMetadata, Measure, MessageDescriptor, SummaryResult, ToolResult } from 'runtime-agnostic-shared-data-contracts';
+import type { ColumnMetadata, Measure, MessageDescriptor, Messages, SummaryResult, ToolResult } from 'runtime-agnostic-shared-data-contracts';
 import type { Datasets, PublishedAction, PublishedActions } from '../published-actions.ts';
 
 type AnsweredPlan = Extract<PresentationPlan, { outcome: 'answered' }>;
@@ -34,7 +34,7 @@ export type SurfaceResult = { readonly ok: true; readonly messages: A2uiServerMe
 
 /**
  * What every surface of the service is built from: amounts in `currency`, a rule's "today" in `timeZone`, and the
- * datasets and published actions the composition point (`cli.ts`) hands in, so no builder names a domain.
+ * datasets, published actions and messages the composition point (`cli.ts`) hands in, so no builder names a domain.
  */
 export interface SurfaceOptions {
   readonly currency: string;
@@ -43,59 +43,66 @@ export interface SurfaceOptions {
   readonly actions: PublishedActions;
   /** The datasets, by name: which keep a history their rows can show. */
   readonly datasets: Datasets;
+  /**
+   * The `en-US` text the domains register for their columns' message keys. Labels carry it as their default until the
+   * browser loads the domains' locale files (#352).
+   */
+  readonly messages: Messages;
 }
 
 /** The surface id of a plan's component at `index`: what `POST /actions` and the history read find it by. */
 export const planComponentId = (index: number): string => `c${index + 1}`;
 
-/** A column key as a label: `spentOn` becomes `Spent on`. The metadata carries no labels (catalog.ts). */
-export function labelOf(key: string): string {
-  const words = key.replace(/([a-z0-9])([A-Z])/g, '$1 $2').replace(/_/g, ' ').toLowerCase();
-  return words.charAt(0).toUpperCase() + words.slice(1);
-}
+// The registered text of a message key; undefined for a key no domain registered
+const registeredText = (messages: Messages, id: string): string | undefined => (Object.hasOwn(messages, id) ? messages[id] : undefined);
 
 /**
- * A column's label: user-facing text the schema defines, keyed by its dataset and column (#239). No message file can
- * list every schema's keys in advance, so its `en-US` text travels as the default.
+ * A column's label: the message key its metadata carries (#328), with the registered `en-US` text as its default, the
+ * bridge until the browser loads the domains' messages (#352). A key no domain registered goes alone.
  */
-export const columnLabel = (dataset: string, key: string): MessageDescriptor => ({ id: `data.${dataset}.${key}`, defaultMessage: labelOf(key) });
+function columnLabel(column: ColumnMetadata, messages: Messages): MessageDescriptor {
+  const text = registeredText(messages, column.messageKey);
+  return text === undefined ? { id: column.messageKey } : { id: column.messageKey, defaultMessage: text };
+}
 
-const measureLabel = (fn: string, column: string): MessageDescriptor => ({
-  id: catalogMessageKeys.Components.Chat.A2ui.Measure,
-  values: { fn: labelOf(fn), column: labelOf(column).toLowerCase() },
+// A measure's label: its aggregate's own key, whose `{column}` is the measured column's label, formatted first (#328).
+// The data service lists every measured column; a result that did not gets the column's key as it is
+const measureLabel = (measure: Measure, measured: ColumnMetadata | undefined, messages: Messages): MessageDescriptor => ({
+  id: measureMessageKeys[measure.fn],
+  values: { column: measured === undefined ? measure.column : columnLabel(measured, messages) },
 });
 
 /** A measure's own key; groups and measures share one row, so it can't clash with a group column's key. */
 export const measureKey = (fn: string, column: string): string => `${fn}_${column}`;
 
 // A measure as a column of its value: a count is a whole number with no unit, any other has its column's type and unit
-function measureColumn(result: SummaryResult, measure: Measure): CardMeasure {
+function measureColumn(result: SummaryResult, measure: Measure, messages: Messages): CardMeasure {
   const measured = result.columns.find((column) => column.key === measure.column);
   const counted = measure.fn === 'count';
   return {
     key: measureKey(measure.fn, measure.column),
-    label: measureLabel(measure.fn, measure.column),
+    label: measureLabel(measure, measured, messages),
     type: counted ? 'integer' : (measured?.type ?? 'decimal'),
     measure: counted ? null : (measured?.measure ?? null),
   };
 }
 
-const tableColumn = (dataset: string, column: ColumnMetadata): TableColumn => ({
+const tableColumn = (column: ColumnMetadata, messages: Messages): TableColumn => ({
   key: column.key,
-  label: columnLabel(dataset, column.key),
+  label: columnLabel(column, messages),
   type: column.type,
   role: column.role,
   measure: column.measure,
 });
 
 // A grouped summary as a table: the group columns, then one column per measure
-function summaryTable(result: SummaryResult): { columns: TableColumn[]; rows: Row[] } {
+function summaryTable(result: SummaryResult, messages: Messages): { columns: TableColumn[]; rows: Row[] } {
   const byKey = new Map(result.columns.map((column) => [column.key, column]));
   const groups = (result.query.groupBy ?? []).flatMap((group) => {
     const column = byKey.get(group.column);
-    return column === undefined ? [] : [tableColumn(result.query.dataset, column)];
+    return column === undefined ? [] : [tableColumn(column, messages)];
   });
-  const measures = result.query.measures.map((measure): TableColumn => ({ ...measureColumn(result, measure), role: 'measure' }));
+  const measures = result.query.measures.map((measure): TableColumn => ({ ...measureColumn(result, measure, messages), role: 'measure' }));
   const rows = result.rows.map((row) => ({
     ...row.values,
     ...Object.fromEntries(row.measures.map((measure) => [measureKey(measure.fn, measure.column), measure.value])),
@@ -103,9 +110,9 @@ function summaryTable(result: SummaryResult): { columns: TableColumn[]; rows: Ro
   return { columns: [...groups, ...measures], rows };
 }
 
-function tableOf(result: ToolResult): { columns: TableColumn[]; rows: Row[] } {
-  if (result.kind === 'summary') return summaryTable(result);
-  return { columns: result.columns.map((column) => tableColumn(result.query.dataset, column)), rows: result.rows.map((row) => ({ ...row.values, ref: row.ref })) };
+function tableOf(result: ToolResult, messages: Messages): { columns: TableColumn[]; rows: Row[] } {
+  if (result.kind === 'summary') return summaryTable(result, messages);
+  return { columns: result.columns.map((column) => tableColumn(column, messages)), rows: result.rows.map((row) => ({ ...row.values, ref: row.ref })) };
 }
 
 // Only a rows result has row handles, and only a dataset with a change table has a history to show for them. Its name
@@ -131,7 +138,7 @@ interface BuildContext {
 // compile. A builder states only its own component's properties and bindings
 const RESULT_BUILDERS: { readonly [Name in ResultName]: (context: BuildContext, result: ToolResult) => Built<Name> | string } = {
   DataTable: ({ id, title, options }, result) => {
-    const { columns, rows } = tableOf(result);
+    const { columns, rows } = tableOf(result, options.messages);
     const path = { rows: componentDataPath(id, 'rows'), totalRows: componentDataPath(id, 'totalRows'), asOf: componentDataPath(id, 'asOf') };
     return {
       component: {
@@ -152,7 +159,7 @@ const RESULT_BUILDERS: { readonly [Name in ResultName]: (context: BuildContext, 
     };
   },
   // Every measure the query asked for; a measure the query has no row for shows as empty
-  Card: ({ id, title }, result) => {
+  Card: ({ id, title, options }, result) => {
     if (result.kind !== 'summary') return `${id}: needs a summary`;
     const first = result.rows[0];
     const values = Object.fromEntries(
@@ -163,7 +170,14 @@ const RESULT_BUILDERS: { readonly [Name in ResultName]: (context: BuildContext, 
     );
     const path = { values: componentDataPath(id, 'values'), asOf: componentDataPath(id, 'asOf') };
     return {
-      component: { id, component: 'Card', title, measures: result.query.measures.map((measure) => measureColumn(result, measure)), values: { path: path.values }, asOf: { path: path.asOf } },
+      component: {
+        id,
+        component: 'Card',
+        title,
+        measures: result.query.measures.map((measure) => measureColumn(result, measure, options.messages)),
+        values: { path: path.values },
+        asOf: { path: path.asOf },
+      },
       data: [
         [path.values, values],
         [path.asOf, result.asOf],
@@ -173,9 +187,10 @@ const RESULT_BUILDERS: { readonly [Name in ResultName]: (context: BuildContext, 
 };
 
 const ACTION_BUILDERS: { readonly [Name in ActionName]: (context: BuildContext, published: PublishedAction) => Built<Name> | string } = {
-  // A Form for a published action (ADR 0069), pending: its fields are the action's columns, each with its own choices,
-  // so no query runs, and its rules and the owner's time zone let the browser check what the server checks again
-  Form: ({ id, title, options }, { dataset, action, columns }) => {
+  // A Form for a published action (ADR 0069), pending: its fields are the action's columns, each with its own choices
+  // and unit, so no query runs and a sent amount shows in the surface currency (#243), and its rules and the owner's
+  // time zone let the browser check what the server checks again
+  Form: ({ id, title, options }, { action, columns }) => {
     const state = componentDataPath(id, 'state');
     const pending: FormState = { status: 'pending' };
     return {
@@ -183,7 +198,14 @@ const ACTION_BUILDERS: { readonly [Name in ActionName]: (context: BuildContext, 
         id,
         component: 'Form',
         title,
-        fields: columns.map((column) => ({ key: column.key, label: columnLabel(dataset, column.key), type: column.type, constraints: column.constraints, values: column.values })),
+        fields: columns.map((column) => ({
+          key: column.key,
+          label: columnLabel(column, options.messages),
+          type: column.type,
+          constraints: column.constraints,
+          values: column.values,
+          measure: column.measure,
+        })),
         rules: action.rules,
         timeZone: options.timeZone,
         state: { path: state },

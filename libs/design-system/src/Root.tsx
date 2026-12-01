@@ -7,11 +7,17 @@ import { designSystems, type DesignSystemKey } from './systems.ts';
 
 export type Theme = 'light' | 'dark';
 
+// The smallest window height a page fills; below it the page scrolls as a whole
+const FULL_HEIGHT_MIN_HEIGHT = '30rem';
+
 /**
  * The window size at which a page fills the screen and scrolls its areas on their own. Below it (a phone, or 400%
  * zoom) the page stacks and scrolls as a whole, so content never needs scrolling in two directions (WCAG 1.4.10).
  */
-export const fullHeight = '(min-width: 40rem) and (min-height: 30rem)';
+export const fullHeight = `(min-width: 40rem) and (min-height: ${FULL_HEIGHT_MIN_HEIGHT})`;
+
+/** A window too short to fill, whatever its width: the height half of `fullHeight`, negated. */
+export const shortWindow = `(height < ${FULL_HEIGHT_MIN_HEIGHT})`;
 
 // The micro-frontend paints its own area in its theme, so a dark root on a light shell stays legible. The reset stays
 // inside the root's scope, so one micro-frontend never restyles another

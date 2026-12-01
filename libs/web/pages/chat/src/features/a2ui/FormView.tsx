@@ -5,6 +5,7 @@ import type { ActionResult } from '../actions/action-client.ts';
 import { actionContext, type FormComponent, type FormField, type FormValue } from './action-context.ts';
 import { formErrors } from './form-errors.ts';
 import { useFormatMessage } from './messages.ts';
+import { renderValue } from './value-renderers.tsx';
 
 /** Sends a component's submit or cancel for its answer; the result says what to show. */
 export type SendAction = (componentId: string, name: string, kind: FormAction['kind'], context: Record<string, unknown>) => Promise<ActionResult>;
@@ -56,6 +57,8 @@ export interface FormViewProps {
   submitLabel?: MessageDescriptor;
   /** The cancel button's text; the Form's Cancel message unless given. */
   cancelLabel?: MessageDescriptor;
+  /** The surface's currency, which a sent Form's amounts show in; a field's own unit otherwise. */
+  currency?: string | undefined;
 }
 
 type Notice = 'none' | 'failed' | 'conflict';
@@ -82,8 +85,11 @@ function FieldControl({ field, value, onChange, isDisabled }: { field: FormField
   return <TextField {...common} value={typeof value === 'string' ? value : ''} onChange={onChange} {...(field.constraints.maxLength !== null && { maxLength: field.constraints.maxLength })} />;
 }
 
-/** A Form the user sent or cancelled, as history shows it: read-only, with the values as sent (ADR 0069). */
-function CompletedForm({ component, state }: { component: FormComponent; state: Exclude<FormState, { status: 'pending' }> }) {
+/**
+ * A Form the user sent or cancelled, as history shows it: read-only, with the values as sent (ADR 0069), each shown by
+ * its field's kind as the table and the card show it (#243).
+ */
+function CompletedForm({ component, state, currency }: { component: FormComponent; state: Exclude<FormState, { status: 'pending' }>; currency: string | undefined }) {
   const format = useFormatMessage();
   const values = state.status === 'submitted' ? state.values : {};
   const sent = component.fields.filter((field) => values[field.key] !== undefined);
@@ -94,7 +100,7 @@ function CompletedForm({ component, state }: { component: FormComponent; state: 
           {sent.map((field) => (
             <div key={field.key}>
               <dt>{format(field.label)}</dt>
-              <dd style={{ margin: 0 }}>{String(values[field.key])}</dd>
+              <dd style={{ margin: 0 }}>{renderValue(field, values[field.key], currency)}</dd>
             </div>
           ))}
         </dl>
@@ -113,14 +119,14 @@ function CompletedForm({ component, state }: { component: FormComponent; state: 
  * other failure the entered values stay, so nothing is typed twice. Cancelling a changed Form asks first. Once sent or
  * cancelled, it shows read-only.
  */
-export function FormView({ component, state, onAction, submitLabel = { id: KEYS.Submit }, cancelLabel = { id: KEYS.Cancel } }: FormViewProps) {
+export function FormView({ component, state, onAction, submitLabel = { id: KEYS.Submit }, cancelLabel = { id: KEYS.Cancel }, currency }: FormViewProps) {
   const format = useFormatMessage();
   const [values, setValues] = useState<Readonly<Record<string, FormValue>>>({});
   const [errors, setErrors] = useState<Readonly<Record<string, MessageDescriptor>>>({});
   const [notice, setNotice] = useState<Notice>('none');
   const [sending, setSending] = useState(false);
 
-  if (state.status !== 'pending') return <CompletedForm component={component} state={state} />;
+  if (state.status !== 'pending') return <CompletedForm component={component} state={state} currency={currency} />;
 
   const context = actionContext(component.fields, values);
   const changed = Object.keys(context).length > 0;

@@ -12,6 +12,7 @@ export interface CardProps {
   level?: 2 | 3 | 4;
   /** A short label above the title. */
   kicker?: string;
+  /** The body; its children stack `space.3` apart, so controls placed in it never touch. */
   children: ReactNode;
   /** A muted line under the body, e.g. when the data is from. */
   meta?: ReactNode;
@@ -22,6 +23,7 @@ const card = '[data-ds] .ds-card';
 export const cardCss = `${card} { display: flex; flex-direction: column; gap: ${vars['space.2']}; padding: ${vars['space.3']}; border: ${vars['border.width']} solid ${vars['theme.border']}; border-radius: ${vars['radius.md']}; background: ${vars['theme.surface']}; color: ${vars['theme.text']}; font-family: ${vars['font.family.sans']}; }
 ${card}-kicker { margin: 0; font-size: ${vars['font.size.sm']}; letter-spacing: 0.08em; text-transform: uppercase; color: ${vars['theme.text-muted']}; }
 ${card}-title { margin: 0; font-size: ${vars['font.size.md']}; font-weight: ${vars['font.weight.medium']}; }
+${card}-body { display: flex; flex-direction: column; gap: ${vars['space.3']}; }
 ${card}-meta { font-size: ${vars['font.size.sm']}; color: ${vars['theme.text-muted']}; }`;
 
 export function Card({ title, level = 3, kicker, children, meta }: CardProps) {

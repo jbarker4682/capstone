@@ -16,7 +16,7 @@ read by name (since #272 through the secret source, never from files,
 [ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)), and SigV4 signing for the data service's
 `AWS_IAM` Function URL. The AWS side is built and unit-tested in `tools-infra`, not deployed. Phase 4a (#222) makes the Form path
 work for any dataset: `cli.ts` is the composition point, the only module that names a domain, and hands the routes
-the datasets, the actions they publish and their readers; the answer is built through chat's catalog registry; a
+the datasets, the actions they publish and their readers (since #328, also their columns' messages); the answer is built through chat's catalog registry; a
 Form's submit runs its action and a turn event in one unit of work on the orchestrator login; refusals are message
 descriptors; and the model reads result shapes only. Spec 014 Phase 3 (#308) adds sign-in: every route except a short
 public list needs a caller, the signed-in person the request acts as, which the sign-in option `AUTH_MODE` picks
@@ -45,7 +45,7 @@ flowchart LR
   sigv4 -.->|"MCP client fetch"| serve
   serve --> auth["the sign-in option AUTH_MODE picks<br/>(cli.ts AUTH_OPTIONS, auth/select-auth.ts)"]
   server -->|"resolveCaller, deny by default"| auth
-  serve --> compose["chatRoutes: the composition point<br/>(cli.ts: finDatasets, publishedActions,<br/>recordHistory, changesSince handed in)"]
+  serve --> compose["chatRoutes: the composition point<br/>(cli.ts: finDatasets, publishedActions,<br/>audit + fin default messages,<br/>recordHistory, changesSince handed in)"]
   compose -->|"routes on any datasets"| server
   serve --> server["createAppServer<br/>(server.ts)"]
   server --> match["matchRoute<br/>(api/router.ts)"]
@@ -379,7 +379,9 @@ One question and its answer, streamed (spec 012 contracts/http-api.md); the requ
     values or totals, only each result's `resultId`, kind, columns and row count; that it must never state, invent or
     estimate a figure, since the components show every value; and that one query per thing to show is enough.
     `PLAN_PROMPT`'s component lines come from each catalog entry's `description`, and the plan phase also sends the
-    model the published actions (each one's name, kind and field labels), the only actions a plan may name.
+    model the published actions (each one's name, kind and field labels), the only actions a plan may name. A field's
+    label is the `en-US` text registered for its column's message key (`formatDefault`), never one made from the key
+    (#328).
   - The date message (`dateMessage`, `agent/prompts.ts`): Phase 1 sends a second system message after `TOOLS_PROMPT`
     with today's date in `TIME_ZONE` (`Today is <YYYY-MM-DD> (<zone>).`) and the rule that filters take absolute
     dates: a rolling period ends today (the past week is the 7 days up to and including today), and a calendar period
@@ -409,9 +411,16 @@ One question and its answer, streamed (spec 012 contracts/http-api.md); the requ
   to compile, found through what the entry shows (a result or a published action), with no component name checked. A
   `DataTable` gets `historySource` only for a dataset whose metadata keeps a history; a `Card` shows whatever measures
   the summary has. A `Form`'s fields are the published action's columns, in `fieldKeys` order, with each column's
-  constraints and value set, its rules and the owner's `TIME_ZONE`. Labels are message descriptors
-  (`data.<dataset>.<column>`, with the label made from the key as `defaultMessage`). Every message is checked against
-  the A2UI and catalog schemas before it can be streamed.
+  constraints, value set and unit (`measure`, so the page shows a sent amount in the surface currency, #243), its
+  rules and the owner's `TIME_ZONE`. Labels are message descriptors (#328): a column's or field's is the
+  `messageKey` its metadata carries, with the `en-US` text the composition point registered for it as
+  `defaultMessage` (the bridge until the browser loads the domains' messages, #352); a key with none registered goes
+  alone. A measure's label is its aggregate's own key (`measureMessageKeys`), whose `column` value is the measured
+  column's label, a nested descriptor ("Total {column}"). No label is made from a column key. Every message is
+  checked against the A2UI and catalog schemas before it can be streamed.
+- **Registered messages** (`cli.ts`, #328 point 4): one line merges the audit columns' `auditDefaultMessages`
+  (`platform-shared-iam-data`) and `fin`'s `finDefaultMessages` into the surface options' `messages`, which the
+  builders and the plan phase's action list read; neither imports a domain.
 - **The data tools** (`agent/data-tools.ts`): one MCP client per turn over Streamable HTTP to `DATA_MCP_URL`. Its
   fetch signs each request's method, path and exact body for the caller, the caller's role and the turn's
   `traceparent` (`signInternalContext`), so the user id and role travel only inside the signed context, never as a
@@ -539,14 +548,17 @@ sequenceDiagram
 - **`GET /conversations`** (`api/conversations.ts`): the caller's live conversations, most recent activity first, read
   on the `chat_wrtr_lgn` login (`listConversations`).
 - **`GET /conversations/:id`:** the conversation and its turns, oldest first, each with the messages it was answered
-  with (its saved snapshot), `asOf` (the newest of its result snapshot times, or null), and `stale`. History never
+  with (its saved snapshot), `asOf` (the newest of its result snapshot times as an instant, or null; `latestIso`,
+  `api/latest-iso.ts`, as `POST /turns` and a replay pick theirs, #344), and `stale`. History never
   shows a live component (`historySurface`, ADR 0069): a Form the user did not act on is dropped with its data, and
   one with a turn event comes back read-only at its place in the plan, rebuilt by its own builder, with the state
   the event left (the values as sent, or cancelled). A turn left with nothing to show has no messages.
 - **Stale rule:** for each dataset the turns' results read, `changesSince` (`platform-shared-fin-data`) reads the
   change events since the oldest snapshot of that dataset, on the read-only `fin_rdr_lgn` login. A turn is stale when a
   dataset one of its results read has a change newer than that result's `asOf`. Times are compared as instants
-  (`Date.parse`), not as text, since the database and the tool results may write the same instant differently.
+  (`Date.parse`), not as text, since the database and the tool results may write the same instant differently. Only a
+  stored result's query is read to find its dataset, so a result saved before a later field of the result contract
+  (a column's `messageKey`, #328) still counts.
 - **`DELETE /conversations/:id`:** a soft delete (`softDeleteConversation`), `204` with no body. The database's
   trigger writes the `chat.conversation_changes` row in the same transaction, with the request's trace and span ids.
   A deleted conversation no longer lists, and opening or refreshing it answers `404`.
@@ -748,9 +760,11 @@ pnpm nx run platform-chat-e2e:e2e              # builds first; the built service
   name.
 - Phase 4a (#222): the agnostic modules' unit tests run on generated datasets, results and actions
   (`tests/support/generated-data.ts`, through `tools-test-isolated/generate`, each case over `SEEDS`), never
-  expenses: `build-surface.unit.ts` (each builder, labels by dataset and key,
-  a history source only for a dataset that keeps one, a Form per published action with its rules and time zone, and
-  the issues for an unknown result or action), `history-surface.unit.ts` (live components dropped, acted ones back
+  expenses: `build-surface.unit.ts` (each builder, labels by message key with the registered text, a key with none
+  registered alone, a measure label naming its column's label,
+  a history source only for a dataset that keeps one, a Form per published action with its rules, time zone and units, and
+  the issues for an unknown result or action), `latest-iso.unit.ts` (the latest instant over mixed offsets and
+  fractional digits, #344), `history-surface.unit.ts` (live components dropped, acted ones back
   read-only), `published-actions.unit.ts`, `replay.unit.ts`, `conversations.unit.ts`, `run-turn.unit.ts` and
   `body.unit.ts`; `prompts.unit.ts` checks that `PLAN_PROMPT` describes each component in its catalog entry's words.
 - Empty summary card (#326): `run-turn.unit.ts` checks that a tool step sends `TOOLS_PROMPT`, then the date message,
@@ -1022,6 +1036,16 @@ descriptors). Each item below names its row and that row's section in that file.
     operations run through MCP tools" in [11. AI systems](../../../../docs/competencies.md#11-ai-systems) (Built).
   - Unit tests of the agnostic modules on generated data (#222). Row: "Generated test data from a contract's own
     schema" in [10. Testing](../../../../docs/competencies.md#10-testing) (Built).
+  - Column labels from domain message files: every header, field and measure label is a column's message key with
+    the registered `en-US` text, registered once in `cli.ts`; `labelOf` is gone (#328 part 1, #317). Diagram: "How it
+    fits together" above (`chatRoutes`, the default messages). Row: "Column labels from domain message files" in
+    [2. Frontend](../../../../docs/competencies.md#2-frontend) (Built).
+  - A sent Form's amounts in the surface currency: each Form field carries its column's unit (#243; the page's
+    rendering is `chat-page`'s). Diagram: "The answer" above. Row: "Generic metadata-driven Form" in
+    [2. Frontend](../../../../docs/competencies.md#2-frontend) (Built).
+  - Snapshot times ordered as instants: `latestIso` picks a turn's and a replay's `asOf` by `Date.parse`, not by
+    text (#344). Diagram: "Conversations, Refresh and row history" above. Row: "Conversation history: reopen a
+    conversation from its URL, ..." in [11. AI systems](../../../../docs/competencies.md#11-ai-systems) (Built).
   - E2e checks of the built service: [platform-chat-e2e](../e2e/README.md) streams a turn over SSE from this build
     through the real data service (MCP) and a fresh tenant database, and gets the `429` from a server of its own
     (spec 012 T033, Phase 8 #246). Diagram: "How the stack is built" in
@@ -1053,10 +1077,9 @@ descriptors). Each item below names its row and that row's section in that file.
   - One shared copy of the data tool table for the service and the eval: Later, #241 (its item 5; Phase 7 Q8). Row:
     "Agnostic layers outside the Form path" in
     [1. System design and architecture](../../../../docs/competencies.md#1-system-design-and-architecture) (Later).
-  - formatjs and locales for the descriptors' text: Later, #239. Row: "Internationalization" in
+  - formatjs and locales for the descriptors' text, after which labels no longer carry the registered text as their
+    default: Later, #239 and #352. Row: "Internationalization" in
     [2. Frontend](../../../../docs/competencies.md#2-frontend) (Later).
-  - A sent Form's amounts shown in the surface currency: Later, #243. Row: "Generic metadata-driven Form" in
-    [2. Frontend](../../../../docs/competencies.md#2-frontend) (Built; #243 is a follow-up).
   - Nx's unit-test inputs miss `tests/support/`, which the unit tests import: Later, #244 (Batch H). Row: "Task
     caching (Nx)" in [9. Performance and cost](../../../../docs/competencies.md#9-performance-and-cost) (Built; #244 is
     a follow-up).
@@ -1105,6 +1128,15 @@ descriptors). Each item below names its row and that row's section in that file.
 - **Stale (answer), Refresh, soft delete, change table and change event, read-only pool, RLS:** see the glossary.
 - **Rate-limit key, failure fields, red-team suite, compromised model, indirect prompt injection:** see the glossary.
 - **Snapshot:** the rows a result held when the turn was answered, saved with their time (`asOf`).
+- **Message key, default messages, registered messages:** a message key is the stable, scoped id of one user-facing
+  text (`data.expenses.spentOn`); default messages are its `en-US` text, exported by the domain beside its keys; the
+  registered messages are the ones `cli.ts` hands the builders (#328).
+- **Bridge (label default):** the service fills each label's `defaultMessage` from the registered messages, until the
+  i18n work (#352) loads locale files in the browser.
+- **Nested descriptor:** a message descriptor given as another's value and formatted first, as the column in a
+  measure's "Total {column}".
+- **Instant:** a moment in time, whatever offset or number of fractional digits it is written with; two texts can
+  name one instant (`13:00:00+01:00` and `12:00:00Z`).
 - **Amazon Bedrock, Converse API, inference profile, adaptive thinking, structured output, credential chain:** see the
   glossary.
 - **AI library, provider adapter, model module, secret source, secret-name setting:** see the glossary (Workspace and

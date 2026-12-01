@@ -64,7 +64,8 @@ that service its domains.
 | `FIN_READER`, `FIN_WRITER` | `'fin_rdr_grp'` and `'fin_wrtr_grp'`, the group that reads and the group that also writes, built by `platform-shared-postgres`'s name builder (ADR 0070) |
 | `ROLE_KEYS`, `isRoleKey(value)` | the role keys with access in `fin`, in declared order, and whether a text is one; derived from the `domain()` call's `access` ([ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md)), typed as iam's `RoleKey` |
 | `roleAccessOf(role)`, `ResolvedAccess` | what a role may do in `fin`: `{ readGroup, readLogin, writes }` (its read group, that group's login base, which also keys the login's secret setting, and whether it may write); `undefined` for a role with no access here. The data service checks a signed role with it (ADR 0090) |
-| `finDatasets` | each dataset's `DatasetMetadata` by name, as plain data: its columns, its published actions (`addExpense` with its fields and rule) and whether it keeps a history; datasets are the record tables (`expenses`), not lookups or change tables. The chat service's composition point hands it to the routes (#222) |
+| `finDatasets` | each dataset's `DatasetMetadata` by name, as plain data: its columns (each with its label's message key, `data.expenses.<column>` or the shared `data.audit.<column>`), its published actions (`addExpense` with its fields and rule) and whether it keeps a history; datasets are the record tables (`expenses`), not lookups or change tables. The chat service's composition point hands it to the routes (#222) |
+| `finMessageKeys`, `finDefaultMessages` | the label message keys of fin's visible columns, in a hierarchy that matches the dotted key (`finMessageKeys.Data.Expenses.SpentOn` is `data.expenses.spentOn`), and their `en-US` text: "Spent on", "Description", "Category", "Amount", and the categories lookup's "Label". The audit columns' come from `platform-shared-iam-data`'s `auditDefaultMessages`. The chat service registers both with one line (#328, #317) |
 | `listDataset(tx, query, { maxPageSize? })` | one page of rows: `RowsResult` |
 | `summarizeDataset(tx, query, { maxPageSize? })` | groups and totals: `SummaryResult` |
 | `ReadOptions` | `{ maxPageSize? }`; default 200 |
@@ -179,7 +180,10 @@ reader may select each column it lists, and the writer is refused the ones it ad
 `src/tests/role-access-of.unit.ts` derives every expectation from `fin.access` and the tables' grants: each role key
 is an `iam.roles` row, each read group may select every `fin` record table, each write group is one of `fin`'s writer
 groups, and a role without writes reads through a group with no insert or update. They are composition tests of the concrete
-domain, so they keep real expense data; `failureFields`'s tests moved with it to `platform-shared-iam-data`.
+domain, so they keep real expense data; `failureFields`'s tests moved with it to `platform-shared-iam-data`. The unit
+test `src/tests/fin-messages.unit.ts` reads every visible column of every `fin` table from its own metadata and checks
+that each has `en-US` text (fin's or the shared audit text), that no message names a column no table shows, and that
+`finMessageKeys` lists exactly the keys `finDefaultMessages` has.
 
 ## Competencies
 
@@ -239,7 +243,14 @@ overview in that file; decisions: [ADR 0036](../../../../docs/adr/0036-database-
     [Roles, titles and personas](../iam-data/README.md#roles-titles-and-personas). Rows: "Login as a predefined demo
     user (Amazon Cognito)" and "Signed internal context; prompt-injection threat model" in
     [8. Security](../../../../docs/competencies.md#8-security) (both 12-1).
+  - Column labels from domain message files: `finMessageKeys` and `finDefaultMessages`, the labels of `fin`'s columns
+    ("Category", not "Category id"), registered by the chat service (#328 part 1, #317). Diagram:
+    `platform-shared-iam-data`'s [What the helpers add](../iam-data/README.md#what-the-helpers-add) (label message
+    keys). Row: "Column labels from domain message files" in [2. Frontend](../../../../docs/competencies.md#2-frontend)
+    (Built).
 - Planned:
+  - `fin`'s locale files, extracted from `finDefaultMessages` and loaded by the browser: Later, #352. Row:
+    "Internationalization" in [2. Frontend](../../../../docs/competencies.md#2-frontend) (Later).
   - Each role reads through its own read group's pool, and a role without writes is refused every finance write
     (spec 014 Phase 5, T016 and T017): 12-1. Diagram: `platform-shared-iam-data`'s
     [Roles, titles and personas](../iam-data/README.md#roles-titles-and-personas) (Phase 5). Row: "Login as a
@@ -283,3 +294,5 @@ overview in that file; decisions: [ADR 0036](../../../../docs/adr/0036-database-
 - **Role (`iam.roles`), role key, role access, schema DSL, lookup, title (iam):** see
   [docs/glossary.md](../../../../docs/glossary.md) (Data). **Login base:** see "Role base" in the glossary.
 - **Typecheck:** the TypeScript compiler's check of the types; a role key with no row fails it.
+- **Message key, default messages:** a message key is the stable, scoped id of one user-facing text
+  (`data.expenses.spentOn`); the default messages are the `en-US` text by key, exported beside the keys (#328).

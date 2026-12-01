@@ -19,6 +19,7 @@ import { historySurface } from '../a2ui/history-surface.ts';
 import type { DataTools } from '../agent/data-tools.ts';
 import { runTurn, type TurnOutcome } from '../agent/run-turn.ts';
 import { readJson, sendJson } from './body.ts';
+import { latestIso } from './latest-iso.ts';
 import type { Route } from './router.ts';
 import { startEventStream, startHeartbeat, writeEvent } from './sse.ts';
 import { traceparentOf } from './trace-ids.ts';
@@ -204,6 +205,7 @@ export function turnsRoute(options: TurnsRouteOptions): Route {
           today: todayIn(surface.timeZone, now),
           timeZone: surface.timeZone,
           actions: surface.actions,
+          messages: surface.messages,
           maxSteps: agentMaxSteps,
           signal,
           stopped: () => (clientGone.signal.aborted ? 'aborted' : 'timed_out'),
@@ -248,7 +250,7 @@ export function turnsRoute(options: TurnsRouteOptions): Route {
         prompt,
         status: ended.status,
         messages: ended.messages,
-        asOf: rows.turnResults.map((result) => result.asOf).sort().at(-1) ?? null,
+        asOf: latestIso(rows.turnResults.map((result) => result.asOf)),
         stale: false,
         createdAt: row?.createdAt ?? new Date().toISOString(),
       };

@@ -1,14 +1,14 @@
 [
   { "foreground": "theme.text", "background": "theme.surface", "usedBy": "text in every root, Card, Table and field" },
   { "foreground": "theme.text", "background": "theme.surface-raised", "usedBy": "Alert body, vertical NavList items, text in a raised block (a chat's question, text responses and answers)" },
-  { "foreground": "theme.text-muted", "background": "theme.surface", "usedBy": "Card kicker and meta, Table header, hint and pager, field description, ProgressIndicator label" },
+  { "foreground": "theme.text-muted", "background": "theme.surface", "usedBy": "Card kicker and meta, Table header and pager, field description and placeholder, ProgressIndicator label" },
   { "foreground": "theme.accent-text", "background": "theme.accent", "usedBy": "primary Button, focused or selected Select option, Checkbox mark, Switch thumb when on" },
   { "foreground": "theme.accent", "background": "theme.surface", "usedBy": "secondary Button text, NavList current link, links" },
   { "foreground": "theme.danger", "background": "theme.surface", "usedBy": "field error text, invalid TextField border" },
   { "foreground": "theme.border", "background": "theme.surface", "largeText": true, "usedBy": "TextField, Select, Checkbox, RadioGroup and Switch boundaries (WCAG 1.4.11)" },
   { "foreground": "theme.focus", "background": "theme.surface", "largeText": true, "usedBy": "focus rings (WCAG 1.4.11)" },
   { "foreground": "theme.danger", "background": "theme.surface-raised", "usedBy": "Alert error icon (WCAG 1.4.11), field error text in a raised block (a question box)" },
-  { "foreground": "theme.text-muted", "background": "theme.surface-raised", "usedBy": "Switch thumb when off (WCAG 1.4.11), Table pager, ProgressIndicator label, field description and muted text in a raised block" },
+  { "foreground": "theme.text-muted", "background": "theme.surface-raised", "usedBy": "Switch thumb when off (WCAG 1.4.11), Table pager, ProgressIndicator label, field description and placeholder, a resting vertical NavList item's description, and muted text in a raised block" },
   { "foreground": "theme.accent", "background": "theme.surface-raised", "usedBy": "the vertical NavList current item's border against its raised tint, links in a raised block" },
   { "foreground": "theme.border", "background": "theme.surface-raised", "largeText": true, "usedBy": "field, button and block boundaries in a raised block (WCAG 1.4.11)" },
   { "foreground": "theme.focus", "background": "theme.surface-raised", "largeText": true, "usedBy": "focus rings in a raised block (WCAG 1.4.11)" }

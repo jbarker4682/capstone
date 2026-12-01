@@ -3,8 +3,10 @@ import { useState } from 'react';
 import type { CatalogComponentOf, Messages } from 'runtime-agnostic-chat-contracts';
 import { z } from 'zod';
 import { RowHistory, type LoadHistory } from '../history/RowHistory.tsx';
-import { formatAsOf, formatCell } from './format-value.ts';
+import { formatAsOf, valueKindOf } from './format-value.ts';
 import { useFormatMessage } from './messages.ts';
+import { TABLE_COLUMN_HINTS } from './table-column-hints.ts';
+import { renderValue } from './value-renderers.tsx';
 import { PAGE_SIZE, viewRows, type BoundRow } from './view-rows.ts';
 
 const boundRows = z.array(z.record(z.string(), z.union([z.string(), z.number(), z.null()])));
@@ -77,15 +79,16 @@ export function DataTableView({ component, rows: bound, boundAsOf, currency, asO
     <div>
       <Table
         title={component.title}
+        // Each column laid out, and each value shown, by its kind's entry (#349)
         columns={component.columns.map((column) => ({
           id: column.key,
           label: format(column.label),
           sortable: true,
-          numeric: column.type === 'decimal' || column.type === 'integer',
+          ...TABLE_COLUMN_HINTS[valueKindOf(column)],
         }))}
         rows={view.rows.map((row, index) => ({
           id: typeof row['ref'] === 'string' ? row['ref'] : `row-${view.pageIndex * PAGE_SIZE + index}`,
-          cells: Object.fromEntries(component.columns.map((column) => [column.key, formatCell(column, row[column.key], currency)])),
+          cells: Object.fromEntries(component.columns.map((column) => [column.key, renderValue(column, row[column.key], currency)])),
         }))}
         emptyState={format({ id: KEYS.Empty })}
         {...(sort !== undefined && { sort })}

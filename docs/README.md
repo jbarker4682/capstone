@@ -41,8 +41,8 @@ after 12-1.
 - **Built:** a database per tenant with one schema per domain, each depending only on `iam`; an agent host whose
   model reaches data only through MCP tools over tested, deterministic operations; a web host that loads independently
   released micro-frontends from a registry.
-- **12-1:** the single architecture overview that drills down per project (these docs, #111); left: the Batch 0
-  merge.
+- **12-1:** the single architecture overview that drills down per project (these docs, #111); Batch 0 merged in
+  e5d383b (#341) and deployed on 2026-11-30.
 - **Why:** isolation by construction, and a model that can only ask, never write SQL. Every swappable part is an
   interface with registered options chosen by one setting, so nothing generic names a concrete option.
 - **Decisions:** [ADR 0036](adr/0036-database-per-tenant.md), [0041](adr/0041-mcp-tools-through-an-agent-host.md),
@@ -70,7 +70,7 @@ after 12-1.
 - **Built:** the chat API (`POST /turns` streamed as server-sent events, actions, conversations, the trace relay), its
   session sign-in, per-caller rate limits, and failure logs that carry the trace but never values.
 - **12-1:** live settings read from Parameter Store, which holds the daily model-call cap: built and tested on the
-  Batch 0 branch (#262), not yet merged or deployed.
+  Batch 0 branch (#262), merged in e5d383b (#341) and deployed on 2026-11-30.
 - **Why:** a predictable contract the page and tests share, with spend and abuse bounded per user.
 - **Decisions:** [ADR 0075](adr/0075-chat-turns-stream-as-server-sent-events.md),
   [0093](adr/0093-daily-model-call-cap.md), [0094](adr/0094-live-settings-through-a-parameter-source.md).
@@ -159,7 +159,7 @@ after 12-1.
 - **Built:** a spec-driven workflow where one AI agent writes the spec, another plans and implements each phase, and
   each reviews the other's plans; specs critiqued by models from other families; an operating contract with hooks that
   refuse edits without the owner's recorded approval; a login check before commands that need an account.
-- **12-1:** these docs by competency (#111; left: the Batch 0 merge) and the demo script with its limitations page
+- **12-1:** these docs by competency (#111; Batch 0 merged in e5d383b (#341) and deployed on 2026-11-30) and the demo script with its limitations page
   (#115).
 - **Decisions:** [ADR 0060](adr/0060-one-spec-workflow.md), [0066](adr/0066-agent-gates-and-rules-card.md),
   [0072](adr/0072-owner-approval-records.md).

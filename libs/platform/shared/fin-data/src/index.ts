@@ -8,6 +8,7 @@ import { fin } from './schema/domain.ts';
 import * as schema from './schema/index.ts';
 
 export { auditFin } from './audit-fin.ts';
+export { finDefaultMessages, finMessageKeys } from './fin-messages.ts';
 export { addExpense, expenseValues, softDeleteExpense, updateExpense, type CommandOptions } from './operations/expense-commands.ts';
 // Moved to iam-data (#222); kept here for the data service until #241 hands it its domains
 export { failureFields, type FailureFields } from 'platform-shared-iam-data';

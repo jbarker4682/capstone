@@ -188,12 +188,13 @@ describe.each(options.flatMap((system) => [false, true].map((bare) => ({ system,
 });
 
 describe.each(options)('TextArea, bare (%s)', (system) => {
-  test('draws no border or background, keeps its focus ring, and has space.3 between its label and its text', async () => {
+  test('draws no border or background, pads its text space.2 by space.3, keeps its focus ring, and has space.3 between its label and its text', async () => {
     const label = word();
     const screen = await render(
       <DesignSystemRoot system={system}>
         <TextArea label={label} bare />
         <div data-testid="probe" style={{ height: vars['space.3'] }} />
+        <div data-testid="padding" style={{ height: vars['space.2'], width: vars['space.3'] }} />
       </DesignSystemRoot>,
     );
     const box = screen.getByRole('textbox', { name: label });
@@ -201,11 +202,34 @@ describe.each(options)('TextArea, bare (%s)', (system) => {
     const style = getComputedStyle(element);
     expect(style.borderTopStyle).toBe('none');
     expect(style.backgroundColor).toBe('rgba(0, 0, 0, 0)');
+    const padding = screen.getByTestId('padding').element().getBoundingClientRect();
+    expect(Number.parseFloat(style.paddingTop)).toBeCloseTo(padding.height, 0);
+    expect(Number.parseFloat(style.paddingInlineStart)).toBeCloseTo(padding.width, 0);
     const labelBox = screen.getByText(label).element().getBoundingClientRect();
     expect(element.getBoundingClientRect().top - labelBox.bottom).toBeCloseTo(screen.getByTestId('probe').element().getBoundingClientRect().height, 0);
     await userEvent.tab();
     await expect.element(box).toHaveFocus();
     expect(getComputedStyle(element).outlineStyle).toBe('solid');
+    expect(await axe(screen.container)).toHaveNoViolations();
+  });
+});
+
+describe.each(options.flatMap((system) => themes.map((theme) => ({ system, theme }))))('TextArea, hidden label ($system, $theme)', ({ system, theme }) => {
+  test('shows no label but stays named by it, and draws its placeholder in the muted colour at full opacity', async () => {
+    const [label, placeholder] = [word(), word()];
+    const screen = await render(
+      <DesignSystemRoot system={system} theme={theme}>
+        <TextArea label={label} hideLabel bare placeholder={placeholder} />
+        <div data-testid="probe" style={{ color: vars['theme.text-muted'] }} />
+      </DesignSystemRoot>,
+    );
+    const box = screen.getByRole('textbox', { name: label });
+    await expect.element(box).toHaveAccessibleName(label);
+    await expect.element(box).toHaveAttribute('placeholder', placeholder);
+    expect(screen.getByText(label).query()).toBeNull();
+    const shown = getComputedStyle(box.element(), '::placeholder');
+    expect(shown.color).toBe(getComputedStyle(screen.getByTestId('probe').element()).color);
+    expect(shown.opacity).toBe('1');
     expect(await axe(screen.container)).toHaveNoViolations();
   });
 });

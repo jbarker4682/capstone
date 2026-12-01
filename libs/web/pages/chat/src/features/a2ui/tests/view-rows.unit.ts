@@ -1,7 +1,7 @@
 import { chatCatalog } from 'runtime-agnostic-chat-contracts';
 import { generate, randomSource } from 'tools-test-isolated/generate';
 import { formatCell, formatDate, formatMoney, NO_VALUE, type DataTableColumn } from '../format-value.ts';
-import { compareValues, viewRows, type BoundRow } from '../view-rows.ts';
+import { viewRows, type BoundRow } from '../view-rows.ts';
 
 // Generated columns under keys no domain owns; the values are plain numbers, dates and words chosen for their order
 
@@ -35,33 +35,9 @@ describe.each(SEEDS)('table rows in client mode (seed %i)', (seed) => {
   const view = { filter: '', pageIndex: 0, pageSize: 20, currency };
   const refs = (shown: readonly BoundRow[]) => shown.map((row) => row['ref']);
 
-  describe('compareValues', () => {
-    it('compares decimals exactly from their digits', () => {
-      expect(compareValues(amount, '9.75', '12.50')).toBeLessThan(0);
-      expect(compareValues(amount, '100.00', '99.999')).toBeGreaterThan(0);
-      expect(compareValues(amount, '-5', '3')).toBeLessThan(0);
-      expect(compareValues(amount, '-5', '-3')).toBeLessThan(0);
-      expect(compareValues(amount, '1.50', '1.5')).toBe(0);
-      expect(compareValues(amount, '90071992547409930.01', '90071992547409930.02')).toBeLessThan(0);
-    });
-
-    it('compares integers as numbers, dates as their ISO text, text by locale', () => {
-      expect(compareValues(count, 2, 10)).toBeLessThan(0);
-      expect(compareValues(day, '2026-10-01', '2026-10-03')).toBeLessThan(0);
-      expect(compareValues(text, a, b)).toBe(a.localeCompare(b));
-    });
-
-    it('puts a missing value after any other, whatever the type', () => {
-      for (const item of columns) {
-        expect(compareValues(item, null, '1')).toBeGreaterThan(0);
-        expect(compareValues(item, '1', undefined)).toBeLessThan(0);
-        expect(compareValues(item, null, undefined)).toBe(0);
-      }
-    });
-  });
-
+  // How each kind orders its values is value-comparators.unit.ts's; here only that the table sorts by it
   describe('viewRows', () => {
-    it('sorts by the column type, keeping missing values last in both directions', () => {
+    it("sorts by the column's kind, keeping missing values last in both directions", () => {
       expect(refs(viewRows(rows, columns, { ...view, sort: { column: amount.key, direction: 'ascending' } }).rows)).toEqual(['b', 'a', 'c', 'd']);
       expect(refs(viewRows(rows, columns, { ...view, sort: { column: amount.key, direction: 'descending' } }).rows)).toEqual(['c', 'a', 'b', 'd']);
       expect(refs(viewRows(rows, columns, { ...view, sort: { column: count.key, direction: 'descending' } }).rows)).toEqual(['b', 'a', 'c', 'd']);
@@ -91,7 +67,7 @@ describe.each(SEEDS)('table rows in client mode (seed %i)', (seed) => {
     });
 
     // Dates and times have their own tests (format-value.unit.ts); here only which column takes which format
-    it('formats only a money column as money and a date column as a date, and shows missing values as a placeholder and others as sent', () => {
+    it('formats only a money column as money and a date column as a date, and shows missing values as the no-value mark and numbers as sent', () => {
       expect(formatCell(column('decimal'), '12.50', currency)).toBe('12.50');
       expect(formatCell(amount, null, currency)).toBe(NO_VALUE);
       expect(formatCell(day, undefined, currency)).toBe(NO_VALUE);

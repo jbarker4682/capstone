@@ -2,7 +2,7 @@ export { auditAction, auditEvent, auditValue, type AuditAction, type AuditEvent,
 export { ACTION_RULE_KINDS, checkActionRules, ruleMessageKeys, ruleMessages, todayIn, type RuleContext } from './check-action-rules.ts';
 export { compareDecimal } from './compare-decimal.ts';
 export { fieldMessageKeys, fieldMessages, fieldRefusal, fieldSchema, type FieldMetadata } from './field-schema.ts';
-export { formatDefault, messageDescriptor, type MessageDescriptor, type Messages } from './message-descriptor.ts';
+export { formatDefault, messageDescriptor, type MessageDescriptor, type Messages, type MessageValue } from './message-descriptor.ts';
 export { historyEvent, type HistoryEvent } from './history.ts';
 export {
   actionMetadata,

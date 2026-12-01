@@ -68,6 +68,7 @@ export {
   formState,
   isCatalogName,
   isShowing,
+  measureMessageKeys,
   partsOf,
   planComponentDescriptions,
   planComponentName,
@@ -104,6 +105,7 @@ export {
   type FieldMetadata,
   type MessageDescriptor,
   type Messages,
+  type MessageValue,
 } from 'runtime-agnostic-shared-data-contracts';
 export { checkPlanAccepts, type PlanAcceptsContext } from './catalog-accepts.ts';
 export {

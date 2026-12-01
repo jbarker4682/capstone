@@ -114,11 +114,14 @@ function summaryFitsType(
 }
 
 /**
- * One visible column of a dataset as plain data (contracts/schema-dsl.md "Metadata"). No label: the UI owns labels.
- * A reference is listed under its own key with the referenced value column's type and value set.
+ * One visible column of a dataset as plain data (contracts/schema-dsl.md "Metadata"). No label text: `messageKey`
+ * names the column's label, which the UI formats from the domain's messages (#328). A reference is listed under its
+ * own key with the referenced value column's type and value set.
  */
 export const columnMetadata = z.strictObject({
   key: z.string().min(1),
+  /** The label's message key, set by the schema helpers: `data.<dataset>.<column>`, or `data.audit.<column>`. */
+  messageKey: z.string().min(1),
   role: visibleRole,
   type: columnType,
   filters: z.array(filterOperator),

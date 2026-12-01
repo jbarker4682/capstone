@@ -55,6 +55,21 @@ describe.each(SEEDS)('staleTurns and oldestSnapshots (seed %i)', (seed) => {
     expect(failed).toMatchObject({ status: 'failed', asOf: null, stale: false, messages: [] });
   });
 
+  it('shows the newest snapshot as an instant, not as text: a later instant written with an earlier-reading offset', () => {
+    // 07:30 at -05:00 is 12:30 UTC, after 12:00 UTC, though it reads as earlier text
+    const newest = '2026-11-14T07:30:00-05:00';
+    const [read] = staleTurns([turn([result(kept, SNAPSHOT), result(kept, newest)])], new Map(), options);
+    expect(read?.asOf).toBe(newest);
+  });
+
+  it('still judges a result saved before a later field of the result contract, such as a column without its message key', () => {
+    const saved = result(kept, SNAPSHOT);
+    const stored = rowsOf(source, kept, source.dataset(kept));
+    const columns = stored.columns.map(({ messageKey: _messageKey, ...column }) => column);
+    const [view] = staleTurns([turn([{ ...saved, toolResult: { ...stored, asOf: SNAPSHOT, columns } }])], new Map([[kept, '2026-11-15T00:00:00Z']]), options);
+    expect(view?.stale).toBe(true);
+  });
+
   it('keeps the oldest snapshot per dataset, compared as instants', () => {
     const turns = [turn([result(kept, '2026-11-14T12:00:00Z'), result(unkept, '2026-11-14T09:00:00Z')]), turn([result(kept, '2026-11-14T12:30:00+01:00')])];
     // 12:30 at +01:00 is 11:30 UTC, older than 12:00 UTC

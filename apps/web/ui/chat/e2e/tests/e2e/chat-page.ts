@@ -36,7 +36,7 @@ export async function conversationId(page: Page): Promise<string> {
   return id;
 }
 
-/** Leaves the open conversation, then opens the one titled `title` from the history panel's Recents list. */
+/** Leaves the open conversation, then opens the one titled `title` from the history panel's Recent Conversations list. */
 export async function reopen(page: Page, title: string): Promise<void> {
   await page.getByRole('button', { name: 'New Chat', exact: true }).click();
   await page.getByRole('navigation', { name: 'Past conversations' }).getByRole('link', { name: title, exact: true }).click();
@@ -79,7 +79,7 @@ export const newExpense = (): Expense => ({ spentOn: today(), description: `e2e 
 export async function fillExpense(page: Page, form: Locator, expense: Expense): Promise<void> {
   await form.getByRole('textbox', { name: 'Spent on' }).fill(expense.spentOn);
   await form.getByRole('textbox', { name: 'Description' }).fill(expense.description);
-  await form.getByRole('button', { name: 'Category id' }).click();
+  await form.getByRole('button', { name: 'Category' }).click();
   await page.getByRole('option').first().click();
   const amount = form.getByRole('textbox', { name: 'Amount' });
   await amount.fill(expense.amount);

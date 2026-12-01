@@ -103,6 +103,7 @@ describe.each(SEEDS)('runTurn (seed %i)', (seed) => {
       today,
       timeZone,
       actions: options.actions,
+      messages: options.messages,
       maxSteps: 3,
       signal: new AbortController().signal,
       stopped: () => 'timed_out',
@@ -233,12 +234,16 @@ describe.each(SEEDS)('runTurn (seed %i)', (seed) => {
     expect(result.steps.map((step) => step.validationOutcome)).toEqual(['timeout']);
   });
 
-  it('answers with a component showing a published action, which Phase 2 lists by name', async () => {
+  it('answers with a component showing a published action, which Phase 2 lists by name, its fields by their registered text', async () => {
     const model = scripted([done, actionPlan(published.action.name)]);
     const result = await turn(model).outcome;
     expect([result.status, result.reason]).toEqual(['answered', null]);
     const listed = model.requests[1]?.messages.find((message) => message.content.startsWith('The actions the user can take'));
     for (const name of options.actions.keys()) expect(listed?.content).toContain(name);
+    for (const { columns } of options.actions.values()) {
+      const fields = columns.map((column) => options.messages[column.messageKey]);
+      expect(listed?.content).toContain(`"fields":${JSON.stringify(fields)}`);
+    }
   });
 
   it('retries a component naming an action the datasets do not publish, naming it, then fails', async () => {

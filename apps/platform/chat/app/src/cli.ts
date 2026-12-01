@@ -3,8 +3,8 @@ import { fileURLToPath } from 'node:url';
 import { createAi, selectAi, type Ai, type AiChoice } from 'platform-shared-ai';
 import { providers } from 'platform-shared-ai-providers';
 import { CHAT_WRITER, chatDomain } from 'platform-shared-chat-data';
-import { changesSince, FIN_READER, finDatasets, finDomain, recordHistory } from 'platform-shared-fin-data';
-import { readContextSecret } from 'platform-shared-iam-data';
+import { changesSince, FIN_READER, finDatasets, finDefaultMessages, finDomain, recordHistory } from 'platform-shared-fin-data';
+import { auditDefaultMessages, readContextSecret } from 'platform-shared-iam-data';
 import { createLogger, type Logger } from 'platform-shared-logging';
 import { readParameterSource } from 'platform-shared-parameters';
 import { baseOfGroup, lazyDatabase, orchestratorBase, tenantLoginUrl, type Database, type LazyDatabase } from 'platform-shared-postgres';
@@ -98,8 +98,15 @@ function chatRoutes(
   // The user and role signed into each data service call are the server-resolved caller's (spec 014 FR-011)
   const dataTools = async (signing: DataSigning, signal?: AbortSignal) =>
     createMcpDataTools(config.dataMcpUrl, { ...signing, secret: await contextSecret(), ...(dataMcpFetch !== undefined && { fetch: dataMcpFetch }) }, signal);
-  // The same object describe_datasets returns, so every check agrees with what the model was offered
-  const surface = { currency: config.currency, timeZone: config.timeZone, datasets: finDatasets, actions: publishedActions(finDatasets) };
+  // The same object describe_datasets returns, so every check agrees with what the model was offered, and the labels
+  // of its columns: the audit columns' shared messages and fin's own, registered here alone (#328)
+  const surface = {
+    currency: config.currency,
+    timeZone: config.timeZone,
+    datasets: finDatasets,
+    actions: publishedActions(finDatasets),
+    messages: { ...auditDefaultMessages, ...finDefaultMessages },
+  };
   return [
     ...conversationsRoutes({ database, reader, changesSince, appVersion, surface }),
     // Each POST that reaches the model or a database draws on its own bucket, so one route's burst never uses up

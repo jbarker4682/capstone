@@ -74,10 +74,12 @@ const OPEN_CONSTRAINTS: Readonly<Record<string, Override>> = Object.fromEntries(
     .map(([key]) => [`/constraints/${key}`, () => null]),
 );
 
-/** Columns with fresh keys and no optional constraints, each as the contract accepts one. */
+/** Columns with fresh keys and message keys and no optional constraints, each as the contract accepts one. */
 export function columnsOf(source: Generated, count = source.random.int(1, 4)): ColumnMetadata[] {
   return Array.from({ length: count }, () =>
-    columnMetadata.parse(generate(columnMetadata, { seed: source.seed(), overrides: { ...OPEN_CONSTRAINTS, '/key': () => source.fresh() } })),
+    columnMetadata.parse(
+      generate(columnMetadata, { seed: source.seed(), overrides: { ...OPEN_CONSTRAINTS, '/key': () => source.fresh(), '/messageKey': () => source.fresh() } }),
+    ),
   );
 }
 
@@ -111,6 +113,8 @@ export function fixture(seed: number): Fixture {
     timeZone: source.random.pick(['UTC', 'Etc/GMT+12', 'Etc/GMT-14']),
     datasets,
     actions: publishedActions(datasets),
+    // A registered text for every column's message key, as the composition point registers its domains' messages
+    messages: Object.fromEntries(Object.values(datasets).flatMap((metadata) => metadata.columns.map((column) => [column.messageKey, `${source.random.word()} ${source.fresh()}`]))),
   };
   return {
     ...source,

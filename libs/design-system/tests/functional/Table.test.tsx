@@ -169,11 +169,11 @@ function SelectableTable({ theme, onRowSelect }: { theme: Theme; onRowSelect: (i
 }
 
 describe.each<Theme>(['light', 'dark'])('Table row details (%s)', (theme) => {
-  test('a click or the keyboard selects one row, which is marked selected and shows its details beside the table', async () => {
+  test('a click or the keyboard selects one row, which is marked selected and shows its details beside the table; none show before', async () => {
     const onRowSelect = vi.fn();
     const screen = await render(<SelectableTable theme={theme} onRowSelect={onRowSelect} />);
     const details = screen.getByRole('group', { name: 'Expenses: selected row' });
-    await expect.element(details).toHaveTextContent('Select a row to see its details.');
+    await expect.element(details).not.toBeInTheDocument();
 
     await screen.getByRole('rowheader', { name: 'Taxi' }).click();
     expect(onRowSelect).toHaveBeenLastCalledWith('r2');
@@ -181,10 +181,11 @@ describe.each<Theme>(['light', 'dark'])('Table row details (%s)', (theme) => {
     await expect.element(details).toHaveTextContent('Details of r2');
     expect(await axe(screen.container)).toHaveNoViolations();
 
-    // Toggle behavior: Space on the focused row clears it
+    // Toggle behavior: Space on the focused row clears it, and the details go with it; the row keeps focus
     await userEvent.keyboard(' ');
     expect(onRowSelect).toHaveBeenLastCalledWith(undefined);
-    await expect.element(details).toHaveTextContent('Select a row to see its details.');
+    await expect.element(details).not.toBeInTheDocument();
+    expect(document.activeElement?.closest('[role="row"]')?.textContent).toContain('Taxi');
   });
 
   test('without onRowSelect no row is selectable and no details panel is shown', async () => {
@@ -199,13 +200,19 @@ describe.each<Theme>(['light', 'dark'])('Table row details (%s)', (theme) => {
 });
 
 describe('Table row details layout', () => {
-  test('sits to the right of the table when there is room, and under it on a narrow screen (WCAG 1.4.10)', async () => {
+  test('sits to the right of the table, as tall as its column, when there is room, and under it on a narrow screen (WCAG 1.4.10)', async () => {
     const screen = await render(<SelectableTable theme="light" onRowSelect={() => undefined} />);
     const grid = screen.getByRole('grid', { name: 'Expenses' });
+    await screen.getByRole('rowheader', { name: 'Taxi' }).click();
     const details = screen.getByRole('group', { name: 'Expenses: selected row' });
+    await expect.element(details).toBeVisible();
 
     await page.viewport(1280, 800);
     await vi.waitFor(() => expect(details.element().getBoundingClientRect().left).toBeGreaterThanOrEqual(grid.element().getBoundingClientRect().right));
+    // The table's column (grid and record count) and the panel beside it share one height
+    const main = details.element().previousElementSibling;
+    if (!main) throw new Error('the details panel has no table before it');
+    expect(details.element().getBoundingClientRect().height).toBeCloseTo(main.getBoundingClientRect().height, 0);
     expect(await axe(screen.container)).toHaveNoViolations();
 
     await page.viewport(320, 800);
@@ -243,7 +250,40 @@ describe('Table width', () => {
     expect(box.hasAttribute('tabindex')).toBe(false);
     expect(await axe(screen.container)).toHaveNoViolations();
   });
+
+  test('headers and nowrap values keep to one line while a long text value wraps', async () => {
+    const title = word();
+    // A date-like value with spaces to break at under a header narrower than it, so only nowrap keeps it on one line;
+    // and a long text under a multi-word header
+    const shown: TableColumn[] = [
+      { id: word(), label: word(), nowrap: true },
+      { id: word(), label: `${word()} ${word()} ${word()}` },
+    ];
+    const [dateColumn, textColumn] = shown;
+    if (!dateColumn || !textColumn) throw new Error('the table has fewer columns than it was given');
+    const date = new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
+    const text = Array.from({ length: 25 }, word).join(' ');
+    expect(text.length).toBeGreaterThanOrEqual(200);
+    const screen = await render(
+      <DesignSystemRoot theme="light">
+        <div style={{ width: '24rem' }}>
+          <Table title={title} columns={shown} rows={[{ id: word(), cells: { [dateColumn.id]: date, [textColumn.id]: text } }]} />
+        </div>
+      </DesignSystemRoot>,
+    );
+    for (const column of shown) expect(linesOf(screen.getByRole('columnheader', { name: column.label }).element())).toBe(1);
+    expect(linesOf(screen.getByRole('rowheader', { name: date }).element())).toBe(1);
+    expect(linesOf(screen.getByRole('gridcell', { name: text }).element())).toBeGreaterThan(1);
+    expect(await axe(screen.container)).toHaveNoViolations();
+  });
 });
+
+/** The lines an element's text takes: one box per line, so the distinct tops of its text's boxes. */
+function linesOf(element: Element): number {
+  const range = document.createRange();
+  range.selectNodeContents(element);
+  return new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size;
+}
 
 describe('Table scroll area', () => {
   // A window shorter than the long table, so its rows scroll inside the table's own area

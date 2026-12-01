@@ -32,6 +32,8 @@ export interface TableRecord {
   readonly primaryKey: string;
   /** The domain's own columns by key, without the ones the helpers add. */
   readonly columns: Readonly<Record<string, ColumnOptions>>;
+  /** Each column's label message key by column key, set as the table is defined; the metadata copies it (#328). */
+  readonly messageKeys: Readonly<Record<string, string>>;
   /** The column a reference to this table shows; none for a table no reference shows. */
   readonly valueColumn: (() => PgColumn) | undefined;
   /** A lookup's declared rows, in declared order. */

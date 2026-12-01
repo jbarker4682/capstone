@@ -45,7 +45,7 @@ flowchart LR
   smain -->|"OIDC sign-in, main scan<br/>(the next PR's baseline)"| sq
   subgraph app[tools-infra/src/cdk-app.ts]
     oidc["CapstoneGithubOidcStack<br/>OIDC provider, deploy role,<br/>stack policy"]
-    demo["CapstoneDemoStack<br/>VPC, RDS, migrate + chat + data-mcp Lambdas,<br/>Bedrock and X-Ray endpoints,<br/>Secrets Manager secrets,<br/>S3 + CloudFront, Cognito"]
+    demo["CapstoneDemoStack<br/>VPC, RDS, migrate + chat + data-mcp Lambdas,<br/>Bedrock and X-Ray endpoints,<br/>Secrets Manager secrets,<br/>S3 + CloudFront, Cognito,<br/>nightly reset schedule"]
   end
   stackTests --> oidc
   stackTests --> demo
@@ -89,7 +89,8 @@ warns W3010 "Avoid hardcoding availability zones" for this).
   `<demo-domain>` with its own ACM certificate and alias records in the hand-made Route 53 zone; Cognito sign-in
   for the demo personas: Managed Login v2 on a prefix domain, password only, a pre-token trigger that removes the
   self-service scope, and an in-subnet probe for the owner's check (see [Demo sign-in](#demo-sign-in)); two-year log
-  groups for every function and error alarms for all but the probe. The three Lambda code folders are props
+  groups for every function and error alarms for all but the probe; and the nightly demo data reset (see
+  [Nightly demo data reset](#nightly-demo-data-reset)). The three Lambda code folders are props
   (`migrateCodeDir`, `chatCodeDir`, `dataMcpCodeDir`), so tests synth with a temporary folder.
 
 The CDK CLI's telemetry and usage reporting are off: `cdk.json` sets `"cli-telemetry": false`, and every `cdk`
@@ -99,6 +100,26 @@ sends nothing and deployed templates carry no `AWS::CDK::Metadata`.
 **Workaround:** `tsconfig.json` and `tsconfig.unit.json` turn off `exactOptionalPropertyTypes` for this project
 only. `aws-cdk-lib`'s own classes (`Vpc`, `Bucket`) do not satisfy their interfaces (`IVpc`, `IBucket`) under that
 option, so every CDK use fails to compile; every other strict option stays on (spec 013 Phase 4, owner 2026-11-13).
+
+### Nightly demo data reset
+
+An EventBridge Scheduler schedule (`DemoResetSchedule`) invokes the migration Lambda with
+`{"command":"reset","tenant":"demo"}` (the tenant from `DEMO_TENANT` in `src/names.ts`) every day at 04:00
+America/New_York, the flexible time window off, as the role CDK's `LambdaInvoke` makes for it, which may only invoke
+that function. `reset` soft-deletes each persona's live expenses and adds the persona's sample set again, so the
+visitors' changes are undone and the sample dates move up to the new day; the chat rows, and so the daily model-call
+cap, are left alone ([ADR 0093](../../docs/adr/0093-daily-model-call-cap.md)).
+
+- **04:00 New York:** the seed dates its rows by the UTC day, and at 04:00 in New York it is 08:00 or 09:00 UTC, the
+  same calendar day, outside the 01:00 to 03:00 daylight-saving change.
+- **One attempt, dropped after 30 minutes** (retry attempts 0, maximum event age 30 minutes): `reset` takes no lock,
+  so two runs at once could each add a persona's sample set; a lock per persona is a Backlog issue (#356). Scheduler
+  invokes Lambda asynchronously, and Lambda's own queue would otherwise retry a failed run twice and a throttled one
+  for up to 6 hours, so `DEMO_RESET_DELIVERY` sets the same values on both Scheduler's retry policy and the migration
+  function's async settings (`configureAsyncInvoke`). `invoke-migrate` calls synchronously, so it is unaffected; the
+  queue can still, rarely, deliver an event twice, which only the lock rules out.
+- **A missed night:** a failed run trips `MigrateErrorsAlarm`, and the next night's run puts the data back; the owner
+  can still run `reset` by hand with `invoke-migrate` ([Commands](#commands)).
 
 ## Chat in the VPC
 
@@ -542,7 +563,7 @@ The 5-attempt lockout check stays in T021, on a throwaway user.
 | `deploy-oidc` | deploys `CapstoneGithubOidcStack`, then sets its stack policy | owner, once |
 | `verify-guardrails` | checks a monthly COST budget of at most $50 and an anomaly alert of at most $5 on a monitor exist; creates nothing | owner, deploy workflow |
 | `deploy` | builds the three Lambda apps, then `cdk deploy CapstoneDemoStack`, outputs to `dist/tools/infra/cdk-outputs.json` | deploy workflow |
-| `invoke-migrate -- --command <c> --tenant <t>` | runs one migration command on the deployed Lambda; fails on a function error | deploy workflow (`install`, `seed`); owner (`reset`, and `recreate` before go-live) |
+| `invoke-migrate -- --command <c> --tenant <t>` | runs one migration command on the deployed Lambda; fails on a function error | deploy workflow (`install`, `seed`); owner (`reset`, which the [nightly schedule](#nightly-demo-data-reset) also runs, and `recreate` before go-live) |
 | `provision-demo-users -- --user-pool-id <id> [--rotate]` | creates each missing demo persona in the Cognito pool (`AdminCreateUser`, no invitation) with a permanent random password (24 characters, upper and lower case, a digit and one of `-_.!`), printed once (`created <login> <password>`); keeps one that exists (`kept <login>`) unless `--rotate` sets a new password (`rotated <login> <password>`); writes no file | owner (T008a step 8) |
 | `aws-check [--profile <p>]` (root: `pnpm aws:check`) | checks, one line each, that the AWS CLI and `uvx` are installed, that the profile (default `capstone-demo`) is signed in to account `<aws-account-id>`, and that the `aws-mcp` server answers through its proxy started `--read-only`; each failure names its fix (for example `aws login --profile <p>`); reads only | owner, agents, before AWS work |
 
@@ -679,7 +700,11 @@ Decisions: [ADR 0062](../../docs/adr/0062-aws-demo-hosting.md) (hosting),
   the A and AAAA alias records, and no hosted zone created; the chat function's `AUTH_MODE` and Cognito settings, and
   no `COGNITO_ISSUER`; `HostAuth`'s `kind` equal to `AUTH_MODE`; the probe's subnets, own security group with chat's
   egress and no ingress, no grant, and its three targets; no CloudFormation cycle among `Ref`, `Fn::GetAtt` and
-  `DependsOn`; `CloudFrontUrl` equal to the demo URL.
+  `DependsOn`; `CloudFrontUrl` equal to the demo URL. For the nightly reset (#351, ADR 0093): one schedule, at
+  `cron(0 4 * * ? *)` in `America/New_York` with the flexible window off; its target the migration function, its input
+  exactly the JSON of `{ command: 'reset', tenant }` with the tenant from `DEMO_TENANT`; no retry and a 1800-second
+  maximum age, both from `DEMO_RESET_DELIVERY`, in the schedule's retry policy and in the migration function's
+  `AWS::Lambda::EventInvokeConfig`; and a role whose only grant is `lambda:InvokeFunction` on the migration function.
 - **`pre-token-handler.unit.ts`, `cognito-probe-handler.unit.ts`:** each handler's inline source run in `node:vm` with
   only the globals it needs. The trigger, for each user trigger source and generated values, removes only the
   self-service scope and changes nothing else in the event; the probe, with stub DNS and `fetch`, reports a target's
@@ -772,10 +797,15 @@ whole system); diagrams in this README: the [overview diagram](#how-it-fits-toge
 [0084](../../docs/adr/0084-split-ci-sonar-gate-and-verified-merges.md),
 [0085](../../docs/adr/0085-coverage-counts-code-with-logic.md),
 [0089](../../docs/adr/0089-secrets-off-the-file-system.md),
-[0091](../../docs/adr/0091-demo-domain-and-cognito-sign-in.md) and
+[0091](../../docs/adr/0091-demo-domain-and-cognito-sign-in.md),
+[0093](../../docs/adr/0093-daily-model-call-cap.md) and
 [0094](../../docs/adr/0094-live-settings-through-a-parameter-source.md).
 
 - Implemented:
+  - The nightly demo data reset: an EventBridge Scheduler schedule that invokes the migration Lambda with `reset`
+    for the demo tenant at 04:00 New York time, one attempt dropped after 30 minutes, through an invoke-only role:
+    synthesized and unit-tested (#351), not deployed ([overview diagram](#how-it-fits-together); row "Scheduled demo
+    data reset" in [4. Data](../../docs/competencies.md#4-data)).
   - The chat function's live settings from Parameter Store: its `PARAMETER_SOURCE` and `PARAMETER_PREFIX`, and
     `ssm:GetParameter` on its own prefix only, no parameter written by the stack: synthesized and unit-tested (#164),
     not deployed ([chat in the VPC diagram](#chat-in-the-vpc); row "Live settings through a parameter source
@@ -969,3 +999,6 @@ whole system); diagrams in this README: the [overview diagram](#how-it-fits-toge
 - **Fail closed:** when a check itself fails, the request is refused rather than let through.
 - **Token endpoint, session cookie, deny by default:** see [docs/glossary.md](../../docs/glossary.md). **Code
   exchange:** the chat service trading the sign-in code from Managed Login for tokens at the token endpoint.
+- **EventBridge Scheduler, cron expression, flexible time window, retry policy, maximum event age, daylight-saving
+  change, UTC day:** defined in [ADR 0093's Terms](../../docs/adr/0093-daily-model-call-cap.md#terms). **Soft
+  delete:** see [docs/glossary.md](../../docs/glossary.md).

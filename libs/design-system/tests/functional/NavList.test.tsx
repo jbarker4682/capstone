@@ -203,6 +203,45 @@ describe.each<Theme>(['light', 'dark'])('NavList, vertical labels (%s)', (theme)
     await vi.waitFor(() => expect(long.getBoundingClientRect().height).toBeGreaterThan(short.getBoundingClientRect().height));
     expect(await axe(screen.container)).toHaveNoViolations();
   });
+
+  test('a description sits under the label, the link keeps its label as its name and reads the description, the whole item is the link, and the label still cuts short', async () => {
+    const shown = items().map((item, index) => ({ ...item, description: word(), ...(index === 0 && { current: true }) }));
+    const screen = await render(
+      <DesignSystemRoot theme={theme}>
+        <div style={{ width: '12rem' }}>
+          <NavList label={word()} items={shown} />
+        </div>
+        <div data-testid="probe" style={{ color: vars['theme.text-muted'] }} />
+      </DesignSystemRoot>,
+    );
+    await page.viewport(1280, 800);
+    await vi.waitFor(() => expect(window.matchMedia(fullHeight).matches).toBe(true));
+    for (const item of shown) {
+      const link = screen.getByRole('link', { name: item.label, exact: true });
+      await expect.element(link).toHaveAccessibleName(item.label);
+      await expect.element(link).toHaveAccessibleDescription(item.description);
+      const label = link.getByTitle(item.label).element();
+      const description = document.getElementById(link.element().getAttribute('aria-describedby') ?? '');
+      if (!description) throw new Error('the link names no description');
+      expect(description.textContent).toBe(item.description);
+      const box = description.getBoundingClientRect();
+      expect(box.top).toBeGreaterThanOrEqual(label.getBoundingClientRect().bottom - 1);
+      // A press on the description lands on the link
+      expect(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest('a')).toBe(link.element());
+      // Muted on a resting item; on the current item's tint, the item's text colour (muted text would fall under 4.5:1)
+      const block = link.element().closest('li');
+      if (!block) throw new Error('a link is not in a list item');
+      // The pointer may rest on an item from an earlier test, and a hovered item is tinted too
+      if (block.matches(':hover')) continue;
+      const expected = item.current === true ? getComputedStyle(block).color : getComputedStyle(screen.getByTestId('probe').element()).color;
+      expect(getComputedStyle(description).color).toBe(expected);
+    }
+    const [, longItem] = shown;
+    if (!longItem) throw new Error('the list has no long label');
+    const longLabel = screen.getByRole('link', { name: longItem.label, exact: true }).getByTitle(longItem.label).element();
+    expect(longLabel.scrollWidth).toBeGreaterThan(longLabel.clientWidth);
+    expect(await axe(screen.container)).toHaveNoViolations();
+  });
 });
 
 const options = Object.keys(designSystems).filter(isDesignSystemKey);
@@ -213,7 +252,7 @@ describe.each(options.flatMap((system) => themes.map((theme) => ({ system, theme
   const probe = (
     <div
       data-testid="probe"
-      style={{ height: vars['space.2'], background: vars['theme.surface-raised'], color: vars['theme.accent'], fontWeight: vars['font.weight.medium'] }}
+      style={{ height: vars['space.3'], background: vars['theme.surface-raised'], color: vars['theme.accent'], fontWeight: vars['font.weight.medium'] }}
     />
   );
 
@@ -235,7 +274,7 @@ describe.each(options.flatMap((system) => themes.map((theme) => ({ system, theme
     return { screen, items, links, blocks, expected: getComputedStyle(screen.getByTestId('probe').element()) };
   }
 
-  test('each item is a raised block, space.2 from the next, with a link at least 44px tall', async () => {
+  test('each item is a raised block, space.3 from the next, with a link at least 44px tall', async () => {
     const { screen, items, links, blocks, expected } = await renderList();
     const gap = Number.parseFloat(expected.height);
     // The pointer may rest on an item from an earlier test, so only items it is not over are compared

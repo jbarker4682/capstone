@@ -2,49 +2,62 @@ import {
   A2UI_VERSION,
   a2uiServerMessage,
   catalogComponents,
-  catalogMessageKeys,
+  catalogMessages,
   CHAT_CATALOG_ID,
   chatCatalog,
   childrenOf,
   componentDataPath,
   CURRENCY_PATH,
+  formatDefault,
   isShowing,
+  measureMessageKeys,
   planComponentName,
   ROOT_COMPONENT_ID,
   type A2uiServerMessage,
   type CatalogComponent,
+  type Messages,
   type PlanComponent,
   type PlanComponentName,
   type PresentationPlan,
 } from 'runtime-agnostic-chat-contracts';
-import type { Measure, MessageDescriptor, SummaryResult, ToolResult } from 'runtime-agnostic-shared-data-contracts';
+import type { ColumnMetadata, Measure, MessageDescriptor, SummaryResult, ToolResult } from 'runtime-agnostic-shared-data-contracts';
 import { generate } from 'tools-test-isolated/generate';
 import { z } from 'zod';
 import { fixture, rowsOf, SEEDS, summaryOf } from '../../../tests/support/generated-data.ts';
-import { buildSurface, labelOf, measureKey, planComponentId, ROOT_LAYOUT, type SurfaceResult } from '../build-surface.ts';
+import { buildSurface, measureKey, planComponentId, ROOT_LAYOUT, type SurfaceResult } from '../build-surface.ts';
 
 type Answered = Extract<PresentationPlan, { outcome: 'answered' }>;
 
 const RESULT_NAMES = planComponentName.options.filter((name) => isShowing(name, 'result'));
 const ACTION_NAMES = planComponentName.options.filter((name) => isShowing(name, 'action'));
 
-// The labels the published contract gives (spec 012 contracts/a2ui-catalog.md, #239): a column's by its dataset and
-// key, with its en-US default; a measure's by the catalog's own key, with its function and column as labels
-const columnLabel = (dataset: string, key: string): MessageDescriptor => ({ id: `data.${dataset}.${key}`, defaultMessage: labelOf(key) });
-const measureLabel = ({ fn, column }: Measure): MessageDescriptor => ({
-  id: catalogMessageKeys.Components.Chat.A2ui.Measure,
-  values: { fn: labelOf(fn), column: labelOf(column).toLowerCase() },
-});
+/** The text the composition point registered for a message key; the generated options register one for every column. */
+function registered(messages: Messages, id: string): string {
+  const text = Object.hasOwn(messages, id) ? messages[id] : undefined;
+  if (text === undefined) throw new RangeError(`no registered message ${id}`);
+  return text;
+}
+
+// The labels the published contract gives (spec 012 contracts/a2ui-catalog.md, #328): a column's by the message key
+// its metadata carries, with the registered en-US text as its default; a measure's by its aggregate's catalog key,
+// naming the measured column's own label
+const columnLabel = (column: ColumnMetadata, messages: Messages): MessageDescriptor => ({ id: column.messageKey, defaultMessage: registered(messages, column.messageKey) });
+
+function measuredColumn(result: SummaryResult, item: Measure): ColumnMetadata {
+  const measured = result.columns.find((column) => column.key === item.column);
+  if (measured === undefined) throw new RangeError(`the result lists no column ${item.column}`);
+  return measured;
+}
 
 // A measure's value as a column: a count is a whole number with no unit; any other has its column's type and unit
-function measureColumn(result: SummaryResult, item: Measure) {
-  const measured = result.columns.find((column) => column.key === item.column);
+function measureColumn(result: SummaryResult, item: Measure, messages: Messages) {
+  const measured = measuredColumn(result, item);
   const counted = item.fn === 'count';
   return {
     key: measureKey(item.fn, item.column),
-    label: measureLabel(item),
-    type: counted ? 'integer' : (measured?.type ?? 'decimal'),
-    measure: counted ? null : (measured?.measure ?? null),
+    label: { id: measureMessageKeys[item.fn], values: { column: columnLabel(measured, messages) } },
+    type: counted ? 'integer' : measured.type,
+    measure: counted ? null : measured.measure,
   };
 }
 
@@ -108,7 +121,7 @@ describe.each(SEEDS)('buildSurface (seed %i)', (seed) => {
     }
   });
 
-  it('gives a table of rows each column labelled by dataset and key, the rows with their handles, and a history source only for a dataset that keeps one', () => {
+  it('gives a table of rows each column labelled by its message key and registered text, the rows with their handles, and a history source only for a dataset that keeps one', () => {
     for (const result of [keptRows, unkeptRows]) {
       const dataset = result.query.dataset;
       const messages = messagesOf(build([{ component: 'DataTable', resultId: result.resultId }]));
@@ -117,7 +130,7 @@ describe.each(SEEDS)('buildSurface (seed %i)', (seed) => {
         component: 'DataTable',
         title,
         historySource: source.dataset(dataset).history ? dataset : null,
-        columns: result.columns.map((column) => ({ key: column.key, label: columnLabel(dataset, column.key), type: column.type, role: column.role, measure: column.measure })),
+        columns: result.columns.map((column) => ({ key: column.key, label: columnLabel(column, options.messages), type: column.type, role: column.role, measure: column.measure })),
         rows: { path: componentDataPath(id, 'rows') },
         totalRows: { path: componentDataPath(id, 'totalRows') },
         asOf: { path: componentDataPath(id, 'asOf') },
@@ -128,14 +141,13 @@ describe.each(SEEDS)('buildSurface (seed %i)', (seed) => {
   });
 
   it('gives a grouped summary its group columns, then one column per measure, and no history source: a group is not a row', () => {
-    const dataset = grouped.query.dataset;
     const messages = messagesOf(build([{ component: 'DataTable', resultId: grouped.resultId }]));
     const groups = (grouped.query.groupBy ?? []).flatMap((group) => grouped.columns.filter((column) => column.key === group.column));
     expect(shownAt(messages, id)).toMatchObject({
       historySource: null,
       columns: [
-        ...groups.map((column) => ({ key: column.key, label: columnLabel(dataset, column.key), type: column.type, role: column.role, measure: column.measure })),
-        ...grouped.query.measures.map((item) => ({ ...measureColumn(grouped, item), role: 'measure' })),
+        ...groups.map((column) => ({ key: column.key, label: columnLabel(column, options.messages), type: column.type, role: column.role, measure: column.measure })),
+        ...grouped.query.measures.map((item) => ({ ...measureColumn(grouped, item, options.messages), role: 'measure' })),
       ],
     });
     const rows = grouped.rows.map((row) => ({ ...row.values, ...Object.fromEntries(row.measures.map((item) => [measureKey(item.fn, item.column), item.value])) }));
@@ -149,7 +161,7 @@ describe.each(SEEDS)('buildSurface (seed %i)', (seed) => {
       id,
       component: 'Card',
       title: own,
-      measures: totals.query.measures.map((item) => measureColumn(totals, item)),
+      measures: totals.query.measures.map((item) => measureColumn(totals, item, options.messages)),
       values: { path: componentDataPath(id, 'values') },
       asOf: { path: componentDataPath(id, 'asOf') },
     });
@@ -160,15 +172,22 @@ describe.each(SEEDS)('buildSurface (seed %i)', (seed) => {
     expect([dataAt(messages, componentDataPath(id, 'values')), dataAt(messages, componentDataPath(id, 'asOf'))]).toEqual([values, totals.asOf]);
   });
 
-  it("gives a form for each published action its columns, labelled by dataset and key, with their own constraints and choices, the action's rules, the time zone, and a pending state", () => {
+  it("gives a form for each published action its columns, labelled by message key and registered text, with their own constraints, choices and unit, the action's rules, the time zone, and a pending state", () => {
     expect(published.length).toBeGreaterThan(0);
-    for (const { dataset, action, columns } of published) {
+    for (const { action, columns } of published) {
       const messages = messagesOf(build([{ component: 'Form', action: action.name }]));
       expect(shownAt(messages, id)).toEqual({
         id,
         component: 'Form',
         title,
-        fields: columns.map((column) => ({ key: column.key, label: columnLabel(dataset, column.key), type: column.type, constraints: column.constraints, values: column.values })),
+        fields: columns.map((column) => ({
+          key: column.key,
+          label: columnLabel(column, options.messages),
+          type: column.type,
+          constraints: column.constraints,
+          values: column.values,
+          measure: column.measure,
+        })),
         rules: action.rules,
         timeZone: options.timeZone,
         state: { path: componentDataPath(id, 'state') },
@@ -216,16 +235,21 @@ describe.each(SEEDS)('buildSurface (seed %i)', (seed) => {
   it('builds nothing when any component has an issue', () => {
     expect(build([{ component: 'DataTable', resultId: keptRows.resultId }, { component: 'Card', resultId: fresh() }]).ok).toBe(false);
   });
-});
 
-describe.each(SEEDS)('labelOf (seed %i)', (seed) => {
-  const source = fixture(seed);
-  const capitalized = (word: string) => `${word.charAt(0).toUpperCase()}${word.slice(1)}`;
+  it('labels a column whose message key no domain registered by its key alone, with no text made up for it', () => {
+    const messages = messagesOf(buildSurface(surfaceId, plan([{ component: 'DataTable', resultId: keptRows.resultId }]), results, { ...options, messages: {} }));
+    const table = shownAt(messages, id);
+    const columns = table?.component === 'DataTable' ? table.columns : [];
+    expect(columns.map((column) => column.label)).toStrictEqual(keptRows.columns.map((column) => ({ id: column.messageKey })));
+  });
 
-  it('reads a camelCase or snake_case key as words, the first capitalized', () => {
-    const [first, second] = [source.random.word(), source.random.word()];
-    expect(labelOf(first)).toBe(capitalized(first));
-    expect(labelOf(`${first}${capitalized(second)}`)).toBe(`${capitalized(first)} ${second}`);
-    expect(labelOf(`${first}_${second}`)).toBe(`${capitalized(first)} ${second}`);
+  it("formats a measure's label as its aggregate's text naming the column's registered text, from the catalog's messages alone", () => {
+    const messages = messagesOf(build([{ component: 'Card', resultId: totals.resultId }]));
+    const card = shownAt(messages, id);
+    const shown = card?.component === 'Card' ? card.measures.map((item) => formatDefault(item.label, catalogMessages)) : [];
+    const expected = totals.query.measures.map((item) =>
+      registered(catalogMessages, measureMessageKeys[item.fn]).replace('{column}', registered(options.messages, measuredColumn(totals, item).messageKey)),
+    );
+    expect(shown).toEqual(expected);
   });
 });

@@ -1,7 +1,7 @@
 import { useId, type ReactElement } from 'react';
 import { Dialog, DialogTrigger, Heading, Modal, ModalOverlay } from 'react-aria-components';
 import { Button } from './Button.tsx';
-import { focusRing, preferences } from './css.ts';
+import { focusRing, layer, preferences } from './css.ts';
 import { vars } from './generated/tokens.ts';
 import { useStyles } from './styles.ts';
 
@@ -25,7 +25,7 @@ export interface ConfirmDialogProps {
 const dialog = '[data-ds] .ds-dialog';
 
 // Parts follow Nocturne's dialog (title, body, actions with Cancel before the primary action)
-export const dialogCss = `${dialog}-backdrop { position: fixed; inset: 0; display: grid; place-items: center; padding: ${vars['space.4']}; background: color-mix(in srgb, ${vars['theme.text']} 40%, transparent); }
+export const dialogCss = `${dialog}-backdrop { position: fixed; inset: 0; z-index: ${layer.modal}; display: grid; place-items: center; padding: ${vars['space.4']}; background: color-mix(in srgb, ${vars['theme.text']} 40%, transparent); }
 ${dialog} { display: flex; flex-direction: column; gap: ${vars['space.3']}; max-width: 28rem; padding: ${vars['space.4']}; border: ${vars['border.width']} solid ${vars['theme.border']}; border-radius: ${vars['radius.md']}; background: ${vars['theme.surface']}; color: ${vars['theme.text']}; box-shadow: ${vars['theme.shadow']}; font-family: ${vars['font.family.sans']}; outline: none; }
 ${dialog}-title { margin: 0; font-size: ${vars['font.size.md']}; font-weight: ${vars['font.weight.medium']}; }
 ${dialog}-body { margin: 0; }

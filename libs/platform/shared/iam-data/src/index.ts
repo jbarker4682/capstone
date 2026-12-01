@@ -5,6 +5,7 @@ import { iam } from './schema/domain.ts';
 import * as schema from './schema/index.ts';
 
 export { auditIam } from './audit-iam.ts';
+export { auditDefaultMessages, auditMessageKeys } from './helpers/audit-messages.ts';
 export { groupsOf, orchestrationsOf, orderDomains, type DomainDescriptor, type Orchestration } from './helpers/index.ts';
 export { REQUIRED_EXTENSIONS } from './helpers/matcher.ts';
 export { RequestContextError, withDataContext, type RequestContext } from './context.ts';

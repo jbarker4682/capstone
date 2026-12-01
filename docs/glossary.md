@@ -341,10 +341,20 @@ it.
 - **Collapsible panel:** a page's side area that a 44px button hides and shows (the design system's
   `CollapsiblePanel`, an `aside` built on react-aria's `Disclosure`); the button carries `aria-expanded`, and the
   closed panel leaves a narrow rail with the button. The chat history is one (#325); its edge is a window splitter.
+  With `tiers` it shows only its rail, or nothing, below set widths of its container, and then opens as a drawer
+  (#350).
+- **Container query:** a CSS rule that applies when a named ancestor element (its container) is narrower or wider
+  than a length; unlike a media query, which measures the window, it measures the room the page actually gets inside
+  the host's frame. The chat page's tiers are container queries on its page row (#350).
 - **Contrast pair:** a foreground and a background token that a component puts together, with the WCAG 2.2 minimum
   it needs: 4.5:1 for text (1.4.3), 3:1 for boundaries, focus rings and meaningful graphics (1.4.11). The pairs are
   listed in the design system's `tokens/contrast.json`, and `tools-design-tokens` checks each one in every
   design-system option and theme at build time ([ADR 0092](adr/0092-design-system-options-chosen-at-run-time.md)).
+- **`cqi` (container query inline unit):** a CSS length in hundredths of the container's width; the chat history
+  panel's width is capped at `calc(100cqi - 36rem)`, so dragging it never squeezes the chat pane under its minimum
+  (`CollapsiblePanel`'s `tiers`, #350).
+- **Custom property (CSS):** a CSS variable, such as `--chat-gutter`, that one rule sets and others read with
+  `var()`; a media or container query can give it a different value per tier.
 - **Design system:** the shared accessible UI components and design tokens every web app uses (`design-system`, [ADR
   0016](adr/0016-design-system.md)).
 - **Design token:** a named design value, such as a color or a spacing step, that components use by name instead of
@@ -353,6 +363,9 @@ it.
   `template`), each with light and dark, all defining the token IDs the components use. Each is a folder
   `libs/design-system/tokens/<option>/`, registered in `libs/design-system/src/systems.ts`; the design system's picker
   (`DesignSystemPicker`) chooses one at run time ([ADR 0092](adr/0092-design-system-options-chosen-at-run-time.md)).
+- **Drawer:** a side panel opened over the page as a modal dialog from its starting edge, at full height, when the
+  row has no room for it beside the content. The chat history opens as one in the chat page's two narrower tiers
+  (`CollapsiblePanel`'s `drawerOpen`, #350); picking a conversation or New Chat in it closes it.
 - **DTCG (Design Tokens Community Group):** the W3C community group whose JSON format the design system's token
   files and resolver files follow.
 - **`EventSource`:** the browser's built-in SSE reader; it can only send a `GET`, so the chat page reads
@@ -361,6 +374,9 @@ it.
 - **Focus ring:** the outline drawn around the control that has keyboard focus, so a keyboard user can see where they
   are (WCAG 2.4.7); the design system draws it in `theme.focus`. Where a control touches the edge of a scrolling or
   clipped area, the ring is drawn inside the control so the edge does not cut it off (the chat layout rules, #325).
+- **`:focus-visible`:** the CSS state of an element focused in a way that should show where focus is (from the
+  keyboard), and not after a mouse click; the chat page draws the conversation region's and answer blocks' focus
+  rings only in that state, so a click does not outline the whole pane (#350).
 - **Forced colors:** a browser mode (such as Windows contrast themes) that replaces the page's colors with the user's
   own; `Highlight` is its system color for a selection.
 - **Full-height layout:** the page is exactly the window's height: the host's header stays put and each area under
@@ -369,6 +385,9 @@ it.
   system's `fullHeight`); below that the areas
   stack and the whole page scrolls, so reflow holds (#325,
   [docs/architecture/micro-frontends.md](architecture/micro-frontends.md#contract)).
+- **Grab zone:** the invisible strip around a window splitter where the pointer shows the resize cursor and can drag
+  it; the chat history's is 24px wide, 4px over the panel and 20px over the chat pane, with the visible line on the
+  panel's border (#350).
 - **Host app:** the shell web app that loads the other web apps (micro-frontends) at runtime.
 - **Host sign-in option:** one way the host app signs people in, picked by the registry's `auth.kind` from the
   host's sign-in table: `none` (the default, no sign-in, for the e2e runs), `cognito` (Managed Login with PKCE) or
@@ -376,6 +395,10 @@ it.
   the name menu its account menu (spec 014, [host-app README](../apps/web/ui/host/app/README.md#sign-in)).
 - **`HostAuth`:** the demo stack's output holding the registry's `auth` (the host sign-in option and its settings) as
   JSON; `release-s3` copies it into `registry.json` without reading it.
+- **Label in Name (WCAG 2.5.3):** the WCAG 2.2 rule that a control's accessible name contains the text it shows, so
+  a speech-input user can say what they see. The chat history's links are named by the conversation title alone, with
+  the date beside the link as its description (`aria-describedby`), since axe's `label-content-name-mismatch` failed a
+  link whose shown text held the date but whose name did not (#350).
 - **Landmark:** a named area of a page that a screen reader can list and jump to: banner, navigation, main, region
   (a named `section`), a named form, and a few more. Landmarks are for the page's own areas, each role and name once
   (axe's `landmark-unique` rule), so a part that can repeat, such as a card or a table's pager in a chat's answers, is
@@ -388,6 +411,9 @@ it.
   [ADR 0015](adr/0015-micro-frontend-contract.md).
 - **Mock data:** made-up sample values written into a page itself, with no API call behind them; the Design system
   page shows every component with mock data (#325).
+- **Modal dialog:** a dialog that keeps focus and interaction inside it until it closes, while the rest of the page is
+  hidden from assistive technology; Escape closes it and focus returns to the control that opened it. The design
+  system's `ConfirmDialog` and the chat history's drawer are modal (react-aria's `ModalOverlay`, `Modal` and `Dialog`).
 - **Modifier (DTCG resolver):** a named choice in a resolver file, with one set of token sources per value; the
   design system's `theme` modifier picks `light` or `dark`.
 - **Module Federation:** the bundler feature that lets the host load another app's code at runtime; see
@@ -411,6 +437,9 @@ it.
   it for tokens must show the verifier, so a stolen code alone is useless. The hash sent is the **code challenge**
   (`S256`: SHA-256, base64url). The page also sends a random **`state`** and checks it on the way back, so a return it
   did not start is refused.
+- **Placeholder:** the hint text an empty field shows, such as the chat question box's "Your question". It is not a
+  label, so the field keeps the same words as its accessible name (`TextArea`'s `hideLabel`); the design system draws
+  it in `theme.text-muted` at full opacity, a checked contrast pair (WCAG 1.4.3, #350).
 - **Pointer rollback:** going back to an earlier release by pointing `registry.json` at a version already published,
   with nothing rebuilt (`release-s3 --registry-override <app>=<version>`; `deploy.yml`'s `rollback_registry` input).
 - **Pre-release snapshot:** copies of the live `registry.json` and host page that `release-s3` saves before it
@@ -422,12 +451,16 @@ it.
   rail also holds an icon-only New Chat button (the chat layout rules, #325).
 - **Raised surface:** the design system's second background colour (`theme.surface-raised`), one step off the page's
   own surface (`theme.surface`), for a block that stands apart from the page (a **raised block**); in the chat, each
-  Recents entry, question, text response, A2UI answer and the question box is one (the chat layout rules, #325).
+  Recent Conversations entry, question, text response, A2UI answer and the question box is one (the chat layout
+  rules, #325).
 - **Redirect loop guard:** the host's rule that a page load returning from the sign-in page never sends the browser
   back to it automatically; Managed Login keeps its own session, so a sign-in that failed after the return would
   otherwise bounce between the two sites forever. It shows the Sign-in prompt instead.
 - **Redirect URI:** the address the sign-in page sends the browser back to with the one-time code; it must match one
   registered on the app client exactly.
+- **Reduced motion (`prefers-reduced-motion`):** the reader's system setting asking pages to drop movement, which CSS
+  reads as a media query; under it the chat page's move from the welcome to a conversation and the history drawer's
+  slide happen at once (#350).
 - **Reflow (WCAG 1.4.10):** the WCAG 2.2 AA rule that content works at a 320 CSS pixel wide screen without
   scrolling in two directions, so a side-by-side layout must stack on a narrow screen.
 - **Registry pointer:** the entry in `registry.json` naming which immutable release of an app is live; a release or
@@ -444,6 +477,9 @@ it.
 - **Semantic token:** a token named for its role, such as `theme.surface` (in light, `{color.neutral.0}`), that
   aliases a primitive token; light and dark point the same role at different primitives. Components use semantic
   tokens.
+- **Side space (`--chat-gutter`):** the space either side of the chat column: at least 3rem beside the history panel
+  or its rail, 1rem in the tier without them. It is one custom property set per tier on the chat pane, which the
+  welcome, the conversation and the question box read for their inline padding, so nothing is padded twice (#350).
 - **Sign-in prompt:** the host page shown only after a sign-in return that did not finish: "Sign-in did not
   finish", the error, and a Sign in button. With no session the host shows nothing and goes straight to the sign-in
   page. No micro-frontend loads behind it.
@@ -452,9 +488,16 @@ it.
 - **Session cookie, `HttpOnly`:** a cookie the server sets after sign-in, which the browser sends back on each
   request to that site. `HttpOnly` hides it from the page's scripts, so injected script cannot read the token in it;
   `SameSite=Strict` keeps other sites' pages from sending it. The demo's is `capstone_demo_session`.
+- **Stacking layer (`z-index`):** which of two overlapping elements is drawn on top: a higher `z-index` draws above a
+  lower one. The design system has two (`layer` in `libs/design-system/src/css.ts`): parts that overlap their
+  neighbours, such as a table's sticky header or the window splitter's grab zone, and above them a modal's backdrop, so
+  an open dialog or drawer covers them (#350).
 - **Sticky header (table):** a table's header row that stays at the top of the table's scroll area while the rows
   scroll under it (CSS `position: sticky`); a row reached by the arrow keys stops below it, so the header never hides
   the focused row (WCAG 2.4.11). The design system's `Table` has one (the chat layout rules, #325).
+- **Stretched link:** a link whose `::after` box covers its whole item, so a press anywhere on the item follows it
+  while the link's own text stays its name; a `NavList` item with a description uses one, the description beside the
+  link rather than inside it (the chat history, #350).
 - **Tab stop:** a place the Tab key moves focus to. Controls are tab stops; another element becomes one with
   `tabIndex={0}`, as a chat answer block does only while its content overflows, so a keyboard can scroll it (the
   chat layout rules, #325).
@@ -463,6 +506,9 @@ it.
 - **Terrazzo:** the design-token tool `tools-design-tokens` uses to read DTCG files and resolvers, check them, and
   build them into CSS; its `a11y/min-contrast` lint rule checks contrast pairs
   ([ADR 0016](adr/0016-design-system.md)).
+- **Tier (layout tier):** one of a page's layouts, picked by the room it gets. The chat page has three, by its page
+  row's width: from 57.5rem the history panel beside the chat, from 40rem only its rail, and below that (or in a
+  window under 30rem high) neither, the history opening as a drawer (`chat-layout.ts` in `chat-page`, #350).
 - **Token endpoint:** the sign-in service's address where a one-time code is traded for tokens; Cognito's is
   `/oauth2/token` on the user pool's domain. In the demo the chat service calls it, never the browser
   ([docs/architecture/demo-sign-in.md](architecture/demo-sign-in.md)).
@@ -548,6 +594,9 @@ it.
 - **`AGENT_MAX_STEPS`:** the chat service's limit on model calls in a turn's tool phase (default 6, from 1 to 20). A
   turn that runs out of steps with nothing found fails as `no_data`; see
   [ADR 0078](adr/0078-shape-only-replies-red-team-and-eval-set.md).
+- **Aggregate:** one figure computed over a set of rows: a sum, average, minimum, maximum or count
+  (`aggregate_dataset`). An ungrouped aggregate gives one row, which an answer shows in a `Card`; over no rows its
+  measures are null (a count is 0), and the card says no rows matched instead of showing "-" (#348).
 - **Amazon Bedrock:** AWS's hosted AI models behind one API; the `bedrock` provider in `platform-shared-ai-providers` is the
   adapter for it.
 - **Canary:** a marked value planted in test data, so a test can show where it does and does not appear; the chat
@@ -582,6 +631,10 @@ it.
   `429 daily_limit_reached` before it starts. See [ADR 0093](adr/0093-daily-model-call-cap.md).
 - **Data container:** the component that holds a table's rows and its sort, filter and page state, and hands them to
   the presentational `Table`; see [ADR 0042](adr/0042-generic-results-and-presentational-table.md).
+- **Default messages:** a module's `en-US` text for each of its message keys, exported beside the keys
+  (`finDefaultMessages` in `platform-shared-fin-data`, `auditDefaultMessages` in `platform-shared-iam-data`,
+  `catalogMessages` in `runtime-agnostic-chat-contracts`); an app replaces any of them by spread, and locale files
+  will replace them (#352).
 - **Empty result:** a tool result that matched no rows: a rows result with no rows, a summary with no rows, or a
   summary whose every measure value is null (a sum, average, minimum or maximum over no rows). A count over nothing
   is 0, a real answer, so it is not empty. The chat agent's plan step sees `empty` on each result, never a value, and
@@ -605,6 +658,12 @@ it.
   injection, where the instructions come in the user's own prompt.
 - **Inference profile:** a Bedrock model id with a geography prefix, such as `us.anthropic.claude-haiku-5-5`, that
   lets Bedrock run the call in any Region of that geography with capacity.
+- **Instant:** one moment in time, however it is written: `2026-11-29T23:30:00-05:00` and `2026-11-30T04:30:00Z` are
+  the same instant. The chat service picks the latest snapshot time as an instant with `Date.parse` (`latestIso`),
+  never as text, since text order breaks on offsets and trimmed fractions of a second (#344).
+- **Label default bridge:** until the browser loads locale files (#352), the chat service fills each column label's
+  `defaultMessage` with the registered `en-US` text, so the page shows the right words with no locale loaded
+  (`build-surface.ts` in `platform-chat-app`, Batch 1 #353).
 - **Live sync:** an action's reply updates the other components of the same answer in place: its `updateDataModel`
   messages are applied after the answer's own, so the table and card show the new data without a new turn.
 - **JSON Pointer:** a path into JSON data, such as `/components/c1/rows` (RFC 6901); A2UI binds a component's data by
@@ -622,6 +681,10 @@ it.
   react-intl's shape (the `formatMessage` stand-in), so an app can replace any wording and, once formatjs lands, a
   locale can (#239). See
   [ADR 0074](adr/0074-chat-catalog-registry-and-message-descriptors.md).
+- **Message key:** the stable dotted id of one piece of user-facing text, never the text itself:
+  `data.<dataset>.<column>` for a domain column, `data.audit.<column>` for the shared audit columns, and one key per
+  aggregate for a measure's label. Each column's metadata carries its key (`messageKey`), set by the schema helpers (`table()`, `lookup()`), so
+  no code derives a label from a column key (#328, #317).
 - **Model call:** one request to the model; a turn makes 1 to `AGENT_MAX_STEPS` + `PLAN_ATTEMPTS` of them, each stored
   as a step (`chat.agent_steps`), whatever its outcome. The daily model-call cap counts them.
 - **`ModelClient`:** the one interface the agent loop calls a model through
@@ -630,6 +693,9 @@ it.
   `platform-shared-ai-providers` implements it (Ollama, Bedrock's Converse API, the Claude API); the chat service picks one by
   `AI_PROVIDER` and `AI_MODEL`. See [ADR 0076](adr/0076-one-model-client-with-ollama-and-bedrock-adapters.md) and
   [ADR 0088](adr/0088-ai-library-providers-and-models.md).
+- **Nested descriptor:** a message descriptor used as a value inside another, such as a measure label "Total
+  {column}" whose `column` is the column's own label descriptor; `formatDefault` and the chat page's `formatMessage`
+  format the inner one first (#328).
 - **Ollama:** a local server that runs open models; locally the chat service calls it through the `ollama`
   provider (`AI_PROVIDER=ollama`). The eval recordings came from `qwen3.6:27b` on it until the empty summary card fix
   (#326), and since then from the Claude API.
@@ -653,6 +719,9 @@ it.
 - **Refresh:** the button by a stale answer that asks the chat service for the answer with today's data
   (`POST /turns/:id/refresh`): the turn's tool calls are replayed and its components rebuilt, with no model call and
   no new chat row; only a log line with the trace id records it.
+- **Registered messages:** the default messages the chat service's composition point (`cli.ts`) merges once, fin's
+  and the audit columns', and hands to the surface builder and the turn, which take every label's text from them
+  (#328).
 - **Replay:** running a turn's stored tool calls again, with the same tool names and arguments and no model call, so
   its components show the data as it is now (after an action, or on `Refresh`).
 - **Result envelope (tool result):** what `query_dataset` and `aggregate_dataset` return (`toolResult`,
@@ -674,8 +743,9 @@ it.
   January 1 to today). Eval cases `past-week` and `last-month` check one of each (PR #341 review).
 - **Row history:** the list of one row's change events, shown in a table's details panel.
 - **Row selection details:** a panel beside a table that shows more about the one row the user selected (in the chat
-  page, a row's edit history); it moves under the table when the two don't fit side by side. The design-system
-  `Table` draws the panel, and the page decides what goes in it (`renderRowDetails`).
+  page, a row's edit history); it moves under the table when the two don't fit side by side, and shows only while a
+  row is selected (#349). The design-system `Table` draws the panel, and the page decides what goes in it
+  (`renderRowDetails`).
 - **Server mode (table):** the server sorts, filters and pages, and the table shows one page at a time; planned in
   #97, on the same result contract as client mode
   ([ADR 0042](adr/0042-generic-results-and-presentational-table.md)).
@@ -757,6 +827,9 @@ it.
 - **Dataset plan:** what reads and writes need about one record table (its columns, the joins to the tables its
   references show, its writable columns, its value checks and its change table), built from schema metadata alone by
   `datasetPlanOf` in [platform-shared-iam-data](../libs/platform/shared/iam-data/README.md).
+- **Daylight-saving change:** the two nights a year New York's clocks skip an hour (02:00 to 03:00 in spring) or
+  repeat one (01:00 to 02:00 in autumn); the nightly demo reset runs at 04:00, outside it
+  ([ADR 0093](adr/0093-daily-model-call-cap.md)).
 - **Drizzle ORM, drizzle-kit:** a TypeScript library that describes database tables and builds queries, and its tool
   that writes SQL migrations from those descriptions.
 - **Expand/contract migration:** a schema change made in steps so existing rows never break it: add the new columns
@@ -895,6 +968,9 @@ it.
   writer group, so they commit or roll back together (`withUnitOfWork` in
   [platform-shared-iam-data](../libs/platform/shared/iam-data/README.md#unit-of-work);
   [ADR 0070](adr/0070-unit-of-work-orchestrator.md)).
+- **UTC day:** the calendar date in Coordinated Universal Time, which New York runs 4 or 5 hours behind. The migration
+  job's seed dates the sample rows by it, so the nightly demo reset runs at 04:00 New York time, when New York and UTC
+  share the date ([ADR 0093](adr/0093-daily-model-call-cap.md)).
 - **Writer group:** a domain's group role that may insert, update or soft-delete its rows (`fin_wrtr_grp`); a
   domain's `writeGroups`. An orchestrator's members are the writer groups of its domains.
 
@@ -963,11 +1039,20 @@ it.
 - **Availability Zone (AZ):** one of the separate data centers in an AWS region.
 - **Cold start:** the first invocation of a new Lambda instance, when its code is loaded and set up before it
   handles the request.
+- **Cron expression:** the fields (minute, hour, day of month, month, day of week, year) that say when a recurring
+  schedule runs; `cron(0 4 * * ? *)` is 04:00 every day. The nightly demo reset's schedule is one, read in New York
+  time ([ADR 0093](adr/0093-daily-model-call-cap.md)).
 - **Dual-stack:** a network or endpoint that supports both IPv4 and IPv6.
 - **Dual-stack endpoint:** an AWS service address that answers over IPv4 and IPv6 (`useDualstackEndpoint: true` in
   the AWS SDK). The demo's functions reach Secrets Manager, and chat SSM Parameter Store (`ssm.us-east-1.api.aws`),
   through one, since their subnets reach out over IPv6 only.
 - **Egress-only internet gateway:** a free VPC gateway that lets IPv6 traffic out but not in.
+- **EventBridge Scheduler:** the AWS service that invokes a target, such as a Lambda function, on a schedule with its
+  own time zone. The demo stack's `DemoResetSchedule` invokes the migration Lambda with `reset` for the demo tenant
+  every night at 04:00 New York time (`tools/infra/src/demo-stack.ts`, #351,
+  [ADR 0093](adr/0093-daily-model-call-cap.md)).
+- **Flexible time window:** how long after the scheduled time EventBridge Scheduler may start the target, to spread
+  load; the demo reset's is off, so it starts at the scheduled time.
 - **Interface VPC endpoint:** a private address inside a VPC for one AWS service (about $7.30 a month per zone); with
   private DNS on, the service's usual host name resolves to it, so code keeps its usual endpoint. The demo has two,
   for Bedrock Runtime and X-Ray, in one zone ([ADR 0068](adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md)).
@@ -985,6 +1070,14 @@ it.
 - **`RESPONSE_STREAM`:** a Lambda Function URL mode that sends the response as it is written, not all at the end (the
   other mode, `BUFFERED`); the chat Function URL uses it for a turn's event stream
   ([ADR 0075](adr/0075-chat-turns-stream-as-server-sent-events.md)).
+- **Retry policy, maximum event age:** how many more times EventBridge Scheduler tries when invoking the target
+  fails, and how long after the scheduled time it stops trying and drops the run. The demo reset has 0 retries and 30
+  minutes, since two resets at once could add a persona's sample set twice (a lock is #356,
+  [ADR 0093](adr/0093-daily-model-call-cap.md)). Scheduler makes an **asynchronous invocation**: it hands the event to
+  Lambda's own queue without waiting, and that queue has retry settings of its own (`AWS::Lambda::EventInvokeConfig`,
+  by default 2 more runs after an error and up to 6 hours after throttling), so the reset sets the same 0 and 30
+  minutes there too. A synchronous call (`RequestResponse`, as `invoke-migrate` makes) waits for the answer and skips
+  that queue.
 - **VPC (Virtual Private Cloud):** a private AWS network; resources in it reach the internet or AWS services only
   through a route provided.
 

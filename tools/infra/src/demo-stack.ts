@@ -1,4 +1,4 @@
-import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps } from 'aws-cdk-lib';
+import { CfnOutput, Duration, RemovalPolicy, Stack, type StackProps, TimeZone } from 'aws-cdk-lib';
 import { Certificate, CertificateValidation } from 'aws-cdk-lib/aws-certificatemanager';
 import {
   AllowedMethods,
@@ -50,6 +50,8 @@ import { Credentials, DatabaseInstance, DatabaseInstanceEngine, ParameterGroup, 
 import { AaaaRecord, ARecord, HostedZone, RecordTarget } from 'aws-cdk-lib/aws-route53';
 import { CloudFrontTarget } from 'aws-cdk-lib/aws-route53-targets';
 import { BlockPublicAccess, Bucket, BucketEncryption } from 'aws-cdk-lib/aws-s3';
+import { Schedule, ScheduleExpression, ScheduleTargetInput, TimeWindow } from 'aws-cdk-lib/aws-scheduler';
+import { LambdaInvoke } from 'aws-cdk-lib/aws-scheduler-targets';
 import { CfnSecret, Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import type { Construct } from 'constructs';
 import { COGNITO_PROBE_HANDLER } from './cognito-probe-handler.ts';
@@ -125,6 +127,13 @@ export const SIGN_IN_RETURN_URL = `${DEMO_URL}${HOST_PAGE_PATH}`;
 
 /** The access and ID tokens' lifetime (spec 014 T012); one constant Phase 3 may change. */
 export const ACCESS_TOKEN_MINUTES = 60;
+
+/**
+ * The nightly reset's one attempt (ADR 0093), set on both retry layers: Scheduler's delivery to Lambda and Lambda's
+ * own queue, since Scheduler invokes the function asynchronously and Lambda would otherwise retry a failed run twice
+ * and keep a throttled one for up to 6 hours.
+ */
+export const DEMO_RESET_DELIVERY = { retryAttempts: 0, maxEventAgeMinutes: 30 };
 
 // Each login's name without its tenant, which also names its password's secret (ADR 0070); typed out, since a tool
 // project cannot import platform-shared-postgres's loginSuffix
@@ -569,6 +578,26 @@ export class CapstoneDemoStack extends Stack {
     errorAlarm(this, 'ChatErrorsAlarm', chat);
     errorAlarm(this, 'DataMcpErrorsAlarm', dataMcp);
     errorAlarm(this, 'PreTokenErrorsAlarm', preToken);
+
+    // The nightly demo data reset (ADR 0093). The seed dates its rows by the UTC day, and 04:00 in New York is the
+    // same calendar day in UTC all year, outside the 01:00-03:00 daylight-saving change. One attempt, dropped after
+    // 30 minutes: two resets at once could each add the sample set, since `reset` takes no lock (#356); a failed night
+    // trips MigrateErrorsAlarm and the next night's run puts the data back. Lambda's own async settings apply only to
+    // asynchronous calls, so `invoke-migrate` (RequestResponse) is unaffected
+    const resetDelivery = {
+      retryAttempts: DEMO_RESET_DELIVERY.retryAttempts,
+      maxEventAge: Duration.minutes(DEMO_RESET_DELIVERY.maxEventAgeMinutes),
+    };
+    migrate.configureAsyncInvoke(resetDelivery);
+    new Schedule(this, 'DemoResetSchedule', {
+      description: 'capstone demo data reset, daily at 04:00 New York time',
+      schedule: ScheduleExpression.cron({ minute: '0', hour: '4', timeZone: TimeZone.AMERICA_NEW_YORK }),
+      timeWindow: TimeWindow.off(),
+      target: new LambdaInvoke(migrate, {
+        input: ScheduleTargetInput.fromObject({ command: 'reset', tenant: DEMO_TENANT }),
+        ...resetDelivery,
+      }),
+    });
 
     const bucket = new Bucket(this, 'CdnBucket', {
       bucketName: CDN_BUCKET_NAME,

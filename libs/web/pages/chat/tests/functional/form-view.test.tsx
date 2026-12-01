@@ -13,6 +13,7 @@ import { axe } from 'tools-test-isolated';
 import { userEvent } from 'tools-test-isolated/browser';
 import { render } from 'tools-test-isolated/react';
 import { chatPageMessages } from '../../src/ChatPage.tsx';
+import { formatCell } from '../../src/features/a2ui/format-value.ts';
 import { formMessageKeys, FormView, type SendAction } from '../../src/features/a2ui/FormView.tsx';
 import { formatMessage, MessagesProvider } from '../../src/features/a2ui/messages.ts';
 import type { ActionResult } from '../../src/features/actions/action-client.ts';
@@ -55,6 +56,8 @@ interface ViewOptions {
   readonly messages?: Messages;
   readonly submitLabel?: MessageDescriptor;
   readonly cancelLabel?: MessageDescriptor;
+  /** The surface's currency, as the surface hands it over. */
+  readonly currency?: string;
 }
 
 /** The Form view in the design system and the page's messages; `sent` holds each action it sends. */
@@ -75,6 +78,7 @@ async function formView(form: FormComponent, options: ViewOptions = {}) {
           onAction={onAction}
           {...(options.submitLabel !== undefined && { submitLabel: options.submitLabel })}
           {...(options.cancelLabel !== undefined && { cancelLabel: options.cancelLabel })}
+          {...(options.currency !== undefined && { currency: options.currency })}
         />
       </MessagesProvider>
     </DesignSystemRoot>,
@@ -347,7 +351,7 @@ describe(`FormView (seed ${SEED})`, () => {
     expect(await axe(screen.container)).toHaveNoViolations();
   });
 
-  test('shows a submitted Form read-only: each value sent under its label, and that it was submitted', async () => {
+  test('shows a submitted Form read-only: each value sent under its label, shown by its kind, and that it was submitted', async () => {
     const source = generated(SEED);
     const fields = fieldsOf(source);
     // A field left empty was not sent, so it is not shown
@@ -358,11 +362,38 @@ describe(`FormView (seed ${SEED})`, () => {
 
     await expect.element(screen.getByRole('status')).toHaveTextContent(say({ id: KEYS.Submitted }));
     expect(texts(screen.getByRole('term'))).toEqual(filled.map((field) => say(field.label)));
-    expect(texts(screen.getByRole('definition'))).toEqual(entries.map(({ sent }) => String(sent)));
+    // As the table and the card show a value of the same kind, the same text a table's filter matches (#243)
+    expect(texts(screen.getByRole('definition'))).toEqual(entries.map(({ field, sent }) => formatCell(field, sent, undefined)));
     expect(texts(screen.getByRole('term'))).not.toContain(skipped === undefined ? '' : say(skipped.label));
     expect(screen.getByRole('textbox').elements()).toEqual([]);
     expect(screen.getByRole('button').elements()).toEqual([]);
     expect(await axe(screen.container)).toHaveNoViolations();
+  });
+
+  test("shows a sent amount in the surface's currency, over its field's own unit (#243)", async () => {
+    const source = generated(SEED);
+    const currencyOf = () => source.random.word(3, 3).toUpperCase();
+    const surfaceCurrency = currencyOf();
+    let ownCurrency = currencyOf();
+    while (ownCurrency === surfaceCurrency) ownCurrency = currencyOf();
+    const field = fieldOf(source, { type: 'decimal', values: null, measure: { unit: 'currency', currency: ownCurrency } });
+    const sent = source.random.decimal({ scale: 2 });
+    const form = formOf(source, [field]);
+    const state: FormState = { status: 'submitted', values: { [field.key]: sent } };
+    const amount = (currency: string) => new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(Number(sent));
+
+    const inSurface = await formView(form, { state, currency: surfaceCurrency });
+    const shown = inSurface.screen.getByRole('definition').element().querySelector('data');
+    expect(shown?.textContent).toBe(amount(surfaceCurrency));
+    // The amount as sent stays readable by machines
+    expect(shown?.value).toBe(sent);
+    expect(await axe(inSurface.screen.container)).toHaveNoViolations();
+    await inSurface.screen.unmount();
+
+    // A surface without a currency shows it in the field's own unit
+    const alone = await formView(form, { state });
+    // The text as Intl writes it, its non-breaking space kept, which toHaveTextContent would turn into a space
+    expect(alone.screen.getByRole('definition').element().textContent).toBe(amount(ownCurrency));
   });
 
   test('shows a cancelled Form read-only, with no values', async () => {

@@ -2,10 +2,12 @@ import { ConversationNotFoundError, getConversation, listConversations, softDele
 import { withDataContext } from 'platform-shared-iam-data';
 import type { Database, Queryable } from 'platform-shared-postgres';
 import { a2uiServerMessage, getConversationResponse, listConversationsResponse, type TurnView } from 'runtime-agnostic-chat-contracts';
-import { toolResult } from 'runtime-agnostic-shared-data-contracts';
+import { datasetQuery, summaryQuery } from 'runtime-agnostic-shared-data-contracts';
+import { z } from 'zod';
 import type { SurfaceOptions } from '../a2ui/build-surface.ts';
 import { historySurface } from '../a2ui/history-surface.ts';
 import { sendJson } from './body.ts';
+import { latestIso } from './latest-iso.ts';
 import { answeredPlan } from './replay.ts';
 import type { Route } from './router.ts';
 import { APP_ID } from './turns.ts';
@@ -30,9 +32,13 @@ export type TurnViewInput = Omit<TurnView, 'messages'> & { readonly messages: re
 
 type Ids = { readonly traceId: string; readonly spanId: string };
 
-// The dataset a stored result read, from its own query; a result that no longer parses names none
+// A stored result's query, the one part of it read here. Only the query is checked, so a result saved before a later
+// field of the result contract (a column's message key, #328) still names its dataset
+const storedQuery = z.object({ query: z.union([datasetQuery, summaryQuery]) });
+
+// The dataset a stored result read, from its own query; a result whose query no longer parses names none
 function datasetOf(result: TurnRow['results'][number]): string | undefined {
-  const parsed = toolResult.safeParse(result.toolResult);
+  const parsed = storedQuery.safeParse(result.toolResult);
   return parsed.success ? parsed.data.query.dataset : undefined;
 }
 
@@ -72,7 +78,7 @@ export function staleTurns(turns: readonly TurnRow[], latestChange: ReadonlyMap<
       prompt: turn.prompt,
       status: turn.status,
       messages: shownMessages(turn, surface),
-      asOf: turn.results.map((result) => result.asOf).sort().at(-1) ?? null,
+      asOf: latestIso(turn.results.map((result) => result.asOf)),
       stale,
       createdAt: turn.createdAt,
     };

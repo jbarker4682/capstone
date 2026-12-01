@@ -83,6 +83,7 @@ flowchart TD
 | `LOGIN_RULE` | the pattern a profile's `login` matches (`^[a-z][a-z0-9._-]{1,62}$`) |
 | `REQUIRED_EXTENSIONS` | extensions every tenant needs (`pg_trgm`, from the selected matcher); callers pass them to `migrate()` |
 | `auditIam(tx, query)` | `iam`'s audit events for `{ recordId }`, `{ userId }`, or `{ traceId }`; run as `audit_rdr_grp` |
+| `auditMessageKeys`, `auditDefaultMessages` | the shared label message keys of the audit columns the helpers add to every table (`data.audit.createdAt`, `createdByUserId`, `updatedAt`, `updatedByUserId`, `deletedAt`, `deletedByUserId`), and their `en-US` text ("Created", "Created by", "Updated", "Updated by", "Deleted", "Deleted by"), which a consuming app registers with its domains' messages (#328) |
 | `LOCAL_USER_ID`, `SYSTEM_DB_MIGRATE_USER_ID`, `SYSTEM_AUDIT_USER_ID` | fixed ids the seed migration inserts |
 | `DEMO_CEO_USER_ID`, `DEMO_MANAGER_USER_ID`, `DEMO_AUDITOR_USER_ID` | the demo personas' fixed ids (`avery.collins`, `jordan.patel`, `riley.morgan`), inserted by the persona migration (`0005`) |
 | `users`, `userProfiles`, `apps`, `userChanges`, `userProfileChanges`, `appChanges` | the `iam` Drizzle tables and their change tables; since spec 014 a profile has `login` (unique), `roleId` (an FK to `iam.roles`), `titleId` (an FK to `iam.titles`), `firstName` and `lastName` |
@@ -134,7 +135,7 @@ caller's transaction (`Queryable`) and never opens its own.
 | `describeDomain(domain, migrations, exported)`, `orderDomains`, `groupsOf`, `DomainDescriptor` | a domain descriptor from its schema module; `writeGroups` lists the groups granted `insert`, `update` or `soft-delete` on any of its tables; `access` is the domain's declared role access, so a composition module holding descriptors derives from every domain's access without naming one (ADR 0090) |
 | `orchestrationsOf`, `Orchestration` | as in the entry point above |
 | `columnRoles(table)`, `ColumnInfo`, `recordInfo(table)` | each column's role; a table's primary key and soft-delete flag |
-| `datasetMetadata(table)` | the dataset as plain `DatasetMetadata` (#222): its visible columns as `ColumnMetadata`, its published actions (each `create` action with its `fieldKeys`, the writable columns, and its `rules`; a `system-create` is never listed), and `history`, whether the table has a change table |
+| `datasetMetadata(table)` | the dataset as plain `DatasetMetadata` (#222): its visible columns as `ColumnMetadata`, each with the label message key `table()` or `lookup()` gave it (#328), its published actions (each `create` action with its `fieldKeys`, the writable columns, and its `rules`; a `system-create` is never listed), and `history`, whether the table has a change table |
 | `valueSchema(table)`, `writableColumns(table)`, `ValueSchema` | the zod schema of the values a user may write; each field is checked by the shared `fieldSchema` (`runtime-agnostic-shared-data-contracts`), the same check the browser's Form runs |
 | `insertSchema(table)` | the zod schema of a `system-create` action's values: every column the domain declared except the primary key, `traceId` and `spanId`, by the same rules; a reference by its key, a `jsonb` column any JSON value |
 | `matcher`, `Matcher`, `matchedColumns(exported)` | the `like` matcher (`pg_trgm`) and the columns it indexes |
@@ -183,6 +184,10 @@ browser's Form compares a bound the same way.
   dependency's tables land in the reading domain's migrations, and the dependency names no other domain's group. It
   refuses (`TypeError`) a read of a table whose domain is not in `dependsOn`, and tables of more than one domain.
 - Rules are declared once: the same `rules` give the CHECK constraint, the metadata constraints, and `valueSchema`.
+- Label message keys (#328): `table()` and `lookup()` give each column its label's key as they define the table: a
+  domain column `data.<table>.<column>` (`data.expenses.spentOn`), and each audit column they add the shared
+  `data.audit.<column>` (`auditMessageKeys`). `datasetMetadata` copies the key into the column's metadata, so no code
+  picks a key by a column's name or role when it reads one, and no label is derived from a column key.
 - `auditDomain` gives one event per change row of each change table, and one `created` event per row of each
   append-only table: identity from its `created_*` columns, trace and span from its own `trace_id` and `span_id`
   (span null when it has none), and every column's value as text. `{ userId }` matches an append-only row's creator.
@@ -521,7 +526,13 @@ DSL).
     order; roles declared in the schema DSL). Rows: "Login as a predefined demo user (Amazon Cognito)" and "Signed
     internal context; prompt-injection threat model" in [8. Security](../../../../docs/competencies.md#8-security)
     (both 12-1).
+  - Column labels from domain message files (#328 part 1, #317): `table()` and `lookup()` give each column its label's
+    message key, the audit columns a shared one, and `auditMessageKeys` and `auditDefaultMessages` hold the audit
+    columns' keys and `en-US` text. Diagram: "What the helpers add" above (label message keys). Row: "Column labels
+    from domain message files" in [2. Frontend](../../../../docs/competencies.md#2-frontend) (Built).
 - Planned:
+  - Locale files for the audit columns' labels, loaded by the browser: Later, #352. Row: "Internationalization" in
+    [2. Frontend](../../../../docs/competencies.md#2-frontend) (Later).
   - The query engine may move here from `platform-shared-fin-data` (this library or a new one, chosen in its plan):
     Later, #241. Row: "Agnostic layers outside the Form path" in
     [1. System design and architecture](../../../../docs/competencies.md#1-system-design-and-architecture) (Later).
@@ -608,3 +619,5 @@ DSL).
 - **FK (foreign key):** a database rule that a column's value exists in another table.
 - **Typecheck:** the TypeScript compiler's check of the types; a role key with no row fails it.
 - **Composition module:** the one module in a layer that names the concrete options; see the glossary.
+- **Message key, default messages:** a message key is the stable, scoped id of one user-facing text
+  (`data.audit.createdAt`); the default messages are the `en-US` text by key, exported beside the keys (#328).

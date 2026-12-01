@@ -15,22 +15,30 @@ export interface TextAreaProps extends TextFieldProps {
    */
   submitOnEnter?: boolean;
   /**
-   * No border, background or padding of its own, for a container that draws them (e.g. a question box). Its label has
-   * `space.3` under it, the container's padding, so the label has equal space above and below.
+   * No border or background of its own, for a container that draws them (e.g. a question box), and a smaller inner
+   * padding. Its label has `space.3` under it, the container's padding, so the label has equal space above and below.
    */
   bare?: boolean;
+  /**
+   * Shows no label: the label still names the field (aria-label), for a field whose purpose its surroundings and
+   * placeholder make plain, e.g. a question box with an Ask button.
+   */
+  hideLabel?: boolean;
 }
 
 const textArea = '[data-ds] .ds-textarea';
 const bareField = '[data-ds] .ds-field.ds-field--bare';
 
 // One line at first, then as tall as its text up to its rows (--ds-textarea-rows lines plus its padding and border),
-// then the text scrolls inside it. The bare rules outrank the state rules, so a bare text area stays bare when disabled
+// then the text scrolls inside it. The bare rules outrank the state rules, so a bare text area stays bare when disabled.
+// The placeholder is drawn at full opacity in the muted colour, which keeps 4.5:1 on the surface and on a raised
+// container (WCAG 1.4.3), where browsers' default placeholders are fainter
 export const textAreaCss = `${textArea} { font: inherit; padding: ${vars['space.2']}; border: ${vars['border.width']} solid ${vars['theme.border']}; border-radius: ${vars['radius.md']}; background: ${vars['theme.surface']}; color: ${vars['theme.text']}; resize: none; overflow-y: auto; max-height: calc(var(--ds-textarea-rows) * 1lh + 2 * ${vars['space.2']} + 2 * ${vars['border.width']}); }
+${textArea}::placeholder { color: ${vars['theme.text-muted']}; opacity: 1; }
 ${textArea}[data-invalid] { border-color: ${vars['theme.danger']}; }
 ${textArea}[data-disabled] { border-color: ${vars['theme.disabled']}; background: ${vars['theme.surface-raised']}; }
 ${bareField} { gap: ${vars['space.3']}; }
-${bareField} .ds-textarea { padding: 0; border: 0; background: transparent; max-height: calc(var(--ds-textarea-rows) * 1lh); }
+${bareField} .ds-textarea { padding: ${vars['space.2']} ${vars['space.3']}; border: 0; background: transparent; max-height: calc(var(--ds-textarea-rows) * 1lh + 2 * ${vars['space.2']}); }
 ${focusRing(textArea)}
 ${preferences(textArea)}`;
 
@@ -57,6 +65,7 @@ export function TextArea({
   maxRows = DEFAULT_MAX_ROWS,
   submitOnEnter = false,
   bare = false,
+  hideLabel = false,
   onChange,
   ...props
 }: TextAreaProps) {
@@ -79,13 +88,14 @@ export function TextArea({
   return (
     <AriaTextField
       {...props}
+      {...(hideLabel && { 'aria-label': label })}
       onChange={(value) => {
         fit();
         onChange?.(value);
       }}
       className={bare ? 'ds-field ds-field--bare' : 'ds-field'}
     >
-      <Label className="ds-label">{label}</Label>
+      {!hideLabel && <Label className="ds-label">{label}</Label>}
       <AriaTextArea
         ref={ref}
         rows={1}

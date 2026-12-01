@@ -2,7 +2,7 @@ export { Alert, type AlertProps, type AlertTone } from './Alert.tsx';
 export { Button, type ButtonProps } from './Button.tsx';
 export { Card, type CardProps } from './Card.tsx';
 export { Checkbox, type CheckboxProps } from './Checkbox.tsx';
-export { BAR_HEIGHT, CollapsiblePanel, type CollapsiblePanelProps } from './CollapsiblePanel.tsx';
+export { BAR_HEIGHT, CollapsiblePanel, type CollapsiblePanelProps, type CollapsiblePanelTiers } from './CollapsiblePanel.tsx';
 export { ConfirmDialog, type ConfirmDialogProps } from './ConfirmDialog.tsx';
 export { applyStoredDesignSystem, chooseDesignSystem, DESIGN_SYSTEM_STORAGE_KEY, storedDesignSystem } from './design-system-choice.ts';
 export { DesignSystemPicker, type DesignSystemPickerProps } from './DesignSystemPicker.tsx';
@@ -18,6 +18,7 @@ export { RadioGroup, type RadioGroupProps, type RadioOption } from './RadioGroup
 export { DesignSystemRoot, type DesignSystemRootProps, type Theme } from './Root.tsx';
 export { Select, type SelectItem, type SelectProps } from './Select.tsx';
 export { Stack, type StackProps } from './Stack.tsx';
+export { useStyles } from './styles.ts';
 export { Switch, type SwitchProps } from './Switch.tsx';
 export type { DesignSystemOption } from './system-option.ts';
 export { defaultDesignSystem, designSystems, isDesignSystemKey, type DesignSystemKey } from './systems.ts';

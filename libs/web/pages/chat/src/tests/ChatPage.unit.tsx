@@ -5,7 +5,9 @@ import { cardMessageKeys } from '../features/a2ui/CardView.tsx';
 import { dataTableMessageKeys } from '../features/a2ui/DataTableView.tsx';
 import { formMessageKeys } from '../features/a2ui/FormView.tsx';
 import { surfaceMessageKeys } from '../features/a2ui/Surface.tsx';
+import { conversationMessageKeys } from '../features/conversations/conversation-messages.ts';
 import { rowHistoryMessageKeys } from '../features/history/RowHistory.tsx';
+import { questionBoxMessageKeys } from '../features/turns/QuestionBox.tsx';
 import { greeting } from '../features/welcome/greeting.ts';
 
 /** Every message key a keys object names, at any depth. */
@@ -16,7 +18,18 @@ function keysOf(keys: unknown): string[] {
 }
 
 // Each key from the export that owns it: every view's own, the shared checks' and the catalog's
-const KEYS = [formMessageKeys, dataTableMessageKeys, cardMessageKeys, surfaceMessageKeys, rowHistoryMessageKeys, catalogMessageKeys, fieldMessageKeys, ruleMessageKeys].flatMap(keysOf);
+const KEYS = [
+  formMessageKeys,
+  dataTableMessageKeys,
+  cardMessageKeys,
+  surfaceMessageKeys,
+  rowHistoryMessageKeys,
+  conversationMessageKeys,
+  questionBoxMessageKeys,
+  catalogMessageKeys,
+  fieldMessageKeys,
+  ruleMessageKeys,
+].flatMap(keysOf);
 
 // A fixed local clock, so the greeting's part of the day is known
 const NOW = new Date(2026, 10, 27, 15, 30);

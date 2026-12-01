@@ -9,9 +9,8 @@ import {
   type ProgressEvent,
   type TurnStatus,
 } from 'runtime-agnostic-chat-contracts';
-import type { ActionMetadata, ToolResult } from 'runtime-agnostic-shared-data-contracts';
+import { formatDefault, type ActionMetadata, type Messages, type ToolResult } from 'runtime-agnostic-shared-data-contracts';
 import { ModelTimeoutError, ModelUnavailableError, type ChatMessage, type ChatResponse, type ToolCall } from 'runtime-agnostic-shared-model-contracts';
-import { labelOf } from '../a2ui/build-surface.ts';
 import type { PublishedActions } from '../published-actions.ts';
 import type { DataTools, ToolOutcome } from './data-tools.ts';
 import { dateMessage, PLAN_PROMPT, TOOLS_PROMPT } from './prompts.ts';
@@ -53,6 +52,8 @@ export interface TurnInput {
   readonly timeZone: string;
   /** The actions a plan's components may name: the ones the datasets publish (ADR 0069), by name. */
   readonly actions: PublishedActions;
+  /** The `en-US` text the domains register for their columns' message keys, which name an action's fields (#328). */
+  readonly messages: Messages;
   readonly maxSteps: number;
   /** Aborts every model and tool call: the turn's deadline or the client leaving. */
   readonly signal: AbortSignal;
@@ -104,9 +105,14 @@ function resultList(results: ReadonlyMap<string, ToolResult>): string {
   return `The results of this turn: ${JSON.stringify(list)}`;
 }
 
-// What Phase 2 needs to know about each action: its name and the fields it asks for, as the user sees them
-function actionList(actions: PublishedActions): string {
-  const list = [...actions.values()].map(({ action, columns }) => ({ name: action.name, kind: action.kind, fields: columns.map((column) => labelOf(column.key)) }));
+// What Phase 2 needs to know about each action: its name and the fields it asks for, as the user sees them, in the
+// English the domains register for each field's message key
+function actionList(actions: PublishedActions, messages: Messages): string {
+  const list = [...actions.values()].map(({ action, columns }) => ({
+    name: action.name,
+    kind: action.kind,
+    fields: columns.map((column) => formatDefault({ id: column.messageKey }, messages)),
+  }));
   return `The actions the user can take: ${JSON.stringify(list)}`;
 }
 
@@ -245,7 +251,7 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
     { role: 'system', content: PLAN_PROMPT },
     { role: 'user', content: prompt },
     { role: 'user', content: resultList(results) },
-    { role: 'user', content: actionList(actions) },
+    { role: 'user', content: actionList(actions, input.messages) },
   ];
   let retry: ChatMessage[] = [];
   for (let attempt = 1; attempt <= PLAN_ATTEMPTS; attempt += 1) {

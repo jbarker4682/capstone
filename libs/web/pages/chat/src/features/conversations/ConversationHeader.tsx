@@ -1,12 +1,21 @@
-import { BAR_HEIGHT, vars } from 'design-system';
+import type { ReactNode } from 'react';
+import { CHAT_CLASS } from '../../chat-page-css.ts';
 import { formatAsOf } from '../a2ui/format-value.ts';
 
-export interface ConversationHeaderProps {
+/** The open conversation the header names. */
+export interface OpenConversation {
   title: string;
   /** How many questions the conversation shows. */
   questions: number;
   /** When its last answer was recorded (ISO 8601), if it has one. */
   lastAnswer: string | undefined;
+}
+
+export interface ConversationHeaderProps {
+  /** First in the row: the page's button that opens the history drawer, shown only in the tier without the panel. */
+  leading: ReactNode;
+  /** The open conversation; none on the welcome, where the row shows only where its leading button does. */
+  conversation: OpenConversation | undefined;
 }
 
 /** "3 questions · last answer Nov 26, 2026, 4:11 PM", or the count alone before any answer. */
@@ -15,34 +24,30 @@ export function conversationSummary(questions: number, lastAnswer: string | unde
   return lastAnswer === undefined ? count : `${count} · last answer ${formatAsOf(lastAnswer)}`;
 }
 
-/**
- * A conversation's one-line header across the chat area: the page's h1 (the title, cut with an ellipsis, its full
- * text in `title` and to screen readers) at the start, and its summary at the end. It is as tall as the history
- * panel's top bar, so their bottom borders form one line.
- */
-export function ConversationHeader({ title, questions, lastAnswer }: ConversationHeaderProps) {
+function Title({ title, questions, lastAnswer }: OpenConversation) {
   return (
-    <div
-      style={{
-        flex: 'none',
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        gap: vars['space.4'],
-        minHeight: BAR_HEIGHT,
-        boxSizing: 'border-box',
-        paddingInline: vars['space.4'],
-        borderBottom: `${vars['border.width']} solid ${vars['theme.border']}`,
-      }}
-    >
-      <h1 title={title} style={{ flex: 1, minWidth: 0, margin: 0, fontSize: '1.25rem', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+    <>
+      <h1 title={title} className={CHAT_CLASS.headerTitle}>
         {title}
       </h1>
-      {questions > 0 && (
-        <p style={{ flex: 'none', margin: 0, color: vars['theme.text-muted'], fontSize: vars['font.size.sm'], whiteSpace: 'nowrap' }}>
-          {conversationSummary(questions, lastAnswer)}
-        </p>
-      )}
+      {questions > 0 && <p className={CHAT_CLASS.headerSummary}>{conversationSummary(questions, lastAnswer)}</p>}
+    </>
+  );
+}
+
+/**
+ * The chat pane's top row. In a conversation it is the one-line header across the pane: the page's h1 (the title, cut
+ * with an ellipsis, its full text in `title` and to screen readers) and the summary at the end, as tall as the history
+ * panel's top bar, so their bottom borders form one line; in the tier without the panel it wraps the summary onto a
+ * line of its own. On the welcome it holds only the leading button, and only in that tier. It is one element in both
+ * views, so the button in it stays the same element when a conversation opens from the drawer, and focus returns to it
+ * when the drawer closes. Its look is the page's stylesheet (`chatPageCss`), which changes it per tier.
+ */
+export function ConversationHeader({ leading, conversation }: ConversationHeaderProps) {
+  return (
+    <div className={CHAT_CLASS.header} {...(conversation === undefined && { 'data-welcome': '' })}>
+      {leading}
+      {conversation !== undefined && <Title {...conversation} />}
     </div>
   );
 }

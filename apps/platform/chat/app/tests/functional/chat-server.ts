@@ -2,8 +2,9 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import type { Server } from 'node:http';
 import { Writable } from 'node:stream';
 import { auditChat, CHAT_WRITER, chatDomain } from 'platform-shared-chat-data';
-import { changesSince, FIN_READER, FIN_WRITER, finDatasets, finDomain, recordHistory, ROLE_KEYS } from 'platform-shared-fin-data';
+import { changesSince, FIN_READER, FIN_WRITER, finDatasets, finDefaultMessages, finDomain, finMessageKeys, recordHistory, ROLE_KEYS } from 'platform-shared-fin-data';
 import {
+  auditDefaultMessages,
   groupsOf,
   iamDomain,
   orchestrationsOf,
@@ -138,6 +139,7 @@ export async function chatTenant(): Promise<ChatTenant> {
 // A real rows result always carries its dataset's column metadata, and the catalog refuses a table without columns
 const DESCRIPTION: ColumnMetadata = {
   key: 'description',
+  messageKey: finMessageKeys.Data.Expenses.Description,
   role: 'dimension',
   type: 'text',
   filters: [],
@@ -152,9 +154,15 @@ const DESCRIPTION: ColumnMetadata = {
 
 /**
  * What every test server builds surfaces from, composed as cli.ts composes it: the `CURRENCY` and `TIME_ZONE`
- * settings, fin's datasets, and the actions they publish.
+ * settings, fin's datasets, the actions they publish, and the messages of their columns.
  */
-export const SURFACE_OPTIONS: SurfaceOptions = { currency: 'USD', timeZone: 'America/New_York', datasets: finDatasets, actions: publishedActions(finDatasets) };
+export const SURFACE_OPTIONS: SurfaceOptions = {
+  currency: 'USD',
+  timeZone: 'America/New_York',
+  datasets: finDatasets,
+  actions: publishedActions(finDatasets),
+  messages: { ...auditDefaultMessages, ...finDefaultMessages },
+};
 
 export const RESULT: RowsResult = {
   kind: 'rows',

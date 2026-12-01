@@ -223,6 +223,12 @@
           "value": 1,
           "unit": "rem"
         }
+      },
+      "lg": {
+        "$value": {
+          "value": 1.25,
+          "unit": "rem"
+        }
       }
     },
     "weight": {
@@ -232,6 +238,9 @@
       },
       "medium": {
         "$value": 500
+      },
+      "bold": {
+        "$value": 700
       }
     }
   },

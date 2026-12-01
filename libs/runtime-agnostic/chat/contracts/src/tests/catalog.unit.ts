@@ -1,4 +1,4 @@
-import { actionRule, columnMetadata, columnRole } from 'runtime-agnostic-shared-data-contracts';
+import { actionRule, columnMetadata, columnRole, measure, measureUnit } from 'runtime-agnostic-shared-data-contracts';
 import { generate, randomSource, type Override, type RandomSource } from 'tools-test-isolated/generate';
 import { z } from 'zod';
 import {
@@ -7,6 +7,7 @@ import {
   catalogComponent,
   catalogComponents,
   catalogEntryParts,
+  catalogMessages,
   chatCatalog,
   childList,
   childrenOf,
@@ -16,6 +17,7 @@ import {
   formState,
   isCatalogName,
   jsonPointer,
+  measureMessageKeys,
   partsOf,
   planComponentDescriptions,
   planComponentName,
@@ -239,6 +241,24 @@ describe.each(SEEDS)('chat entries built on column metadata (seed %i)', (seed) =
     const rule = actionRule.parse(generate(actionRule, { seed }));
     expect(chatCatalog.Form.schema.safeParse({ ...form, rules: [rule] }).success).toBe(true);
     expect(chatCatalog.Form.schema.safeParse({ ...form, rules: [{ ...rule, kind: random.key() }] }).success).toBe(false);
+  });
+
+  it("reads a Form saved before its fields had a unit, and a field's unit only as the metadata defines one", () => {
+    const form = chatCatalog.Form.schema.parse(generate(chatCatalog.Form.schema, { seed }));
+    const saved = { ...form, fields: form.fields.map(({ measure: _measure, ...field }) => field) };
+    expect(chatCatalog.Form.schema.safeParse(saved).success).toBe(true);
+    const unit = measureUnit.parse(generate(measureUnit, { seed }));
+    for (const value of [unit, null]) expect(chatCatalog.Form.schema.safeParse({ ...saved, fields: saved.fields.map((field) => ({ ...field, measure: value })) }).success).toBe(true);
+    const unlisted = { ...unit, unit: random.key() };
+    expect(chatCatalog.Form.schema.safeParse({ ...saved, fields: saved.fields.map((field) => ({ ...field, measure: unlisted })) }).success).toBe(false);
+  });
+});
+
+describe('measure labels', () => {
+  it('give every aggregate a query can ask for its own key, with en-US text that names the column', () => {
+    const keys = measure.shape.fn.options.map((fn) => measureMessageKeys[fn]);
+    expect(new Set(keys).size).toBe(keys.length);
+    for (const key of keys) expect(catalogMessages[key], key).toContain('{column}');
   });
 });
 

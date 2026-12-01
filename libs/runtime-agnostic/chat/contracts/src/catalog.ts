@@ -4,6 +4,7 @@ import {
   constraintsFitType,
   messageDescriptor,
   type ActionMetadata,
+  type Measure,
   type Messages,
   type ToolResult,
 } from 'runtime-agnostic-shared-data-contracts';
@@ -50,12 +51,15 @@ const card = z.strictObject({
 });
 
 // A Form shows one published action (ADR 0069): its fields are the action's columns, its rules and the owner's time
-// zone let the browser check before sending what the server checks again
+// zone let the browser check before sending what the server checks again. A field's unit formats a sent amount as the
+// table and the card format it (#243); optional, so a Form saved before fields had one still reads
 const form = z.strictObject({
   id: componentId,
   component: z.literal('Form'),
   title,
-  fields: z.array(z.strictObject({ key: componentId, label: messageDescriptor, type, constraints, values }).superRefine(constraintsFitType)).min(1),
+  fields: z
+    .array(z.strictObject({ key: componentId, label: messageDescriptor, type, constraints, values, measure: unit.optional() }).superRefine(constraintsFitType))
+    .min(1),
   rules: z.array(actionRule),
   timeZone: z.string().min(1),
   state: stateBinding,
@@ -135,12 +139,47 @@ export function isShowing<Kind extends CatalogShows['kind']>(name: CatalogName, 
   return chatCatalog[name].shows.kind === kind;
 }
 
-/** The keys of the labels chat's components make themselves, scoped as the owner's i18n design has them (#239). */
-export const catalogMessageKeys = { Components: { Chat: { A2ui: { Measure: 'components.chat.a2ui.measure' } } } };
+/**
+ * The keys of the labels chat's components make themselves, scoped as the owner's i18n design has them (#239): one
+ * per aggregate a measure can take (#328).
+ */
+export const catalogMessageKeys = {
+  Components: {
+    Chat: {
+      A2ui: {
+        Measure: {
+          Sum: 'components.chat.a2ui.measure.sum',
+          Avg: 'components.chat.a2ui.measure.avg',
+          Min: 'components.chat.a2ui.measure.min',
+          Max: 'components.chat.a2ui.measure.max',
+          Count: 'components.chat.a2ui.measure.count',
+        },
+      },
+    },
+  },
+};
 
-/** The `en-US` text of each; `{fn}` and `{column}` are the measure's function and column, as labels. */
+const MEASURE = catalogMessageKeys.Components.Chat.A2ui.Measure;
+
+/**
+ * Each aggregate's label key, typed by the aggregates a query can ask for, so a new one fails to compile until it has
+ * a label; a builder looks its key up here, never by the aggregate's name.
+ */
+export const measureMessageKeys: { readonly [Fn in Measure['fn']]: string } = {
+  sum: MEASURE.Sum,
+  avg: MEASURE.Avg,
+  min: MEASURE.Min,
+  max: MEASURE.Max,
+  count: MEASURE.Count,
+};
+
+/** The `en-US` text of each; `{column}` is the measured column's own label, a message descriptor formatted first. */
 export const catalogMessages: Messages = {
-  [catalogMessageKeys.Components.Chat.A2ui.Measure]: '{fn} of {column}',
+  [MEASURE.Sum]: 'Total {column}',
+  [MEASURE.Avg]: 'Average {column}',
+  [MEASURE.Min]: 'Minimum {column}',
+  [MEASURE.Max]: 'Maximum {column}',
+  [MEASURE.Count]: 'Count of {column}',
 };
 
 /** One component of chat's catalog; anything else fails (FR-004). */

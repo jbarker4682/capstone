@@ -5,13 +5,14 @@ import {
   catalogMessages,
   fieldMessageKeys,
   fieldMessages,
+  measureMessageKeys,
   ruleMessageKeys,
   ruleMessages,
   type MessageDescriptor,
   type Messages,
 } from 'runtime-agnostic-chat-contracts';
 import { randomSource, type RandomSource } from 'tools-test-isolated/generate';
-import { formatMessage, MessagesProvider, sharedMessages, useFormatMessage } from '../messages.ts';
+import { formatMessage, formatMessageParts, MessagesProvider, sharedMessages, useFormatMessage } from '../messages.ts';
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
 
@@ -71,6 +72,50 @@ describe.each(SEEDS)('formatMessage (seed %i)', (seed) => {
   it('leaves a placeholder that has no value as written', () => {
     const placeholder = `{${fresh()}}`;
     expect(formatMessage({ [id]: placeholder }, { id, values: { [fresh()]: fresh() } })).toBe(placeholder);
+  });
+
+  it("formats a value that is a descriptor first: its key's message in the same messages, else its default", () => {
+    const [name, nestedId, nestedText, nestedDefault] = [fresh(), fresh(), fresh(), fresh()];
+    const descriptor = { id, values: { [name]: { id: nestedId, defaultMessage: nestedDefault } } };
+    const messages = { [id]: `${text} {${name}}` };
+    expect(formatMessage(messages, descriptor)).toBe(`${text} ${nestedDefault}`);
+    expect(formatMessage({ ...messages, [nestedId]: nestedText }, descriptor)).toBe(`${text} ${nestedText}`);
+  });
+});
+
+describe.each(SEEDS)('a measure label (seed %i)', (seed) => {
+  const random = randomSource(seed);
+  const fresh = freshKeys(random);
+
+  // As the service sends one (#328): the aggregate's key, with the measured column's own label nested in it
+  it("formats each aggregate's template with the column's label: the page's text for its key, else its default", () => {
+    for (const id of Object.values(measureMessageKeys)) {
+      const template = catalogMessages[id];
+      if (template === undefined) throw new Error(`no en-US template for ${id}`);
+      const column = { id: fresh(), defaultMessage: fresh() };
+      const pageText = fresh();
+      expect(formatMessage(sharedMessages, { id, values: { column } })).toBe(template.replace('{column}', column.defaultMessage));
+      expect(formatMessage({ ...sharedMessages, [column.id]: pageText }, { id, values: { column } })).toBe(template.replace('{column}', pageText));
+    }
+  });
+});
+
+describe.each(SEEDS)('formatMessageParts (seed %i)', (seed) => {
+  const random = randomSource(seed);
+  const fresh = freshKeys(random);
+
+  it('puts each element at its placeholder and formats the rest as formatMessage does', () => {
+    const [id, text, element, value, word] = [fresh(), fresh(), fresh(), fresh(), fresh()];
+    const shownValue = random.int(0, 999);
+    const messages = { [id]: `${text} {${element}}, {${value}}` };
+    const parts = formatMessageParts(messages, { id }, { [element]: createElement('b', null, word), [value]: shownValue });
+    expect(renderToStaticMarkup(createElement('p', null, parts))).toBe(renderToStaticMarkup(createElement('p', null, `${text} `, createElement('b', null, word), `, ${shownValue}`)));
+  });
+
+  it('is the formatted text alone when no value is an element', () => {
+    const [id, text, name, value] = [fresh(), fresh(), fresh(), fresh()];
+    const messages = { [id]: `{${name}} ${text}` };
+    expect(formatMessageParts(messages, { id }, { [name]: value })).toEqual([formatMessage(messages, { id }, { [name]: value })]);
   });
 });
 

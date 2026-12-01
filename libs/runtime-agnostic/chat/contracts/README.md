@@ -53,13 +53,13 @@ Each object or union schema `x` has its type `X` (e.g. `turnView` and `TurnView`
 | File | Exports | Purpose |
 |---|---|---|
 | `a2ui.ts` | `A2UI_VERSION` (`'v0.9.1'`), `a2uiServerMessage`, `a2uiAction`, `a2uiClientMessage`, `formAction`, `jsonPointer`, `componentId`, `dataBinding`, `stateBinding`, `childList`, `componentAction` | A2UI server messages (`createSurface`, `updateComponents`, `updateDataModel`, `deleteSurface`), each a strict object with exactly one message key; `version` accepts `v0.9` and `v0.9.1`; the client's action and its envelope as A2UI publishes them, and `formAction`, the same action with `kind` (`submit` or `cancel`) as `POST /actions` takes it. The shared structural schemas every catalog entry uses: a `{ path }` binding to the data model, a binding to the component's own state, a layout's children, and the action a component sends |
-| `catalog.ts` | `chatCatalog`, `CatalogEntry`, `CatalogShows`, `CatalogName`, `CHAT_CATALOG_ID`, `ROOT_COMPONENT_ID`, `CURRENCY_PATH`, `catalogComponent`, `catalogComponents`, `catalogEntryParts`, `partsOf`, `isCatalogName`, `isShowing`, `childrenOf`, `bindingOf`, `stateBindingOf`, `actionOf`, `stateSchemaOf`, `planComponentName`, `planNeedOf`, `planComponentDescriptions`, `componentDataPath`, `stateDataPath`, `formState`, `catalogMessageKeys`, `catalogMessages` | chat's catalog registry (`urn:jrb-capstone:a2ui:catalog:chat:v1`), see below; a component list is valid only with unique ids, exactly one `root`, and every child an entry's children part names defined; data paths `/components/<id>/<binding>` and `/currency` |
+| `catalog.ts` | `chatCatalog`, `CatalogEntry`, `CatalogShows`, `CatalogName`, `CHAT_CATALOG_ID`, `ROOT_COMPONENT_ID`, `CURRENCY_PATH`, `catalogComponent`, `catalogComponents`, `catalogEntryParts`, `partsOf`, `isCatalogName`, `isShowing`, `childrenOf`, `bindingOf`, `stateBindingOf`, `actionOf`, `stateSchemaOf`, `planComponentName`, `planNeedOf`, `planComponentDescriptions`, `componentDataPath`, `stateDataPath`, `formState`, `catalogMessageKeys`, `catalogMessages`, `measureMessageKeys` | chat's catalog registry (`urn:jrb-capstone:a2ui:catalog:chat:v1`), see below; a component list is valid only with unique ids, exactly one `root`, and every child an entry's children part names defined; data paths `/components/<id>/<binding>` and `/currency` |
 | `presentation-plan.ts` | `presentationPlan`, `presentationPlanFormat`, `PlanComponent`, `PresentationPlan`, `PLAN_TITLE_MAX_LENGTH` (80), `PLAN_MAX_COMPONENTS` (4) | the model's answer in a turn's second phase (see below) |
 | `catalog-accepts.ts` | `checkPlanAccepts(plan, context)`, `PlanAcceptsContext` | what each component accepts, from what its entry shows (see below) |
 | `api.ts` | `conversationSummary`, `turnStatus`, `turnView`, `postTurnRequest`, `postTurnResponse`, `listConversationsResponse`, `getConversationResponse`, `refreshTurnResponse`, `rowHistoryResponse`, `postActionRequest`, `postActionResponse`, `meResponse`, `sessionRequest`, `errorBody`, `DEFAULT_PROMPT_MAX_LENGTH` | HTTP API bodies; `postTurnRequest`'s prompt is non-blank storable text (no NUL, no lone surrogate), so the chat service stores it as sent; `turnStatus` is `answered`, `failed`, `timed_out`, `refused`, or `aborted`; `turnView.stale` is true when the data changed after `asOf`; `rowHistoryResponse` is `GET /datasets/{historySource}/rows/{ref}/history`'s `{ events }`, each a `historyEvent` from `runtime-agnostic-shared-data-contracts`, oldest first; `postActionRequest` is `{ action: formAction }`; `meResponse` is `GET /me`'s signed-in user `{ userId, login, firstName, lastName, role, title }`, `role` a role key with access in `fin` as text, checked by the chat service, not a list of role names, since the roles are declared in the database schema, which this library cannot import ([ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md)); `sessionRequest` is `POST /session`'s `{ code, codeVerifier, redirectUri }`, the PKCE callback the chat service trades for the session cookie (spec 014); `errorBody.error` is `invalid_prompt`, `invalid_input`, `not_found`, `conflict` (the component's action was already taken, `409`), `rate_limit_exceeded`, `daily_limit_reached` (the user's model calls today reached the daily cap, `429`, #164), `internal`, `unauthorized` (no valid session, `401`), `forbidden` (an Auditor's finance write, `403`), or `unavailable` (the sign-in checks cannot run, `503`), with optional `fieldErrors`: each refused field's message descriptor |
 | `storable-text.ts` | `storableText(text)`, `storableValue(value)` | text as PostgreSQL can store it: each NUL and each lone surrogate becomes U+FFFD, anything else is kept; `storableValue` does it to every string in a JSON-like value, keys too. `postTurnRequest` refuses a prompt `storableText` would change, and the chat service stores a refused turn's model calls through both (ADR 0093, PR #341 review) |
 | `events.ts` | `progressEvent`, `answerEvent`, `errorEvent` | the `POST /turns` stream events: `progress` has only `phase` (`thinking`, `querying_data`, `validating_view`), no tool names or data; `answer` has the `conversation` and an `answered` turn; `error` has the `conversation` and a turn in any other status, since the turn is recorded either way |
-| `index.ts` (re-exported from `runtime-agnostic-shared-data-contracts`) | `checkActionRules`, `fieldSchema`, `fieldRefusal`, `formatDefault`, `messageDescriptor`, `todayIn`, `fieldMessageKeys`, `fieldMessages`, `ruleMessageKeys`, `ruleMessages`, and the types `ActionRule`, `FieldMetadata`, `MessageDescriptor`, `Messages` | the checks a Form runs before sending, the same the server runs ([ADR 0069](../../../../docs/adr/0069-action-driven-forms-and-turn-events.md)), and the messages of their refusals, so the browser takes them from here |
+| `index.ts` (re-exported from `runtime-agnostic-shared-data-contracts`) | `checkActionRules`, `fieldSchema`, `fieldRefusal`, `formatDefault`, `messageDescriptor`, `todayIn`, `fieldMessageKeys`, `fieldMessages`, `ruleMessageKeys`, `ruleMessages`, and the types `ActionRule`, `FieldMetadata`, `MessageDescriptor`, `Messages`, `MessageValue` | the checks a Form runs before sending, the same the server runs ([ADR 0069](../../../../docs/adr/0069-action-driven-forms-and-turn-events.md)), and the messages of their refusals, so the browser takes them from here |
 
 Spec 012 removed `expense.ts` (`addExpenseValues`, `expenseCategory`, `AMOUNT_PATTERN`, `DESCRIPTION_MAX_LENGTH`):
 the form's fields now come from column metadata. #222 removed `EXPENSES_CATALOG_ID`, `expenseHistoryResponse`,
@@ -78,7 +78,7 @@ schema with its implementation.
 | `Column` | layout: other components | `children` |
 | `DataTable` | a result: a rows result, or a summary grouped by at least one column | `title`, `historySource` (the dataset whose rows keep a history, which the page hands back to the history route unread; null for none), `columns` (`key`, `label`, `type`, `role`, `measure`), and bindings `rows`, `totalRows`, `asOf` |
 | `Card` | a result: a summary with no groups | `title`, `measures` (`key`, `label`, `type`, `measure`: whatever measures the query asked for), and bindings `values`, `asOf` |
-| `Form` | an action: one published action of kind `create` | `title`, `fields` (`key`, `label`, `type`, `constraints`, `values`), `rules`, `timeZone`, the `state` binding, and the `action` it sends |
+| `Form` | an action: one published action of kind `create` | `title`, `fields` (`key`, `label`, `type`, `constraints`, `values`, and an optional `measure`, the unit a sent amount is formatted in, #243; a Form saved before it had one still reads), `rules`, `timeZone`, the `state` binding, and the `action` it sends |
 
 - **Parts by schema identity:** an entry's bindings, state, children and action are the properties that use the
   shared schemas of `a2ui.ts` (`dataBinding`, `stateBinding`, `childList`, `componentAction`).
@@ -91,8 +91,11 @@ schema with its implementation.
 - **Form state:** `formState` is what a Form's state binding holds: `pending` (editable, live answers only),
   `submitted` with the values sent, or `cancelled`. History shows the last two, read-only.
 - **Labels are message descriptors:** a column's, field's or measure's `label` is a `messageDescriptor`, which the
-  page formats (#239). A schema-derived label carries its `en-US` text as `defaultMessage`; a measure's label is
-  `components.chat.a2ui.measure` with its function and column (`catalogMessages`: "{fn} of {column}"). Plan and
+  page formats (#239). A column's or field's label is its metadata's `messageKey`, with the domain's registered
+  `en-US` text as `defaultMessage` until the browser loads the domains' messages (#352). A measure's label is its
+  aggregate's own key (`measureMessageKeys`, one per aggregate: `components.chat.a2ui.measure.sum` and so on), whose
+  `column` value is the measured column's own label, a nested descriptor formatted first (`catalogMessages`: "Total
+  {column}", "Average {column}", "Minimum {column}", "Maximum {column}", "Count of {column}"; #328). Plan and
   component titles are the model's own words, so they stay plain strings.
 - One fixed catalog per surface (`CHAT_CATALOG_ID`), since a surface's catalog id never changes once created.
 
@@ -198,6 +201,12 @@ file; decisions: [ADR 0042](../../../../docs/adr/0042-generic-results-and-presen
   - Labels and refusals as message descriptors, and the shared checks re-exported for the page: Built (#222).
     Diagram: `index.ts` above (the re-exports). Row: "User-facing text as message descriptors" in
     [2. Frontend](../../../../docs/competencies.md#2-frontend).
+  - Measure labels as one message per aggregate, naming the column's own label as a nested descriptor
+    (`measureMessageKeys`, `catalogMessages`): Built (#328 part 1). Diagram: `catalog.ts` above. Row: "Column labels
+    from domain message files" in [2. Frontend](../../../../docs/competencies.md#2-frontend).
+  - A sent Form's amounts in the surface currency: the Form's fields carry the column's `measure`, optional so saved
+    Forms still read: the contracts part is Built (#243). Diagram: `catalog.ts` above. Row: "Generic metadata-driven
+    Form" in [2. Frontend](../../../../docs/competencies.md#2-frontend).
   - Tests on generated data, and no schema that names a domain: Built (#222). Diagram: the one above (no domain
     module in it). Rows: "Generated test data from a contract's own schema" in
     [10. Testing](../../../../docs/competencies.md#10-testing); "Domain metadata handed in at one composition point"
@@ -213,11 +222,8 @@ file; decisions: [ADR 0042](../../../../docs/adr/0042-generic-results-and-presen
     cap for the public demo" in
     [9. Performance and cost](../../../../docs/competencies.md#9-performance-and-cost).
 - Planned:
-  - A sent Form's amounts in the surface currency: the Form's fields gain the column's `measure`, Later, #243.
-    Diagram: `catalog.ts` above. Row: "Generic metadata-driven Form" in
-    [2. Frontend](../../../../docs/competencies.md#2-frontend).
-  - Locales and formatjs over the descriptors: Later, #239. Diagram: `index.ts` above. Row: "Internationalization" in
-    [2. Frontend](../../../../docs/competencies.md#2-frontend).
+  - Locales and formatjs over the descriptors: Later, #239 and #352. Diagram: `index.ts` above. Row:
+    "Internationalization" in [2. Frontend](../../../../docs/competencies.md#2-frontend).
 
 ## Terms
 
@@ -246,3 +252,7 @@ file; decisions: [ADR 0042](../../../../docs/adr/0042-generic-results-and-presen
 - **Role key, role access:** see [docs/glossary.md](../../../../docs/glossary.md) (Data).
 - **NUL, lone surrogate, storable text:** see [docs/glossary.md](../../../../docs/glossary.md); in short, the two
   characters PostgreSQL cannot store, and text without them.
+- **Message key, nested descriptor:** a message key is the stable id of one user-facing text
+  (`components.chat.a2ui.measure.sum`); a nested descriptor is a descriptor given as another's value, formatted first,
+  as the column in "Total {column}".
+- **Aggregate:** the function a measure applies to a column: sum, average, minimum, maximum or count.

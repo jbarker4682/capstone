@@ -12,6 +12,7 @@ import {
   type PgTable,
   type PgTableWithColumns,
 } from 'drizzle-orm/pg-core';
+import { auditMessageKeys } from './audit-messages.ts';
 import { optionsOf, type ColumnOptions } from './column.ts';
 import type { Domain } from './domain.ts';
 import { rolesWhere, type Grants } from './grants.ts';
@@ -180,6 +181,31 @@ const ADDED_KEYS: ReadonlySet<string> = new Set<keyof (IdentityColumns & Updated
   'ownerUserId',
 ]);
 
+const AUDIT = auditMessageKeys.Data.Audit;
+
+// The shared label key of each audit column the helpers add, by the helpers' own column keys, so a renamed column fails
+// to compile here; the helpers' other columns are keys or internal, never shown, so they have none (#328)
+const AUDIT_MESSAGE_KEYS = {
+  createdAt: AUDIT.CreatedAt,
+  createdByUserId: AUDIT.CreatedByUserId,
+  updatedAt: AUDIT.UpdatedAt,
+  updatedByUserId: AUDIT.UpdatedByUserId,
+  deletedAt: AUDIT.DeletedAt,
+  deletedByUserId: AUDIT.DeletedByUserId,
+} satisfies Partial<Record<keyof (IdentityColumns & UpdatedColumns & SoftDeleteColumns), string>>;
+
+/**
+ * Each column's label message key, set as the helpers define the table (#328): a domain column's is
+ * `data.<table>.<column>`, and an audit column the helpers added gets the shared `data.audit.<column>`. The metadata
+ * copies it, so no code picks a key by a column's name or role when it reads one.
+ */
+function messageKeysOf(table: PgTable, name: string, columns: Builders): Record<string, string> {
+  const built = getTableColumns(table);
+  const audit = Object.entries(AUDIT_MESSAGE_KEYS).filter(([key]) => Object.hasOwn(built, key));
+  const own = Object.keys(columns).map((key): [string, string] => [key, `data.${name}.${key}`]);
+  return Object.fromEntries([...audit, ...own]);
+}
+
 function checkOptions(domain: Domain, name: string, options: BaseOptions<Builders, string>): void {
   if (!TABLE_NAME.test(name)) throw new TypeError(`table name ${name} must match ^[a-z][a-z0-9_]*$`);
   // History table names come from the singular record name, so refuse a name that has none before anything is built
@@ -253,6 +279,7 @@ function register<T extends PgTable>(
     grants: options.grants,
     primaryKey,
     columns,
+    messageKeys: messageKeysOf(table, name, options.columns),
     valueColumn: extras.valueColumn,
     lookupRows: extras.lookupRows,
   });

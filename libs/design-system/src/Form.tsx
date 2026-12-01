@@ -7,7 +7,7 @@ export interface FormProps extends Omit<AriaFormProps, 'className' | 'style' | '
   children: ReactNode;
 }
 
-export const formCss = `[data-ds] .ds-form { display: flex; flex-direction: column; gap: ${vars['space.3']}; }`;
+export const formCss = `[data-ds] .ds-form { display: flex; flex-direction: column; gap: ${vars['space.4']}; }`;
 
 /** react-aria's Form: fields read `validationErrors` (e.g. the server's field errors) by name. */
 export function Form({ children, ...props }: FormProps) {

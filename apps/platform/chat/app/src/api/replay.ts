@@ -3,6 +3,7 @@ import { presentationPlan, type A2uiServerMessage, type PresentationPlan } from 
 import type { ToolResult } from 'runtime-agnostic-shared-data-contracts';
 import { buildSurface, type SurfaceOptions } from '../a2ui/build-surface.ts';
 import type { DataTools } from '../agent/data-tools.ts';
+import { latestIso } from './latest-iso.ts';
 
 export type AnsweredPlan = Extract<PresentationPlan, { outcome: 'answered' }>;
 
@@ -44,6 +45,5 @@ export async function replay(tools: DataTools, plan: AnsweredPlan, source: TurnS
   }
   const built = buildSurface(surfaceId, plan, results, surface);
   if (!built.ok) return undefined;
-  const asOf = [...results.values()].map((result) => result.asOf).sort().at(-1) ?? null;
-  return { messages: built.messages, asOf };
+  return { messages: built.messages, asOf: latestIso([...results.values()].map((result) => result.asOf)) };
 }

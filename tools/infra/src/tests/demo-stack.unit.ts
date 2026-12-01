@@ -14,6 +14,7 @@ import {
   CHAT_SECRETS,
   DATA_MCP_SECRETS,
   DEMO_AUTH_KIND,
+  DEMO_RESET_DELIVERY,
   HOST_PAGE_PATH,
   LWA_LAYER_ARN,
   MIGRATE_SECRETS,
@@ -151,15 +152,23 @@ interface Statement {
 
 const list = (value: unknown): unknown[] => (Array.isArray(value) ? value : value === undefined ? [] : [value]);
 
-// The statements of the inline policies on a function's role
-function statementsOf(name: string, from: Template = template): Statement[] {
-  const role: unknown = functionEntry(name, from).properties['Role'];
-  const roleId = isRecord(role) && Array.isArray(role['Fn::GetAtt']) ? role['Fn::GetAtt'][0] : undefined;
+// The logical id of the role a `{ "Fn::GetAtt": [role, "Arn"] }` value names
+function roleIdOf(roleArn: unknown): unknown {
+  return isRecord(roleArn) && Array.isArray(roleArn['Fn::GetAtt']) ? roleArn['Fn::GetAtt'][0] : undefined;
+}
+
+// The statements of the inline policies on one role
+function roleStatements(roleId: unknown, from: Template = template): Statement[] {
   return Object.values(from.findResources('AWS::IAM::Policy'))
     .filter((policy) => list(policy['Properties']?.Roles).some((ref) => isRecord(ref) && ref['Ref'] === roleId))
     .flatMap((policy) => list(policy['Properties']?.PolicyDocument?.Statement))
     .filter(isRecord)
     .map((statement) => ({ actions: list(statement['Action']).map(String), resources: list(statement['Resource']) }));
+}
+
+// The statements of the inline policies on a function's role
+function statementsOf(name: string, from: Template = template): Statement[] {
+  return roleStatements(roleIdOf(functionEntry(name, from).properties['Role']), from);
 }
 
 const resourcesFor = (name: string, action: string, from: Template = template): unknown[] =>
@@ -279,6 +288,59 @@ describe('migration function', () => {
     expect(Object.keys(environment).sort()).toEqual(['ADMIN_DATABASE_URL', 'LOG_LEVEL', 'SECRET_SOURCE', ...Object.keys(MIGRATE_SECRETS)].sort());
     const url = strings(environment['ADMIN_DATABASE_URL']).join('');
     expect(url).toMatch(/^postgres:\/\/postgres@.*:5432\/postgres\?sslmode=verify-full&sslrootcert=\/var\/runtime\/ca-cert\.pem$/);
+  });
+});
+
+// ADR 0093: the owner's 04:00 New York time, one attempt dropped after 30 minutes, and the migration job's own
+// invoke payload (spec 013 contract AWS 3.2)
+describe('daily demo data reset', () => {
+  const schedule = () => onlyResource('AWS::Scheduler::Schedule').properties;
+  const target = (): Record<string, unknown> => {
+    const value = schedule()['Target'];
+    if (!isRecord(value)) throw new Error('the schedule has no target');
+    return value;
+  };
+
+  it('runs every day at 04:00 New York time, exactly then', () => {
+    expect(schedule()).toMatchObject({
+      ScheduleExpression: 'cron(0 4 * * ? *)',
+      ScheduleExpressionTimezone: 'America/New_York',
+      FlexibleTimeWindow: { Mode: 'OFF' },
+    });
+  });
+
+  it('invokes the migration function with reset for the demo tenant, and nothing else', () => {
+    expect(target()['Arn']).toEqual({ 'Fn::GetAtt': [functionEntry(MIGRATE_FUNCTION_NAME).id, 'Arn'] });
+    expect(target()['Input']).toBe(JSON.stringify({ command: 'reset', tenant: DEMO_TENANT }));
+  });
+
+  // Scheduler invokes Lambda asynchronously, so a run is tried once only if both retry layers say so
+  const delivery = {
+    MaximumRetryAttempts: DEMO_RESET_DELIVERY.retryAttempts,
+    MaximumEventAgeInSeconds: DEMO_RESET_DELIVERY.maxEventAgeMinutes * 60,
+  };
+
+  it('tries once and drops the run after 30 minutes, in Scheduler', () => {
+    expect(DEMO_RESET_DELIVERY).toEqual({ retryAttempts: 0, maxEventAgeMinutes: 30 });
+    expect(target()['RetryPolicy']).toEqual(delivery);
+  });
+
+  it("tries once and drops the run after 30 minutes, in Lambda's own queue", () => {
+    expect(onlyResource('AWS::Lambda::EventInvokeConfig').properties).toMatchObject({
+      FunctionName: { Ref: functionEntry(MIGRATE_FUNCTION_NAME).id },
+      Qualifier: '$LATEST',
+      ...delivery,
+    });
+  });
+
+  it('runs as a role that may only invoke the migration function', () => {
+    const statements = roleStatements(roleIdOf(target()['RoleArn']));
+    expect(statements.flatMap((statement) => statement.actions)).toEqual(['lambda:InvokeFunction']);
+    const granted = statements.flatMap((statement) => statement.resources).map(rendered);
+    const migrateArn = rendered({ 'Fn::GetAtt': [functionEntry(MIGRATE_FUNCTION_NAME).id, 'Arn'] });
+    expect(granted).toContain(migrateArn);
+    // The function and its versions and aliases (CDK's grantInvoke)
+    for (const resource of granted) expect([migrateArn, `${migrateArn}:*`]).toContain(resource);
   });
 });
 

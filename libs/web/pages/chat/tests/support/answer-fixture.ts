@@ -1,11 +1,11 @@
 import {
   A2UI_VERSION,
   catalogComponents,
-  catalogMessageKeys,
   CHAT_CATALOG_ID,
   chatCatalog,
   componentDataPath,
   CURRENCY_PATH,
+  measureMessageKeys,
   meResponse,
   ROOT_COMPONENT_ID,
   rowHistoryResponse,
@@ -199,9 +199,10 @@ function cardOf(source: Generated, currency: string): CardAnswer {
         '/id': () => id,
         '/title': () => source.fresh(),
         '/measures/*/key': () => source.fresh(),
-        // As the service labels a measure, by the catalog's own key with its function and column, or by a key of its own
+        // As the service labels a measure, by the catalog's key for one aggregate with the measured column's own label
+        // nested in it, or by a key of its own
         '/measures/*/label': () =>
-          random.bool() ? { id: catalogMessageKeys.Components.Chat.A2ui.Measure, values: { fn: source.fresh(), column: source.fresh() } } : labelOf(source),
+          random.bool() ? { id: random.pick(Object.values(measureMessageKeys)), values: { column: labelOf(source) } } : labelOf(source),
         '/measures/*/measure': () => (random.bool() ? { unit: 'currency', currency } : null),
         '/values': () => ({ path: componentDataPath(id, 'values') }),
         '/asOf': () => ({ path: componentDataPath(id, 'asOf') }),

@@ -1,5 +1,6 @@
-import type { PgColumnBuilderBase } from 'drizzle-orm/pg-core';
-import { actionMetadata, columnMetadata } from 'runtime-agnostic-shared-data-contracts';
+import { getTableName } from 'drizzle-orm';
+import type { PgColumnBuilderBase, PgTable } from 'drizzle-orm/pg-core';
+import { actionMetadata, columnMetadata, type ColumnMetadata } from 'runtime-agnostic-shared-data-contracts';
 import {
   buildersOf,
   columnOf,
@@ -10,6 +11,7 @@ import {
   SEEDS,
   type ColumnSpec,
 } from '../../../tests/functional/support/generated-domain.ts';
+import { auditDefaultMessages, auditMessageKeys } from '../audit-messages.ts';
 import { changesOf, column, datasetMetadata, date, domain, integer, lookup, table, text, uuid, type ActionDeclaration, type PgColumn } from '../index.ts';
 import { columnRoles, writableColumns } from '../roles.ts';
 import { numericPattern } from '../rules.ts';
@@ -162,6 +164,30 @@ describe.each(SEEDS)('a generated domain, seed %i', (seed) => {
 
     it("shows a user column as the user's display name, an open set marked personal", () => {
       expect(byKey.get('createdByUserId')).toMatchObject({ role: 'audit_user', type: 'text', values: null, pii: 'possible' });
+    });
+
+    it("gives each domain column its table's message key, a lookup's too, and each audit column the shared key every table gives it", () => {
+      const shared: readonly string[] = Object.values(auditMessageKeys.Data.Audit);
+      const lookupMetadata = datasetMetadata(lookupTable).columns;
+      const tables: readonly { readonly built: PgTable; readonly columns: readonly ColumnMetadata[] }[] = [
+        { built: owned, columns: metadata },
+        { built: lookupTable, columns: lookupMetadata },
+      ];
+      for (const { built, columns } of tables) {
+        for (const item of columns) {
+          const audit = item.role === 'audit_time' || item.role === 'audit_user';
+          expect(audit ? shared : [`data.${getTableName(built)}.${item.key}`], item.key).toContain(item.messageKey);
+        }
+      }
+      const auditKeys = (columns: readonly ColumnMetadata[]) =>
+        Object.fromEntries(columns.filter((item) => shared.includes(item.messageKey)).map((item) => [item.key, item.messageKey]));
+      expect(Object.keys(auditKeys(metadata)).length).toBeGreaterThan(0);
+      expect(auditKeys(lookupMetadata)).toEqual(auditKeys(metadata));
+      expect(new Set(Object.values(auditKeys(metadata))).size).toBe(Object.keys(auditKeys(metadata)).length);
+    });
+
+    it('has the en-US text of every shared audit key', () => {
+      for (const key of Object.values(auditMessageKeys.Data.Audit)) expect(auditDefaultMessages[key], key).toEqual(expect.any(String));
     });
 
     it('says the table has history once its change table is made, and not for one without', () => {
