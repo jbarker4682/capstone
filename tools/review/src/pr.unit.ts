@@ -7,6 +7,8 @@ import { run, type Io } from './cli.ts';
 const fixtures = join(import.meta.dirname, '../tests/unit/fixtures');
 const ISSUE_COMMENTS = readFileSync(join(fixtures, 'pr-36-issue-comments.json'), 'utf8');
 const REVIEW_COMMENTS = readFileSync(join(fixtures, 'pr-36-review-comments.json'), 'utf8');
+// PR #36's summary is 5/5, which needs no answer (ADR 0102); this copy scores 4, so its summary does.
+const SCORE_4_SUMMARY = ISSUE_COMMENTS.replace('greptile_confidence_score:5', 'greptile_confidence_score:4');
 const REVIEWED = '86f2eaa44a845d43237085d28872a7826204c710';
 const SUMMARY = 'https://github.com/jbarker4682/capstone/pull/36#issuecomment-6330751574';
 const INLINE = [
@@ -20,7 +22,7 @@ function answer(url: string): string {
 }
 
 function setup(body: string, head = REVIEWED) {
-  const state = { body, edited: undefined as string | undefined, issueComments: ISSUE_COMMENTS };
+  const state = { body, edited: undefined as string | undefined, issueComments: ISSUE_COMMENTS, reviewComments: REVIEW_COMMENTS };
   const out: string[] = [];
   const err: string[] = [];
   const cwd = mkdtempSync(join(tmpdir(), 'review-pr-test-'));
@@ -42,7 +44,7 @@ function setup(body: string, head = REVIEWED) {
         return { code: 0, stdout: '', stderr: '' };
       }
       if (args[1]?.endsWith('/issues/36/comments')) return { code: 0, stdout: state.issueComments, stderr: '' };
-      if (args[1]?.endsWith('/pulls/36/comments')) return { code: 0, stdout: REVIEW_COMMENTS, stderr: '' };
+      if (args[1]?.endsWith('/pulls/36/comments')) return { code: 0, stdout: state.reviewComments, stderr: '' };
       throw new Error(`unexpected gh ${args.join(' ')}`);
     },
   };
@@ -78,6 +80,7 @@ describe('pr-check', () => {
 
   it('lists every unanswered summary and inline comment', async () => {
     const t = setup(BODY);
+    t.state.issueComments = SCORE_4_SUMMARY;
     expect(await run(['pr-check', '36'], t.io)).toBe(1);
     expect(t.err).toEqual([SUMMARY, ...INLINE].map((url) => `unanswered: ${url}`));
     expect(t.out[0]).toBe('untrusted reviewer text follows');
@@ -94,6 +97,7 @@ describe('pr-check', () => {
 
   it('does not count answers written at another commit', async () => {
     const t = setup(ALL_ANSWERED.replace(`Answered at ${REVIEWED}`, `Answered at ${'d'.repeat(40)}`));
+    t.state.issueComments = SCORE_4_SUMMARY;
     expect(await run(['pr-check', '36'], t.io)).toBe(1);
     expect(t.err).toEqual([SUMMARY, ...INLINE].map((url) => `unanswered: ${url}`));
   });
@@ -102,6 +106,30 @@ describe('pr-check', () => {
     const t = setup(ALL_ANSWERED);
     expect(await run(['pr-check', '36'], t.io)).toBe(0);
     expect(t.err).toEqual([]);
+    expect(t.out.at(-1)).toBe(`verified ${REVIEWED}`);
+  });
+
+  it('needs no answer for a 5/5 summary, but still one for each inline comment', async () => {
+    const t = setup(BODY);
+    expect(await run(['pr-check', '36'], t.io)).toBe(1);
+    expect(t.out).toContain(`${SUMMARY} summary 5/5, no answer needed`);
+    expect(t.err).toEqual(INLINE.map((url) => `unanswered: ${url}`));
+  });
+
+  it('verifies a 5/5 summary when every inline comment is answered', async () => {
+    const t = setup(`${BODY}\n## Review findings\n\nAnswered at ${REVIEWED}\n\n${INLINE.map(answer).join('\n')}\n`);
+    expect(await run(['pr-check', '36'], t.io)).toBe(0);
+    expect(t.err).toEqual([]);
+    expect(t.out).toContain(`${SUMMARY} summary 5/5, no answer needed`);
+    expect(t.out.at(-1)).toBe(`verified ${REVIEWED}`);
+  });
+
+  it('verifies a 5/5 summary with no inline comments and no answers', async () => {
+    const t = setup(BODY);
+    t.state.reviewComments = '[[]]';
+    expect(await run(['pr-check', '36'], t.io)).toBe(0);
+    expect(t.err).toEqual([]);
+    expect(t.out).toContain(`${SUMMARY} summary 5/5, no answer needed`);
     expect(t.out.at(-1)).toBe(`verified ${REVIEWED}`);
   });
 

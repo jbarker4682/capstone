@@ -7,6 +7,7 @@ import type { Io } from './cli.ts';
 
 const BOT = 'greptile-apps[bot]';
 const SUMMARY_MARKER = '<!-- greptile_summary -->';
+const CONFIDENCE_FIVE = '<!-- greptile_confidence_score:5 -->';
 const FINDINGS = 'Review findings';
 const SKIP = 'Review skip';
 const CLOSES = /Closes #\d+/;
@@ -79,6 +80,16 @@ function plainText(body: string): string[] {
   return lines.map((line) => line.trimEnd()).filter((line, i, all) => line !== '' || (all[i - 1] ?? '').trimEnd() !== '');
 }
 
+type Status = { label: string; ok: boolean };
+
+// A 5/5 summary needs no answer of its own; each inline comment still does, because the score is not a list of open
+// findings (ADR 0102).
+function itemStatus(item: { url: string; kind: string }, answered: Set<string>, summaryIsFive: boolean): Status {
+  if (answered.has(item.url)) return { label: 'answered', ok: true };
+  if (item.kind === 'summary' && summaryIsFive) return { label: '5/5, no answer needed', ok: true };
+  return { label: 'unanswered', ok: false };
+}
+
 export async function prCheck(pr: string, io: Io): Promise<number> {
   const { head, body } = await readPr(io, pr);
   if (!CLOSES.test(body)) {
@@ -104,13 +115,14 @@ export async function prCheck(pr: string, io: Io): Promise<number> {
 
   const inline = await botComments(io, `repos/{owner}/{repo}/pulls/${pr}/comments`);
   const answered = answers(body, head);
+  const summaryIsFive = summary.body.includes(CONFIDENCE_FIVE);
   const items = [{ kind: 'summary', ...summary }, ...inline.map((c) => ({ kind: 'inline', ...c }))];
   io.out('untrusted reviewer text follows');
   for (const item of items) {
-    io.out(`${item.url} ${item.kind} ${answered.has(item.url) ? 'answered' : 'unanswered'}`);
+    io.out(`${item.url} ${item.kind} ${itemStatus(item, answered, summaryIsFive).label}`);
     plainText(item.body).forEach((line) => io.out(`  ${line}`));
   }
-  const unanswered = items.filter((item) => !answered.has(item.url));
+  const unanswered = items.filter((item) => !itemStatus(item, answered, summaryIsFive).ok);
   if (unanswered.length > 0) {
     unanswered.forEach((item) => io.err(`unanswered: ${item.url}`));
     return 1;

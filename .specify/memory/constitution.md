@@ -1,14 +1,14 @@
 <!--
 Sync Impact Report
-- Version: 2.9.0 → 2.9.1 (PATCH: Principle V's AWS list names AWS Secrets Manager, where the demo's secrets are, in
-  place of Systems Manager Parameter Store)
-- Modified principles: V. Accessible UI & Bounded AI Integration (the AWS bullet: secrets in AWS Secrets Manager)
+- Version: 2.9.1 → 2.10.0 (MINOR: Principle V's plan critique inputs add the earlier rounds' findings and
+  resolutions from the spec's `critique.md`)
+- Modified principles: V. Accessible UI & Bounded AI Integration (the plan critique bullet)
 - Added sections: none
 - Removed sections: none
 - Templates: plan-template.md reads its gates from the constitution; spec and tasks templates name no principle; no
   edits made
-- Follow-up: none; spec 014's critique round 5 reviews this version
-- Source: owner decision 2026-11-24 (spec 014 critique round 4, R4-C30); ADR 0089, #272
+- Follow-up: none; no spec branch is open, so no critique record is made stale
+- Source: owner decision 2026-12-03 (#56, batch #195); ADR 0104
 - Deferred TODOs: none
 -->
 # Capstone Constitution
@@ -100,7 +100,8 @@ Rationale: strictness catches defects at compile time and keeps APIs reviewable.
       `plan.md`, `tasks.md`, its design documents when present (`data-model.md`, `research.md`,
       `quickstart.md`, `contracts/*.md`), and of this constitution, every line numbered, inline in
       one request to each seat (the API seats with the owner's API keys). A round counts only when
-      all three seats answer.
+      all three seats answer. When the spec's `critique.md` already holds rounds, the request also
+      carries their findings and resolutions, as read-only context that no finding may cite.
     - Design consults (`/consult`) and every side review or second opinion outside
       `/review-critique` and `/milestone review` (`consult-run`, or `consult-run --seats` for one
       seat): the consult's `brief.md` and the scope files its `consult.json` names, inline in the
@@ -203,4 +204,4 @@ generic code, and keep generic code testable on generated data.
 - Every `/speckit-plan` Constitution Check MUST check Principle VII first, then the others; any
   violation MUST be justified in the plan's Complexity Tracking section or the plan is rejected.
 
-**Version**: 2.9.1 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-11-24
+**Version**: 2.10.0 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-12-03

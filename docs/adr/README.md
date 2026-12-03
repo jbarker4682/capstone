@@ -76,26 +76,26 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0044](0044-critique-covers-design-documents.md) | The plan critique covers a spec's design documents | Accepted | 2026-10-31 |
 | [0045](0045-side-issues-branch-from-the-spec-branch.md) | Side issues branch from the spec branch in progress | Accepted; refined by 0054 | 2026-10-31 |
 | [0046](0046-schema-sync-names-migrations.md) | Schema sync writes migrations named after the change; a pre-commit hook enforces it | Accepted; amended by 0055 | 2026-10-31 |
-| [0047](0047-two-plan-reviewers-through-their-apis.md) | Grok and Gemini review each plan, through their APIs | Accepted; amended by 0053 | 2026-11-03 |
+| [0047](0047-two-plan-reviewers-through-their-apis.md) | Grok and Gemini review each plan, through their APIs | Accepted; amended by 0053 and 0104 | 2026-11-03 |
 | [0048](0048-column-roles-and-value-resolution.md) | Column roles and value resolution from metadata | Accepted; amended 2026-11-28 (#326) | 2026-11-04 |
 | [0049](0049-swappable-fuzzy-matcher.md) | Fuzzy matching through a swappable matcher (pg_trgm) | Accepted; amended by 0055, 0096 and 0099 | 2026-11-04 |
 | [0050](0050-file-names-follow-primary-export.md) | Source file names take the hyphenated name of their primary export | Accepted | 2026-11-05 |
 | [0051](0051-multi-model-design-consult.md) | A design consult: three models answer blind, then cross-examine | Accepted; refined by 0052; amended by 0053 | 2026-11-05 |
 | [0052](0052-gemini-consult-thinking-level.md) | The Gemini consult seat thinks at medium and steps down when cut | Superseded by 0053 | 2026-11-06 |
-| [0053](0053-consult-and-critique-seats-follow-provider-docs.md) | Consult and critique seats follow provider documentation | Accepted | 2026-11-07 |
+| [0053](0053-consult-and-critique-seats-follow-provider-docs.md) | Consult and critique seats follow provider documentation | Accepted; amended by 0104 | 2026-11-07 |
 | [0054](0054-hand-off-per-branch.md) | One hand-off per branch; issue branches stack on their parent | Accepted | 2026-11-06 |
 | [0055](0055-helper-objects-keyed-and-fingerprinted.md) | Helper SQL as keyed, fingerprinted objects; every migration file recorded | Accepted; amended by 0097 | 2026-11-08 |
 | [0056](0056-records-updated-in-place.md) | Records are updated in place, and each update is recorded | Accepted | 2026-11-04 |
 | [0057](0057-migration-job-history-and-secrets-layout.md) | The migration job owns the history table and reads the secrets layout | Accepted; amended by 0062; secrets layout superseded by 0089 | 2026-11-09 |
 | [0058](0058-repo-agent-settings-tracked.md) | Repo-specific agent settings are tracked; one hook script per guard serves every agent | Accepted | 2026-11-11 |
 | [0059](0059-agent-exchange-through-watched-files.md) | Claude Code and Gemini trade review turns through watched files; the owner is pushed only for judgment | Accepted; amended by 0060, 0061 and 0066 | 2026-11-11 |
-| [0060](0060-one-spec-workflow.md) | One spec workflow: Gemini authors the spec, Claude Code plans and implements each phase | Accepted; amended by 0066 | 2026-11-11 |
+| [0060](0060-one-spec-workflow.md) | One spec workflow: Gemini authors the spec, Claude Code plans and implements each phase | Accepted; amended by 0066 and 0103 | 2026-11-11 |
 | [0061](0061-exchange-standby-and-hand-over.md) | Agents stay on standby after an exchange; a moved turn hands the next one over | Accepted | 2026-11-11 |
 | [0062](0062-aws-demo-hosting.md) | AWS demo hosting: CloudFront in front, the chat API behind OAC, an IPv6-only VPC, and passwords from SSM | Accepted; partly superseded by 0068; amended by 0089 | 2026-11-10 |
 | [0063](0063-tracing-manual-spans-and-browser-relay.md) | Tracing: manual OpenTelemetry spans, a SigV4-signed OTLP exporter to X-Ray, and a same-origin browser relay | Accepted; partly superseded by 0068; refined by 0079 | 2026-11-11 |
 | [0064](0064-deploy-role-and-oidc-stack-protection.md) | The GitHub deploy role, the OIDC stack's protection, and owner-only secret and data writes | Accepted; amended by 0089, 0095 and 0098 | 2026-11-11 |
-| [0065](0065-github-actions-ci-and-cd.md) | CI and CD on GitHub Actions: a hand-started PR gate, a required `verify` status, and a two-job deploy | Accepted; amended by 0084 | 2026-11-11 |
-| [0066](0066-agent-gates-and-rules-card.md) | Agents stop at open gates: a gate hook, a rules card after every reset, and tracked reporting rules | Accepted | 2026-11-12 |
+| [0065](0065-github-actions-ci-and-cd.md) | CI and CD on GitHub Actions: a hand-started PR gate, a required `verify` status, and a two-job deploy | Accepted; amended by 0084 and 0102 | 2026-11-11 |
+| [0066](0066-agent-gates-and-rules-card.md) | Agents stop at open gates: a gate hook, a rules card after every reset, and tracked reporting rules | Accepted; amended by 0072 | 2026-11-12 |
 | [0067](0067-append-only-user-data-tables.md) | Append-only user-data tables are a schema-helpers option, with no change table | Accepted | 2026-11-14 |
 | [0068](0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) | Chat in the VPC with Bedrock and X-Ray endpoints, a data-mcp service behind an `AWS_IAM` URL, and secrets by name | Accepted; amended by 0070 and 0089 | 2026-11-15 |
 | [0069](0069-action-driven-forms-and-turn-events.md) | Action-driven forms and append-only turn events | Accepted; amended by 0070 and 0074 | 2026-11-16 |
@@ -130,3 +130,6 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0099](0099-opt-in-fuzzy-search-indexes.md) | Fuzzy-search indexes only on columns marked searchable | Accepted | 2026-12-02 |
 | [0100](0100-pre-live-baseline-migrations.md) | Pre-live baseline migrations, built from each domain's current schema | Accepted | 2026-12-02 |
 | [0101](0101-duplication-leaves-out-generated-migrations.md) | Duplication leaves out generated migrations: migration SQL is not counted by copy-paste detection | Accepted | 2026-12-02 |
+| [0102](0102-greptile-five-summary-counts-as-answered.md) | A 5/5 Greptile summary counts as answered; each inline comment still needs an answer | Accepted | 2026-12-03 |
+| [0103](0103-finish-ticks-phase-tasks.md) | `milestone finish` ticks a phase's tasks in the phase's commit; ticks in `tasks.md` need no skip | Accepted | 2026-12-03 |
+| [0104](0104-critique-rubric-notes-prior-resolutions-and-cap.md) | Critique seats apply the four-test triage rule, list notes, see earlier resolutions, and keep at most 5 critical or high findings each | Accepted | 2026-12-03 |

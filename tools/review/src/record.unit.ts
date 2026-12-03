@@ -89,6 +89,20 @@ describe('critique record', () => {
     expect(record.rounds[0]?.findings.map((f) => [f.id, f.reviewer, f.title])).toEqual([['R1-C1', 'Grok', 'A'], ['R1-C2', 'Gemini', 'B']]);
   });
 
+  it("writes a round's notes under ### Notes, never as findings, and reads the record back unchanged", () => {
+    const notes = [{ reviewer: 'Grok', text: 'A wording point.' }, { reviewer: 'Gemini', text: 'Two\nlines.' }];
+    const text = renderRecord(addRound(parseRecord(fixture), 'unused', { ...newRound([{ reviewer: 'Grok', severity: 'high', title: 'Gap', location: 'plan.md:1-2' }]), notes }));
+    const record = parseRecord(text);
+
+    expect(record.rounds[0]?.text).toContain('### Notes\n\n- (Grok) A wording point.\n- (Gemini) Two lines.');
+    expect(record.rounds[0]?.findings.map((f) => f.title)).toEqual(['Gap']);
+    expect(renderRecord(record)).toBe(text);
+    // The next round leaves the notes in the round that had them.
+    const next = parseRecord(renderRecord(addRound(record, 'unused', newRound([]))));
+    expect(next.rounds[1]?.text).toContain('### Notes');
+    expect(next.rounds[1]?.findings).toEqual(record.rounds[0]?.findings);
+  });
+
   it('reads rows from before the Reviewer column with an empty reviewer', () => {
     expect(parseRecord(fixture).rounds[0]?.findings[0]).toMatchObject({ id: 'R5-C1', reviewer: '' });
   });

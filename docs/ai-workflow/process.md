@@ -17,8 +17,9 @@ How the agents wait at gates and report to the owner: [owner-communication.md](o
 - **Micro-plan:** the AGENTS.md section 0.1 plan for one small change, written as a plan file in
   `.agents/plans/<branch>/` and approved by the owner with `approve <code>` (ADR 0072), with no second-model
   review.
-- **Housekeeping change:** a change to a Spec Kit artifact that only ticks checkboxes, renumbers references (ADR
-  numbers, task IDs), or fixes typos or links, with no change to what any requirement, decision or task says.
+- **Housekeeping change:** a change to a Spec Kit artifact that only ticks checkboxes outside `tasks.md`, renumbers
+  references (ADR numbers, task IDs), or fixes typos or links, with no change to what any requirement, decision or
+  task says (ticks in `tasks.md` are not a change: the critique hash ignores them, ADR 0103).
 - **Checkpoint:** the check that ends a phase in `tasks.md` ("Checkpoint: …").
 - **Definition of done:** AGENTS.md section 5.
 - **Session boundary:** `/clear`, a new chat, or a new day.
@@ -56,7 +57,7 @@ question); `.agents/hooks/gate-open.sh` refuses edits until it clears
 | Phase plan, exchange | Claude Code writes, Gemini reviews | turn files ending `Status: agreed` | `specs/<spec>/reviews/phase-<N>-plan/` |
 | Owner approves the agreed plan | owner | `approve <code>` (ADR 0072) | Claude Code's chat |
 | Implement, verify | Claude Code; Gemini answers questions through the exchange | the phase's changes; AGENTS.md section 5 passes | the repo |
-| `/milestone finish` | Claude Code | commit, push, phase issue closed | spec branch |
+| `/milestone finish` | Claude Code | tasks ticked, commit, push, phase issue closed | spec branch |
 | Last phase: pull request | Claude Code | PR; `/milestone review` answers Greptile; merge on the owner's "merge" | GitHub |
 
 The approved phase plan covers the edits it lists. A change it does not list follows "Changes during a phase".
@@ -83,7 +84,7 @@ blind consult cannot.
 | Stays within the current phase's files and changes no decision in the agreed phase plan | micro-plan (AGENTS.md section 0.1), owner approves |
 | Changes a design decision in the agreed phase plan | the next turn file in that phase plan's exchange folder, plus a moved turn in Gemini's standby folder when Gemini is on standby elsewhere ([agent-exchange.md](agent-exchange.md#starting-an-exchange)); the owner approves the new agreed plan |
 | Changes `spec.md`, `plan.md`, `tasks.md` or a design document | `docs(spec)` commit, `/review-critique`, then `finish` (milestone skill, Artifact changes during a phase) |
-| A housekeeping change to `spec.md`, `plan.md`, `tasks.md` or a design document | `docs(spec)` commit; the owner records it with `critique-skip <spec-dir> --reason "housekeeping: <what>"`; no new critique round |
+| A housekeeping change to `spec.md`, `plan.md`, `tasks.md` or a design document | `docs(spec)` commit; the owner records it with `critique-skip <spec-dir> --reason "housekeeping: <what>"`; no new critique round. Ticks in `tasks.md` need neither: `milestone finish` makes them (ADR 0103) |
 
 ## Findings during a phase
 

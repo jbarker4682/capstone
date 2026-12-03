@@ -3,7 +3,7 @@ import { basename, dirname, join, resolve } from 'node:path';
 import type { Parsed } from './ask-reviewer.ts';
 import type { Io } from './cli.ts';
 import { CONSULT_SEATS, seatsWith, type Seat, type SeatAnswer, type SeatChoice } from './consult-seats.ts';
-import { buildPrompt, OUTPUT_SCHEMA, type Prompt } from './prompt.ts';
+import { buildPrompt, MAX_HIGH_FINDINGS_PER_SEAT, OUTPUT_SCHEMA, type Prompt } from './prompt.ts';
 import { manifestOf, type Manifest } from './quote-check.ts';
 import { addRound, artifactHash, ARTIFACTS, DESIGN_DOCUMENTS, field, parseRecord, renderRecord, roundReviewers, setStatus, skipRecord, specArtifacts, type Hashes, type ParsedRecord, type Round } from './record.ts';
 import { bundleSizes, sha256, withRunFolder } from './with-run-folder.ts';
@@ -24,7 +24,7 @@ type GrokFinding = {
   line_end: number;
   recommendation: string;
 };
-type GrokResult = { verdict: string; summary: string; findings: GrokFinding[] };
+type GrokResult = { verdict: string; summary: string; findings: GrokFinding[]; notes: string[] };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -82,6 +82,13 @@ function topLevelValues(text: string): number {
   return count;
 }
 
+// A seat's notes: points below the triage bar, recorded without needing a resolution (#56). Blank entries are
+// dropped, so a stray "" does not cost a paid round.
+function parseNotes(value: unknown): string[] | undefined {
+  if (!Array.isArray(value) || !value.every((note) => typeof note === 'string')) return undefined;
+  return value.map((note: string) => note.trim()).filter((note) => note !== '');
+}
+
 // The answer the model wrote: one JSON object in the output schema's shape.
 function parseAnswer(content: string): Parsed<GrokResult> {
   let result: unknown;
@@ -101,7 +108,9 @@ function parseAnswer(content: string): Parsed<GrokResult> {
   if (!Array.isArray(findings)) return { ok: false, problem: 'findings is not a list' };
   const index = findings.findIndex((finding) => !isFinding(finding));
   if (index >= 0) return { ok: false, problem: `findings[${index}] ${findingProblem(findings[index]) ?? ''}` };
-  return { ok: true, result: { verdict, summary, findings: findings.filter(isFinding) } };
+  const notes = parseNotes(result['notes']);
+  if (notes === undefined) return { ok: false, problem: 'notes is not a list of strings' };
+  return { ok: true, result: { verdict, summary, findings: findings.filter(isFinding), notes } };
 }
 
 // A finding left out of the round, kept in rejected.json in the run folder.
@@ -229,6 +238,55 @@ function described(one: Answered): string {
   return `${one.seat.name}: ${one.answer.model}${effort === undefined ? '' : ` (effort ${effort})`}, ${tried}`;
 }
 
+// Earlier rounds' findings and resolutions, oldest first, sent after the files as context the seats may not cite;
+// empty when no earlier round has findings (#56, constitution Principle V).
+type PriorRounds = { text: string; numbers: number[] };
+
+function priorRounds(record: ParsedRecord | undefined): PriorRounds {
+  const rounds = (record?.rounds ?? []).filter((round) => round.findings.length > 0).reverse();
+  const text = rounds
+    .map((round) => [`Round ${round.number}:`, ...round.findings.map((f) => [f.id, f.severity, f.title, f.location, f.resolution, f.reason].join(' | '))].join('\n'))
+    .join('\n\n');
+  return { text, numbers: rounds.map((round) => round.number) };
+}
+
+// The run data names the earlier rounds sent, when there were any.
+function priorRunData(prior: PriorRounds): { prior_rounds?: number[] } {
+  return prior.numbers.length === 0 ? {} : { prior_rounds: prior.numbers };
+}
+
+// The round's Inputs line; constitution <version> stays last, where critique-verify reads it.
+function inputsLine(names: string[], prior: PriorRounds, constitutionVersion: string): string {
+  const sent = prior.numbers.length === 0 ? '' : `, prior resolutions (rounds ${prior.numbers.join(', ')})`;
+  return `${names.join(', ')} (full text inline)${sent}, constitution ${constitutionVersion}`;
+}
+
+// At most MAX_HIGH_FINDINGS_PER_SEAT critical or high findings from one seat: critical first, then high, each in
+// the seat's order; medium and low pass through. Cutting instead of failing the answer keeps a paid round (#56).
+function capSeat(findings: GrokFinding[]): { kept: GrokFinding[]; over: GrokFinding[] } {
+  const ranked = [...findings.filter((f) => f.severity === 'critical'), ...findings.filter((f) => f.severity === 'high')];
+  const over = ranked.slice(MAX_HIGH_FINDINGS_PER_SEAT);
+  return { kept: findings.filter((f) => !over.includes(f)), over };
+}
+
+const CAP_REASON = `exceeds per-seat cap of ${MAX_HIGH_FINDINGS_PER_SEAT} critical/high findings`;
+
+// One seat's findings for the round. A finding that cites a file not sent, or lines the file does not have, is left
+// out (owner decision D4), then any past the seat's cap; each one left out is kept for rejected.json and named.
+function seatFindings(io: Io, manifest: Manifest, one: Answered): { kept: Array<GrokFinding & { reviewer: string }>; rejected: RejectedCritiqueFinding[] } {
+  const located: GrokFinding[] = [];
+  const rejected: RejectedCritiqueFinding[] = [];
+  for (const finding of one.answer.result.findings) {
+    const problem = locationProblem(manifest, finding);
+    if (problem === undefined) located.push(finding);
+    else rejected.push({ reviewer: one.seat.name, title: finding.title, reason: problem, finding });
+  }
+  const { kept, over } = capSeat(located);
+  rejected.push(...over.map((finding) => ({ reviewer: one.seat.name, title: finding.title, reason: CAP_REASON, finding })));
+  rejected.forEach((left) => io.err(`${one.seat.name} finding "${left.title}" rejected: ${left.reason}`));
+  return { kept: kept.map((finding) => ({ ...finding, reviewer: one.seat.name })), rejected };
+}
+
 export async function critiqueRun(dirArg: string, io: Io, choice: ReviewChoice = {}): Promise<number> {
   const dir = resolve(io.cwd, dirArg);
   const problems = await uncommitted(io, dir);
@@ -268,7 +326,9 @@ export async function critiqueRun(dirArg: string, io: Io, choice: ReviewChoice =
   ];
   const sent: Hashes = Object.fromEntries(files.filter((file) => names.includes(file.name)).map((file) => [file.name, artifactHash(file.name, file.text)]));
   const head = await git(io, ['rev-parse', 'HEAD'], dir);
-  const prompt = buildPrompt(files);
+  // Earlier rounds go after the files, never among them: not citable, not hashed (#56).
+  const prior = priorRounds(existing);
+  const prompt = buildPrompt(files, prior.text);
   // The round starts now: its run folder's name. Every run's data is committed beside critique.md, so it outlives
   // dist/ (#134).
   const started = io.now();
@@ -281,6 +341,7 @@ export async function critiqueRun(dirArg: string, io: Io, choice: ReviewChoice =
     commit: head,
     ...(claudeVersion === undefined ? {} : { claude_version: claudeVersion }),
     bundle: bundleSizes(files),
+    ...priorRunData(prior),
   };
 
   return withRunFolder(io, { root, folder: runFolder, lock: join(dir, 'critique.md.lock'), name: 'critique', shown: dirArg, record: runRecord }, async (run) => {
@@ -305,21 +366,12 @@ export async function critiqueRun(dirArg: string, io: Io, choice: ReviewChoice =
     }
 
     // A finding that cites a file not sent, or lines the file does not have, is left out and kept (owner decision
-    // D4).
+    // D4), as is one past its seat's cap (#56).
     const manifest = manifestOf(files);
-    const findings: Array<GrokFinding & { reviewer: string }> = [];
-    const rejected: RejectedCritiqueFinding[] = [];
-    for (const one of answered) {
-      for (const finding of one.answer.result.findings) {
-        const problem = locationProblem(manifest, finding);
-        if (problem === undefined) {
-          findings.push({ ...finding, reviewer: one.seat.name });
-        } else {
-          rejected.push({ reviewer: one.seat.name, title: finding.title, reason: problem, finding });
-          run.io.err(`${one.seat.name} finding "${finding.title}" rejected: ${problem}`);
-        }
-      }
-    }
+    const perSeat = answered.map((one) => seatFindings(run.io, manifest, one));
+    const findings = perSeat.flatMap((seat) => seat.kept);
+    const rejected = perSeat.flatMap((seat) => seat.rejected);
+    const notes = answered.flatMap((one) => one.answer.result.notes.map((text) => ({ reviewer: one.seat.name, text })));
     if (rejected.length > 0) {
       writeFileSync(join(runFolder, 'rejected.json'), `${JSON.stringify(rejected, null, 2)}\n`);
     }
@@ -331,7 +383,7 @@ export async function critiqueRun(dirArg: string, io: Io, choice: ReviewChoice =
       model: answered.map((one) => described(one)).join('; '),
       date: today(run.io),
       reviewedCommit: head,
-      inputs: `${names.join(', ')} (full text inline), constitution ${constitutionVersion}`,
+      inputs: inputsLine(names, prior, constitutionVersion),
       hashes: sent,
       verdict: answered.some((one) => one.answer.result.verdict === 'needs-attention') ? 'needs-attention' : 'approve',
       summary: answered.map((one) => `${one.seat.name}: ${one.answer.result.summary}`).join(' '),
@@ -341,6 +393,7 @@ export async function critiqueRun(dirArg: string, io: Io, choice: ReviewChoice =
         title: finding.title,
         location: `${finding.file}:${finding.line_start}-${finding.line_end}`,
       })),
+      notes,
     });
     writeFileSync(recordFile, renderRecord(record));
 
@@ -352,6 +405,8 @@ export async function critiqueRun(dirArg: string, io: Io, choice: ReviewChoice =
       run.io.out(`  body: ${finding.body}`);
       run.io.out(`  recommendation: ${finding.recommendation}`);
     });
+    if (notes.length > 0) run.io.out('notes:');
+    notes.forEach((note) => run.io.out(`(${note.reviewer}) ${note.text}`));
     return 0;
   });
 }

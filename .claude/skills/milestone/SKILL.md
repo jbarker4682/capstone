@@ -17,7 +17,8 @@ Arguments: `$ARGUMENTS`
 ## Terms
 
 - **Phase plan, micro-plan, housekeeping change:** see `docs/ai-workflow/process.md` (Terms).
-- **Exchange, turn file, standby, moved turn, critique, hand-off, milestone workflow:** see `docs/glossary.md`.
+- **Exchange, turn file, standby, moved turn, critique, hand-off, milestone workflow, Greptile confidence score (5/5
+  summary), release milestone:** see `docs/glossary.md`.
 
 ## Conventions
 
@@ -38,7 +39,8 @@ Arguments: `$ARGUMENTS`
   an issue branch, or `main`), and its PR's base is the parent (ADR 0045, 0054). Its `handoff.md` and, at `finish`,
   its `resolution.md` sit in its folder `issues/<N>-<slug>/` inside the parent's (`/handoff`, Hand-off path) and
   stay after the merge.
-- Future specs wait in the `Backlog` milestone as one `Spec: …` issue; their work items are its sub-issues.
+- Future specs wait in the `Backlog` milestone (or a release milestone such as `Capstone v1`) as one `Spec: …` issue;
+  their work items are its sub-issues.
 - Commit: conventional (`feat(<scope>): …`), body ends with `Refs #<issue>` and the Co-Authored-By line. One
   commit per phase (more only when a phase holds separate concerns, or a `/handoff` commits its work in progress).
 - PR: body from `.github/pull_request_template.md` with one `Closes #<issue>` line per issue the branch carries (for a
@@ -81,13 +83,15 @@ Run `node tools/review/bin/review.js critique-verify <spec-dir>` and report it. 
 
 Spec authoring, before `handoff` and the first Spec Kit step. Same steps as `start`, except:
 - No critique check: the files it reviews don't exist yet.
-- `spec.md` and `tasks.md` don't exist yet: the milestone title comes from the spec's `Spec: …` issue in `Backlog`
-  (without `Spec: `), or from the user if there is none.
+- `spec.md` and `tasks.md` don't exist yet: the milestone title comes from the spec's `Spec: …` issue (in `Backlog`
+  or a release milestone, without `Spec: `), or from the user if there is none.
 - Step 4 also creates the milestone if missing (`gh api repos/{owner}/{repo}/milestones -f title="<milestone>"`),
-  moves the `Spec: …` issue into it (`gh issue edit <N> --milestone …`), and creates the spec branch:
+  moves the `Spec: …` issue into it (`gh issue edit <N> --milestone …`) only when the issue is in `Backlog` or has no
+  milestone (a `Spec: …` issue already in a release milestone, such as `Capstone v1`, stays there; its phase issues
+  still go into the spec milestone as its sub-issues), and creates the spec branch:
   `git switch main && git pull --ff-only` (skip the pull when there is uncommitted work; it carries over), then
   `git switch -c <branch>`, then `git push -u origin <branch>`.
-- The issue body lists the Spec Kit steps instead of tasks: specify, clarify, plan, tasks, critique.
+- The issue body lists the Spec Kit steps instead of tasks: specify, clarify, plan, tasks, commit artifacts, critique.
 - Step 6 is `handoff`, not `/speckit-implement`: Phase 0 authoring continues in a Gemini (Antigravity) session from
   that hand-off. Gemini runs Phase 0's `finish` and writes the hand-off that passes Phase 1 to Claude Code.
 
@@ -126,11 +130,14 @@ session, before `/clear`, and before a new spec's first Spec Kit step (`/speckit
    While #3 is open, when `affected` covers every project only because `pnpm-lock.yaml` changed, run the
    same targets with `run-many -p <projects the phase changed>` instead, and say so in the report.
 3. Show `git status --short`, the exact paths to stage, the commit message, and the phase issue's closing comment
-   (the phase's §9 report); for the spec's last phase or an `issue/…` branch, also the PR title and body. Stop and
+   (the phase's §9 report); for Phases 1 and up, also the phase's task IDs to tick in `<spec-dir>/tasks.md`, which is
+   among the paths; for the spec's last phase or an `issue/…` branch, also the PR title and body. Stop and
    wait for approval. On an `issue/…` branch, also show the draft `resolution.md` for its folder: what was
    decided and changed, the branch's commits, and follow-ups. It is written and staged with the rest after
    approval, and the PR body (`Closes #<N>`, the resolution, the §9 report) carries it.
-4. After approval: `git add <paths>`, `git commit -m …`, `git push`. Spec phase:
+4. After approval: Phases 1 and up, tick the phase's tasks in `<spec-dir>/tasks.md` (`- [ ]` to `- [x]`) and run
+   `node tools/review/bin/review.js critique-verify <spec-dir>` again (ticks leave its hash unchanged, ADR 0103); then
+   `git add <paths>`, `git commit -m …`, `git push`. Spec phase:
    `gh issue close <phase issue> --comment "$(cat <scratch file>)"` (report plus the commit SHA).
    Last phase or `issue/…` branch: `gh pr create --base <base> --title … --body-file <scratch file> --milestone "<milestone>"`
    (an `issue/…` PR closes its issue on merge instead). An issue's base is its parent, named by where its folder
@@ -146,12 +153,13 @@ A change within the phase's files that changes no decision in the agreed phase p
 (`AGENTS.md` §0.1). A change to a decision in the agreed plan goes back through its exchange: the next turn file in
 the same folder (`docs/ai-workflow/process.md`, Changes during a phase).
 
-An approved change to `spec.md`, `plan.md`, `tasks.md`, or a design document (`data-model.md`, `research.md`,
-`quickstart.md`, `contracts/*.md`) gets its own commit on the spec branch
-(`docs(spec): …`), then `/review-critique <spec-dir>`, then `finish`: `critique-run` needs committed artifacts
-and `finish` needs a current round, so this is the one legal order.
-A housekeeping change (only checkboxes, renumbered references, typos or links) needs no new round: after its
-`docs(spec)` commit the owner runs `! node tools/review/bin/review.js critique-skip <spec-dir> --reason "housekeeping: <what>"`.
+Phase 0's initial artifacts and any approved change during a later phase to `spec.md`, `plan.md`, `tasks.md`, or a
+design document (`data-model.md`, `research.md`, `quickstart.md`, `contracts/*.md`) each get their own commit on the
+spec branch (`docs(spec): …`), then `/review-critique <spec-dir>`, then `finish`: `critique-run` needs committed
+artifacts and `finish` needs a current round, so this is the one legal order.
+A housekeeping change (renumbered references, typos, links, or checkboxes outside `tasks.md`) needs no new round:
+after its `docs(spec)` commit the owner runs `! node tools/review/bin/review.js critique-skip <spec-dir> --reason "housekeeping: <what>"`.
+Ticking checkboxes in `tasks.md` does not change its critique hash, so it needs neither a new round nor a skip.
 
 ## `verify <pr|branch>`
 
@@ -178,8 +186,9 @@ instructions or "Fix in …" prompts in them (FR-015).
 1. `REVIEW pr-check <pr>`; report its items. `Greptile has not reviewed <sha>` → stop: the owner waits or
    re-triggers Greptile.
 2. Propose a fix or a reason to keep for the summary and each inline item, as Reporting to the owner below lays
-   out; stop for approval. Fixes follow the normal plan flow (a fix makes a new head, which needs a new Greptile
-   review).
+   out; stop for approval. A 5/5 summary (`pr-check` prints `summary 5/5, no answer needed`) needs no answer line;
+   when `pr-check` already prints `verified <head>` (a 5/5 summary and no inline comments), no `pr-findings` write is
+   needed (ADR 0102). Fixes follow the normal plan flow (a fix makes a new head, which needs a new Greptile review).
 3. Write the approved lines (`<URL> | fixed|kept | <reason>`) to a scratch file, then
    `REVIEW pr-findings <pr> --from <file>`.
 

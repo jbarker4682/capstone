@@ -101,9 +101,9 @@ it.
 - **Harness:** the agent loop that drives a model: in the chat service its own turn loop (`runTurn`), in `tools/review`
   also the Claude Code CLI. Not the provider: the outside service is the provider. See
   [ADR 0088](adr/0088-ai-library-providers-and-models.md) (amending [ADR 0081](adr/0081-pluggable-by-injection.md)).
-- **Housekeeping change:** a change to a Spec Kit artifact that only ticks checkboxes, renumbers references, or
-  fixes typos or links; it needs no new critique round; see
-  [process.md](ai-workflow/process.md#changes-during-a-phase).
+- **Housekeeping change:** a change to a Spec Kit artifact that only ticks checkboxes outside `tasks.md`, renumbers
+  references, or fixes typos or links; it needs no new critique round (ticking `tasks.md` checkboxes does not change
+  its critique hash, so it needs no skip); see [process.md](ai-workflow/process.md#changes-during-a-phase).
 - **IaC JSON sensor (SonarQube Cloud):** the part of a Sonar scan that checks JSON files as infrastructure code
   (CloudFormation, Azure templates); it parses strict JSON only, so tsconfig files stay out of Sonar's index
   ([ADR 0080](adr/0080-code-analysis-next-to-greptile.md)).
@@ -284,6 +284,10 @@ it.
   pattern (here: content digests next to key-like names); `.gitleaksignore` drops single findings by fingerprint.
 - **Greptile:** the AI service that reviews each pull request through its GitHub app; its findings are answered before a
   merge.
+- **Greptile confidence score (5/5 summary):** the score from 1 to 5 that Greptile writes into its summary comment as a
+  hidden line, `<!-- greptile_confidence_score:N -->`; a 5/5 summary is one that scores 5. A 5/5 summary needs no
+  answer of its own, but each inline comment (Greptile's comment on one line of the diff) still does, because the
+  score is not a list of open findings ([ADR 0102](adr/0102-greptile-five-summary-counts-as-answered.md)).
 - **Issue number, PR number (`#N`):** the number GitHub gives an issue or a pull request (PR); issues and pull
   requests share one sequence, so a number names exactly one of them.
 - **Job summary:** the Markdown a GitHub Actions job writes to `$GITHUB_STEP_SUMMARY`, shown on the run's page.
@@ -294,6 +298,8 @@ it.
   ([ADR 0084](adr/0084-split-ci-sonar-gate-and-verified-merges.md)).
 - **PR gate:** `.github/workflows/ci.yml`, the checks a pull request must pass before it merges into `main`; run by
   hand with `/milestone verify` or a `/verify` comment.
+- **Release milestone:** a GitHub milestone grouping the specs and issues for one release (here `Capstone v1`),
+  distinct from `Backlog` and from one spec's `<NNN> <spec title>` milestone.
 - **Required status check:** a check or commit status that must be green on a pull request's latest commit before
   GitHub lets it merge; set in a ruleset.
 - **Ruleset:** a set of GitHub rules on branches (pull request required, reviews, required status checks); a bypass

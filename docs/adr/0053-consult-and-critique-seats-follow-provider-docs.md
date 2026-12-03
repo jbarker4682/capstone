@@ -1,6 +1,7 @@
 # 0053. Consult and critique seats follow provider documentation
 
-- Status: Accepted
+- Status: Accepted; amended by [0104](0104-critique-rubric-notes-prior-resolutions-and-cap.md) (a notes list in the
+  critique schema; findings past a seat's cap go to rejected.json)
 - Date: 2026-11-07
 - Source: issue #134; `specs/011-agent-chat-app/reviews/consult-seats-fix-plan.md`,
   `consult-seats-failure-seams.md` and `consult-seats-contentions-{grok,gemini,claude}.md`; the Gemini

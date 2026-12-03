@@ -3,6 +3,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { run, type Io } from './cli.ts';
 import type { RunResult } from './exec.ts';
+import { MAX_HIGH_FINDINGS_PER_SEAT, PRIOR_ROUNDS_HEADING } from './prompt.ts';
 import { field, gitBlobHash, parseRecord } from './record.ts';
 import { fakeVault, TOOLING_ENV, TOOLING_TOKEN } from './tests/fake-vault.unit.ts';
 
@@ -27,8 +28,8 @@ function finding(title: string, file = 'plan.md', lineStart = 1, lineEnd = 1): R
   return { severity: 'high', title, body: `The plan misses ${title}.`, file, line_start: lineStart, line_end: lineEnd, confidence: 0.8, recommendation: `Add ${title}.` };
 }
 
-function answer(findings: unknown[], summary = 'One gap.'): string {
-  return JSON.stringify({ verdict: 'needs-attention', summary, findings });
+function answer(findings: unknown[], summary = 'One gap.', notes: unknown = []): string {
+  return JSON.stringify({ verdict: 'needs-attention', summary, findings, notes });
 }
 
 function events(chunks: unknown[]): string {
@@ -464,6 +465,8 @@ describe('critique-run', () => {
     ['no answer', grokReply(''), 'the reply has no answer'],
     ['an answer in two JSON objects', grokReply(`${answer([])}${answer([])}`), '2 JSON objects in the answer, expected 1'],
     ['an answer in the wrong shape', grokReply(answer([{ title: 'x' }])), 'findings[0] has a missing or invalid severity'],
+    ['notes that are not a list', grokReply(answer([], 'One gap.', 'a note')), 'notes is not a list of strings'],
+    ['notes that are not text', grokReply(answer([], 'One gap.', [1])), 'notes is not a list of strings'],
   ])('does not ask again after %s, and records no round', async (_case, reply, problem) => {
     const t = setup();
     t.state.reply = (reviewer) => (reviewer === 'Grok' ? reply : (VALID[reviewer] ?? new Error('unknown')));
@@ -600,6 +603,90 @@ describe('critique-run', () => {
     expect(t.out).toContain(ROUND_LINE);
   });
 
+  it('gives every seat the triage rule, the per-seat cap and notes, and no earlier rounds on the first round', async () => {
+    const t = setup();
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(0);
+
+    // The first test shows every seat gets these same instructions.
+    const system = t.claudeArg('--system-prompt') ?? '';
+    for (const words of ['concrete failure', 'normal path', 'catches it', 'changes a contract', `most ${MAX_HIGH_FINDINGS_PER_SEAT} critical or high findings`, 'in notes']) {
+      expect(system).toContain(words);
+    }
+    expect(system).not.toContain('edge cases');
+    expect(t.state.claudeCalls[0]?.input).not.toContain(PRIOR_ROUNDS_HEADING);
+    const runRecord: unknown = JSON.parse(readFileSync(join(t.root, RUN, 'run.json'), 'utf8'));
+    expect(runRecord).not.toHaveProperty('prior_rounds');
+  });
+
+  it("sends earlier rounds' findings and resolutions after the files, names them in Inputs, and rejects a finding that cites them", async () => {
+    const t = setup();
+    t.writeRecord(recordText(t.dir, { rounds: [round(1, ['kept', 'changed'])] }));
+    const earlier = parseRecord(t.record()).rounds[0]?.findings ?? [];
+    t.state.reply = (reviewer) => (reviewer === 'Grok' ? grokReply(answer([finding('Cites the record', 'critique.md')])) : (VALID[reviewer] ?? new Error('unknown')));
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(0);
+
+    const user = t.state.claudeCalls[0]?.input ?? '';
+    expect([t.userMessage(t.sentTo(GROK_URL)[0]), t.userMessage(t.sentTo(GEMINI_URL)[0])]).toEqual([user, user]);
+    expect(user.indexOf(PRIOR_ROUNDS_HEADING)).toBeGreaterThan(user.indexOf('=== constitution.md'));
+    const prior = user.split(`${PRIOR_ROUNDS_HEADING}\n`)[1] ?? '';
+    expect(prior.startsWith('Round 1:\n')).toBe(true);
+    for (const f of earlier) {
+      const line = prior.split('\n').find((one) => one.startsWith(`${f.id} `)) ?? '';
+      expect(line).toContain(` ${f.resolution} `);
+      expect(line.endsWith(f.reason)).toBe(true);
+    }
+    expect(t.err).toEqual(['Grok finding "Cites the record" rejected: cites critique.md, which is not in the bundle']);
+    const record = parseRecord(t.record());
+    expect(field(record, 'Inputs')).toBe('spec.md, plan.md, tasks.md (full text inline), prior resolutions (rounds 1), constitution 1.7.0');
+    expect(Object.keys(record.hashes)).toEqual(['spec.md', 'plan.md', 'tasks.md']);
+    const runRecord: unknown = JSON.parse(readFileSync(join(t.root, RUN, 'run.json'), 'utf8'));
+    expect(runRecord).toMatchObject({ prior_rounds: [1] });
+
+    // critique-verify still reads the reviewed constitution version from the end of the Inputs line.
+    resolveOpen(t, 'kept');
+    expect(await run(['critique-verify', t.dirArg], t.io)).toBe(0);
+    writeFileSync(join(t.root, '.specify/memory/constitution.md'), '# Constitution\n\n**Version**: 1.8.0 | **Ratified**: x\n');
+    expect(await run(['critique-verify', t.dirArg], t.io)).toBe(1);
+    expect(t.err.at(-1)).toBe('constitution changed since the critique; run a new round');
+  });
+
+  it("prints and records the seats' notes, which need no resolution", async () => {
+    const t = setup();
+    t.state.reply = (reviewer) =>
+      reviewer === 'Grok' ? grokReply(answer([finding('X')], 'Grok summary.', ['  A wording point.  ', ' '])) : geminiReply(answer([finding('Y', 'spec.md')], 'Gemini summary.', ['Two\nlines.']));
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(0);
+
+    expect(t.out.slice(-3)).toEqual(['notes:', '(Grok) A wording point.', '(Gemini) Two\nlines.']);
+    const record = parseRecord(t.record());
+    expect(record.rounds[0]?.text).toContain('### Notes\n\n- (Grok) A wording point.\n- (Gemini) Two lines.');
+    expect(record.rounds[0]?.findings.map((f) => f.title)).toEqual(['X', 'Y', 'Z']);
+    resolveOpen(t, 'kept');
+    expect(await run(['critique-verify', t.dirArg], t.io)).toBe(0);
+  });
+
+  it("keeps a seat's critical and high findings to the cap, critical first, and records the rest in rejected.json", async () => {
+    const t = setup();
+    const severe = (title: string, severity: string): Record<string, unknown> => ({ ...finding(title), severity });
+    const highs = Array.from({ length: MAX_HIGH_FINDINGS_PER_SEAT - 1 }, (_value, index) => severe(`High ${index + 1}`, 'high'));
+    // Three critical findings and one high fewer than the cap: two too many. Two critical findings come last, so the
+    // cut has to rank by severity; the seat's last two high findings are the ones over the cap.
+    const grokFindings = [severe('Critical 1', 'critical'), ...highs, severe('Medium', 'medium'), severe('Critical 2', 'critical'), severe('Critical 3', 'critical')];
+    const over = highs.slice(-2);
+    t.state.reply = (reviewer) => (reviewer === 'Grok' ? grokReply(answer(grokFindings)) : (VALID[reviewer] ?? new Error('unknown')));
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(0);
+
+    const reason = `exceeds per-seat cap of ${MAX_HIGH_FINDINGS_PER_SEAT} critical/high findings`;
+    const record = parseRecord(t.record());
+    expect(record.rounds[0]?.findings.map((f) => [f.reviewer, f.title])).toEqual([
+      ...grokFindings.filter((f) => !over.includes(f)).map((f) => ['Grok', f['title']]),
+      ['Gemini', 'Y'],
+      ['Claude', 'Z'],
+    ]);
+    expect(t.err).toEqual(over.map((f) => `Grok finding "${String(f['title'])}" rejected: ${reason}`));
+    const rejected: unknown = JSON.parse(readFileSync(join(t.root, RUN, 'rejected.json'), 'utf8'));
+    expect(rejected).toEqual(over.map((f) => ({ reviewer: 'Grok', title: f['title'], reason, finding: f })));
+  });
+
   it('refuses a fourth round with the API reviewers', async () => {
     const t = setup();
     t.writeRecord(recordText(t.dir, { rounds: [round(1, ['kept'])] }));
@@ -724,6 +811,15 @@ describe('critique-verify', () => {
     t.writeRecord(recordText(t.dir, { rounds: [round(1, ['kept'])] }));
     writeFileSync(join(t.dir, 'tasks.md'), '# Tasks\n\n- [X] T001 Do it\n');
     expect(await run(['critique-verify', t.dirArg], t.io)).toBe(0);
+  });
+
+  it('still fails when a ticked task also changes text', async () => {
+    const t = setup();
+    writeFileSync(join(t.dir, 'tasks.md'), '# Tasks\n\n- [ ] T001 Do it\n');
+    t.writeRecord(recordText(t.dir, { rounds: [round(1, ['kept'])] }));
+    writeFileSync(join(t.dir, 'tasks.md'), '# Tasks\n\n- [x] T001 Do it differently\n');
+    expect(await run(['critique-verify', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual(['tasks.md changed since the critique; run a new round']);
   });
 
   it('passes a skip record that covers the current files', async () => {

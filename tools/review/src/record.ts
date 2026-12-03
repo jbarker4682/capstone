@@ -42,6 +42,8 @@ export type NewRound = {
   verdict: string;
   summary: string;
   findings: Array<{ reviewer: string; severity: string; title: string; location: string }>;
+  // A seat's points below the triage bar (#56): written under ### Notes, never read back as findings.
+  notes?: Array<{ reviewer: string; text: string }>;
 };
 
 const HASHES_KEY = 'Artifact hashes';
@@ -216,6 +218,9 @@ export function addRound(record: ParsedRecord | undefined, title: string, round:
       : [TABLE_HEAD, ...findings.map((f) => `| ${[f.id, f.reviewer, f.severity, f.title, f.location, f.resolution, f.reason].map(escapeCell).join(' | ')} |`)].join('\n');
 
   const earlier = withLatestHeader(record);
+  // Note lines start with "- (", never "|", so parseFindings never reads them and they need no resolution.
+  const notes = (round.notes ?? []).map((note) => `- (${note.reviewer}) ${note.text.replace(/\r?\n/g, ' ').trim()}`);
+  const notesBlock = notes.length === 0 ? '' : `\n\n### Notes\n\n${notes.join('\n')}`;
 
   return {
     title: record?.title ?? title,
@@ -231,7 +236,7 @@ export function addRound(record: ParsedRecord | undefined, title: string, round:
     ],
     hashes: round.hashes,
     preamble: record?.preamble ?? '',
-    rounds: [{ number, text: `## Round ${number}\n\n${escapeCell(round.summary)}\n\n${table}`, findings }, ...earlier],
+    rounds: [{ number, text: `## Round ${number}\n\n${escapeCell(round.summary)}\n\n${table}${notesBlock}`, findings }, ...earlier],
   };
 }
 

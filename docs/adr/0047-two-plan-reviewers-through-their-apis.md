@@ -1,7 +1,8 @@
 # 0047. Grok and Gemini review each plan, through their APIs
 
 - Status: Accepted; amended by [0053](0053-consult-and-critique-seats-follow-provider-docs.md) (three seats, Gemini on the Interactions API, all three must answer, no
-  round deadline)
+  round deadline) and [0104](0104-critique-rubric-notes-prior-resolutions-and-cap.md) (the triage rule in the prompt,
+  notes, earlier resolutions, at most 5 critical or high findings per seat)
 - Date: 2026-11-03
 - Source: issues #116 and #110; the #116 benchmark (`tools/review/docs/critique-speed.md`);
   constitution Principle V (2.5.0); amends [0022](0022-cross-family-ai-review.md)

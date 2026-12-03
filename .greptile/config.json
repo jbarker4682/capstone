@@ -1,0 +1,12 @@
+{
+  "rules": [
+    {
+      "id": "flag-critique-record-changes",
+      "rule": "Flag every change to specs/*/critique.md in this pull request. State what changed (a new round, edited resolutions or reasons, a status or skip change, or edited or removed earlier rounds or hashes) and call it out for the owner to verify before merging. Critique records are part of a review gate and every edit to them must be explicitly confirmed by the owner.",
+      "scope": [
+        "specs/*/critique.md"
+      ],
+      "severity": "high"
+    }
+  ]
+}

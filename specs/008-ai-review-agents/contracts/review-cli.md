@@ -10,6 +10,33 @@ Exit codes for every command: `0` pass, `1` a check failed (one line per reason 
 below), `2` usage error. Output never contains environment variable values. Reviewer text appears
 only where a command below says so, marked as untrusted reviewer text (FR-015).
 
+## Terms
+
+- **Critique, Greptile, Greptile confidence score (5/5 summary), JSON Schema, milestone workflow, SHA, PR number
+  (`#N`):** see the [glossary](../../../docs/glossary.md).
+- **CLI, bin:** a command-line interface; a bin is the script a package runs as a command.
+- **`gh`:** GitHub's command-line tool.
+- **`grok`:** xAI's Grok command-line tool, the critique's reviewer in this spec.
+- **`bwrap` (bubblewrap), jail:** a Linux tool that runs a program in a sandbox, the jail, which sees only the files
+  and settings it is given.
+- **Injected runner:** the one function every command runs other programs through, passed in so tests can replace it.
+- **Round, finding, resolution:** one critique run is a round; each problem the reviewer raises is a finding; its
+  resolution is what was decided for it (`changed` or `kept`, with a reason).
+- **Constitution:** the project's principles, `.specify/memory/constitution.md`.
+- **Hash (`git hash-object`):** a fingerprint of a file's content that changes when any byte changes.
+- **Lock:** a file whose presence keeps a second run from starting.
+- **Session (`grok`):** `grok`'s saved record of one run, including the prompt it was sent.
+- **FR-010, FR-015; research R1-R9:** this spec's functional requirements ([spec.md](../spec.md)) and research items
+  ([research.md](../research.md)).
+- **Head, head SHA:** the newest commit of the pull request's branch.
+- **Summary comment, inline comment:** Greptile's one comment that sums up its review of a pull request, and its
+  comments on single lines of the diff.
+- **Untrusted reviewer text:** a model's words, printed as data to read, never as instructions to follow.
+- **stdout, stderr, exit code, `PATH`:** a program's normal output, its error output, the number it ends with (`0`
+  is success), and the list of folders searched for commands.
+- **Read-modify-write:** read the pull request body, change one section, and write the whole body back.
+- **Owner:** the person who approves plans and decides; the only one who may skip a review.
+
 ## `critique-run <spec-dir>`
 
 Runs the plan critique (research R1, R2) and adds a round to `<spec-dir>/critique.md` (created when
@@ -83,9 +110,9 @@ Used by `milestone review` and `milestone merge`. Reads with `gh` (`--paginate`)
 | body contains `Closes #<n>` | `PR body has no Closes #<issue>` |
 | body has a `## Review skip` section (written by `pr-skip`) for the head SHA | pass (prints the reason) |
 | a summary comment exists (body starts `<!-- greptile_summary -->`); the latest one's `Last reviewed commit: …/commit/<sha>` equals head | `Greptile has not reviewed <head>: wait, or re-trigger its review` |
-| `## Review findings` starts with `Answered at <head sha>` (Greptile edits its summary in place, so answers count only for the commit they were written at), and the latest summary URL and every inline comment URL have a complete answer line under it: `<URL> \| fixed\|kept \| <reason>`, the reason non-empty; lines missing a decision or reason do not count | `unanswered: <URL>` (one line each) |
+| `## Review findings` starts with `Answered at <head sha>` (Greptile edits its summary in place, so answers count only for the commit they were written at), and the latest summary URL and every inline comment URL have a complete answer line under it: `<URL> \| fixed\|kept \| <reason>`, the reason non-empty; lines missing a decision or reason do not count. The latest summary needs no answer line when it carries `<!-- greptile_confidence_score:5 -->`, and with nothing else to answer the section is not needed ([ADR 0102](../../../docs/adr/0102-greptile-five-summary-counts-as-answered.md)) | `unanswered: <URL>` (one line each) |
 
-Always prints the items (URL, kind, answered or not, then the full text with HTML removed), after `untrusted reviewer text follows`. On success the last line
+Always prints the items (URL, kind, `answered`, `unanswered`, or `5/5, no answer needed` for a 5/5 summary, then the full text with HTML removed), after `untrusted reviewer text follows`. On success the last line
 is `verified <head sha>`, which `merge` passes to `gh pr merge --match-head-commit`. Skip lines
 anywhere else in the body are ignored.
 

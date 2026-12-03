@@ -17,10 +17,14 @@ node tools/review/bin/review.js <command> [args]
   repository context).
 - **Resolution:** what the owner and agent decided for a finding: `changed` (the spec changes), `kept` (a note or a
   contention), or `backlog` (an issue holds it).
-- **Note, contention:** a `kept` finding that fails one of the four triage tests, or one the agent disputes with
-  proof ([owner-communication.md](../../docs/ai-workflow/owner-communication.md)).
+- **Note, contention:** a note is a point below the four triage tests: a seat lists it in its `notes`, recorded under
+  `### Notes` in the round with no resolution needed, or the agent keeps a finding that fails one of the tests
+  (`Note (rule N): `); a contention is a finding the agent disputes with proof
+  ([owner-communication.md](../../docs/ai-workflow/owner-communication.md)).
 - **Consult:** a decision aid where the three seats answer an open design question and cross-examine each other.
 - **Greptile:** the GitHub app that reviews pull requests.
+- **Greptile confidence score (5/5 summary):** the 1-to-5 score in Greptile's summary comment; a 5/5 summary needs no
+  answer of its own ([glossary](../../docs/glossary.md), CI and GitHub).
 - **Lock:** `critique.md.lock` or `consult.lock`, the file that keeps two runs apart; while a critique lock exists,
   the agents' gate hook refuses edits ([ADR 0066](../../docs/adr/0066-agent-gates-and-rules-card.md)).
 - **Bitwarden / `bws`, machine account, access token, capstone-tooling, tools-secrets:** see the
@@ -46,17 +50,17 @@ Planned: none in this project; the register lists the AI dev workflow items stil
 
 Every check and message is in
 [`specs/008-ai-review-agents/contracts/review-cli.md`](../../specs/008-ai-review-agents/contracts/review-cli.md),
-except `critique-run`'s and the `backlog` resolution, which changed with ADR 0047 and ADR 0053 (#116, #110, #134)
-and are listed below.
+except `critique-run`'s and the `backlog` resolution, which changed with ADR 0047, ADR 0053 and ADR 0104 (#116, #110,
+#134, #56) and are listed below.
 Exit codes: `0` pass, `1` a check failed (one line per reason on stderr), `2` usage error.
 
 | Command | Does |
 |---|---|
-| `critique-run <spec-dir> [--grok-model <id>] [--gemini-model <id>] [--claude-model <id>] [--effort <level>]` | sends spec, plan, tasks, design documents, and the constitution to the three consult seats (Grok, Gemini and a blind Claude), one request each, and records one round in `<spec-dir>/critique.md` when all three answer; models default to `grok-4.7`, `gemini-4-argon` and `claude-opus-5-5`, effort to `high` for all three, and `--effort` must be a level all three take (`low`, `medium` or `high`); at most 3 rounds per change |
+| `critique-run <spec-dir> [--grok-model <id>] [--gemini-model <id>] [--claude-model <id>] [--effort <level>]` | sends spec, plan, tasks, design documents, and the constitution to the three consult seats (Grok, Gemini and a blind Claude), one request each, and records one round in `<spec-dir>/critique.md` when all three answer; when `critique.md` already has rounds, the request also carries their findings and resolutions, which no finding may cite; each seat keeps at most 5 `critical` or `high` findings (the rest go to `rejected.json`) and lists points below the four-test triage rule as notes, written under `### Notes` in the round; models default to `grok-4.7`, `gemini-4-argon` and `claude-opus-5-5`, effort to `high` for all three, and `--effort` must be a level all three take (`low`, `medium` or `high`); at most 3 rounds per change |
 | `critique-verify <spec-dir> [--update-status]` | checks the record is complete (every finding `changed`, `kept`, or `backlog` with an issue number, each with a reason), each `kept` reason in the latest round starts with `Note (rule N): ` or `Contention (<record file>, <finding id>): ` (the triage rule in [`docs/ai-workflow/owner-communication.md`](../../docs/ai-workflow/owner-communication.md), ADR 0066; earlier rounds are not checked), and its hashes match the files; `--update-status` writes `complete` or `open` |
 | `critique-skip <spec-dir> --reason <text>` | owner only: records a skip bound to the current files |
 | `consult-run <consult-dir> [--max-rounds <2\|3>] [--seats <grok,gemini,claude>]` | puts the question in `<consult-dir>` (`brief.md`, `consult.json`) to Grok, Gemini and a blind Claude for 2 rounds (a third only with `--max-rounds 3` and an open disagreement); writes `round-<n>.json` and `synthesis.md` there; see [How a consult works](#how-a-consult-works). `--seats` is a calibration: only the named seats answer round 1 alone (the exact request a full run sends), recorded in `dist/reports/tools/review/consult/<consult>/<time>/`, never in the consult folder |
-| `pr-check <pr>` | checks Greptile's latest summary covers the head commit and every item is answered; prints `verified <sha>` |
+| `pr-check <pr>` | checks Greptile's latest summary covers the head commit and every item is answered (a 5/5 summary counts as answered; each inline comment still needs an answer); prints `verified <sha>` |
 | `pr-findings <pr> --from <file>` | writes the answers into the PR body's `## Review findings` section |
 | `pr-skip <pr> --reason <text>` | owner only: records a skip bound to the head commit |
 
@@ -70,6 +74,10 @@ Exit codes: `0` pass, `1` a check failed (one line per reason on stderr), `2` us
 - `/consult` (`.claude/skills/consult/SKILL.md`): `new` drafts the consult folder, `run` runs `consult-run`,
   `read` reports the synthesis.
 - `.claude/settings.json` denies agents both skip commands; the owner runs them with `!`.
+- `.greptile/config.json` adds a high-severity Greptile rule (`flag-critique-record-changes`) limited to
+  `specs/*/critique.md` so Greptile flags every change to a critique record on a pull request and the owner confirms
+  it before merging (#44; `specs/008-ai-review-agents/research.md` R9 layer 3, a model-judgment check that Greptile
+  reads from the pull request's own branch).
 
 ## How the critique calls the reviewers
 
@@ -117,14 +125,17 @@ flowchart LR
 - **Prompt**: the review instructions as the system message (Gemini's `system_instruction`, Claude's
   `--system-prompt`); every file in full as the user message (Claude's stdin), each under a line
   `=== <path> (<n> lines) ===`, every line numbered `n→text`, so findings cite real lines. The models have no
-  tools, so they cannot skip a file or read anything else. A spec 011 round is about 65k input tokens.
-- **Answer**: a strict JSON schema (`OUTPUT_SCHEMA` in `src/prompt.ts`, without `$schema` or `minLength`, which
-  the Interactions API may refuse); the answer is checked again here, and an API seat's answering model must not
-  be a Claude model. `--effort` sets `reasoning.effort` for Grok, `thinking_level` for Gemini and `--effort` for
-  Claude, and must be a level each one's documentation lists (Grok: `low`, `medium`, `high`, `xhigh`; Gemini:
-  `low`, `medium`, `high`; Claude: `low`, `medium`, `high`, `xhigh`, `max`; `efforts` in `src/reviewers.ts` and
-  `src/consult-seats.ts`, with the pages). Any other exits 2 before a request, naming each seat that does not take
-  it.
+  tools, so they cannot skip a file or read anything else. A spec 011 round is about 65k input tokens. The
+  instructions give the four-test triage rule for `critical` and `high`, at most 5 of those per seat, and notes for
+  points below it. When `critique.md` already has rounds, the user message ends with their findings and resolutions
+  under `=== Prior critique rounds (read-only context, not a file to cite) ===`.
+- **Answer**: a strict JSON schema (`OUTPUT_SCHEMA` in `src/prompt.ts`, with a verdict, a summary, findings and
+  notes, without `$schema` or `minLength`, which the Interactions API may refuse); the answer is checked again
+  here, and an API seat's answering model must not be a Claude model. `--effort` sets `reasoning.effort` for
+  Grok, `thinking_level` for Gemini and `--effort` for Claude, and must be a level each one's documentation lists
+  (Grok: `low`, `medium`, `high`, `xhigh`; Gemini: `low`, `medium`, `high`; Claude: `low`, `medium`, `high`,
+  `xhigh`, `max`; `efforts` in `src/reviewers.ts` and `src/consult-seats.ts`, with the pages). Any other exits 2
+  before a request, naming each seat that does not take it.
 - **Attempts**: each seat gets up to 5 (4 retries), each with the same request.
   Each retry waits 1, 2, 4 or 8 seconds plus up to a second of random jitter, as Google's SDK and xAI's
   rate-limit page do. How often an attempt is tried again depends on how it ended (its outcome, in
@@ -288,7 +299,8 @@ killed run can be diagnosed from its folder (#134, `specs/011-agent-chat-app/rev
   endings; at the end, the outcome: finished with its exit code, failed with its stack, or interrupted with
   its signal.
 - `run.log`: every line the run printed, with its time.
-- `rejected.json` (critique-run only, when a finding was left out): each finding whose file or lines do not hold.
+- `rejected.json` (critique-run only, when a finding was left out): each finding whose file or lines do not hold, or
+  that is past its seat's 5 `critical` or `high` findings.
 - `raw/round-<n>/<seat>/attempt-<k>/` (critique-run: `raw/<reviewer>/attempt-<k>/`):
   - `request.json`: the body as sent (the Claude seat: its arguments, the names of the variables passed, and
     stdin);
