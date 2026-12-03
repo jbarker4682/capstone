@@ -3,7 +3,8 @@
 Keeps a domain library's migrations, `migrations/tables.json`, and `erd.md` in step with its schema. Contract:
 [specs/011-agent-chat-app/contracts/schema-dsl.md](../../specs/011-agent-chat-app/contracts/schema-dsl.md); decisions:
 [ADR 0046](../../docs/adr/0046-schema-sync-names-migrations.md),
-[ADR 0055](../../docs/adr/0055-helper-objects-keyed-and-fingerprinted.md).
+[ADR 0055](../../docs/adr/0055-helper-objects-keyed-and-fingerprinted.md),
+[ADR 0097](../../docs/adr/0097-lookup-value-upgrade-migrations.md).
 
 ## Use
 
@@ -17,7 +18,7 @@ into targets:
 
 | Command | Does | Refuses (exit 1, nothing written) |
 |---|---|---|
-| `schema sync` | Writes the next migration when the schema or its helper objects changed, named after the change: drizzle-kit's statements, then the helper objects that were added, changed, or removed, then a created lookup's rows. Updates `migrations/tables.json` and `erd.md`; prints the files it wrote. | A migration file is not recorded in `tables.json`, changed after it was written, or is missing; two helper objects share a key (a schema helpers bug); a lookup's rows would change (#121); a table is dropped and another created in one schema, or a column dropped and another added in one table (a rename: drop in one sync, add in the next); drizzle-kit fails, or tools-schema and drizzle-kit disagree about the change (drizzle-kit also runs when tools-schema finds no table change, and must then write nothing: it notices what `tables.json` does not record, such as an index's operator class or sort order); a table that `requiredTables` names is not exported. |
+| `schema sync` | Writes the next migration when the schema, its helper objects, or an existing lookup's rows changed, named after the change: drizzle-kit's statements, then the helper objects that were added, changed, or removed, then a created lookup's rows and an existing lookup's added, changed, and retired rows (ADR 0097). Updates `migrations/tables.json` and `erd.md`; prints the files it wrote. | A migration file is not recorded in `tables.json`, changed after it was written, or is missing; two helper objects share a key (a schema helpers bug); a lookup declares a retired key or value again, or two of its rows trade values in one sync (change them in two syncs); a table is dropped and another created in one schema, or a column dropped and another added in one table (a rename: drop in one sync, add in the next); drizzle-kit fails, or tools-schema and drizzle-kit disagree about the change (drizzle-kit also runs when tools-schema finds no table change, and must then write nothing: it notices what `tables.json` does not record, such as an index's operator class or sort order); a table that `requiredTables` names is not exported. |
 | `schema add-sql --name <words> --file <path>` | Writes the SQL in `<path>` (seed rows, backfills, grants on objects no schema defines) as the next numbered migration and records it in `tables.json`. | The name is not lowercase words joined by underscores (exit 2); a migration file problem as for sync; the domain has no migration yet; the SQL does not parse as PostgreSQL 17; a statement does what the generators do (below); the SQL fails when applied after every earlier migration. |
 
 `schema add-sql` refuses statements that create, alter, rename, or drop tables, columns, indexes, policies, or schemas;
@@ -45,10 +46,10 @@ commit what it writes; a pre-commit hook that runs it is planned (#108) and not 
 
 | Path (library root) | What |
 |---|---|
-| `src/schema/index.ts` | The schema entry: re-exports one file per table, a `pgSchema`, and `helperObjects(table)`, `domainHelperObjects(tables)`, `lookupSql(table)`, `lookupRows(table)`, and `requiredTables(table)` (the schema helpers provide all five). A required table must be exported whenever the table that names it is, e.g. a record table's change table (`export const expenseChanges = changesOf(expenses)`) |
+| `src/schema/index.ts` | The schema entry: re-exports one file per table, a `pgSchema`, and `helperObjects(table)`, `domainHelperObjects(tables)`, `lookupSql(table, diff?)` (the seed `INSERT`, or given a `LookupDiff` the upgrade), `lookupRows(table)`, and `requiredTables(table)` (the schema helpers provide all five). A required table must be exported whenever the table that names it is, e.g. a record table's change table (`export const expenseChanges = changesOf(expenses)`) |
 | `migrations/NNNN_<name>.sql` | Migrations from `schema sync` and `schema add-sql`, applied in order by `migrate()` |
 | `migrations/meta/` | drizzle-kit's journal and snapshots |
-| `migrations/tables.json` | tools-schema's record as of the last migration: each migration file and its sha256; the domain's helper objects; each table's columns and other parts as plain data, the migration that created it, its helper objects, and a lookup's rows. A helper object is recorded as its key and the sha256 of its SQL |
+| `migrations/tables.json` | tools-schema's record as of the last migration: each migration file and its sha256; the domain's helper objects; each table's columns and other parts as plain data, the migration that created it, its helper objects, a lookup's rows, and the rows its migrations retired (`retiredLookupRows`, left out when none). A helper object is recorded as its key and the sha256 of its SQL |
 | `tests/functional/migration-candidate.test.ts` | Applies `SCHEMA_CANDIDATE_MIGRATIONS` to a throwaway tenant for `schema add-sql`; skipped when the variable is not set |
 | `erd.md` | The generated Mermaid ERD |
 
@@ -78,10 +79,13 @@ indexes, so drizzle-kit writes it; `migrate()` installs the matcher's extension 
 | only indexes, table keys (primary, unique, foreign), checks, policies, or row-level security changed | `alter_fin_expenses_table` |
 | table removed | `drop_fin_budgets_table` |
 | only helper objects changed | `update_fin_expenses_table_helpers`; only the domain's own objects: `update_fin_schema_helpers` |
+| only existing lookups' rows changed | `update_fin_categories_table_lookup` (`lookupMigrationName`); over 80 characters → `update_fin_<n>_tables_lookup` |
 | several | joined with `_and_`; over 80 characters → `update_fin_<tables>_tables`, then `update_fin_<n>_tables` |
 
-A column added to a text dimension also gets its trigram index, so it reads as a column add and a table change:
-`add_topic_column_to_fxt_notes_table_and_alter_fxt_notes_table`.
+A text column added with `searchable: true` also gets its trigram index
+([ADR 0099](../../docs/adr/0099-opt-in-fuzzy-search-indexes.md)), so it reads as a column add and a table change:
+`add_topic_column_to_fxt_notes_table_and_alter_fxt_notes_table`; without the mark it is a column add only
+(`add_topic_column_to_fxt_notes_table`).
 
 ## Flows
 
@@ -146,7 +150,7 @@ flowchart TD
   rec["read migrations/tables.json<br/>(empty before the first migration)"]
   files{"Every .sql file recorded, unchanged,<br/>and every recorded file present?"}
   dup{"Every helper object key unique?"}
-  rows{"Every lookup's rows as recorded?"}
+  rows{"Each existing lookup's rows, compared by key:<br/>no retired key or value declared again,<br/>no two values traded?"}
   diff["compare current tables with tables.json"]
   rename{"A table dropped and one created in a schema,<br/>or a column dropped and one added in a table?"}
   helpers["compare helper objects with their fingerprints"]
@@ -154,14 +158,14 @@ flowchart TD
   plain["drizzle-kit generate (no name, no terminal)"]
   plainok{"drizzle-kit succeeded and wrote nothing?"}
   stray(["exit 1: a change tools-schema does not record<br/>restore migrations/ from git"])
-  hchanged{"Helper objects changed?"}
+  hchanged{"Helper objects or lookups' rows changed?"}
   name["name from the change<br/>e.g. add_note_column_to_fin_expenses_table"]
-  hname["name from the owners<br/>e.g. update_fin_expenses_table_helpers"]
+  hname["name from the owners, else the lookups<br/>e.g. update_fin_expenses_table_helpers,<br/>update_fin_categories_table_lookup"]
   dk["drizzle-kit generate --name (no terminal)"]
   custom["drizzle-kit generate --custom --name<br/>an empty file the journal numbers"]
   agree{"drizzle-kit succeeded and wrote<br/>exactly one new file with that name?"}
-  append["write the helper statements, then created lookups' rows<br/>after drizzle-kit's SQL"]
-  write["write migrations/tables.json<br/>files and sha256, tables, helper fingerprints"]
+  append["write the helper statements, then created lookups' rows,<br/>then existing lookups' retired, changed, and added rows<br/>after drizzle-kit's SQL"]
+  write["write migrations/tables.json<br/>files and sha256, tables, helper fingerprints,<br/>lookups' rows and retired rows"]
   erd["write erd.md from the tables"]
   fail(["exit 1: says why<br/>nothing written"])
   done(["exit 0, print the files written<br/>(none when nothing changed)"])
@@ -215,3 +219,43 @@ flowchart TD
   applied -- no --> refuse
   applied -- yes --> dk --> write --> done
 ```
+
+## Competencies
+
+- Implemented:
+  - Schema as code with generated, fingerprinted migrations: migrations named after the change, helper objects
+    keyed and fingerprinted, every migration file recorded, and `schema add-sql` checked by PostgreSQL's own parser
+    ([ADR 0046](../../docs/adr/0046-schema-sync-names-migrations.md),
+    [ADR 0055](../../docs/adr/0055-helper-objects-keyed-and-fingerprinted.md)). Diagrams: the four under "Flows"
+    above. Row: "Schema as code, generated and fingerprinted migrations" in
+    [4. Data](../../docs/competencies.md#4-data) (Built).
+  - Upgrade migrations after go-live: changed helper objects replaced by fingerprint, and an existing lookup's added,
+    changed and retired rows compared by key and written as audited statements, with retired rows recorded
+    ([ADR 0097](../../docs/adr/0097-lookup-value-upgrade-migrations.md), #120, Unit 7 of Batch E, #198). Diagram:
+    the `schema sync` decision flow under "Flows" above. Row: "Upgrade migrations after go-live (helper function
+    replacement and lookup value diffs)" in [4. Data](../../docs/competencies.md#4-data) (Built).
+- Planned:
+  - A pre-commit hook that runs `schema-sync`: Later, #108. Diagram: the first flow under "Flows" above (by hand
+    today). Row: "Schema as code, generated and fingerprinted migrations" in
+    [4. Data](../../docs/competencies.md#4-data) (Built).
+  - Backfills on user-data tables, an audited path under forced row-level security: Backlog, #372, designed when the
+    first one is needed. Row: "Upgrade migrations after go-live (helper function replacement and lookup value diffs)"
+    in [4. Data](../../docs/competencies.md#4-data) (Built; the deferral is in its evidence).
+
+## Terms
+
+- **Migration, lookup, soft delete, change table, ERD (entity-relationship diagram), Mermaid:** see the
+  [glossary](../../docs/glossary.md).
+- **Lookup value diff (`LookupDiff`), retired lookup row:** see the [glossary](../../docs/glossary.md); what changed in
+  a lookup's declared rows since its last migration, and a row a migration retired by a soft delete.
+- **Helper objects, fingerprint:** what the schema builder cannot express (functions, triggers, `FORCE` row-level
+  security, grants, schema usage), each keyed by its PostgreSQL identity, and the sha256 of its SQL that a later sync
+  compares.
+- **drizzle-kit, journal, snapshot, custom migration:** the Drizzle tool that writes table changes as SQL; its
+  `meta/_journal.json`, which numbers the migrations, and `meta/` snapshots of the tables; and the empty file
+  `drizzle-kit generate --custom` adds for SQL it does not write itself.
+- **`libpg-query`:** a library that parses SQL with PostgreSQL's own parser.
+- **Go-live:** the point after which a tenant's migrations are never regenerated, only added to.
+- **Backfill:** a migration that updates existing rows after a schema change. **Forced row-level security:** row-level
+  security that applies to a table's owner too.
+- **Pre-commit hook:** a script git runs before each commit, which can refuse it.

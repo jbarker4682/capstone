@@ -17,15 +17,18 @@ import {
   DEMO_RESET_DELIVERY,
   HOST_PAGE_PATH,
   LWA_LAYER_ARN,
-  MIGRATE_SECRETS,
+  MIGRATE_ADMIN_SECRETS,
+  MIGRATE_ROUTINE_SECRETS,
   PARAMETER_SOURCE_KEY,
   SECRET_SOURCE_KEY,
   SIGN_IN_RETURN_URL,
 } from '../demo-stack.ts';
 import {
   ACCOUNT,
+  ADMIN_MIGRATE_FUNCTION_NAME,
   ADMIN_PASSWORD_SECRET_NAME,
   ANTHROPIC_API_KEY_SECRET_NAME,
+  BACKUP_VAULT_NAME,
   BEDROCK_FOUNDATION_MODEL_ID,
   BEDROCK_MODEL_ID,
   BEDROCK_PROFILE_REGIONS,
@@ -176,7 +179,14 @@ const resourcesFor = (name: string, action: string, from: Template = template): 
     .filter((statement) => statement.actions.includes(action))
     .flatMap((statement) => statement.resources);
 
-const FUNCTIONS = [MIGRATE_FUNCTION_NAME, CHAT_FUNCTION_NAME, DATA_MCP_FUNCTION_NAME, PRE_TOKEN_FUNCTION_NAME, COGNITO_PROBE_FUNCTION_NAME];
+const FUNCTIONS = [
+  MIGRATE_FUNCTION_NAME,
+  ADMIN_MIGRATE_FUNCTION_NAME,
+  CHAT_FUNCTION_NAME,
+  DATA_MCP_FUNCTION_NAME,
+  PRE_TOKEN_FUNCTION_NAME,
+  COGNITO_PROBE_FUNCTION_NAME,
+];
 // The probe is a diagnostic the owner runs by hand; its errors are its answer, not an incident
 const ALARMED_FUNCTIONS = FUNCTIONS.filter((name) => name !== COGNITO_PROBE_FUNCTION_NAME);
 
@@ -219,7 +229,8 @@ describe('network', () => {
     },
   );
 
-  it('lets the three Lambdas into PostgreSQL and the two services into the endpoints, and nothing else in', () => {
+  // The two migration functions share one group (ADR 0098), so three groups reach PostgreSQL
+  it('lets the three Lambda groups into PostgreSQL and the two services into the endpoints, and nothing else in', () => {
     const rules = Object.values(template.findResources('AWS::EC2::SecurityGroupIngress')).map((rule) => rule['Properties']);
     expect(rules.filter((rule) => rule?.FromPort === 5432 && rule?.ToPort === 5432 && rule?.IpProtocol === 'tcp')).toHaveLength(3);
     expect(rules.filter((rule) => rule?.FromPort === 443 && rule?.ToPort === 443 && rule?.IpProtocol === 'tcp')).toHaveLength(2);
@@ -267,12 +278,44 @@ describe('database', () => {
       },
     });
   });
+
+  // ADR 0098: every DROP DATABASE reaches the exported log; the role class, where password statements fall, never does
+  it("audits DDL with pgAudit's ddl class only, keeps RDS's own preload list, and exports the PostgreSQL log", () => {
+    const [group] = Object.values(template.findResources('AWS::RDS::DBParameterGroup'));
+    const parameters: unknown = group?.['Properties']?.Parameters;
+    expect(parameters).toMatchObject({ shared_preload_libraries: 'pg_stat_statements,pg_tle,pgaudit', 'pgaudit.log': 'ddl' });
+    template.hasResourceProperties('AWS::RDS::DBInstance', { EnableCloudwatchLogsExports: ['postgresql'] });
+  });
 });
 
-describe('migration function', () => {
-  it('runs the Lambda entry on Node.js 22 arm64 inside the VPC with IPv6 and active tracing', () => {
-    expect(functionNamed(MIGRATE_FUNCTION_NAME)).toMatchObject({
-      Handler: 'lambda-handler.handler',
+// ADR 0098 (#367 D3a): daily backups in a Compliance-mode locked vault, which no one, the root user included, can
+// delete or shorten once the lock's grace ends
+describe('database backups', () => {
+  it('keeps a retained vault, locked in compliance mode for 7 to 14 days after a 3-day grace', () => {
+    template.hasResource('AWS::Backup::BackupVault', {
+      DeletionPolicy: 'Retain',
+      Properties: { BackupVaultName: BACKUP_VAULT_NAME, LockConfiguration: { MinRetentionDays: 7, MaxRetentionDays: 14, ChangeableForDays: 3 } },
+    });
+  });
+
+  it("backs the database up daily into that vault, each backup kept the lock's least, 7 days", () => {
+    const vault = onlyResource('AWS::Backup::BackupVault').id;
+    expect(onlyResource('AWS::Backup::BackupPlan').properties['BackupPlan']).toMatchObject({
+      BackupPlanRule: [{ ScheduleExpression: 'cron(0 5 * * ? *)', Lifecycle: { DeleteAfterDays: 7 }, TargetBackupVault: { 'Fn::GetAtt': [vault, 'BackupVaultName'] } }],
+    });
+    const selection = JSON.stringify(onlyResource('AWS::Backup::BackupSelection').properties['BackupSelection']);
+    expect(selection).toContain(JSON.stringify({ Ref: onlyResource('AWS::RDS::DBInstance').id }));
+  });
+});
+
+// ADR 0098: one build, two functions. The routine one holds no admin URL or password; the admin one is the owner's
+describe('migration functions', () => {
+  it.each([
+    [MIGRATE_FUNCTION_NAME, 'lambda-handler.routineHandler'],
+    [ADMIN_MIGRATE_FUNCTION_NAME, 'lambda-handler.adminHandler'],
+  ])('%s runs its Lambda entry on Node.js 22 arm64 inside the VPC with IPv6 and active tracing', (name, handler) => {
+    expect(functionNamed(name)).toMatchObject({
+      Handler: handler,
       Runtime: 'nodejs22.x',
       Architectures: ['arm64'],
       Timeout: 120,
@@ -282,10 +325,23 @@ describe('migration function', () => {
     });
   });
 
-  it("has the job's settings and no traces endpoint (Phase 4 plan P4, P5)", () => {
+  // One security group and the same subnets, so the admin function uses the network interface the nightly reset keeps
+  it('runs both in the same security group and subnets', () => {
+    expect(functionNamed(ADMIN_MIGRATE_FUNCTION_NAME)['VpcConfig']).toEqual(functionNamed(MIGRATE_FUNCTION_NAME)['VpcConfig']);
+  });
+
+  it('gives the routine function only the base URL, with no login, and no traces endpoint (Phase 4 plan P4, P5)', () => {
     const environment = environmentOf(MIGRATE_FUNCTION_NAME);
-    expect(environment).toMatchObject({ LOG_LEVEL: 'info', SECRET_SOURCE: SECRET_SOURCE_KEY, ...MIGRATE_SECRETS });
-    expect(Object.keys(environment).sort()).toEqual(['ADMIN_DATABASE_URL', 'LOG_LEVEL', 'SECRET_SOURCE', ...Object.keys(MIGRATE_SECRETS)].sort());
+    expect(environment).toMatchObject({ LOG_LEVEL: 'info', SECRET_SOURCE: SECRET_SOURCE_KEY, ...MIGRATE_ROUTINE_SECRETS });
+    expect(Object.keys(environment).sort()).toEqual(['DATABASE_URL', 'LOG_LEVEL', 'SECRET_SOURCE', ...Object.keys(MIGRATE_ROUTINE_SECRETS)].sort());
+    const url = strings(environment['DATABASE_URL']).join('');
+    expect(url).toMatch(new RegExp(`^postgres://[^@]*:5432/${DEMO_TENANT}\\?sslmode=verify-full&sslrootcert=/var/runtime/ca-cert\\.pem$`));
+  });
+
+  it('gives the admin function the admin URL and every password setting, and no traces endpoint', () => {
+    const environment = environmentOf(ADMIN_MIGRATE_FUNCTION_NAME);
+    expect(environment).toMatchObject({ LOG_LEVEL: 'info', SECRET_SOURCE: SECRET_SOURCE_KEY, ...MIGRATE_ADMIN_SECRETS });
+    expect(Object.keys(environment).sort()).toEqual(['ADMIN_DATABASE_URL', 'LOG_LEVEL', 'SECRET_SOURCE', ...Object.keys(MIGRATE_ADMIN_SECRETS)].sort());
     const url = strings(environment['ADMIN_DATABASE_URL']).join('');
     expect(url).toMatch(/^postgres:\/\/postgres@.*:5432\/postgres\?sslmode=verify-full&sslrootcert=\/var\/runtime\/ca-cert\.pem$/);
   });
@@ -360,7 +416,12 @@ describe('secrets', () => {
       .sort();
 
   it('declares exactly the secrets the functions name, each kept when the stack goes', () => {
-    const named = new Set([...Object.values(MIGRATE_SECRETS), ...Object.values(CHAT_SECRETS), ...Object.values(DATA_MCP_SECRETS)]);
+    const named = new Set([
+      ...Object.values(MIGRATE_ROUTINE_SECRETS),
+      ...Object.values(MIGRATE_ADMIN_SECRETS),
+      ...Object.values(CHAT_SECRETS),
+      ...Object.values(DATA_MCP_SECRETS),
+    ]);
     expect(declared().map(([, resource]) => String(resource['Properties']?.Name)).sort()).toEqual([...named].sort());
     for (const [, resource] of declared()) expect(resource['DeletionPolicy']).toBe('Retain');
   });
@@ -375,12 +436,19 @@ describe('secrets', () => {
   });
 
   it.each([
-    [MIGRATE_FUNCTION_NAME, MIGRATE_SECRETS],
+    [MIGRATE_FUNCTION_NAME, MIGRATE_ROUTINE_SECRETS],
+    [ADMIN_MIGRATE_FUNCTION_NAME, MIGRATE_ADMIN_SECRETS],
     [CHAT_FUNCTION_NAME, CHAT_SECRETS],
     [DATA_MCP_FUNCTION_NAME, DATA_MCP_SECRETS],
   ])('%s reads exactly its own secrets, by name, through the Secrets Manager source', (name, settings) => {
     expect(granted(name, 'secretsmanager:GetSecretValue')).toEqual(idsOf(settings));
     expect(environmentOf(name)).toMatchObject({ SECRET_SOURCE: SECRET_SOURCE_KEY, ...settings });
+  });
+
+  // The boundary ADR 0098 draws: the function the nightly reset and the deploy call can never read the admin password
+  it('lets only the admin function read the admin password', () => {
+    const readers = FUNCTIONS.filter((name) => granted(name, 'secretsmanager:GetSecretValue').includes(secretId(ADMIN_PASSWORD_SECRET_NAME)));
+    expect(readers).toEqual([ADMIN_MIGRATE_FUNCTION_NAME]);
   });
 
   // A dynamic reference CloudFormation resolves at deploy, so the password is never in the template; the whole
@@ -861,6 +929,7 @@ describe('outputs', () => {
   it('outputs what the deploy and smoke steps, the host and the owner read', () => {
     expect(Object.keys(template.findOutputs('*')).sort()).toEqual(
       [
+        'BackupVaultName',
         'CdnBucketName',
         'ChatFunctionName',
         'CloudFrontUrl',
@@ -868,6 +937,7 @@ describe('outputs', () => {
         'CognitoUserPoolDomain',
         'CognitoUserPoolId',
         'DataMcpFunctionName',
+        'DbAdminFunctionName',
         'DistributionId',
         'HostAuth',
         'MigrateFunctionName',

@@ -93,8 +93,11 @@ Rules the schemas enforce:
   exactly as stored.
 - A row handle (`rowRef`) is the base64url of the row's primary key. It is not signed; row-level security guards
   access.
-- A `range` filter needs `from`, `to`, or both. Which operators a column allows comes from its metadata and is
-  checked by the domain library, not here.
+- A `range` filter needs `from`, `to`, or both, and includes each bound unless `fromExclusive` or `toExclusive` is
+  `true`; each flag needs its bound (#123). Which operators a column allows comes from its metadata and is checked by
+  the domain library, not here.
+- `datePart` is `week` (the ISO week, Monday to Sunday), `month` or `year`; a date column's metadata lists them all
+  as its `group`.
 - Ids are checked by shape: `userId` is a uuid, `traceId` is 32 lowercase hex characters, `spanId` is 16 or null,
   and an audit event's `schema` is 3 or 4 lowercase letters.
 - A column's options fit its type: constraints (`constraintsFitType`), and summary options (a sum, an average or a
@@ -171,7 +174,12 @@ overview in that file; decisions: ADR 0042, 0048 and 0069 above.
   - Tests on generated data, and the contract gaps they found tightened in the contracts: Built (#222). No diagram of
     its own. Row: "Generated test data from a contract's own schema" in
     [10. Testing](../../../../docs/competencies.md#10-testing).
+  - Grouping by ISO week and exclusive range bounds: `datePart`'s `week`, and `range`'s `fromExclusive` and
+    `toExclusive` (#123, Unit 8 of Batch E, #198). Diagram: `metadata.ts` and `query.ts` above. Row: "Metadata-driven
+    reads and summaries (any column)" in [4. Data](../../../../docs/competencies.md#4-data).
 - Planned:
+  - Custom date buckets (a span such as 10 days, or ranges a user names): Later, #373. Row: "Metadata-driven reads and
+    summaries (any column)" in [4. Data](../../../../docs/competencies.md#4-data) (its evidence names the deferral).
   - Locales and formatjs's `formatMessage` over these descriptors: Later, #239. Diagram: `message-descriptor.ts`
     above. Row: "Internationalization" in [2. Frontend](../../../../docs/competencies.md#2-frontend).
 
@@ -184,6 +192,8 @@ overview in that file; decisions: ADR 0042, 0048 and 0069 above.
 - **Action metadata, action rule, published action, message descriptor, shape-only reply, generated fixture:** see
   [docs/glossary.md](../../../../docs/glossary.md).
 - **Row handle (`rowRef`):** a row's primary key as base64url text, which a client sends back to name that row.
+- **ISO week, exclusive bound:** see the [glossary](../../../../docs/glossary.md); a Monday-to-Sunday week written
+  `2026-W41`, and a range end the range leaves out.
 - **Change history, audit export, RLS, tool call:** see the glossary ("Change table, change event", "RLS").
 - **Decimal string:** a number written as text (`"12.50"`), so no digit is lost to a JavaScript number.
 - **IANA time zone:** a named zone such as `America/New_York`; "today" for a rule is the date there.

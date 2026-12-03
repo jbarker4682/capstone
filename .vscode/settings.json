@@ -1,4 +1,8 @@
 {
   "editor.tabSize": 2,
-  "editor.detectIndentation": false
+  "editor.detectIndentation": false,
+  "sonarlint.connectedMode.project": {
+    "connectionId": "capstone-consulting",
+    "projectKey": "jbarker4682_capstone"
+  }
 }

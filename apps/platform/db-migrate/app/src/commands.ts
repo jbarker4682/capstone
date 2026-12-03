@@ -49,20 +49,20 @@ export async function readAppVersion(folder: string): Promise<string> {
 }
 
 /**
- * The admin URL with the tenant's database and its login for `base`, no password; query parameters such as `sslmode`
- * and `sslrootcert` are kept (spec 013 phase 2 plan P4).
+ * `baseUrl` (the admin's, or the routine commands' with no login, ADR 0098) with the tenant's database and its login
+ * for `base`, no password; query parameters such as `sslmode` and `sslrootcert` are kept (spec 013 phase 2 plan P4).
  */
-export function loginUrl(adminUrl: string, tenant: string, base: string): string {
-  const url = new URL(adminUrl);
+export function loginUrl(baseUrl: string, tenant: string, base: string): string {
+  const url = new URL(baseUrl);
   url.username = loginName(tenant, base);
   url.password = '';
   url.pathname = `/${tenant}`;
   return url.href;
 }
 
-/** The admin URL with the tenant's database and its migrator login, no password (contracts/cli.md `install`). */
-export function migratorUrl(adminUrl: string, tenant: string): string {
-  return loginUrl(adminUrl, tenant, DB_MIGRATOR_BASE);
+/** `baseUrl` with the tenant's database and its migrator login, no password (ADR 0098). */
+export function migratorUrl(baseUrl: string, tenant: string): string {
+  return loginUrl(baseUrl, tenant, DB_MIGRATOR_BASE);
 }
 
 export interface BootstrapInput {
@@ -87,25 +87,10 @@ export async function runBootstrap({ adminUrl, tenant, secrets }: BootstrapInput
   return created ? 'created' : 'exists';
 }
 
-/**
- * The demo's go-live, a UTC date (docs/glossary.md "Go-live"): from this day `recreate` is refused, since a live
- * tenant's data is never destroyed, and a schema change is a new migration (tools-schema README). If go-live moves,
- * this constant moves with it (#254).
- */
-export const GO_LIVE_DATE = '2026-12-01';
-
-export const GO_LIVE_REFUSAL = `recreate is refused from go-live (${GO_LIVE_DATE}): a live tenant's data is never destroyed; change the schema with a new migration`;
-
-/** Whether `now`'s UTC date is before go-live. */
-export function beforeGoLive(now: Date): boolean {
-  return now.toISOString().slice(0, 10) < GO_LIVE_DATE;
-}
-
 export interface DropInput {
   adminUrl: string;
   tenant: string;
   secrets: JobSecrets;
-  now: Date;
 }
 
 export interface Dropped {
@@ -115,9 +100,11 @@ export interface Dropped {
   logins: string[];
 }
 
-/** `recreate`'s first step: refused from go-live; else drops the tenant's database and its logins as the admin. */
-export async function runDrop({ adminUrl, tenant, secrets, now }: DropInput): Promise<Dropped> {
-  if (!beforeGoLive(now)) throw new Error(GO_LIVE_REFUSAL);
+/**
+ * `recreate`'s first step: drops the tenant's database and its logins as the admin. `dropTenant` refuses a tenant
+ * marked live (its go-live record, ADR 0095), so a live tenant's data is never destroyed.
+ */
+export async function runDrop({ adminUrl, tenant, secrets }: DropInput): Promise<Dropped> {
   return dropTenant({ url: adminUrl, password: await secrets.admin() }, tenant);
 }
 

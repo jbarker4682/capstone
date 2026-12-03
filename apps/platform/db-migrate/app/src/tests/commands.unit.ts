@@ -4,16 +4,12 @@ import { join } from 'node:path';
 import { FIN_WRITER } from 'platform-shared-fin-data';
 import { baseOfGroup, DB_MIGRATOR_BASE, loginName } from 'platform-shared-postgres';
 import {
-  beforeGoLive,
   DOMAINS,
   droppedMessage,
-  GO_LIVE_DATE,
-  GO_LIVE_REFUSAL,
   loginUrl,
   migratorUrl,
   readAppVersion,
   REGISTERED_DOMAINS,
-  runDrop,
   TENANT_LOGINS,
   TENANT_ORCHESTRATIONS,
 } from '../commands.ts';
@@ -52,24 +48,6 @@ describe('DOMAINS and TENANT_LOGINS', () => {
         ...TENANT_ORCHESTRATIONS.map(({ base }) => base),
       ]),
     );
-  });
-});
-
-describe('go-live', () => {
-  const DAY_MS = 86_400_000;
-  const goLive = new Date(`${GO_LIVE_DATE}T00:00:00Z`);
-
-  it('is before go-live up to the last millisecond of the day before, and not from go-live on', () => {
-    expect(beforeGoLive(new Date(goLive.getTime() - DAY_MS))).toBe(true);
-    expect(beforeGoLive(new Date(goLive.getTime() - 1))).toBe(true);
-    expect(beforeGoLive(goLive)).toBe(false);
-    expect(beforeGoLive(new Date(goLive.getTime() + DAY_MS))).toBe(false);
-  });
-
-  it('refuses the drop from go-live, before it reads a password or reaches a database', async () => {
-    const unread = () => Promise.reject(new Error('a password was read'));
-    const input = { adminUrl: 'postgres://postgres@db.example:5432/postgres', tenant: 'demo', secrets: { admin: unread, login: unread } };
-    await expect(runDrop({ ...input, now: goLive })).rejects.toThrow(GO_LIVE_REFUSAL);
   });
 });
 

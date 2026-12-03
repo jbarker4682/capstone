@@ -1,6 +1,7 @@
 # 0089. Secrets off the file system: one secret source, Bitwarden locally, AWS Secrets Manager on AWS
 
-- Status: Accepted
+- Status: Accepted; amended by [0098](0098-protect-live-tenant-databases.md) (the migration job's secrets are split
+  between a routine function, two secrets, and a break-glass admin function, all seven)
 - Date: 2026-11-23
 - Source: issue #272; the owner's rule of 2026-11-23 ("We should not have any secrets in any source code. We need to
   start putting all secrets in BitWarden or some other location not on the file-system"; "use Bitwarden for secrets /
@@ -99,6 +100,10 @@ from reading its own environment, so whatever token agents hold must reach only 
   - `seed-local-secrets` passes each generated value on `bws secret create`'s command line, visible to the same
     user's `ps` for that one call;
   - a dependency inside a process can read the secrets that process holds; #300 limits what else it can reach.
+- 2026-12-02, #367: amended by [0098](0098-protect-live-tenant-databases.md). The migration job's secrets are split by
+  function: the routine function, which the nightly reset and the deploy call, reads only the migrator's and the fin
+  writer's passwords (`MIGRATE_ROUTINE_SECRETS`); the break-glass admin function reads the admin's and every login's
+  (`MIGRATE_ADMIN_SECRETS`). The secrets and their count are unchanged.
 
 ## Alternatives considered
 

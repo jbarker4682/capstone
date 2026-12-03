@@ -1,6 +1,6 @@
 {
-  "id": "e8e3911b-ebdd-4be1-942c-ff0d4c2af21b",
-  "prevId": "717d4261-4a5d-46c8-84b9-bf90e4589cfd",
+  "id": "2f248f0a-8896-4026-a312-090c0905d59f",
+  "prevId": "62fba755-242e-4ea9-9f83-0c30bdbd76a9",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -406,38 +406,6 @@
           "isUnique": false,
           "concurrently": false,
           "method": "btree",
-          "with": {}
-        },
-        "notes_body_trgm": {
-          "name": "notes_body_trgm",
-          "columns": [
-            {
-              "expression": "body",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last",
-              "opclass": "sys.gin_trgm_ops"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "gin",
-          "with": {}
-        },
-        "notes_topic_trgm": {
-          "name": "notes_topic_trgm",
-          "columns": [
-            {
-              "expression": "topic",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last",
-              "opclass": "sys.gin_trgm_ops"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "gin",
           "with": {}
         }
       },

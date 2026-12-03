@@ -41,7 +41,7 @@ flowchart LR
 | `e2e-fixtures` | builds every `fixtures/<folder>` that holds a `package.json`, with `build web` |
 | `e2e-deploy [--config <file>]` | publishes into the project's empty test CDN and releases its registry; default config `e2e.deploy.json` |
 | `e2e-lhci [--config <file>] [--url <path>]... [--port <n>] [--route <prefix>=<url>]... [--service <command> --service-ready <url>]` | fills the test CDN like `e2e-deploy`, serves it, and runs Lighthouse CI against it |
-| `with-postgres [--url-env <NAME>] [--admin-password-env <NAME>] [--secret-env <NAME>]... [--setup <command>]... [--seed <file.sql>] -- <command...>` | runs a command against a throwaway PostgreSQL, after setup steps, with the admin password and generated secrets in environment variables when asked |
+| `with-postgres [--url-env <NAME>] [--base-url-env <NAME>] [--admin-password-env <NAME>] [--secret-env <NAME>]... [--setup <command>]... [--seed <file.sql>] -- <command...>` | runs a command against a throwaway PostgreSQL, after setup steps, with the admin password and generated secrets in environment variables when asked |
 | `fake-ollama --replies <file.json> [--port <n>]` | answers Ollama chat requests from a file |
 | `serve-static <dir> <port>` | a minimal static file server for this tool's own fixture app |
 
@@ -109,6 +109,9 @@ export default createE2EConfig({
 5. Runs the command after `--`, without a shell, with inherited stdio.
 
 - `--setup` and the command get the container's admin URL in `--url-env` (default `DATABASE_URL`).
+- `--base-url-env <NAME>` also puts the container's URL with no username and no password in `<NAME>`, for commands
+  that put their own login in it: the migration job's routine commands, such as `seed`, read it as `DATABASE_URL`
+  ([ADR 0098](../../../docs/adr/0098-protect-live-tenant-databases.md)).
 - `--admin-password-env <NAME>` leaves the password out of the URL and puts the container's admin password in
   `<NAME>`, as the apps' URLs never hold one ([ADR 0089](../../../docs/adr/0089-secrets-off-the-file-system.md)).
 - `--secret-env <NAME>`, repeatable, gives `<NAME>` a new random secret, 32 random bytes in base64url, before the
@@ -117,8 +120,8 @@ export default createE2EConfig({
   default secret names, so no setting names them.
 - When either is given, the setup steps and the command also get `SECRET_SOURCE=env`. The exported
   `childEnv(args, url, password)` builds these variables.
-- Every name must match `^[A-Z][A-Z0-9_]*$`, and a name given twice (across `--url-env`, `--admin-password-env` and
-  `--secret-env`) is a usage error.
+- Every name must match `^[A-Z][A-Z0-9_]*$`, and a name given twice (across `--url-env`, `--base-url-env`,
+  `--admin-password-env` and `--secret-env`) is a usage error.
 - `SIGINT` and `SIGTERM` are passed to the running child. The exit code is the command's (130 or 143 when a signal
   ended it). The container is stopped on every exit path.
 - If Docker can't be reached: `Docker is not running or not reachable: start Docker Desktop and run the tests again.`
@@ -129,11 +132,12 @@ export default createE2EConfig({
 ```
 
 The `...` stands for one `--secret-env` per other `LOCAL_*_PASSWORD` the job's secret-name settings default to. The
-service suites also generate the signing key, install a tenant with the migration job's two steps, then run Playwright
-(`apps/platform/data-mcp/e2e/package.json`, `<job>` standing for `../../../../dist/apps/platform/db-migrate/app/main.js`):
+service suites also generate the signing key, install a tenant with the migration job's two steps (`install` reads the
+admin URL, `seed` the URL with no login), then run Playwright (`apps/platform/data-mcp/e2e/package.json`, `<job>`
+standing for `../../../../dist/apps/platform/db-migrate/app/main.js`):
 
 ```jsonc
-"e2e": "with-postgres --url-env ADMIN_DATABASE_URL --admin-password-env POSTGRES_ADMIN_PASSWORD --secret-env LOCAL_DB_MIGRATOR_PASSWORD ... --secret-env LOCAL_CHAT_FIN_ORCHESTRATOR_PASSWORD --secret-env INTERNAL_CONTEXT_SECRET_CURRENT --setup 'env TENANT=e2e node <job> install' --setup 'env TENANT=e2e node <job> seed' -- playwright test"
+"e2e": "with-postgres --url-env ADMIN_DATABASE_URL --base-url-env DATABASE_URL --admin-password-env POSTGRES_ADMIN_PASSWORD --secret-env LOCAL_DB_MIGRATOR_PASSWORD ... --secret-env LOCAL_CHAT_FIN_ORCHESTRATOR_PASSWORD --secret-env INTERNAL_CONTEXT_SECRET_CURRENT --setup 'env TENANT=e2e node <job> install' --setup 'env TENANT=e2e node <job> seed' -- playwright test"
 ```
 
 ### `fake-ollama`
@@ -211,8 +215,8 @@ The exit code is LHCI's. `host-e2e:lhci` runs it on `/capstone` and `/capstone/c
 |---|---|
 | `CI` | when set: one retry, and JUnit and HTML reports beside the list output |
 
-`with-postgres` reads no variables; it sets `--url-env`, `--admin-password-env`, each `--secret-env` and
-`SECRET_SOURCE` for its children.
+`with-postgres` reads no variables; it sets `--url-env`, `--base-url-env`, `--admin-password-env`, each
+`--secret-env` and `SECRET_SOURCE` for its children.
 
 ## How to run and test
 

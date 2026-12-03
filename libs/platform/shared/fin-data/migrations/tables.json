@@ -2,19 +2,7 @@
   "migrations": [
     {
       "file": "0000_create_fin_categories_and_expenses_tables.sql",
-      "sha256": "2324aece25e749fc2680ef14e57f4171114669c7e1ee5fbc8537298e7cb607f8"
-    },
-    {
-      "file": "0001_update_fin_categories_and_expenses_tables_helpers.sql",
-      "sha256": "f45dc4a5b3d51f5f4851a914867fb0a40e53dd71aaa5d60dc3c8dd9ab2184b49"
-    },
-    {
-      "file": "0002_update_fin_expenses_table_helpers.sql",
-      "sha256": "fd43e2119a2eccd55b8eda450c369909a2bbec55a5392635de1076ca77be35a3"
-    },
-    {
-      "file": "0003_update_iam_schema_helpers.sql",
-      "sha256": "5e86d764ac6b1d353a91b7253ce140c5507ed3b992381d948a6113b7f731b505"
+      "sha256": "6d96a655a4b553f0ad29cf0393c842bc3888de07084831e3558a93492134e62a"
     }
   ],
   "helpers": [

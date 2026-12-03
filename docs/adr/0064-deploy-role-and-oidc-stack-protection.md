@@ -1,7 +1,10 @@
 # 0064. The GitHub deploy role, the OIDC stack's protection, and owner-only secret and data writes
 
 - Status: Accepted; item 5 amended by [0089](0089-secrets-off-the-file-system.md) (the demo stack creates the
-  secrets in AWS Secrets Manager; the owner only pastes the Claude key; no `init-secrets`)
+  secrets in AWS Secrets Manager; the owner only pastes the Claude key; no `init-secrets`); item 6 amended by
+  [0095](0095-per-tenant-go-live-flag.md) (a per-tenant go-live record, not a date, makes `recreate` refuse a live
+  tenant) and by [0098](0098-protect-live-tenant-databases.md) (the deploy runs `migrate` and `seed` on a routine
+  function with no admin secret; the admin commands run only on the owner's break-glass function)
 - Date: 2026-11-11
 - Source: spec 013 (FR-013, `contracts/aws-infra-and-cli.md` 1.1, research R5); contentions `C5`, `C7`, `D3`, `D6`
   in [round-1-revision-contentions-gemini.md](../../specs/013-ci-deploy/reviews/round-1-revision-contentions-gemini.md);
@@ -18,7 +21,7 @@
 - **Bootstrap template version:** the version of the `CDKToolkit` stack `cdk bootstrap` installed, which fixes what the
   bootstrap roles may do; this account runs version 33 (bootstrapped 2026-11-13).
 - **`josh-admin`:** the owner's own AWS user, for local human use only; CI never uses it.
-- **Go-live, CONNECT grant, migration job:** see the [glossary](../glossary.md).
+- **Go-live, go-live record, CONNECT grant, migration job:** see the [glossary](../glossary.md).
 
 ## Context
 
@@ -68,7 +71,13 @@ CI must not be able to read or write the database passwords.
 - 2026-11-19, #254: a reset of the demo database's structure (its logins and migrations, not only its rows) is the
   owner's `invoke-migrate --command recreate --tenant demo`. It drops the tenant's database and every login granted
   CONNECT on it, then installs it again. The migration job refuses it from go-live (`GO_LIVE_DATE`, 2026-12-01), and
-  `deploy-workflow.unit.ts` checks that `deploy.yml` calls `invoke-migrate` only to install and seed.
+  `deploy-workflow.unit.ts` checks that `deploy.yml` calls `invoke-migrate` only to install and seed. Amended by
+  [0095](0095-per-tenant-go-live-flag.md): the date check is gone; `dropTenant` refuses a tenant that has a go-live
+  record, which only the owner's `invoke-migrate --command go-live` writes.
+- 2026-12-02, #367: amended by [0098](0098-protect-live-tenant-databases.md). `deploy.yml` calls `invoke-migrate` only
+  to migrate and seed, never with `--admin`, on `capstone-demo-db-migrate`, which holds no admin secret and refuses the
+  admin commands; the deploy role still may invoke only that function. `bootstrap`, `install`, `recreate` and
+  `drop-undeclared-groups` run only on `capstone-demo-db-admin`, through the owner's `invoke-migrate --admin`.
 - Re-bootstrapping with a newer CDK changes the bootstrap roles; the version and the deploy role's actions are
   checked again then.
 

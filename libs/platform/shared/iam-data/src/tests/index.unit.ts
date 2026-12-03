@@ -72,5 +72,7 @@ describe('platform-shared-iam-data', () => {
       const columns = Object.values(table === undefined ? {} : getTableColumns(table));
       for (const name of entry.columns) expect(columns.find((column) => column.name === name)?.getSQLType()).toBe('text');
     }
+    // The owner's D3 (ADR 0099): of iam's columns only the name a reference to a user shows is searchable
+    expect(iamDomain.matchedColumns.filter((entry) => entry.columns.length > 0)).toEqual([{ table: 'iam.user_profiles', columns: ['display_name'] }]);
   });
 });

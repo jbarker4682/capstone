@@ -3,11 +3,13 @@ import { pathToFileURL } from 'node:url';
 import { is } from 'drizzle-orm';
 import { getTableConfig, PgTable } from 'drizzle-orm/pg-core';
 import { narrowObjects, type HelperObject } from './helper-objects.ts';
+import type { LookupDiff } from './lookup-changes.ts';
 
 /** Every domain library keeps its schema here, one file per table re-exported by this entry (contracts/schema-dsl.md). */
 export const SCHEMA_ENTRY = 'src/schema/index.ts';
 
-export type HelperSql = (table: PgTable) => string;
+/** A lookup's rows as SQL: its seed `INSERT`, or, given the diff since its last migration, the upgrade (#120). */
+export type LookupSql = (table: PgTable, diff?: LookupDiff) => string;
 
 /** One declared row of a lookup table (contracts/schema-dsl.md "Lookups"). */
 export type LookupRow = { readonly key: string; readonly value: string };
@@ -19,8 +21,8 @@ export type LoadedSchema = {
   readonly helperObjects: (table: PgTable) => readonly HelperObject[];
   /** The objects of the whole domain, such as schema usage; none without a `domainHelperObjects` export. */
   readonly domainHelperObjects: (tables: readonly PgTable[]) => readonly HelperObject[];
-  /** A lookup's declared rows as SQL; empty for other tables or when the module exports no `lookupSql`. */
-  readonly lookupSql: HelperSql;
+  /** A lookup's rows as SQL; empty for other tables or when the module exports no `lookupSql`. */
+  readonly lookupSql: LookupSql;
   /** A lookup's declared rows; none for other tables or when the module exports no `lookupRows`. */
   readonly lookupRows: (table: PgTable) => readonly LookupRow[];
   /** The tables each table needs exported with it, by qualified name, from the optional `requiredTables`. */
@@ -69,12 +71,14 @@ function optionalFunction(exported: Record<string, unknown>, name: string): ((ta
   return (table) => Reflect.apply(fn, undefined, [table]);
 }
 
-function sqlFunction(exported: Record<string, unknown>, name: string): HelperSql {
-  const fn = optionalFunction(exported, name);
-  return (table) => {
-    if (fn === undefined) return '';
-    const result = fn(table);
-    if (typeof result !== 'string') throw new TypeError(`${name}(${qualifiedName(table)}) did not return a string`);
+function lookupSqlFunction(exported: Record<string, unknown>): LookupSql {
+  const fn = exported['lookupSql'];
+  if (fn === undefined) return () => '';
+  if (typeof fn !== 'function') throw new TypeError('lookupSql must be a function');
+  return (table, diff) => {
+    // Reflect.apply keeps the result `unknown`; the diff goes only to an upgrade, so a seed call stays one argument
+    const result: unknown = Reflect.apply(fn, undefined, diff === undefined ? [table] : [table, diff]);
+    if (typeof result !== 'string') throw new TypeError(`lookupSql(${qualifiedName(table)}) did not return a string`);
     return result;
   };
 }
@@ -126,7 +130,7 @@ export function readSchemaExports(exported: unknown): LoadedSchema {
     tables: sorted,
     helperObjects: objectsFunction(exported),
     domainHelperObjects: domainObjectsFunction(exported),
-    lookupSql: sqlFunction(exported, 'lookupSql'),
+    lookupSql: lookupSqlFunction(exported),
     lookupRows: rowsFunction(exported),
     required,
   };

@@ -27,9 +27,11 @@ up() {
   docker compose up --detach --wait
 }
 
-# No password in the URL: the job reads each login's through the env secret source (seed and reset use the writer's)
+# No password in either URL: the job reads each login's through the env secret source. install reads the admin's;
+# seed and reset read the base with no login and put the writer's in it (ADR 0098)
 ADMIN_DATABASE_URL="postgres://postgres@127.0.0.1:$PORT/postgres"
-export ADMIN_DATABASE_URL
+DATABASE_URL="postgres://127.0.0.1:$PORT/$TENANT"
+export ADMIN_DATABASE_URL DATABASE_URL
 
 install() {
   node "$MAIN" install

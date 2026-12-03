@@ -15,7 +15,7 @@ every change, is in the register: [Architecture overview](../competencies.md#arc
 flowchart LR
   visitor([Demo visitor<br/>a browser])
   developer([Developer<br/>with AI coding agents])
-  capstone[["Capstone platform<br/>web host and chat page, chat and data services,<br/>tenant PostgreSQL; AWS us-east-1"]]
+  capstone[["Capstone platform<br/>web host and chat page, chat and data services,<br/>routine and break-glass migration functions,<br/>tenant PostgreSQL; AWS us-east-1"]]
   cognito[Amazon Cognito<br/>persona sign-in]
   claude[Claude API<br/>the demo's model provider]
   bedrock[Amazon Bedrock<br/>second provider, off by default]
@@ -25,6 +25,8 @@ flowchart LR
   greptile[Greptile<br/>pull request review]
   critics[Grok and Gemini APIs<br/>plan critique and consults]
   bitwarden[Bitwarden Secrets Manager<br/>each developer's credentials]
+  backup[AWS Backup<br/>capstone-demo-rds-backups, Compliance-mode lock]
+  logs[Amazon CloudWatch Logs<br/>the database log, pgAudit's DROP DATABASE lines]
 
   visitor -->|<demo-domain>| capstone
   visitor -->|Managed Login| cognito
@@ -32,9 +34,12 @@ flowchart LR
   capstone -->|model calls| claude
   capstone -.->|when enabled| bedrock
   capstone -.->|local runs| ollama
+  capstone -->|daily database copy, kept 7 days| backup
+  capstone -->|PostgreSQL log export| logs
   developer -->|plans, approvals, pushes| github
   developer -->|bws run| bitwarden
   developer -->|critique rounds| critics
+  developer -->|"invoke-migrate --admin, the owner only"| capstone
   github -->|CDK deploy through OIDC| capstone
   github -->|analysis| sonar
   github -->|review| greptile
@@ -80,6 +85,13 @@ flowchart LR
   [0065](../adr/0065-github-actions-ci-and-cd.md)). The owner first deployed the current stack (VPC, Cognito,
   Secrets Manager) from the spec 014 branch on 2026-11-25 (#307); `deploy.yml` deployed the merge on 2026-11-26
   (run 45898782669, smoke test passing).
+- **Live tenant databases.** The migration job runs as two Lambda functions from one build: the routine function,
+  which the nightly reset and the deploy call (`migrate`, then `seed`), reads only the migrator's and the fin
+  writer's passwords and cannot run a command that drops a database; the break-glass function, which runs the
+  commands that connect as the database admin, only the owner calls (`invoke-migrate --admin`). AWS Backup copies
+  the database daily into a vault with a Compliance-mode lock, each copy kept 7 days, and pgAudit logs every
+  `DROP DATABASE` to the database log in CloudWatch Logs. Built and tested on the Batch E branch (#198, #367), not
+  yet deployed ([ADR 0098](../adr/0098-protect-live-tenant-databases.md)).
 - **Observability.** OpenTelemetry spans cover each hop from the browser through the chat service to the model calls,
   the data service and the SQL, and each stored row keeps its trace ID; on AWS they go to X-Ray and CloudWatch. The
   per-hop spans are built and tested; the whole browser-to-SQL chain is not yet seen on AWS (12-1)
@@ -117,6 +129,12 @@ All decisions, with their reasons: the [ADR index](../adr/README.md).
 - **Provider, secret source, parameter source, daily model-call cap:** see [docs/glossary.md](../glossary.md).
 - **CDK, Lambda, VPC, RDS, CloudFront, S3, Cognito, Managed Login, OIDC, X-Ray:** see
   [docs/glossary.md](../glossary.md) (AWS).
+- **Break-glass function, routine function, Compliance-mode vault lock, pgAudit, CloudWatch:** see
+  [docs/glossary.md](../glossary.md); a function only the owner runs by hand, the one the automated paths call, a
+  backup vault whose copies no one can delete or shorten before they expire, a PostgreSQL extension that logs chosen
+  classes of statements, and AWS's monitoring and log service.
+- **AWS Backup, `DROP DATABASE`:** AWS's service that copies resources on a schedule into a backup vault; and the
+  PostgreSQL statement that deletes a whole database.
 - **OpenTelemetry, trace:** see [docs/glossary.md](../glossary.md).
 - **ADR (architecture decision record), Spec Kit:** see [docs/glossary.md](../glossary.md).
 - **Persona:** a predefined demo user with its own role, title and sample data.

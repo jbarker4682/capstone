@@ -230,10 +230,11 @@ describe('2: by user', () => {
     expect(summary(await exported(['export', '--user', LOCAL_USER_ID]))).toEqual([...expense, ...conversation]);
   });
 
-  it("the migration job's seed rows in iam and fin, and its profile backfill", async () => {
+  it("the migration job's seed rows in iam and fin", async () => {
     const document = await exported(['export', '--user', SYSTEM_DB_MIGRATE_USER_ID]);
     expect(new Set(document.events.map((event) => event.table))).toEqual(new Set(['apps', 'roles', 'titles', 'user_profiles', 'users', 'categories']));
-    expect(new Set(document.events.map((event) => event.action))).toEqual(new Set(['created', 'updated']));
+    // Every seed row is created with its final values: the pre-live baseline has no backfill (ADR 0100)
+    expect(new Set(document.events.map((event) => event.action))).toEqual(new Set(['created']));
   });
 });
 

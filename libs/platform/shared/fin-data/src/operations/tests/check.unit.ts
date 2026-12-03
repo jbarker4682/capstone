@@ -1,6 +1,7 @@
 import { PgDialect } from 'drizzle-orm/pg-core';
 import { QueryRefusedError } from 'platform-shared-iam-data';
 import type { Queryable } from 'platform-shared-postgres';
+import { datePart } from 'runtime-agnostic-shared-data-contracts';
 import { listDataset, summarizeDataset } from '../../index.ts';
 import { datasetPlan } from '../datasets.ts';
 import { whereClause } from '../filters.ts';
@@ -67,6 +68,11 @@ describe('listDataset refusals', () => {
     expect(error.message).not.toContain(value);
   });
 
+  it('refuses an exclusive range bound without that bound, before any SQL', async () => {
+    const filters = [{ column: 'spentOn', op: 'range', to: '2026-10-07', fromExclusive: true }];
+    expect(await refusal(listDataset(tx, { ...base, filters }))).toMatchObject({ reason: 'malformed-query', field: 'filters.0' });
+  });
+
   it('refuses a page size of 0 as malformed and one over the cap as too large', async () => {
     expect(await refusal(listDataset(tx, { ...base, page: { size: 0, after: null } }))).toMatchObject({
       reason: 'malformed-query',
@@ -90,7 +96,7 @@ describe('listDataset refusals', () => {
 
 describe('summarizeDataset refusals', () => {
   it.each<[object, string, readonly string[] | undefined]>([
-    [{ groupBy: [{ column: 'spentOn' }] }, 'part-required', ['month', 'year']],
+    [{ groupBy: [{ column: 'spentOn' }] }, 'part-required', [...datePart.options]],
     [{ groupBy: [{ column: 'categoryId', part: 'month' }] }, 'part-not-allowed', undefined],
     [{ groupBy: [{ column: 'amount' }] }, 'not-groupable', undefined],
     [{ groupBy: [{ column: 'categoryId' }, { column: 'categoryId' }] }, 'duplicate', undefined],

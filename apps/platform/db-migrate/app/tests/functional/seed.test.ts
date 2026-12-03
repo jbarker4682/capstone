@@ -6,7 +6,7 @@ import { addExpense, FIN_WRITER, listDataset, softDeleteExpense } from 'platform
 import { withDataContext } from 'platform-shared-iam-data';
 import { baseOfGroup, DB_MIGRATOR_BASE, sql, type Database, type Queryable } from 'platform-shared-postgres';
 import { captureLogLines } from 'tools-observability';
-import { PERSONA_REFUSAL } from '../../src/args.ts';
+import { PERSONA_REFUSAL } from '../../src/job-commands/reset-command.ts';
 import { APP_ID } from '../../src/commands.ts';
 import { runJob } from '../../src/job.ts';
 import { PERSONA_LOGINS, personaOf, type PersonaLogin } from '../../src/personas.ts';
@@ -98,8 +98,11 @@ afterAll(async () => {
 });
 
 function jobEnv() {
-  // The job finds the writer login from the admin URL; the migrator's URL names the same server
-  return { ADMIN_DATABASE_URL: login(installed.tenant, DB_MIGRATOR_BASE).url, TENANT: installed.tenant.name, ...installed.secretEnv };
+  // The routine function's settings (ADR 0098): the job puts the writer login in a base URL with no login, and there is
+  // no admin URL or admin password (secretEnv names none); the migrator's URL names the same server
+  const base = new URL(login(installed.tenant, DB_MIGRATOR_BASE).url);
+  base.username = '';
+  return { DATABASE_URL: base.href, TENANT: installed.tenant.name, ...installed.secretEnv };
 }
 
 async function run(...argv: string[]): Promise<Run> {
@@ -263,7 +266,8 @@ test('reset --persona with an unknown login is refused, without echoing it, and 
   const result = await runJob(['reset', '--persona', unknown], jobEnv(), { folder, stdout: out.stream, stderr: err.stream });
 
   expect(result.exitCode).toBe(1);
-  expect(err.text().split('\n')[0]).toBe(PERSONA_REFUSAL);
+  // Every option refusal starts with the command's name (args.ts)
+  expect(err.text().split('\n')[0]).toBe(`reset ${PERSONA_REFUSAL}`);
   expect(err.text()).not.toContain(unknown);
   expect(out.text()).toBe('');
   expect(await Promise.all(subjects.map((subject) => expensesOf(subject.userId)))).toEqual(before);

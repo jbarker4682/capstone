@@ -51,7 +51,7 @@ export const userProfiles = table(iam, 'user_profiles', {
     userId: uuid('user_id')
       .primaryKey()
       .references(() => users.id),
-    displayName: column(text('display_name').notNull(), { meta: { pii: 'possible' } }),
+    displayName: column(text('display_name').notNull(), { meta: { pii: 'possible' }, searchable: true }),
     login: column(text('login').notNull().unique(), { meta: { pii: 'possible' }, rules: { pattern: LOGIN_RULE } }),
     roleId: text('role_id')
       .notNull()

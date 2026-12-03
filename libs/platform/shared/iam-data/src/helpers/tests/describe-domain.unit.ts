@@ -43,7 +43,11 @@ describe.each(SEEDS)('generated domains, seed %i', (seed) => {
   });
   const dimension = names.column();
   const ownedName = names.table();
-  const ownedColumns: Record<string, PgColumnBuilderBase> = { id: text('id').primaryKey(), [dimension.key]: column(text(dimension.name).notNull(), { meta: { pii: 'possible' } }) };
+  // Searchable, unlike the lookup's label, so the matched columns show one table with a column and one without
+  const ownedColumns: Record<string, PgColumnBuilderBase> = {
+    id: text('id').primaryKey(),
+    [dimension.key]: column(text(dimension.name).notNull(), { meta: { pii: 'possible' }, searchable: true }),
+  };
   const owned = table(dependent, ownedName, {
     kind: 'user-data',
     owner: () => users.id,
@@ -84,7 +88,7 @@ describe.each(SEEDS)('generated domains, seed %i', (seed) => {
         writeGroups: [writer],
         userDataTables: [`${dependentName}.${ownedName}`],
         matchedColumns: [
-          { table: `${dependentName}.${lookupName}`, columns: [label.name] },
+          { table: `${dependentName}.${lookupName}`, columns: [] },
           { table: `${dependentName}.${ownedName}`, columns: [dimension.name] },
         ],
         access: new Map([[roleKey, { read: reader, write: writer }]]),

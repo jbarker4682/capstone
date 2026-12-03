@@ -69,7 +69,8 @@ flowchart LR
     sm[("AWS Secrets Manager, capstone/demo/<br/>postgres/admin<br/>postgres/demo_db_mgrtr_lgn, demo_audit_rdr_lgn,<br/>demo_chat_wrtr_lgn, demo_fin_rdr_lgn,<br/>demo_fin_wrtr_lgn, demo_chat_fin_orc_lgn<br/>context/current, context/previous<br/>anthropic-api-key, created empty")]
     rds[("RDS PostgreSQL<br/>master password = postgres/admin<br/>(dynamic reference at deploy)")]
     smsrc{{"secret source: aws-secrets-manager<br/>GetSecretValue by name, IAM read grant per function,<br/>dual-stack endpoint, 5-minute cache"}}
-    migL["migration Lambda<br/>admin and all six login passwords"]
+    migL["routine migration Lambda<br/>migrator and fin writer passwords"]
+    admL["break-glass migration Lambda, the owner only<br/>admin and all six login passwords"]
     chatL["chat Lambda<br/>3 login passwords, context/current,<br/>anthropic-api-key"]
     dmL["data MCP Lambda<br/>fin reader password,<br/>context/current and context/previous"]
   end
@@ -113,10 +114,12 @@ flowchart LR
   wp --> tproc
 
   smsrc --> migL
+  smsrc --> admL
   smsrc --> chatL
   smsrc --> dmL
   sm -- "R1 GetSecretValue" --> smsrc
-  migL -- "creates the logins" --> rds
+  admL -- "creates the logins" --> rds
+  migL -- "migrate, seed, reset, go-live" --> rds
   chatL --> rds
   dmL --> rds
   chatL -- "signs the internal context" --> dmL
@@ -169,7 +172,9 @@ Key to the step labels. Dashed arrows happen once; solid arrows are normal use.
   passwords, the two context key slots, and the Claude key. Secrets Manager generates each value at deploy (32
   letters and digits); the Claude key starts empty and the owner pastes it once. No value is in the template.
 - Each Lambda's settings set `SECRET_SOURCE=aws-secrets-manager` and its `*_SECRET` names. Its role may read exactly
-  its own secrets (`MIGRATE_SECRETS`, `CHAT_SECRETS` and `DATA_MCP_SECRETS` in `tools/infra/src/demo-stack.ts`).
+  its own secrets (`MIGRATE_ROUTINE_SECRETS` and `MIGRATE_ADMIN_SECRETS`, the migration job's routine and break-glass
+  functions, [ADR 0098](../adr/0098-protect-live-tenant-databases.md); `CHAT_SECRETS` and `DATA_MCP_SECRETS`; all in
+  `tools/infra/src/demo-stack.ts`), so only the break-glass function can read the admin password.
 - The RDS master password is a dynamic reference to the plain-text secret `capstone/demo/postgres/admin`.
 - The table of secrets, the grants, the cost and the owner's steps:
   [Secrets in AWS Secrets Manager](../../tools/infra/README.md#secrets-in-aws-secrets-manager). Rotating the context
@@ -202,6 +207,9 @@ processes need (the Nx Cloud tokens).
 
 - **Tenant, tenant login, group role, migration job, ADR, CI, FR, Lambda, CDK, CloudFormation, AWS Secrets Manager,
   dynamic reference:** see [docs/glossary.md](../glossary.md).
+- **Break-glass function, routine function (migration job):** see [docs/glossary.md](../glossary.md); the migration
+  job's two Lambda functions, the one only the owner runs, which alone reads the admin password, and the one the
+  nightly reset and the deploy call.
 - **Secret source, secret-name setting, Bitwarden / `bws`, capstone-tooling / capstone-local, machine account, access
   token, OS keychain, seed-local-secrets, tools-secrets:** see [docs/glossary.md](../glossary.md).
 - **`with-postgres`:** the `tools-test-e2e` bin that starts a test database and the processes under test with

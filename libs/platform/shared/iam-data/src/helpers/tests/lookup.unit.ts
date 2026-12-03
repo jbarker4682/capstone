@@ -1,6 +1,6 @@
 import { getTableConfig, type PgColumnBuilderBase } from 'drizzle-orm/pg-core';
 import { generatedDomain, generatedNames, SEEDS } from '../../../tests/functional/support/generated-domain.ts';
-import { changesOf, lookup, lookupRows, lookupSql, table, text, type LookupKey, type LookupRow } from '../index.ts';
+import { changesOf, lookup, lookupRows, lookupSql, table, text, type LookupDiff, type LookupKey, type LookupRow } from '../index.ts';
 
 const quote = (value: string) => `'${value.replaceAll("'", "''")}'`;
 
@@ -27,6 +27,26 @@ describe.each(SEEDS)('lookup, seed %i', (seed) => {
   it('writes its declared rows as one INSERT, values quoted', () => {
     const rows = values.map((row) => `(${quote(row.key)}, ${quote(row.value)})`).join(', ');
     expect(lookupSql(defined)).toBe(`INSERT INTO "${owner.domain.name}"."${name}" ("id", "${label.name}") VALUES ${rows};\n`);
+  });
+
+  it('writes an upgrade as soft deletes, then updates in the given order, then one INSERT, each update on live rows only', () => {
+    const generated = (index: number): LookupRow => ({ key: `${names.word()}${index}`, value: `${names.word()}'${index}` });
+    const diff: LookupDiff = { removed: [generated(0)], updated: [generated(1), generated(2)], added: [generated(3), generated(4)] };
+    const target = `"${owner.domain.name}"."${name}"`;
+    const live = (row: LookupRow) => `WHERE "id" = ${quote(row.key)} AND "deleted_at" IS NULL;\n`;
+    const expected = [
+      ...diff.removed.map((row) => `UPDATE ${target} SET "deleted_at" = now() ${live(row)}`),
+      ...diff.updated.map((row) => `UPDATE ${target} SET "${label.name}" = ${quote(row.value)} ${live(row)}`),
+      `INSERT INTO ${target} ("id", "${label.name}") VALUES ${diff.added.map((row) => `(${quote(row.key)}, ${quote(row.value)})`).join(', ')};\n`,
+    ];
+    expect(lookupSql(defined, diff)).toBe(expected.join(''));
+  });
+
+  it('writes nothing for an empty upgrade, or for an upgrade of a table that is not a lookup', () => {
+    const empty: LookupDiff = { added: [], updated: [], removed: [] };
+    expect(lookupSql(defined, empty)).toBe('');
+    const plain = table(owner.domain, names.table(), { kind: 'system', grants: {}, columns: { id: text('id').primaryKey() } });
+    expect(lookupSql(plain, { ...empty, added: values })).toBe('');
   });
 
   it('refuses no values, an empty value, and a key or value declared twice', () => {

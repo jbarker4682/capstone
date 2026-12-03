@@ -117,13 +117,13 @@ after 12-1.
 ## 8. Security
 
 - **Built:** secrets never in source or files, read by name at run time; a signed internal context on every call
-  between services, checked before any database use; tenant and user isolation in the database; secret scanning
-  before commit; a least-privilege CI token with pinned actions; a prompt-injection threat model with red-team suites.
+  between services, checked before any database use; tenant and user isolation in the database; database logins
+  created from a salted password hash, never the password; secret scanning before commit; a least-privilege CI token
+  with pinned actions; a prompt-injection threat model with red-team suites.
 - **12-1:** four rows: the demo sign-in's first live check after the merge, secrets read by name on AWS (its price
   check), the tooling keys from Bitwarden (which token seeds the local project), and push protection (secret scanning
   of the branch's commits in CI is built).
-- **Later:** Dependabot alert handling (#31), and permissions, sharing, a SCRAM verifier and a Content Security
-  Policy; the Auditor's
+- **Later:** Dependabot alert handling (#31), and permissions, sharing and a Content Security Policy; the Auditor's
   read access across users (#316) and the sign-in browser tests (#318) are in Backlog.
 - **Decisions:** [ADR 0089](adr/0089-secrets-off-the-file-system.md),
   [0077](adr/0077-signed-internal-context-between-services.md),

@@ -45,16 +45,22 @@ describe('parseWithPostgresArgs', () => {
   });
 });
 
-describe('--url-env, --admin-password-env and --secret-env', () => {
+describe('--url-env, --base-url-env, --admin-password-env and --secret-env', () => {
   it('names the variables that carry the URL, the admin password and each secret', () => {
     const secrets = [secretName(), secretName()];
     const argv = ['--url-env', 'ADMIN_DATABASE_URL', '--admin-password-env', 'ADMIN_PASSWORD', ...secrets.flatMap((name) => ['--secret-env', name]), '--', 'node'];
     expect(parseWithPostgresArgs(argv)).toEqual({ urlEnv: 'ADMIN_DATABASE_URL', adminPasswordEnv: 'ADMIN_PASSWORD', secretEnvs: secrets, command: ['node'] });
   });
 
+  it('names the variable that carries the URL with no login', () => {
+    const argv = ['--url-env', 'ADMIN_DATABASE_URL', '--base-url-env', 'DATABASE_URL', '--', 'node'];
+    expect(parseWithPostgresArgs(argv)).toEqual({ urlEnv: 'ADMIN_DATABASE_URL', baseUrlEnv: 'DATABASE_URL', command: ['node'] });
+  });
+
   it.each([
     ['--url-env', 'admin_url'],
     ['--url-env', '1X'],
+    ['--base-url-env', 'database_url'],
     ['--admin-password-env', 'ADMIN-PASSWORD'],
     ['--secret-env', 'fin_reader'],
   ])('refuses %s %s with the usage', (option, value) => {
@@ -65,6 +71,19 @@ describe('--url-env, --admin-password-env and --secret-env', () => {
     const name = secretName();
     expect(() => parseWithPostgresArgs(['--secret-env', name, '--secret-env', name, '--', 'node'])).toThrow(`with-postgres: ${name} is named twice`);
     expect(() => parseWithPostgresArgs(['--admin-password-env', name, '--secret-env', name, '--', 'node'])).toThrow(`with-postgres: ${name} is named twice`);
+  });
+
+  it.each([
+    ['--url-env', 'the URL'],
+    ['--admin-password-env', 'the admin password'],
+    ['--secret-env', 'a secret'],
+  ])('refuses --base-url-env naming the same variable as %s (%s)', (option) => {
+    const name = secretName();
+    expect(() => parseWithPostgresArgs([option, name, '--base-url-env', name, '--', 'node'])).toThrow(`with-postgres: ${name} is named twice`);
+  });
+
+  it('refuses --base-url-env naming the default URL variable', () => {
+    expect(() => parseWithPostgresArgs(['--base-url-env', 'DATABASE_URL', '--', 'node'])).toThrow('with-postgres: DATABASE_URL is named twice');
   });
 });
 
@@ -89,5 +108,26 @@ describe('childEnv', () => {
     expect(new Set(values).size).toBe(secrets.length);
     expect(env['SECRET_SOURCE']).toBe('env');
     expect(childEnv({ urlEnv: 'DATABASE_URL', secretEnvs: secrets }, url, password)[secrets[0] ?? '']).not.toBe(env[secrets[0] ?? '']);
+  });
+
+  describe('--base-url-env', () => {
+    const login = `${new URL(url).username}:${password}@`;
+    const noLogin = url.replace(login, '');
+
+    it('adds the URL with no username and no password when no secret is asked for', () => {
+      expect(childEnv({ urlEnv: 'ADMIN_DATABASE_URL', baseUrlEnv: 'DATABASE_URL' }, url, password)).toEqual({ ADMIN_DATABASE_URL: url, DATABASE_URL: noLogin });
+    });
+
+    it('adds the URL with no username and no password beside the admin password and the secrets', () => {
+      const secret = secretName();
+      const env = childEnv({ urlEnv: 'ADMIN_DATABASE_URL', baseUrlEnv: 'DATABASE_URL', adminPasswordEnv: 'ADMIN_PASSWORD', secretEnvs: [secret] }, url, password);
+      expect(env).toEqual({
+        SECRET_SOURCE: 'env',
+        [secret]: expect.any(String),
+        ADMIN_DATABASE_URL: url.replace(`:${password}@`, '@'),
+        ADMIN_PASSWORD: password,
+        DATABASE_URL: noLogin,
+      });
+    });
   });
 });

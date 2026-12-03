@@ -8,7 +8,7 @@ import { ensureDockerRunning, withDeadline } from 'tools-test-common/docker';
 import { errorMessage } from './fixtures.ts';
 
 export const WITH_POSTGRES_USAGE =
-  'usage: with-postgres [--url-env <NAME>] [--admin-password-env <NAME>] [--secret-env <NAME>]... [--setup <command>]... [--seed <file.sql>] -- <command...>';
+  'usage: with-postgres [--url-env <NAME>] [--base-url-env <NAME>] [--admin-password-env <NAME>] [--secret-env <NAME>]... [--setup <command>]... [--seed <file.sql>] -- <command...>';
 
 // The same image as the functional tests' container and the local Compose database (spec 010 research R8)
 const IMAGE = 'postgres:17.11-alpine';
@@ -19,6 +19,11 @@ const SEED_IN_CONTAINER = '/tmp/seed.sql';
 export interface WithPostgresArgs {
   /** The variable that carries the container's admin URL to `--setup` and the command; default `DATABASE_URL`. */
   urlEnv: string;
+  /**
+   * When given, the variable that carries the container's URL with no username and no password, for commands that put
+   * their own login in it, such as the migration job's routine commands (ADR 0098).
+   */
+  baseUrlEnv?: string;
   /**
    * When given, the variable that holds the admin password; the URL then leaves the password out, as the apps' URLs do
    * (spec 011 FR-059, ADR 0089).
@@ -49,6 +54,18 @@ function envName(option: string, value: string): string {
   return value;
 }
 
+function optionalEnv(option: string, value: string | undefined): string | undefined {
+  return value === undefined ? undefined : envName(option, value);
+}
+
+const present = (name: string | undefined): string[] => (name === undefined ? [] : [name]);
+
+// Each variable is set once, so no value replaces another (a secret, the admin password or a URL)
+function assertNamedOnce(names: readonly string[]): void {
+  const twice = names.find((name, index) => names.indexOf(name) !== index);
+  if (twice !== undefined) throw new Error(`with-postgres: ${twice} is named twice\n${WITH_POSTGRES_USAGE}`);
+}
+
 function setupCommand(line: string): string[] {
   const parts = line.split(/\s+/).filter((part) => part !== '');
   if (parts.length === 0) throw new Error(`with-postgres: --setup needs a command\n${WITH_POSTGRES_USAGE}`);
@@ -65,6 +82,7 @@ export function parseWithPostgresArgs(argv: readonly string[]): WithPostgresArgs
         args: argv.slice(0, separator),
         options: {
           'url-env': { type: 'string' },
+          'base-url-env': { type: 'string' },
           'admin-password-env': { type: 'string' },
           'secret-env': { type: 'string', multiple: true },
           setup: { type: 'string', multiple: true },
@@ -79,15 +97,15 @@ export function parseWithPostgresArgs(argv: readonly string[]): WithPostgresArgs
   })();
   const setup = values.setup?.map(setupCommand);
   const urlEnv = envName('--url-env', values['url-env'] ?? 'DATABASE_URL');
-  const adminPasswordEnv = values['admin-password-env'];
+  const baseUrlEnv = optionalEnv('--base-url-env', values['base-url-env']);
+  const adminPasswordEnv = optionalEnv('--admin-password-env', values['admin-password-env']);
   const secretEnvs = values['secret-env']?.map((name) => envName('--secret-env', name));
-  const named = [urlEnv, ...(adminPasswordEnv === undefined ? [] : [adminPasswordEnv]), ...(secretEnvs ?? [])];
-  const twice = named.find((name, index) => named.indexOf(name) !== index);
-  if (twice !== undefined) throw new Error(`with-postgres: ${twice} is named twice\n${WITH_POSTGRES_USAGE}`);
+  assertNamedOnce([urlEnv, ...present(baseUrlEnv), ...present(adminPasswordEnv), ...(secretEnvs ?? [])]);
   return {
     urlEnv,
     command,
-    ...(adminPasswordEnv !== undefined && { adminPasswordEnv: envName('--admin-password-env', adminPasswordEnv) }),
+    ...(baseUrlEnv !== undefined && { baseUrlEnv }),
+    ...(adminPasswordEnv !== undefined && { adminPasswordEnv }),
     ...(secretEnvs && { secretEnvs }),
     ...(setup && { setup }),
     ...(values.seed !== undefined && { seed: values.seed }),
@@ -153,17 +171,26 @@ function withoutPassword(url: string): string {
   return parsed.href;
 }
 
+function withoutLogin(url: string): string {
+  const parsed = new URL(url);
+  parsed.username = '';
+  parsed.password = '';
+  return parsed.href;
+}
+
 /**
  * The variables the setup steps and the command get: the URL (without its password when `adminPasswordEnv` is given,
- * which then holds it), a new random secret in each of `secretEnvs`, and `SECRET_SOURCE=env` when any secret is
- * handed over, so the apps read them through the env secret source. Nothing is written to a file (ADR 0089).
+ * which then holds it), the URL with no login in `baseUrlEnv` when given, a new random secret in each of `secretEnvs`,
+ * and `SECRET_SOURCE=env` when any secret is handed over, so the apps read them through the env secret source. Nothing
+ * is written to a file (ADR 0089).
  */
-export function childEnv(args: Pick<WithPostgresArgs, 'urlEnv' | 'adminPasswordEnv' | 'secretEnvs'>, url: string, password: string): Record<string, string> {
-  const { urlEnv, adminPasswordEnv, secretEnvs = [] } = args;
-  if (adminPasswordEnv === undefined && secretEnvs.length === 0) return { [urlEnv]: url };
+export function childEnv(args: Pick<WithPostgresArgs, 'urlEnv' | 'baseUrlEnv' | 'adminPasswordEnv' | 'secretEnvs'>, url: string, password: string): Record<string, string> {
+  const { urlEnv, baseUrlEnv, adminPasswordEnv, secretEnvs = [] } = args;
+  const base = baseUrlEnv === undefined ? {} : { [baseUrlEnv]: withoutLogin(url) };
+  if (adminPasswordEnv === undefined && secretEnvs.length === 0) return { [urlEnv]: url, ...base };
   const secrets = Object.fromEntries(secretEnvs.map((name) => [name, randomBytes(SECRET_BYTES).toString('base64url')]));
   const admin = adminPasswordEnv === undefined ? { [urlEnv]: url } : { [urlEnv]: withoutPassword(url), [adminPasswordEnv]: password };
-  return { SECRET_SOURCE: 'env', ...secrets, ...admin };
+  return { SECRET_SOURCE: 'env', ...secrets, ...admin, ...base };
 }
 
 /** Starts a throwaway database, runs setup, seed, and the command against it, and removes it; returns the exit code. */

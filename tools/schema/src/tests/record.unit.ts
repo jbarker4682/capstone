@@ -10,10 +10,20 @@ const record: DomainRecord = {
 const recordText = (entry: unknown) => JSON.stringify({ ...EMPTY_RECORD, tables: [entry] });
 
 describe('parseRecord', () => {
-  it("reads back the migrations, the domain's helpers, each table's helpers, and a lookup's rows", () => {
-    const lookup = { ...table, name: 'fx.kinds', lookupRows: [{ key: 'a', value: 'A' }] };
+  it("reads back the migrations, the domain's helpers, each table's helpers, and a lookup's rows and retired rows", () => {
+    const lookup = { ...table, name: 'fx.kinds', lookupRows: [{ key: 'a', value: 'A' }], retiredLookupRows: [{ key: 'b', value: 'B' }] };
     const both = { ...record, tables: [table, lookup] };
     expect(parseRecord(formatRecord(both))).toEqual({ ...both, tables: [table, lookup] });
+  });
+
+  it('leaves out retiredLookupRows when the record has none, so older records read back unchanged', () => {
+    const [parsed] = parseRecord(recordText({ ...table, lookupRows: [{ key: 'a', value: 'A' }] })).tables;
+    expect(parsed).not.toHaveProperty('retiredLookupRows');
+  });
+
+  it('refuses retiredLookupRows that is not a list of string keys and values', () => {
+    expect(() => parseRecord(recordText({ ...table, retiredLookupRows: 'a' }))).toThrow('retiredLookupRows is not a list');
+    expect(() => parseRecord(recordText({ ...table, retiredLookupRows: [{ value: 'A' }] }))).toThrow('has a lookup row without string key and value');
   });
 
   it('refuses a record without the migrations list', () => {

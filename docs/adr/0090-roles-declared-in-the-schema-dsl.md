@@ -74,7 +74,8 @@ dependent domain's own `domain()` call, so iam names no other domain's group.
 - A new role is a row in `iam.roles` plus access in at least one domain's `domain()` call; the install test fails
   until both exist.
 - Changing a created lookup's rows is limited: schema sync refuses it (`tools/schema/README.md`). Before go-live
-  iam's migrations are regenerated; after go-live, adding a role needs the upgrade migrations of #120.
+  iam's migrations are regenerated; after go-live, adding a role needs the upgrade migrations of #120. Amended by
+  [0097](0097-lookup-value-upgrade-migrations.md): schema sync now generates lookup value diffs after go-live (#120).
 - The signed internal context carries the acting user's role key
   ([ADR 0077](0077-signed-internal-context-between-services.md), amended 2026-11-24). iam checks only its shape
   (`ROLE_KEY_RULE`); the consumer checks the key against the domain's access.

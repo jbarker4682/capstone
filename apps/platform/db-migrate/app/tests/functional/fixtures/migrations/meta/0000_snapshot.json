@@ -1,5 +1,5 @@
 {
-  "id": "717d4261-4a5d-46c8-84b9-bf90e4589cfd",
+  "id": "62fba755-242e-4ea9-9f83-0c30bdbd76a9",
   "prevId": "00000000-0000-0000-0000-000000000000",
   "version": "7",
   "dialect": "postgresql",
@@ -400,22 +400,6 @@
           "isUnique": false,
           "concurrently": false,
           "method": "btree",
-          "with": {}
-        },
-        "notes_body_trgm": {
-          "name": "notes_body_trgm",
-          "columns": [
-            {
-              "expression": "body",
-              "isExpression": false,
-              "asc": true,
-              "nulls": "last",
-              "opclass": "sys.gin_trgm_ops"
-            }
-          ],
-          "isUnique": false,
-          "concurrently": false,
-          "method": "gin",
           "with": {}
         }
       },

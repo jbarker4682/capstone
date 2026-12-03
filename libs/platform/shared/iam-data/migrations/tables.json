@@ -1,32 +1,20 @@
 {
   "migrations": [
     {
-      "file": "0000_create_iam_apps_and_user_profiles_and_users_tables.sql",
-      "sha256": "43719c5f634a5464d0353ecea13c923ec91d4662b3956a64ee0cc409f6dd221a"
+      "file": "0000_create_iam_users_table.sql",
+      "sha256": "e7f5eedf591eccad42daf1757cc7b01053721e877cae423d200e1efbeff64734"
     },
     {
-      "file": "0001_seed_users_profiles_and_apps.sql",
-      "sha256": "f8c7bf0c3f40f348387302088ef9dfe7306ec36bc7c948e21c2e84d7afdb89a1"
+      "file": "0001_seed_users.sql",
+      "sha256": "3f85162669cebb671b627328720891f1d6f3205ea3304b39ce89ef3298d177be"
     },
     {
-      "file": "0002_seed_data_mcp_app.sql",
-      "sha256": "df8eef3986a42ab1f4aeb47f39d921b89bab999cd9549bbe90c5fa661cc174b7"
+      "file": "0002_create_iam_apps_and_roles_and_titles_and_user_profiles_tables.sql",
+      "sha256": "1f470fa7c043ff9ecbcd1156592decac7dea69bb9a339b353e72f7734f95fde8"
     },
     {
-      "file": "0003_update_iam_apps_and_user_profiles_and_users_tables_helpers.sql",
-      "sha256": "bbee21bcaa256cda2f2795393520863100db0aca87f5cbf66f23a03867ecaecc"
-    },
-    {
-      "file": "0004_update_iam_roles_and_titles_and_user_profiles_tables.sql",
-      "sha256": "41d57190df5c64869609733dd64ce3d63bfd47d325d948aea9e33882761777b8"
-    },
-    {
-      "file": "0005_seed_persona_users_and_profiles.sql",
-      "sha256": "78b2bc0b88cb5e1032ff85c9b6f7d0b98d328d03ee027f967f9a46b8bb501c13"
-    },
-    {
-      "file": "0006_alter_login_and_role_id_and_title_id_columns_in_iam_user_profiles_table.sql",
-      "sha256": "9db0faf6109b6ff97b3ffdce6d6ad1243804cb4673e12dcf7a172d6d4118d466"
+      "file": "0003_seed_profiles_and_apps.sql",
+      "sha256": "3f401f2acd668347bfd1033e9219fc0ff4bb189468c57b82f3b33b2b14dd8dcc"
     }
   ],
   "helpers": [
@@ -271,7 +259,7 @@
         ],
         "policies": []
       },
-      "createdIn": "0000_create_iam_apps_and_user_profiles_and_users_tables.sql",
+      "createdIn": "0002_create_iam_apps_and_roles_and_titles_and_user_profiles_tables.sql",
       "helpers": [
         {
           "key": {
@@ -562,15 +550,6 @@
               "created_at"
             ],
             "where": null
-          },
-          {
-            "name": "apps_description_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "description"
-            ],
-            "where": null
           }
         ],
         "checks": [
@@ -585,7 +564,7 @@
         ],
         "policies": []
       },
-      "createdIn": "0000_create_iam_apps_and_user_profiles_and_users_tables.sql",
+      "createdIn": "0002_create_iam_apps_and_roles_and_titles_and_user_profiles_tables.sql",
       "helpers": [
         {
           "key": {
@@ -908,7 +887,7 @@
         ],
         "policies": []
       },
-      "createdIn": "0004_update_iam_roles_and_titles_and_user_profiles_tables.sql",
+      "createdIn": "0002_create_iam_apps_and_roles_and_titles_and_user_profiles_tables.sql",
       "helpers": [
         {
           "key": {
@@ -1207,15 +1186,6 @@
               "created_at"
             ],
             "where": null
-          },
-          {
-            "name": "roles_label_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "label"
-            ],
-            "where": null
           }
         ],
         "checks": [
@@ -1234,7 +1204,7 @@
         ],
         "policies": []
       },
-      "createdIn": "0004_update_iam_roles_and_titles_and_user_profiles_tables.sql",
+      "createdIn": "0002_create_iam_apps_and_roles_and_titles_and_user_profiles_tables.sql",
       "helpers": [
         {
           "key": {
@@ -1571,7 +1541,7 @@
         ],
         "policies": []
       },
-      "createdIn": "0004_update_iam_roles_and_titles_and_user_profiles_tables.sql",
+      "createdIn": "0002_create_iam_apps_and_roles_and_titles_and_user_profiles_tables.sql",
       "helpers": [
         {
           "key": {
@@ -1870,15 +1840,6 @@
               "created_at"
             ],
             "where": null
-          },
-          {
-            "name": "titles_label_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "label"
-            ],
-            "where": null
           }
         ],
         "checks": [
@@ -1893,7 +1854,7 @@
         ],
         "policies": []
       },
-      "createdIn": "0004_update_iam_roles_and_titles_and_user_profiles_tables.sql",
+      "createdIn": "0002_create_iam_apps_and_roles_and_titles_and_user_profiles_tables.sql",
       "helpers": [
         {
           "key": {
@@ -2238,7 +2199,7 @@
         ],
         "policies": []
       },
-      "createdIn": "0000_create_iam_apps_and_user_profiles_and_users_tables.sql",
+      "createdIn": "0000_create_iam_users_table.sql",
       "helpers": [
         {
           "key": {
@@ -2493,7 +2454,7 @@
         ],
         "policies": []
       },
-      "createdIn": "0000_create_iam_apps_and_user_profiles_and_users_tables.sql",
+      "createdIn": "0002_create_iam_apps_and_roles_and_titles_and_user_profiles_tables.sql",
       "helpers": [
         {
           "key": {
@@ -2889,33 +2850,6 @@
               "display_name"
             ],
             "where": null
-          },
-          {
-            "name": "user_profiles_first_name_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "first_name"
-            ],
-            "where": null
-          },
-          {
-            "name": "user_profiles_last_name_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "last_name"
-            ],
-            "where": null
-          },
-          {
-            "name": "user_profiles_login_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "login"
-            ],
-            "where": null
           }
         ],
         "checks": [
@@ -2934,7 +2868,7 @@
         ],
         "policies": []
       },
-      "createdIn": "0000_create_iam_apps_and_user_profiles_and_users_tables.sql",
+      "createdIn": "0002_create_iam_apps_and_roles_and_titles_and_user_profiles_tables.sql",
       "helpers": [
         {
           "key": {
@@ -3305,24 +3239,6 @@
               "created_at"
             ],
             "where": null
-          },
-          {
-            "name": "users_kind_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "kind"
-            ],
-            "where": null
-          },
-          {
-            "name": "users_system_name_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "system_name"
-            ],
-            "where": null
           }
         ],
         "checks": [
@@ -3341,7 +3257,7 @@
         ],
         "policies": []
       },
-      "createdIn": "0000_create_iam_apps_and_user_profiles_and_users_tables.sql",
+      "createdIn": "0000_create_iam_users_table.sql",
       "helpers": [
         {
           "key": {

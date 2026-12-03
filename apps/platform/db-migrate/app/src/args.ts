@@ -1,41 +1,25 @@
-import { COMMANDS, type Command } from './config.ts';
-import { isPersonaLogin, PERSONA_LOGINS, type PersonaLogin } from './personas.ts';
+import type { RunCommand } from './job-command.ts';
+import { COMMANDS, isCommand, JOB_COMMANDS, type Command } from './job-commands.ts';
 
-/** The options a command takes, as the usage line shows them; a command not listed takes none. */
-export const OPTIONS: Readonly<Partial<Record<Command, string>>> = { reset: '[--persona <login>]' };
-
-const PERSONA_OPTION = '--persona';
-
-const withOptions = (command: Command): string => [command, OPTIONS[command]].filter((part) => part !== undefined).join(' ');
+const withOptions = (command: Command): string => [command, JOB_COMMANDS[command].usage].filter((part) => part !== undefined).join(' ');
 
 export const USAGE = `usage: node main.js <${COMMANDS.map(withOptions).join(' | ')}>`;
 
-/** The refusal of an unknown login, built from the persona registry; the value given is never part of it. */
-export const PERSONA_REFUSAL = `${PERSONA_OPTION} must be one of ${PERSONA_LOGINS.join(', ')}`;
-
 export interface JobArgs {
   readonly command: Command;
-  readonly persona?: PersonaLogin;
-}
-
-function commandOf(value: string | undefined): Command | undefined {
-  return COMMANDS.find((command) => command === value);
+  /** The command's work, its options already checked by the command. */
+  readonly run: RunCommand;
 }
 
 /**
- * One command, alone or with the options `OPTIONS` lists for it (`--persona <login>`). Anything else is refused with
- * the usage line. A fixed reason in every refusal: an extra argument may be a secret pasted in the wrong place, so it
- * is never echoed.
+ * One command, alone or with the options it takes (its `usage`), which the command itself checks. Anything else is
+ * refused with the usage line. A fixed reason in every refusal: an extra argument may be a secret pasted in the wrong
+ * place, so it is never echoed.
  */
 export function parseJobArgs(argv: readonly string[]): JobArgs {
   const [name, ...rest] = argv;
-  const command = commandOf(name);
-  if (command === undefined) throw new Error(USAGE);
-  if (rest.length === 0) return { command };
-  const options = OPTIONS[command];
-  if (options === undefined) throw new Error(`${command} takes no options\n${USAGE}`);
-  const [flag, value, ...extra] = rest;
-  if (flag !== PERSONA_OPTION || value === undefined || extra.length > 0) throw new Error(`${command} takes only ${options}\n${USAGE}`);
-  if (!isPersonaLogin(value)) throw new Error(`${PERSONA_REFUSAL}\n${USAGE}`);
-  return { command, persona: value };
+  if (!isCommand(name)) throw new Error(USAGE);
+  const prepared = JOB_COMMANDS[name].prepare(rest);
+  if ('refusal' in prepared) throw new Error(`${name} ${prepared.refusal}\n${USAGE}`);
+  return { command: name, run: prepared.run };
 }

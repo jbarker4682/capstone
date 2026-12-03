@@ -1,6 +1,6 @@
 import { getTableName } from 'drizzle-orm';
 import type { PgColumnBuilderBase, PgTable } from 'drizzle-orm/pg-core';
-import { actionMetadata, columnMetadata, type ColumnMetadata } from 'runtime-agnostic-shared-data-contracts';
+import { actionMetadata, columnMetadata, datePart, type ColumnMetadata } from 'runtime-agnostic-shared-data-contracts';
 import {
   buildersOf,
   columnOf,
@@ -53,16 +53,20 @@ describe.each(SEEDS)('a generated domain, seed %i', (seed) => {
   };
   const profiles = table(owner, names.table(), { kind: 'system', grants: {}, columns: profileColumns });
 
-  // A lookup: its value column is what a reference to it shows
+  // A lookup: its value column, searchable, is what a reference to it shows and matches
   const label = names.column();
   const labelMax = random.int(10, 30);
   const rows = Array.from({ length: random.int(1, 4) }, (_, index) => ({ key: `${names.word()}${index}`, value: `${names.word()}${index}` }));
-  const lookupColumns: Record<string, PgColumnBuilderBase> = { id: text('id').primaryKey(), [label.key]: column(text(label.name).notNull(), { rules: { maxLength: labelMax } }) };
+  const lookupColumns: Record<string, PgColumnBuilderBase> = {
+    id: text('id').primaryKey(),
+    [label.key]: column(text(label.name).notNull(), { rules: { maxLength: labelMax }, searchable: true }),
+  };
   const lookupTable = lookup(owner, names.table(), { columns: lookupColumns, value: label.key, values: rows, grants: {} });
 
   // A user-data table with every type, a reference to the lookup, a number marked a dimension, and a key-only reference
   const plainText = columnSpec(names, { type: 'text', listed: false });
-  const specs = [plainText, ...columnSpecs(names)];
+  const searchableText = columnSpec(names, { type: 'text', listed: false, searchable: true });
+  const specs = [plainText, searchableText, ...columnSpecs(names)];
   const [reference, code, keyOnly] = [names.column(), names.column(), names.column()];
   const ownedColumns: Record<string, PgColumnBuilderBase> = {
     id: text('id').primaryKey(),
@@ -136,8 +140,11 @@ describe.each(SEEDS)('a generated domain, seed %i', (seed) => {
     it('gives operators by type, grouping to dimensions, and aggregates to measures', () => {
       const dated = specs.find((spec) => spec.type === 'date');
       const decimal = specs.find((spec) => spec.type === 'decimal');
-      expect(byKey.get(dated?.key ?? '')).toMatchObject({ role: 'dimension', filters: ['eq', 'range'], group: ['month', 'year'], aggregates: [] });
-      expect(byKey.get(plainText.key)).toMatchObject({ role: 'dimension', filters: ['eq', 'in', 'contains', 'like'], group: true });
+      expect(byKey.get(dated?.key ?? '')).toMatchObject({ role: 'dimension', filters: ['eq', 'range'], group: [...datePart.options], aggregates: [] });
+      // like only where the matcher indexes the column entered: a searchable one, or a reference to one (ADR 0099)
+      expect(byKey.get(plainText.key)).toMatchObject({ role: 'dimension', filters: ['eq', 'in', 'contains'], group: true });
+      expect(byKey.get(searchableText.key)).toMatchObject({ role: 'dimension', filters: ['eq', 'in', 'contains', 'like'], group: true });
+      expect(byKey.get(reference.key)).toMatchObject({ filters: ['eq', 'in', 'contains', 'like'] });
       expect(byKey.get(decimal?.key ?? '')).toMatchObject({
         role: 'measure',
         filters: ['eq', 'in', 'range'],

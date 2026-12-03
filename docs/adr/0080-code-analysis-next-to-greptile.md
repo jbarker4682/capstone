@@ -2,8 +2,9 @@
 
 - Status: Accepted (2026-11-19: items 1 to 5 built in #255 commit 1, item 6 in commit 2, item 7 in commit 3;
   2026-11-20: item 8 in commit 4, item 9 in commit 5); item 8 amended by
-  [0084](0084-split-ci-sonar-gate-and-verified-merges.md) (Sonar's gate decides verify and deploys) and
-  [0085](0085-coverage-counts-code-with-logic.md) (coverage exclusions)
+  [0084](0084-split-ci-sonar-gate-and-verified-merges.md) (Sonar's gate decides verify and deploys),
+  [0085](0085-coverage-counts-code-with-logic.md) (coverage exclusions) and
+  [0101](0101-duplication-leaves-out-generated-migrations.md) (duplication exclusions)
 - Date: 2026-11-19
 - Source: #255; its plan `docs/issues/255-code-analysis-sonarqube/reviews/plan/04-claude.md` and the amendment
   `07-claude.md`, agreed by Gemini (`05-gemini.md`, `08-gemini.md`); the owner's decisions in `03-owner.md` and in

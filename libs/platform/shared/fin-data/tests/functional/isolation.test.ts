@@ -1,5 +1,5 @@
-import { getTableName, sql as drizzleSql } from 'drizzle-orm';
-import type { PgTable } from 'drizzle-orm/pg-core';
+import { getTableName, sql as drizzleSql, type SQL } from 'drizzle-orm';
+import { getTableConfig, type PgTable } from 'drizzle-orm/pg-core';
 import { appChanges, apps, LOCAL_USER_ID, NotFoundError, userChanges, userProfileChanges, userProfiles, users } from 'platform-shared-iam-data';
 import { AUDIT_READER, DatabaseQueryError, run, sql, type Database, type SqlStatement } from 'platform-shared-postgres';
 import { z } from 'zod';
@@ -156,6 +156,66 @@ describe('4: no service login deletes from any table or changes a change record'
     if (db === undefined) throw new Error(`no login ${login}`);
     const update = sql`UPDATE fin.expense_changes SET kind = 'created'`;
     expect(await refusalCode(as(db, LOCAL_USER_ID, (tx) => tx.execute(update)))).toBe('42501');
+  });
+});
+
+// A service login is refused before any trigger runs: it holds no DELETE, so those refusals above are the privilege
+// check's. The migrator owns the tables and holds every privilege, so only the refusal triggers stop it, and their
+// message names the table, which no other refusal does
+describe('the migrator, which owns the fin tables, is refused by their refusal triggers (#148)', () => {
+  function refusedBy(op: string, target: PgTable): { code: string; message: string } {
+    const { schema = 'public', name } = getTableConfig(target);
+    return { code: '42501', message: `${op} on ${schema}.${name} is refused: rows are append-only` };
+  }
+
+  /** The rows of `target`, counted through audit_rdr_grp, which reads every user's rows. */
+  async function auditedRows(target: PgTable): Promise<number> {
+    const [row] = await run(fin.auditor, drizzleSql`SELECT count(*)::integer AS n FROM ${target}`, (raw) => countRow.parse(raw));
+    if (row === undefined) throw new Error('the count returned no row');
+    return row.n;
+  }
+
+  const forceRow = z.object({ force: z.boolean() });
+
+  async function forcesRowSecurity(target: PgTable): Promise<boolean | undefined> {
+    const { schema = 'public', name } = getTableConfig(target);
+    const [row] = await run(
+      fin.auditor,
+      drizzleSql`SELECT c.relforcerowsecurity AS force FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = ${schema} AND c.relname = ${name}`,
+      (raw) => forceRow.parse(raw),
+    );
+    return row?.force;
+  }
+
+  // A table without row-level security, and TRUNCATE, which row-level security does not filter, on a change table no
+  // foreign key references, so a reference cannot refuse it first
+  it.each<[string, string, PgTable, SQL]>([
+    ['DELETE', getTableName(categories), categories, drizzleSql`DELETE FROM ${categories}`],
+    ['TRUNCATE', getTableName(expenseChanges), expenseChanges, drizzleSql`TRUNCATE ${expenseChanges}`],
+  ])('%s on %s, and the rows stay', async (op, _name, target, refused) => {
+    const before = await auditedRows(target);
+    expect(before).toBeGreaterThan(0);
+    await expect(as(fin.migrator, LOCAL_USER_ID, (tx) => run(tx, refused, (row) => row))).rejects.toMatchObject(refusedBy(op, target));
+    expect(await auditedRows(target)).toBe(before);
+  });
+
+  // Forced row-level security gives the owner no policy, so its DELETE or UPDATE matches no row and runs no row
+  // trigger. Lifting FORCE in the refused statement's transaction lets the owner see the rows; the refusal rolls the
+  // lift back with it
+  it.each<[string, string, PgTable, SQL]>([
+    ['DELETE', getTableName(expenses), expenses, drizzleSql`DELETE FROM ${expenses}`],
+    ['DELETE', getTableName(expenseChanges), expenseChanges, drizzleSql`DELETE FROM ${expenseChanges}`],
+    ['UPDATE', getTableName(expenseChanges), expenseChanges, drizzleSql`UPDATE ${expenseChanges} SET kind = 'created'`],
+  ])('%s on %s, which forces row-level security, seeing the rows, and FORCE stays', async (op, _name, target, refused) => {
+    const before = await auditedRows(target);
+    expect(before).toBeGreaterThan(0);
+    const lifted = as(fin.migrator, LOCAL_USER_ID, async (tx) => {
+      await run(tx, drizzleSql`ALTER TABLE ${target} NO FORCE ROW LEVEL SECURITY`, (row) => row);
+      return run(tx, refused, (row) => row);
+    });
+    await expect(lifted).rejects.toMatchObject(refusedBy(op, target));
+    expect(await auditedRows(target)).toBe(before);
+    expect(await forcesRowSecurity(target)).toBe(true);
   });
 });
 

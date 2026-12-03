@@ -78,13 +78,13 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0046](0046-schema-sync-names-migrations.md) | Schema sync writes migrations named after the change; a pre-commit hook enforces it | Accepted; amended by 0055 | 2026-10-31 |
 | [0047](0047-two-plan-reviewers-through-their-apis.md) | Grok and Gemini review each plan, through their APIs | Accepted; amended by 0053 | 2026-11-03 |
 | [0048](0048-column-roles-and-value-resolution.md) | Column roles and value resolution from metadata | Accepted; amended 2026-11-28 (#326) | 2026-11-04 |
-| [0049](0049-swappable-fuzzy-matcher.md) | Fuzzy matching through a swappable matcher (pg_trgm) | Accepted; amended by 0055 | 2026-11-04 |
+| [0049](0049-swappable-fuzzy-matcher.md) | Fuzzy matching through a swappable matcher (pg_trgm) | Accepted; amended by 0055, 0096 and 0099 | 2026-11-04 |
 | [0050](0050-file-names-follow-primary-export.md) | Source file names take the hyphenated name of their primary export | Accepted | 2026-11-05 |
 | [0051](0051-multi-model-design-consult.md) | A design consult: three models answer blind, then cross-examine | Accepted; refined by 0052; amended by 0053 | 2026-11-05 |
 | [0052](0052-gemini-consult-thinking-level.md) | The Gemini consult seat thinks at medium and steps down when cut | Superseded by 0053 | 2026-11-06 |
 | [0053](0053-consult-and-critique-seats-follow-provider-docs.md) | Consult and critique seats follow provider documentation | Accepted | 2026-11-07 |
 | [0054](0054-hand-off-per-branch.md) | One hand-off per branch; issue branches stack on their parent | Accepted | 2026-11-06 |
-| [0055](0055-helper-objects-keyed-and-fingerprinted.md) | Helper SQL as keyed, fingerprinted objects; every migration file recorded | Accepted | 2026-11-08 |
+| [0055](0055-helper-objects-keyed-and-fingerprinted.md) | Helper SQL as keyed, fingerprinted objects; every migration file recorded | Accepted; amended by 0097 | 2026-11-08 |
 | [0056](0056-records-updated-in-place.md) | Records are updated in place, and each update is recorded | Accepted | 2026-11-04 |
 | [0057](0057-migration-job-history-and-secrets-layout.md) | The migration job owns the history table and reads the secrets layout | Accepted; amended by 0062; secrets layout superseded by 0089 | 2026-11-09 |
 | [0058](0058-repo-agent-settings-tracked.md) | Repo-specific agent settings are tracked; one hook script per guard serves every agent | Accepted | 2026-11-11 |
@@ -93,7 +93,7 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0061](0061-exchange-standby-and-hand-over.md) | Agents stay on standby after an exchange; a moved turn hands the next one over | Accepted | 2026-11-11 |
 | [0062](0062-aws-demo-hosting.md) | AWS demo hosting: CloudFront in front, the chat API behind OAC, an IPv6-only VPC, and passwords from SSM | Accepted; partly superseded by 0068; amended by 0089 | 2026-11-10 |
 | [0063](0063-tracing-manual-spans-and-browser-relay.md) | Tracing: manual OpenTelemetry spans, a SigV4-signed OTLP exporter to X-Ray, and a same-origin browser relay | Accepted; partly superseded by 0068; refined by 0079 | 2026-11-11 |
-| [0064](0064-deploy-role-and-oidc-stack-protection.md) | The GitHub deploy role, the OIDC stack's protection, and owner-only secret and data writes | Accepted; amended by 0089 | 2026-11-11 |
+| [0064](0064-deploy-role-and-oidc-stack-protection.md) | The GitHub deploy role, the OIDC stack's protection, and owner-only secret and data writes | Accepted; amended by 0089, 0095 and 0098 | 2026-11-11 |
 | [0065](0065-github-actions-ci-and-cd.md) | CI and CD on GitHub Actions: a hand-started PR gate, a required `verify` status, and a two-job deploy | Accepted; amended by 0084 | 2026-11-11 |
 | [0066](0066-agent-gates-and-rules-card.md) | Agents stop at open gates: a gate hook, a rules card after every reset, and tracked reporting rules | Accepted | 2026-11-12 |
 | [0067](0067-append-only-user-data-tables.md) | Append-only user-data tables are a schema-helpers option, with no change table | Accepted | 2026-11-14 |
@@ -109,7 +109,7 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0077](0077-signed-internal-context-between-services.md) | A signed internal context between the chat and data services: HMAC headers checked before any tool runs | Accepted; amended by 0089; amended 2026-11-24 (role key, spec 014) | 2026-11-13 |
 | [0078](0078-shape-only-replies-red-team-and-eval-set.md) | Shape-only tool replies, bounded steps, a red-team suite per service, and a recorded eval set | Accepted | 2026-11-13 |
 | [0079](0079-browser-web-vitals-and-gen-ai-spans.md) | Browser Web Vitals and turn spans through the relay, and gen_ai model spans with no text | Accepted | 2026-11-13 |
-| [0080](0080-code-analysis-next-to-greptile.md) | Code analysis next to Greptile: complexity limits in lint, type-aware rules in typecheck, recorded suppressions, coverage, knip and SonarQube Cloud | Accepted; amended by 0084 and 0085 | 2026-11-19 |
+| [0080](0080-code-analysis-next-to-greptile.md) | Code analysis next to Greptile: complexity limits in lint, type-aware rules in typecheck, recorded suppressions, coverage, knip and SonarQube Cloud | Accepted; amended by 0084, 0085 and 0101 | 2026-11-19 |
 | [0081](0081-pluggable-by-injection.md) | Pluggable by injection: interfaces with injected options, one composition module per layer, AI paths as provider, harness and model | Accepted; amended by 0088 | 2026-11-21 |
 | [0083](0083-dependents-fingerprint-tools-through-tool-inputs.md) | Dependents fingerprint tools through tool inputs, not tool source | Accepted | 2026-11-22 |
 | [0084](0084-split-ci-sonar-gate-and-verified-merges.md) | Split CI jobs, SonarQube Cloud's gate in verify, and deploys that skip already-verified files | Accepted | 2026-11-22 |
@@ -117,9 +117,16 @@ Statuses: `Proposed`, `Accepted`, `Superseded by NNNN`, `Deprecated`.
 | [0086](0086-login-check-before-commands.md) | A login check before commands that need an account: account options, an agent hook, a per-terminal cache | Accepted | 2026-11-22 |
 | [0087](0087-approve-lines-and-approval-queue.md) | Approve lines in a longer message, several in order through an approval queue | Accepted | 2026-11-22 |
 | [0088](0088-ai-library-providers-and-models.md) | One AI library, provider adapters that declare their models, and provider-then-model selection | Accepted | 2026-11-23 |
-| [0089](0089-secrets-off-the-file-system.md) | Secrets off the file system: one secret source, Bitwarden locally, AWS Secrets Manager on AWS | Accepted | 2026-11-23 |
+| [0089](0089-secrets-off-the-file-system.md) | Secrets off the file system: one secret source, Bitwarden locally, AWS Secrets Manager on AWS | Accepted; amended by 0098 | 2026-11-23 |
 | [0090](0090-roles-declared-in-the-schema-dsl.md) | Roles declared once in the schema DSL: `iam.roles` says which roles exist, each domain's `domain()` says what they may do | Accepted | 2026-11-24 |
 | [0091](0091-demo-domain-and-cognito-sign-in.md) | The demo on its own domain, and Cognito password sign-in with the self-service scope removed by a trigger | Accepted | 2026-11-24 |
 | [0092](0092-design-system-options-chosen-at-run-time.md) | Design-system options chosen at run time | Accepted | 2026-11-25 |
 | [0093](0093-daily-model-call-cap.md) | A daily model-call cap per user, counted from the stored model calls | Accepted | 2026-11-26 |
 | [0094](0094-live-settings-through-a-parameter-source.md) | Live settings through an injected parameter source: Parameter Store on AWS | Accepted | 2026-11-26 |
+| [0095](0095-per-tenant-go-live-flag.md) | Per-tenant go-live flag | Accepted; amended by 0098 and 0100 | 2026-12-01 |
+| [0096](0096-word-similarity-fuzzy-matching.md) | Fuzzy matching by word similarity, with a pinned threshold | Accepted | 2026-12-01 |
+| [0097](0097-lookup-value-upgrade-migrations.md) | Lookup value changes after go-live are generated upgrade migrations | Accepted | 2026-12-02 |
+| [0098](0098-protect-live-tenant-databases.md) | Protecting live tenant databases: a break-glass admin function, locked backups and a drop audit | Accepted | 2026-12-02 |
+| [0099](0099-opt-in-fuzzy-search-indexes.md) | Fuzzy-search indexes only on columns marked searchable | Accepted | 2026-12-02 |
+| [0100](0100-pre-live-baseline-migrations.md) | Pre-live baseline migrations, built from each domain's current schema | Accepted | 2026-12-02 |
+| [0101](0101-duplication-leaves-out-generated-migrations.md) | Duplication leaves out generated migrations: migration SQL is not counted by copy-paste detection | Accepted | 2026-12-02 |

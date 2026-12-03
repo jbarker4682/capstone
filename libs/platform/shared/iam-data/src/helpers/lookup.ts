@@ -22,6 +22,18 @@ export interface LookupKeys<TKey extends string> {
   readonly '~lookupKeys'?: TKey;
 }
 
+/**
+ * What changed in a lookup's declared rows since its last migration, as tools-schema's schema sync finds it by key
+ * (issue #120); its own copy of this shape lives there, since a tool never depends on a library.
+ */
+export interface LookupDiff {
+  readonly added: readonly LookupRow[];
+  /** Each row with its new value, ordered so no update takes a value another row still holds. */
+  readonly updated: readonly LookupRow[];
+  /** Each row to retire, as the last migration left it. */
+  readonly removed: readonly LookupRow[];
+}
+
 /** The declared keys of a lookup defined with `lookup()`, as a union of their literal types. */
 export type LookupKey<TTable> = TTable extends LookupKeys<infer TKey> ? Exclude<TKey, undefined> : never;
 
@@ -61,15 +73,28 @@ export function lookupRows(table: PgTable): readonly LookupRow[] {
 }
 
 /**
- * The declared rows of a lookup as one INSERT, which schema sync appends to the migration that creates the lookup;
- * the migration job's request context fills their identity. Empty for any other table, as `helperObjects` is when it has
- * nothing to add. Values are schema code, never caller input; they are still quoted.
+ * A lookup's rows as SQL, which schema sync appends to a migration after its helper objects. Without a diff: the
+ * declared rows as one INSERT, for the migration that creates the lookup. With one (issue #120): each removed row's
+ * soft delete, each updated row's new value in the diff's order, then the added rows' INSERT, so each goes through the
+ * triggers that record its change. The migration job's request context fills the rows' identity. Empty for any other
+ * table, as `helperObjects` is when it has nothing to add. Values are schema code, never caller input; they are still
+ * quoted.
  */
-export function lookupSql(table: PgTable): string {
+export function lookupSql(table: PgTable, diff?: LookupDiff): string {
   const record = findRecord(table);
   if (record?.lookupRows === undefined || record.valueColumn === undefined) return '';
-  const key = recordInfo(table).primaryKey.name;
-  const value = record.valueColumn().name;
-  const rows = record.lookupRows.map((row) => `(${literal(row.key)}, ${literal(row.value)})`).join(', ');
-  return `INSERT INTO "${record.domain.name}"."${record.name}" ("${key}", "${value}") VALUES ${rows};\n`;
+  const target = `"${record.domain.name}"."${record.name}"`;
+  const key = `"${recordInfo(table).primaryKey.name}"`;
+  const value = `"${record.valueColumn().name}"`;
+  const insert = (rows: readonly LookupRow[]) => {
+    if (rows.length === 0) return '';
+    return `INSERT INTO ${target} (${key}, ${value}) VALUES ${rows.map((row) => `(${literal(row.key)}, ${literal(row.value)})`).join(', ')};\n`;
+  };
+  if (diff === undefined) return insert(record.lookupRows);
+  const live = (row: LookupRow) => `WHERE ${key} = ${literal(row.key)} AND "deleted_at" IS NULL;\n`;
+  return [
+    ...diff.removed.map((row) => `UPDATE ${target} SET "deleted_at" = now() ${live(row)}`),
+    ...diff.updated.map((row) => `UPDATE ${target} SET ${value} = ${literal(row.value)} ${live(row)}`),
+    insert(diff.added),
+  ].join('');
 }

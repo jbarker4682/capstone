@@ -1,2 +1,0 @@
-ALTER TABLE "chat"."agent_steps" DROP CONSTRAINT "agent_steps_provider_check";--> statement-breakpoint
-ALTER TABLE "chat"."agent_steps" ADD CONSTRAINT "agent_steps_provider_check" CHECK (char_length("provider") >= 1);

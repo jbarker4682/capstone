@@ -1,3 +1,5 @@
+ALTER TABLE "fxt"."notes" ADD COLUMN "topic" text;
+
 -- Helper objects, added by tools-schema (schema sync)
 CREATE OR REPLACE FUNCTION "fxt"."notes_set_updated"() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
 BEGIN
@@ -21,26 +23,6 @@ BEGIN
   RETURN NEW;
 END
 $$;
-CREATE OR REPLACE FUNCTION "fxt"."notes_soft_delete"() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
-BEGIN
-  IF OLD.deleted_at IS NOT NULL THEN
-    IF (NEW.deleted_at, NEW.deleted_by_user_id, NEW.deleted_by_app_id, NEW.deleted_by_app_version, NEW.deleted_by_db_role) IS DISTINCT FROM (OLD.deleted_at, OLD.deleted_by_user_id, OLD.deleted_by_app_id, OLD.deleted_by_app_version, OLD.deleted_by_db_role) THEN
-      RAISE EXCEPTION 'changing a soft-deleted row of %.% is refused', TG_TABLE_SCHEMA, TG_TABLE_NAME
-        USING ERRCODE = 'insufficient_privilege';
-    END IF;
-  ELSIF NEW.deleted_at IS NOT NULL THEN
-    NEW.deleted_at := clock_timestamp();
-    NEW.deleted_by_user_id := current_setting('ctx.user_id')::uuid;
-    NEW.deleted_by_app_id := current_setting('ctx.app_id');
-    NEW.deleted_by_app_version := current_setting('ctx.app_version');
-    NEW.deleted_by_db_role := current_user;
-  ELSIF (NEW.deleted_at, NEW.deleted_by_user_id, NEW.deleted_by_app_id, NEW.deleted_by_app_version, NEW.deleted_by_db_role) IS DISTINCT FROM (OLD.deleted_at, OLD.deleted_by_user_id, OLD.deleted_by_app_id, OLD.deleted_by_app_version, OLD.deleted_by_db_role) THEN
-    RAISE EXCEPTION 'setting deleted columns of %.% without deleted_at is refused', TG_TABLE_SCHEMA, TG_TABLE_NAME
-      USING ERRCODE = 'insufficient_privilege';
-  END IF;
-  RETURN NEW;
-END
-$$;
 CREATE OR REPLACE FUNCTION "fxt"."note_record_change"() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
 BEGIN
   IF TG_OP = 'INSERT' THEN
@@ -59,3 +41,5 @@ BEGIN
   RETURN NULL;
 END
 $$;
+GRANT INSERT ("topic") ON "fxt"."notes" TO "fxt_wrtr_grp";
+GRANT UPDATE ("topic") ON "fxt"."notes" TO "fxt_wrtr_grp";

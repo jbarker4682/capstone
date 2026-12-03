@@ -349,9 +349,11 @@ jobs:
         if: env.ROLLBACK_REGISTRY == ''
         run: pnpm nx run tools-infra:deploy
 
-      - name: Install the demo tenant's database
+      # The routine function, which holds no admin secret (ADR 0098): a release that declares a new group role or login,
+      # or a new tenant, fails here until the owner runs invoke-migrate --admin --command install, then reruns this job
+      - name: Migrate the demo tenant's database
         if: env.ROLLBACK_REGISTRY == ''
-        run: pnpm nx run tools-infra:invoke-migrate -- --command install --tenant demo
+        run: pnpm nx run tools-infra:invoke-migrate -- --command migrate --tenant demo
 
       - name: Seed the demo tenant
         if: env.ROLLBACK_REGISTRY == ''

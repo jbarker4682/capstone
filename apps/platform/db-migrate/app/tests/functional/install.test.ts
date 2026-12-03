@@ -13,20 +13,24 @@ import {
   SYSTEM_DB_MIGRATE_USER_ID,
   titles,
 } from 'platform-shared-iam-data';
-import { lookupRows } from 'platform-shared-iam-data/schema';
+import { lookupRows, matcher } from 'platform-shared-iam-data/schema';
 import {
   baseOfGroup,
+  createDatabase,
   DatabaseQueryError,
   DB_MIGRATOR_BASE,
   DB_MIGRATOR_GROUP,
   loginName,
   sql,
   type Database,
+  type Queryable,
   type SqlStatement,
 } from 'platform-shared-postgres';
 import { captureLogLines } from 'tools-observability';
 import { createRdsLikeAdmin, type RdsLikeAdmin } from 'tools-test-isolated/postgres';
-import { APP_ID, droppedMessage, GO_LIVE_DATE, TENANT_GROUPS, TENANT_LOGINS, TENANT_ORCHESTRATIONS } from '../../src/commands.ts';
+import { APP_ID, droppedMessage, TENANT_GROUPS, TENANT_LOGINS, TENANT_ORCHESTRATIONS } from '../../src/commands.ts';
+import { droppedGroupsMessage } from '../../src/job-commands/drop-undeclared-groups-command.ts';
+import { liveMessage } from '../../src/job-commands/go-live-command.ts';
 import { runJob } from '../../src/job.ts';
 import { PERSONA_LOGINS, personaOf } from '../../src/personas.ts';
 import {
@@ -52,7 +56,7 @@ function text(row: unknown, key: string): string {
   return value;
 }
 
-async function column(db: Database, statement: SqlStatement, key: string): Promise<string[]> {
+async function column(db: Queryable, statement: SqlStatement, key: string): Promise<string[]> {
   return db.query(statement, (row) => text(row, key));
 }
 
@@ -201,7 +205,12 @@ describe('install', () => {
     // migrate() installs it from the job's extension list, not a migration file (issue #140)
     expect(await column(auditor, sql`SELECT extnamespace::regnamespace::text AS schema FROM pg_extension WHERE extname = 'pg_trgm'`, 'schema')).toEqual(['sys']);
     const reader = open(login(first.tenant, baseOfGroup(FIN_READER)));
-    expect(await column(reader, sql`SELECT id FROM fin.categories WHERE label OPERATOR(sys.%) ${'Fod'}`, 'id')).toEqual(['food']);
+    // The reader sets the matcher's threshold for its transaction, then runs the matcher's operator (ADR 0096)
+    const matched = await reader.transaction(async (tx) => {
+      await matcher.prepare?.(tx);
+      return column(tx, sql`SELECT id FROM fin.categories WHERE label OPERATOR(sys.%>) ${'Fod'}`, 'id');
+    });
+    expect(matched).toEqual(['food']);
   });
 
   it("starts each orchestrator's login as itself, able to switch to each member but holding none of their rights (ADR 0070)", async () => {
@@ -254,14 +263,13 @@ describe('install as an admin that is not a superuser', () => {
   // `r` and four hex digits: within the tenant rule (ADR 0070), and never a test tenant's `t` name
   const tenant = `r${randomBytes(2).toString('hex')}`;
   let env: Readonly<Record<string, string | undefined>>;
+  // The routine function's settings (ADR 0098): a base URL with no login, and no admin URL or admin password
+  let routineEnv: Readonly<Record<string, string | undefined>>;
 
-  // The last millisecond before go-live, so recreate runs whatever the date of the test run
-  const beforeGoLive = new Date(Date.parse(`${GO_LIVE_DATE}T00:00:00Z`) - 1);
-
-  async function job(command: string): Promise<{ code: number; stdout: string[]; logged: unknown[] }> {
+  async function job(command: string, jobEnv = env): Promise<{ code: number; stdout: string[]; logged: unknown[] }> {
     const [stdout, stderr] = [captureLogLines(), captureLogLines()];
-    const io = { folder: build, stdout: stdout.stream, stderr: stderr.stream, now: () => beforeGoLive };
-    const { exitCode: code } = await runJob([command], env, io);
+    const io = { folder: build, stdout: stdout.stream, stderr: stderr.stream };
+    const { exitCode: code } = await runJob([command], jobEnv, io);
     const lines = (text: string) => text.split('\n').filter((line) => line !== '');
     return { code, stdout: lines(stdout.text()), logged: lines(stderr.text()).map((line): unknown => JSON.parse(line)) };
   }
@@ -269,6 +277,28 @@ describe('install as an admin that is not a superuser', () => {
   async function install(): Promise<{ code: number; stdout: string[] }> {
     const { code, stdout } = await job('install');
     return { code, stdout };
+  }
+
+  /**
+   * Creates plain NOLOGIN roles as the RDS-like admin, which so manages them. The names reach the server as a setting,
+   * never as SQL text, and `format`'s `%I` quotes each.
+   */
+  async function createRolesAsAdmin(names: readonly string[]): Promise<void> {
+    const db = createDatabase({ url: rdsAdmin.url, password: rdsAdmin.password, maxConnections: 1 });
+    try {
+      await db.transaction(async (tx) => {
+        await tx.execute(sql`SELECT set_config('capstone.new_roles', ${names.join(',')}, true)`);
+        await tx.execute(
+          sql`DO $$ DECLARE name text; BEGIN
+                FOREACH name IN ARRAY string_to_array(current_setting('capstone.new_roles'), ',') LOOP
+                  EXECUTE format('CREATE ROLE %I NOLOGIN', name);
+                END LOOP;
+              END $$`,
+        );
+      });
+    } finally {
+      await db.close();
+    }
   }
 
   beforeAll(async () => {
@@ -283,6 +313,9 @@ describe('install as an admin that is not a superuser', () => {
     // A new password for each of the tenant's logins, generated here as the developer's Bitwarden project holds them
     const passwords = Object.fromEntries(TENANT_LOGINS.map((base) => [base, randomBytes(24).toString('base64url')]));
     env = { ADMIN_DATABASE_URL: rdsAdmin.url, TENANT: tenant, ...jobSecretEnv(passwords, rdsAdmin.password) };
+    const base = new URL(rdsAdmin.url);
+    base.username = '';
+    routineEnv = { DATABASE_URL: base.href, TENANT: tenant, ...jobSecretEnv(passwords) };
   });
 
   afterAll(async () => {
@@ -306,6 +339,44 @@ describe('install as an admin that is not a superuser', () => {
       stdout: [droppedMessage(tenant, { database: true, logins }), 'created', ...(await expectedMigrations())],
     });
     expect(logged).toContainEqual(expect.objectContaining({ message: 'dropped', tenant, database: true, logins }));
+    expect(await install()).toEqual({ code: 0, stdout: ['exists', 'nothing to apply'] });
+  });
+
+  // Every declared group the admin manages has members, so one the job left out of its list would be refused or dropped
+  it('drop-undeclared-groups drops the group roles the admin manages that nothing declares, and logs them; again drops none (#256)', async () => {
+    await install();
+    const undeclared = [`u${randomBytes(4).toString('hex')}`, `u${randomBytes(4).toString('hex')}`].sort();
+    await createRolesAsAdmin(undeclared);
+    const dropped = await job('drop-undeclared-groups');
+    expect({ code: dropped.code, stdout: dropped.stdout }).toEqual({ code: 0, stdout: [droppedGroupsMessage(undeclared)] });
+    expect(dropped.logged).toContainEqual(expect.objectContaining({ message: 'dropped_groups', roles: undeclared }));
+    const again = await job('drop-undeclared-groups');
+    expect({ code: again.code, stdout: again.stdout }).toEqual({ code: 0, stdout: [droppedGroupsMessage([])] });
+    expect(await install()).toEqual({ code: 0, stdout: ['exists', 'nothing to apply'] });
+  });
+
+  it('migrate runs with no admin URL or admin password, as the routine function does (ADR 0098)', async () => {
+    await install();
+    const { code, stdout } = await job('migrate', routineEnv);
+    expect({ code, stdout }).toEqual({ code: 0, stdout: ['nothing to apply'] });
+  });
+
+  // Last in this block: a live tenant is never dropped, so afterAll's superuser drop removes it. go-live runs as the
+  // routine function does, with no admin URL or admin password (ADR 0098)
+  it('go-live marks the tenant live once; recreate is then refused and the tenant stays (ADR 0095)', async () => {
+    await install();
+    const first = await job('go-live', routineEnv);
+    const live = first.logged.find((line) => typeof line === 'object' && line !== null && 'message' in line && line.message === 'live');
+    const since = typeof live === 'object' && live !== null && 'since' in live && typeof live.since === 'string' ? live.since : '';
+    expect({ code: first.code, stdout: first.stdout }).toEqual({ code: 0, stdout: [liveMessage(tenant, { already: false, since, traceId: '' })] });
+    expect(live).toMatchObject({ tenant, already: false });
+    const repeat = await job('go-live', routineEnv);
+    expect({ code: repeat.code, stdout: repeat.stdout }).toEqual({ code: 0, stdout: [liveMessage(tenant, { already: true, since, traceId: '' })] });
+    const refused = await job('recreate');
+    expect({ code: refused.code, stdout: refused.stdout }).toEqual({ code: 1, stdout: [] });
+    expect(refused.logged).toContainEqual(
+      expect.objectContaining({ message: 'failed', command: 'recreate', error: `dropping ${tenant} is refused: it is live since ${since}, and a live tenant is never dropped` }),
+    );
     expect(await install()).toEqual({ code: 0, stdout: ['exists', 'nothing to apply'] });
   });
 });

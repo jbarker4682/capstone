@@ -18,7 +18,8 @@ describe.each(SEEDS)('generated tables, seed %i', (seed) => {
   const { reader, writer, users } = owner;
   const identity = () => ({ id: bigint('id', { mode: 'bigint' }).primaryKey().generatedAlwaysAsIdentity() });
 
-  const required = columnSpec(names, { type: 'text', notNull: true, ruled: true, listed: false });
+  // The searchable column makes soft a table the matcher indexes, so its readers get USAGE on sys (ADR 0099)
+  const required = columnSpec(names, { type: 'text', notNull: true, ruled: true, listed: false, searchable: true });
   const optional = columnSpec(names, { type: 'text', notNull: false, ruled: false });
   const softColumns: Record<string, PgColumnBuilderBase> = { ...identity(), ...buildersOf([required, optional]) };
   const softName = names.table();
@@ -174,11 +175,7 @@ describe.each(SEEDS)('generated tables, seed %i', (seed) => {
 
     it('leaves the search indexes to the table, where drizzle-kit writes them', () => {
       expect(sqlOf(soft)).not.toContain('_trgm');
-      expect(getTableConfig(soft).indexes.map((item) => item.config.name)).toEqual([
-        `${softName}_created_at_idx`,
-        `${softName}_${required.name}_trgm`,
-        `${softName}_${optional.name}_trgm`,
-      ]);
+      expect(getTableConfig(soft).indexes.map((item) => item.config.name)).toEqual([`${softName}_created_at_idx`, `${softName}_${required.name}_trgm`]);
       expect(getTableConfig(bare).indexes.map((item) => item.config.name)).toEqual([`${bareName}_created_at_idx`]);
     });
 
@@ -228,6 +225,11 @@ describe.each(SEEDS)('generated tables, seed %i', (seed) => {
         { kind: 'schema-usage', schema, role: reader },
         { kind: 'schema-usage', schema: 'sys', role: reader },
       ]);
+    });
+
+    it('gives no USAGE on sys for a read table without a searchable column (ADR 0099)', () => {
+      const read = readHelperObjects(writer, [{ table: owned, select: ['id'] }]);
+      expect(read.filter((object) => object.key.kind === 'schema-usage').map((object) => object.key)).toEqual([{ kind: 'schema-usage', schema, role: writer }]);
     });
 
     it("adds the domain's reads to its own objects", () => {

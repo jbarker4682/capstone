@@ -1,7 +1,9 @@
 export { bootstrapTenant, dropTenant, type BootstrapOptions, type OrchestratorRoles } from './bootstrap.ts';
 export type { DatabaseConfig } from './config.ts';
 export { createDatabase, type Database, type Queryable } from './database.ts';
+export { dropUndeclaredGroupRoles } from './drop-undeclared-group-roles.ts';
 export { lazyDatabase, type LazyDatabase } from './lazy-database.ts';
+export { markTenantLive, type GoLive, type MarkedLive } from './mark-tenant-live.ts';
 export { DatabaseConfigError, DatabaseConnectionError, DatabaseQueryError, MigrationError } from './errors.ts';
 export {
   AUDIT_READER,

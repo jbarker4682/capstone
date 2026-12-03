@@ -66,11 +66,12 @@ function shippedMigrations(): string[] {
 }
 
 test('a second migrate applies nothing', () => {
-  const migrator = new URL(adminUrl());
-  // The tenant's migrator login (ADR 0070), typed out: an e2e project cannot import platform-shared-postgres's loginName
-  migrator.username = `${TENANT}_db_mgrtr_lgn`;
-  migrator.pathname = `/${TENANT}`;
-  const migrate = job(['migrate'], { MIGRATOR_DATABASE_URL: migrator.href });
+  // The routine function's base URL, with no login: the job puts the tenant's database and its migrator login in it
+  // (ADR 0098)
+  const base = new URL(adminUrl());
+  base.username = '';
+  base.pathname = `/${TENANT}`;
+  const migrate = job(['migrate'], { DATABASE_URL: base.href });
   expect(migrate.status, migrate.stderr).toBe(0);
   expect(migrate.stdout.trim()).toBe('nothing to apply');
 });

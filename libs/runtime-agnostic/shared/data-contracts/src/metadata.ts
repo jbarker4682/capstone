@@ -18,7 +18,8 @@ export type FilterOperator = z.infer<typeof filterOperator>;
 export const aggregate = z.enum(['sum', 'avg', 'min', 'max']);
 export type Aggregate = z.infer<typeof aggregate>;
 
-export const datePart = z.enum(['month', 'year']);
+/** How a date column groups: `week` is the ISO 8601 week, Monday to Sunday (#123). */
+export const datePart = z.enum(['week', 'month', 'year']);
 export type DatePart = z.infer<typeof datePart>;
 
 /** A measure's unit, declared in the column's `meta`; one fixed currency in spec 011. */

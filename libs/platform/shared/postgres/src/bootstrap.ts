@@ -1,9 +1,11 @@
 import type { DatabaseConfig } from './config.ts';
 import { createDatabase, type Database, type Queryable } from './database.ts';
 import { DatabaseQueryError } from './errors.ts';
+import { readGoLive, type GoLive } from './mark-tenant-live.ts';
 import { AUDIT_READER, DB_MIGRATOR_GROUP } from './migrate.ts';
 import { quoteIdent, quoteLiteral } from './quote.ts';
 import { DB_MIGRATOR_BASE, groupName, isTenantName, loginBases, loginName, TENANT_NAME_RULE } from './role-names.ts';
+import { scramSha256Verifier } from './scram-sha256-verifier.ts';
 import { compiledStatement, sql, type SqlStatement } from './sql.ts';
 
 /** An orchestrator a tenant gets (ADR 0070), as platform-shared-iam-data's `orchestrationsOf` gives it. */
@@ -30,6 +32,11 @@ export interface BootstrapOptions {
 
 // A role that exists, or that another transaction created while this one waited on the role-name index (#231)
 const ROLE_EXISTS = new Set(['42710', '23505']);
+
+// Space to tilde: the characters SASLprep leaves unchanged in PostgreSQL and in pg alike, so the verifier this library
+// computes is the one both would (#146). Every password source is within it (Secrets Manager's alphanumeric values,
+// the local seed's hex, the tests' base64url).
+const PRINTABLE_ASCII = /^[\x20-\x7E]+$/;
 
 /**
  * How a login holds its group and how its sessions start (ADR 0070). A service login starts as its group, so the
@@ -73,8 +80,8 @@ function checkOptions(options: BootstrapOptions): { logins: Login[]; orchestrato
   const logins = bases.map((base): Login => {
     const name = loginName(options.tenant, base);
     const password = options.logins[base] ?? '';
-    if (password === '' || password.includes('\0')) {
-      throw new TypeError(`the password for ${name} must be non-empty and hold no NUL character`);
+    if (!PRINTABLE_ASCII.test(password)) {
+      throw new TypeError(`the password for ${name} must be one or more printable ASCII characters`);
     }
     const group = groupName(base);
     const kind: LoginKind = base === DB_MIGRATOR_BASE ? 'migrator' : orchestratorGroups.has(group) ? 'orchestrator' : 'service';
@@ -166,11 +173,13 @@ async function createDatabaseFor(admin: Database, tenant: string): Promise<boole
   return created;
 }
 
-// The password is a literal in the statement text (CREATE ROLE takes no parameters). Statement logging is turned
-// off for this transaction where the admin may do so, and a failure keeps only its code: the server's message and
-// the statement never leave this function (critique R4-C16).
+// CREATE ROLE takes no parameters, so the password goes in the statement text: as its SCRAM-SHA-256 verifier, which
+// PostgreSQL stores as given, so the password itself never reaches the server (#146). A verifier still lets someone
+// test guesses offline, so statement logging stays off for this transaction where the admin may turn it off, and a
+// failure keeps only its code: the server's message and the statement never leave this function (critique R4-C16).
 async function createLogin(admin: Database, login: Login): Promise<boolean> {
   if (await exists(admin, sql`SELECT 1 FROM pg_roles WHERE rolname = ${login.name}`)) return false;
+  const verifier = await scramSha256Verifier(login.password);
   try {
     await admin.transaction(async (tx) => {
       await tx.execute(sql`SET LOCAL standard_conforming_strings = on`);
@@ -183,7 +192,7 @@ async function createLogin(admin: Database, login: Login): Promise<boolean> {
       await tx.execute(
         ddl(
           `CREATE ROLE ${quoteIdent(login.name)} LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOBYPASSRLS ` +
-            `${membership}PASSWORD ${quoteLiteral(login.password)}`,
+            `${membership}PASSWORD ${quoteLiteral(verifier)}`,
         ),
       );
       if (login.kind === 'orchestrator') {
@@ -280,16 +289,44 @@ async function connectGrantees(db: Queryable, tenant: string): Promise<string[]>
 }
 
 /**
+ * Refuses unless the tenant's go-live record shows it has not gone live (ADR 0095). Read as the tenant's migrator,
+ * which owns `sys`: the admin holds that login switch-only (`prepareTenantDatabase`), so `SET LOCAL ROLE` needs no
+ * migrator password, and `recreate` still repairs a tenant whose password is out of step. Fails closed: a missing
+ * table, a failed switch or any read error refuses too.
+ */
+async function refuseIfLive(admin: DatabaseConfig, tenant: string): Promise<void> {
+  const tenantDb = createDatabase({ ...admin, url: tenantDatabaseUrl(admin.url, tenant), maxConnections: 1 });
+  let record: GoLive | undefined;
+  try {
+    record = await tenantDb.transaction(async (tx) => {
+      await tx.execute(ddl(`SET LOCAL ROLE ${quoteIdent(loginName(tenant, DB_MIGRATOR_BASE))}`));
+      return readGoLive(tx);
+    });
+  } catch (error) {
+    // Library errors redact URLs and never hold a password; the database's code says why
+    const reason = error instanceof DatabaseQueryError && error.code !== undefined ? { code: error.code } : {};
+    const why = error instanceof Error ? error.message : String(error);
+    throw new DatabaseQueryError(`dropping ${tenant} is refused: its go-live record could not be read (${why})`, '', reason);
+  } finally {
+    // Closed before the drop, whose FORCE would end this session too
+    await tenantDb.close();
+  }
+  if (record !== undefined) throw new Error(`dropping ${tenant} is refused: it is live since ${record.since}, and a live tenant is never dropped`);
+}
+
+/**
  * Drops a tenant's database and every login that may connect to it, as the admin that created them: the inverse of
- * `bootstrapTenant`, for a tenant whose data may be lost (#254). Logins are found by their CONNECT grant, so logins an
- * earlier naming scheme made go too, and never another tenant's. Group roles stay: they are server-wide, and another
- * tenant may use them. With no database there is nothing to find, so a second run drops nothing.
+ * `bootstrapTenant`, for a tenant whose data may be lost (#254), and refused for a live one (ADR 0095). Logins are
+ * found by their CONNECT grant, so logins an earlier naming scheme made go too, and never another tenant's. Group
+ * roles stay: they are server-wide, and another tenant may use them. With no database there is nothing to find, so a
+ * second run drops nothing.
  */
 export async function dropTenant(admin: DatabaseConfig, tenant: string): Promise<{ database: boolean; logins: string[] }> {
   if (!isTenantName(tenant)) throw new TypeError(`tenant must be ${TENANT_NAME_RULE}`);
   const adminDb = createDatabase({ ...admin, maxConnections: 1 });
   try {
     if (!(await exists(adminDb, sql`SELECT 1 FROM pg_database WHERE datname = ${tenant}`))) return { database: false, logins: [] };
+    await refuseIfLive(admin, tenant);
     const logins = await connectGrantees(adminDb, tenant);
     // PostgreSQL refuses DROP DATABASE inside a transaction. FORCE first ends the sessions services still hold, which
     // RDS's master user may do: rds_superuser "can stop any connections by using pg_terminate_backend" (RDS User Guide,

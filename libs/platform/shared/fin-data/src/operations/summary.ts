@@ -5,11 +5,12 @@ import { asText, QueryRefusedError, rawRow, wireValue, type DatasetColumn, type 
 import { run, type Queryable } from 'platform-shared-postgres';
 import { summaryQuery, type ColumnMetadata, type DatePart, type Measure, type SummaryResult } from 'runtime-agnostic-shared-data-contracts';
 import { z } from 'zod';
-import { columnFor, whereClause } from './filters.ts';
+import { columnFor, prepareFilters, whereClause } from './filters.ts';
 import { parseQuery, planFor, textOf, type ReadOptions } from './list.ts';
 import { checkPageSize, decodeCursor, encodeCursor, keysetCondition, MAX_PAGE_SIZE, orderBy, queryHash, type OrderTerm } from './paging.ts';
 
-const PART_FORMATS: Readonly<Record<DatePart, string>> = { month: 'YYYY-MM', year: 'YYYY' };
+// A week is the ISO 8601 week with its ISO year (`2026-W41`), so its text sorts in date order across a year's end
+const PART_FORMATS: Readonly<Record<DatePart, string>> = { week: 'IYYY-"W"IW', month: 'YYYY-MM', year: 'YYYY' };
 
 interface Group {
   readonly column: DatasetColumn;
@@ -145,6 +146,7 @@ export async function summarizeDataset(tx: Queryable, input: unknown, options: R
     ...terms.map((term, index) => sql`${asText(term.expr)} AS ${sql.identifier(`o${index}`)}`),
   ];
 
+  await prepareFilters(tx, query.filters);
   const [counted] = await run(tx, sql`SELECT count(*)::integer AS n FROM (${inner}) AS s`, (row) => z.object({ n: z.number() }).parse(row));
   const found = await run(
     tx,
@@ -168,7 +170,7 @@ export async function summarizeDataset(tx: Queryable, input: unknown, options: R
       values: Object.fromEntries(
         groups.map((group, index) => {
           const value = row[`g${index}`] ?? null;
-          // A date part's value is its text (2026-10); any other group keeps its column's wire encoding
+          // A date part's value is its text (2026-W41, 2026-10); any other group keeps its column's wire encoding
           return [group.column.key, group.column.meta.group === true ? wireValue(group.column.meta, value) : value];
         }),
       ),

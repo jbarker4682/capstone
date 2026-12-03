@@ -21,8 +21,8 @@ import { z } from 'zod';
 import { checkAws, DEFAULT_PROFILE, type IdentityProbe, type McpProbe, type ProbeOutcome } from './aws-check.ts';
 import { ciBase } from './ci-base.ts';
 import { GITHUB_OIDC_STACK_POLICY } from './github-oidc-stack.ts';
-import { invokeMigrate, parseMigrateEvent } from './invoke-migrate.ts';
-import { ACCOUNT, DEMO_PERSONA_LOGINS, MIGRATE_FUNCTION_NAME, REGION } from './names.ts';
+import { invokeMigrate, migrateFunctionName, parseMigrateEvent } from './invoke-migrate.ts';
+import { ACCOUNT, DEMO_PERSONA_LOGINS, REGION } from './names.ts';
 import { generatePassword, parseProvisionArgs, provisionDemoUsers, type UserDirectory } from './provision-demo-users.ts';
 import { githubReads, verifiedPr } from './verified-pr.ts';
 import { verifyGuardrails } from './verify-guardrails.ts';
@@ -117,12 +117,13 @@ async function runVerifyGuardrails(): Promise<void> {
 }
 
 async function runInvokeMigrate(args: string[]): Promise<void> {
-  const { values } = parseArgs({ args, options: { command: { type: 'string' }, tenant: { type: 'string' } } });
+  const { values } = parseArgs({ args, options: { command: { type: 'string' }, tenant: { type: 'string' }, admin: { type: 'boolean', default: false } } });
   const event = parseMigrateEvent({ command: values.command, tenant: values.tenant });
+  const functionName = migrateFunctionName(values.admin);
   const lambda = new LambdaClient({ region: REGION });
   const result = await invokeMigrate(async (payload) => {
     const reply = await lambda.send(
-      new InvokeCommand({ FunctionName: MIGRATE_FUNCTION_NAME, InvocationType: 'RequestResponse', Payload: new TextEncoder().encode(JSON.stringify(payload)) }),
+      new InvokeCommand({ FunctionName: functionName, InvocationType: 'RequestResponse', Payload: new TextEncoder().encode(JSON.stringify(payload)) }),
     );
     return { statusCode: reply.StatusCode, functionError: reply.FunctionError, payload: new TextDecoder().decode(reply.Payload) };
   }, event);

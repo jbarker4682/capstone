@@ -1,13 +1,14 @@
 import { getTableColumns, is } from 'drizzle-orm';
 import { PgNumeric, type PgColumn, type PgTable } from 'drizzle-orm/pg-core';
-import type {
-  ActionMetadata,
-  ColumnMetadata,
-  ColumnType,
-  DatasetMetadata,
-  FieldConstraints,
-  FieldMetadata,
-  FilterOperator,
+import {
+  datePart,
+  type ActionMetadata,
+  type ColumnMetadata,
+  type ColumnType,
+  type DatasetMetadata,
+  type FieldConstraints,
+  type FieldMetadata,
+  type FilterOperator,
 } from 'runtime-agnostic-shared-data-contracts';
 import type { ColumnOptions, ValueBound } from './column.ts';
 import { hasChangeTable } from './history.ts';
@@ -16,14 +17,22 @@ import { columnRoles, columnType, writableColumns, type ColumnInfo } from './rol
 import { numericPattern } from './rules.ts';
 import { findRecord, tableRecord } from './table.ts';
 
-/** Operators follow from the type (data-model.md "Column roles"). */
+/**
+ * Operators follow from the type (data-model.md "Column roles"); `like` is added only where the entered column is
+ * searchable, the columns the matcher indexes and grants for (ADR 0099).
+ */
 const OPERATORS: Readonly<Record<ColumnType, readonly FilterOperator[]>> = {
-  text: ['eq', 'in', 'contains', 'like'],
+  text: ['eq', 'in', 'contains'],
   date: ['eq', 'range'],
   timestamp: ['eq', 'range'],
   decimal: ['eq', 'in', 'range'],
   integer: ['eq', 'in', 'range'],
 };
+
+/** A type's operators, with `like` where the column entered is searchable (ADR 0099). */
+function filtersOf(type: ColumnType, entered: ColumnOptions): FilterOperator[] {
+  return entered.searchable === true ? [...OPERATORS[type], 'like'] : [...OPERATORS[type]];
+}
 
 /** The options `column()` gave a column, found through its table; none for a column the helpers added. */
 function optionsOfColumn(column: PgColumn): ColumnOptions {
@@ -88,9 +97,9 @@ function columnsOf(table: PgTable): ColumnMetadata[] {
       messageKey,
       role,
       type,
-      filters: [...OPERATORS[type]],
+      filters: filtersOf(type, entered),
       sortable: true,
-      group: role !== 'dimension' ? false : type === 'date' || type === 'timestamp' ? ['month', 'year'] : true,
+      group: role !== 'dimension' ? false : type === 'date' || type === 'timestamp' ? [...datePart.options] : true,
       aggregates: role === 'measure' ? ['sum', 'avg', 'min', 'max'] : [],
       values: field.values,
       measure: own.meta?.measure ?? null,

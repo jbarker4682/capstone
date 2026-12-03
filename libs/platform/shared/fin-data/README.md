@@ -135,7 +135,7 @@ JavaScript number.
 | Column type | On the wire |
 |---|---|
 | `text` | the string as stored |
-| `date` | `YYYY-MM-DD`; `YYYY-MM` or `YYYY` when grouped by `month` or `year` |
+| `date` | `YYYY-MM-DD`; `YYYY-Www` (the ISO week, `2026-W41`), `YYYY-MM` or `YYYY` when grouped by `week`, `month` or `year` |
 | `timestamp` | ISO text with an offset |
 | `decimal` | a string, digit for digit (`"12.50"`) |
 | `integer` | a JSON number when it is a safe integer, else a string |
@@ -164,12 +164,14 @@ pnpm nx run platform-shared-fin-data:schema-sync            # uncached; brings m
 ```
 
 The `schema-add-sql` target runs `schema add-sql`, which takes `--name <words> --file <path>`
-([tools/schema/README.md](../../../../tools/schema/README.md)). `migrations/` holds
-`0000_create_fin_categories_and_expenses_tables.sql`, `0001_update_fin_categories_and_expenses_tables_helpers.sql`
-(helpers only: the trigger functions record the group a write ran as, ADR 0070) and
-`0002_update_fin_expenses_table_helpers.sql` (helpers only: the `expenses_validate` trigger for `addExpense`'s rule,
-#222) and `0003_update_iam_schema_helpers.sql` (helpers only: `fin_rdr_grp`'s column grants for `LOGIN_READS`,
-spec 014), written by schema sync; never edit them by hand.
+([tools/schema/README.md](../../../../tools/schema/README.md)). `migrations/` holds fin's pre-live baseline, one file
+written by schema sync from the current schema before go-live
+([ADR 0100](../../../../docs/adr/0100-pre-live-baseline-migrations.md)):
+`0000_create_fin_categories_and_expenses_tables.sql`, with the tables, their helper objects (among them the
+`expenses_validate` trigger for `addExpense`'s rule, #222, and `fin_rdr_grp`'s column grants for `LOGIN_READS`, spec
+014), the matcher's two indexes on the searchable `expenses.description` and `categories.label`
+([ADR 0099](../../../../docs/adr/0099-opt-in-fuzzy-search-indexes.md)), and the categories' rows. Never edit it by
+hand; from go-live on, migrations are only appended.
 
 Functional tests share `tests/functional/fin-test-tenant.ts`: `finTestTenant()` bootstraps a throwaway tenant with
 `groupsOf(orderDomains([iamDomain, finDomain]))`, migrates `iam` then `fin`, adds a second user, and opens a database
@@ -191,7 +193,8 @@ Rows in [docs/competencies.md](../../../../docs/competencies.md); diagrams: "How
 overview in that file; decisions: [ADR 0036](../../../../docs/adr/0036-database-per-tenant.md) and
 [ADR 0037](../../../../docs/adr/0037-domain-schemas.md) (a schema per domain in each tenant database),
 [ADR 0048](../../../../docs/adr/0048-column-roles-and-value-resolution.md) (column roles and value resolution),
-[ADR 0049](../../../../docs/adr/0049-swappable-fuzzy-matcher.md) (the fuzzy matcher),
+[ADR 0049](../../../../docs/adr/0049-swappable-fuzzy-matcher.md) (the fuzzy matcher) and
+[ADR 0096](../../../../docs/adr/0096-word-similarity-fuzzy-matching.md) (its word similarity and pinned threshold),
 [ADR 0041](../../../../docs/adr/0041-mcp-tools-through-an-agent-host.md) (MCP tools through an agent host),
 [ADR 0073](../../../../docs/adr/0073-dependent-domains-declare-their-reads.md) (read declarations),
 [ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md) (role access declared in `domain()`).
@@ -202,10 +205,12 @@ overview in that file; decisions: [ADR 0036](../../../../docs/adr/0036-database-
     on `iam`'s generic dataset plans and write path (#231). Diagram: "How it fits together" above (`domain()`,
     `datasetPlanOf`). Row: "Database per tenant, one schema per domain, dependencies point to iam" in
     [1. System design and architecture](../../../../docs/competencies.md#1-system-design-and-architecture) (Built).
-  - Metadata-driven reads and summaries (any column): `listDataset` and `summarizeDataset`. Diagram: "How it fits
-    together" above. Row: "Metadata-driven reads and summaries (any column)" in
+  - Metadata-driven reads and summaries (any column): `listDataset` and `summarizeDataset`; grouping by ISO week
+    (`to_char` with `IYYY-"W"IW`) and exclusive range bounds (`>` and `<`) since #123 (Unit 8 of Batch E, #198).
+    Diagram: "How it fits together" above. Row: "Metadata-driven reads and summaries (any column)" in
     [4. Data](../../../../docs/competencies.md#4-data) (Built).
-  - Swappable fuzzy matcher (pg_trgm). Row: "Swappable fuzzy matcher (pg_trgm)" in
+  - Swappable fuzzy matcher (pg_trgm), on the two columns fin marks `searchable: true`, `expenses.description` and
+    `categories.label` (ADR 0099). Row: "Swappable fuzzy matcher (pg_trgm)" in
     [4. Data](../../../../docs/competencies.md#4-data) (Built).
   - Schema as code, generated and fingerprinted migrations: `fin`'s schema module and `migrations/`. Diagram: "How it
     fits together" above (`src/schema/`, schema sync). Row: "Schema as code, generated and fingerprinted migrations"
@@ -249,6 +254,9 @@ overview in that file; decisions: [ADR 0036](../../../../docs/adr/0036-database-
     keys). Row: "Column labels from domain message files" in [2. Frontend](../../../../docs/competencies.md#2-frontend)
     (Built).
 - Planned:
+  - Custom date buckets in summaries (a span such as 10 days, or ranges a user names): Later, #373. Diagram: "How it
+    fits together" above (`summarizeDataset`). Row: "Metadata-driven reads and summaries (any column)" in
+    [4. Data](../../../../docs/competencies.md#4-data) (its evidence names the deferral).
   - `fin`'s locale files, extracted from `finDefaultMessages` and loaded by the browser: Later, #352. Row:
     "Internationalization" in [2. Frontend](../../../../docs/competencies.md#2-frontend) (Later).
   - Each role reads through its own read group's pool, and a role without writes is refused every finance write
@@ -265,6 +273,8 @@ overview in that file; decisions: [ADR 0036](../../../../docs/adr/0036-database-
 
 - **Dataset:** a record table the reads and summaries work on (`expenses`), described by its column metadata.
 - **Keyset cursor:** a page marker holding the last row's sort values, so the next page starts after it.
+- **ISO week, exclusive bound:** see the [glossary](../../../../docs/glossary.md); a Monday-to-Sunday week written
+  `2026-W41`, and a range end the range leaves out.
 - **Row handle (`ref`):** a row's primary key as base64url text, which the chat sends back to name that row.
 - **Dataset plan:** what the reads and writes need about one record table (its visible columns, the joins that show a
   reference's value, the writable columns, the value schema, the change table), built from the schema metadata.
@@ -288,7 +298,12 @@ overview in that file; decisions: [ADR 0036](../../../../docs/adr/0036-database-
 - **SQLSTATE:** PostgreSQL's five-character error code (for example `23505`, a duplicate key).
 - **MCP (Model Context Protocol):** see the glossary.
 - **Fuzzy matcher (`pg_trgm`):** the matcher behind the `like` filter, a PostgreSQL extension that compares text by
-  shared three-letter pieces; it can be swapped for another.
+  shared three-letter pieces; it can be swapped for another. It scores the term against the best-matching run of
+  words in a description (word similarity, `%>`), so a typo in one word of a long description still matches, with
+  its threshold pinned at 0.45 for the query's transaction (`prepareFilters`, `Matcher.prepare`; ADR 0096).
+- **Searchable column, baseline migration (squash):** see the [glossary](../../../../docs/glossary.md); a text column
+  marked for the matcher's index and the `like` filter (ADR 0099), and a domain's pre-live migrations written again
+  from its current schema (ADR 0100).
 - **Form:** the chat page's form for one published action, its fields built from the action's column metadata.
 - **ADR:** architecture decision record, in `docs/adr/`.
 - **Role (`iam.roles`), role key, role access, schema DSL, lookup, title (iam):** see

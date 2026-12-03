@@ -26,7 +26,7 @@ import { schemaRules } from './schema-rules.ts';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const FXT_MIGRATIONS = join(HERE, 'fixtures', 'migrations');
 const V1_FILE = '0000_create_fxt_notes_table.sql';
-const V2_FILE = '0001_add_topic_column_to_fxt_notes_table_and_alter_fxt_notes_table.sql';
+const V2_FILE = '0001_add_topic_column_to_fxt_notes_table.sql';
 
 const FXT_DOMAIN = describeDomain(fxt.fxt, FXT_MIGRATIONS, fxt);
 const ALL_DOMAINS = [...INSTALLED_DOMAINS, FXT_DOMAIN];

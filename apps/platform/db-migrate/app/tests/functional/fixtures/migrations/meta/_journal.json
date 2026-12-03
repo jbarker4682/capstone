@@ -5,22 +5,15 @@
     {
       "idx": 0,
       "version": "7",
-      "when": 1794969447138,
+      "when": 1796253761773,
       "tag": "0000_create_fxt_notes_table",
       "breakpoints": true
     },
     {
       "idx": 1,
       "version": "7",
-      "when": 1794969459311,
-      "tag": "0001_add_topic_column_to_fxt_notes_table_and_alter_fxt_notes_table",
-      "breakpoints": true
-    },
-    {
-      "idx": 2,
-      "version": "7",
-      "when": 1795003766903,
-      "tag": "0002_update_fxt_notes_table_helpers",
+      "when": 1796253768564,
+      "tag": "0001_add_topic_column_to_fxt_notes_table",
       "breakpoints": true
     }
   ]

@@ -57,7 +57,7 @@ beforeAll(async () => {
   const out = captured();
   const err = captured();
   // The migrator's secret holds the wrong password
-  const env = { MIGRATOR_DATABASE_URL: url, TENANT: tenant.name, LOG_LEVEL: 'debug', ...jobSecretEnv({ [DB_MIGRATOR_BASE]: WRONG_PASSWORD }) };
+  const env = { DATABASE_URL: url, TENANT: tenant.name, LOG_LEVEL: 'debug', ...jobSecretEnv({ [DB_MIGRATOR_BASE]: WRONG_PASSWORD }) };
   ({ exitCode } = await runJob(['migrate'], env, { folder: build, stdout: out.stream, stderr: err.stream }));
   stdout = out.text();
   stderr = err.text();

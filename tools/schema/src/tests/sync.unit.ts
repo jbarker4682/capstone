@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { addSql, CANDIDATE_TEST, type ApplyRunner } from '../add-sql.ts';
 import type { KitRunner } from '../drizzle-kit.ts';
+import type { LookupRow } from '../load-schema.ts';
 import { parseRecord } from '../record.ts';
 import { sync, type Io } from '../sync.ts';
 
@@ -18,9 +19,11 @@ type Version = {
   helpers?: 'v1' | 'v2' | 'reader-revoked' | 'duplicate';
   domain?: 'full' | 'reader-gone';
   changes?: 'exported' | 'missing';
-  food?: string;
+  lookup?: readonly LookupRow[];
   amountOrder?: 'asc' | 'desc';
 };
+
+const row = (key: string, value: string): LookupRow => ({ key, value });
 
 type Key = Record<string, string>;
 const object = (key: Key, sql: string) => ({ key, sql });
@@ -58,7 +61,7 @@ function domainObjects({ domain = 'full' }: Version) {
 
 // A domain schema written with plain Drizzle, as a library's src/schema/index.ts would hold it
 function schemaModule(version: Version): string {
-  const { note = false, memo = 'memo', notes = 'none', changes, food, amountOrder } = version;
+  const { note = false, memo = 'memo', notes = 'none', changes, lookup, amountOrder } = version;
   return [
     "import { getTableConfig, index, numeric, pgSchema, text, uuid } from 'drizzle-orm/pg-core';",
     "const iam = pgSchema('iam');",
@@ -85,13 +88,15 @@ function schemaModule(version: Version): string {
     `const objects = ${JSON.stringify(helperObjects(version))};`,
     "export const helperObjects = (table) => objects[`fin.${getTableConfig(table).name}`] ?? [];",
     `export const domainHelperObjects = () => ${JSON.stringify(domainObjects(version))};`,
-    // categories as a lookup, as the schema helpers' lookupRows and lookupSql report it
-    ...(food === undefined
+    // categories as a lookup, as the schema helpers' lookupRows and lookupSql report it: the seed's INSERT, else the
+    // diff tools-schema passes for an upgrade, written out so the test reads what was passed
+    ...(lookup === undefined
       ? []
       : [
-          `const rows = [{ key: 'food', value: ${JSON.stringify(food)} }];`,
+          `const rows = ${JSON.stringify(lookup)};`,
           'export const lookupRows = (table) => (table === categories ? rows : []);',
-          `export const lookupSql = (table) => (table === categories ? ${JSON.stringify(`INSERT INTO fin.categories (id, label) VALUES ('food', '${food}');`)} : '');`,
+          `const seed = ${JSON.stringify(`INSERT INTO fin.categories (id, label) VALUES ${lookup.map((item) => `('${item.key}', '${item.value}')`).join(', ')};`)};`,
+          "export const lookupSql = (table, ...diff) => (table !== categories ? '' : diff.length === 0 ? seed : `-- upgrade ${JSON.stringify(diff[0])}`);",
         ]),
     '',
   ].join('\n');
@@ -122,6 +127,14 @@ async function readMigration(name: string): Promise<string> {
 
 async function readRecord() {
   return parseRecord(await readFile(join(library, 'migrations/tables.json'), 'utf8'));
+}
+
+/** The diff the fixture's lookupSql was given for an upgrade, read back from the migration. */
+function upgradeOf(text: string): unknown {
+  const start = text.indexOf('-- upgrade ');
+  if (start === -1) return undefined;
+  const line = text.slice(start + '-- upgrade '.length);
+  return JSON.parse(line.slice(0, line.indexOf('\n')));
 }
 
 /** The statements of a migration's helper block, one per line. */
@@ -326,7 +339,7 @@ describe('schema sync', { timeout: 120_000 }, () => {
   });
 
   it("appends a lookup's rows after the helper objects and records them", async () => {
-    await writeSchema({ food: 'Food' });
+    await writeSchema({ lookup: [row('food', 'Food')] });
     expect((await runBin('sync')).code).toBe(0);
     const [first] = await migrationFiles();
     const text = await readMigration(first ?? '');
@@ -339,15 +352,55 @@ describe('schema sync', { timeout: 120_000 }, () => {
     expect((await runBin('sync')).stdout).toContain('up to date');
   });
 
-  it("fails and names the lookup when an existing lookup's values would change", async () => {
-    await writeSchema({ food: 'Food' });
+  it("writes an existing lookup's added, changed, and retired rows alone in a custom migration, and records the retired row", async () => {
+    await writeSchema({ lookup: [row('a', 'A'), row('b', 'B'), row('c', 'C')] });
     await runBin('sync');
-    await writeSchema({ food: 'Groceries' });
-    const result = await runBin('sync');
-    expect(result.code).toBe(1);
-    expect(result.stderr).toContain('fin.categories: its lookup values would change');
-    expect(result.stderr).toContain('#121');
-    expect(await migrationFiles()).toHaveLength(1);
+    // Declared in another order: rows are compared by key
+    const declared = [row('d', 'D'), row('c', 'C'), row('a', 'A2')];
+    await writeSchema({ lookup: declared });
+    expect((await runBin('sync')).code).toBe(0);
+    expect(await migrationFiles()).toEqual(['0000_create_fin_categories_and_expenses_tables.sql', '0001_update_fin_categories_table_lookup.sql']);
+    const text = await readMigration('0001_update_fin_categories_table_lookup.sql');
+    expect(text.startsWith('-- Lookup rows for fin.categories, added by tools-schema (schema sync)\n')).toBe(true);
+    expect(upgradeOf(text)).toEqual({ added: [row('d', 'D')], updated: [row('a', 'A2')], removed: [row('b', 'B')] });
+    const journal: unknown = JSON.parse(await readFile(join(library, 'migrations/meta/_journal.json'), 'utf8'));
+    expect(journal).toMatchObject({ entries: [{ tag: '0000_create_fin_categories_and_expenses_tables' }, { tag: '0001_update_fin_categories_table_lookup' }] });
+    const [categories] = (await readRecord()).tables;
+    expect(categories).toMatchObject({ name: 'fin.categories', lookupRows: declared, retiredLookupRows: [row('b', 'B')] });
+    expect((await runBin('sync')).stdout).toContain('up to date');
+  });
+
+  it("writes a lookup's upgrade after the helper objects when a table changed in the same sync", async () => {
+    await writeSchema({ lookup: [row('a', 'A')] });
+    await runBin('sync');
+    await writeSchema({ lookup: [row('a', 'A'), row('b', 'B')], note: true });
+    expect((await runBin('sync')).code).toBe(0);
+    const text = await readMigration('0001_add_note_column_to_fin_expenses_table.sql');
+    expect(text).toContain('ALTER TABLE "fin"."expenses" ADD COLUMN "note" text;');
+    expect(text.indexOf('-- Lookup rows for fin.categories')).toBeGreaterThan(text.indexOf('-- Helper objects'));
+    expect(upgradeOf(text)).toEqual({ added: [row('b', 'B')], updated: [], removed: [] });
+  });
+
+  it('refuses a retired key or value declared again, or two values swapped, and writes nothing', async () => {
+    await writeSchema({ lookup: [row('a', 'A'), row('b', 'B'), row('c', 'C')] });
+    await runBin('sync');
+    await writeSchema({ lookup: [row('a', 'A'), row('b', 'B')] });
+    await runBin('sync');
+    const files = await migrationFiles();
+    const record = await readFile(join(library, 'migrations/tables.json'), 'utf8');
+    const refused: [readonly LookupRow[], string][] = [
+      [[row('a', 'A'), row('b', 'B'), row('c', 'X')], 'key c was retired'],
+      [[row('a', 'A'), row('b', 'B'), row('d', 'C')], 'value C belongs to retired key c'],
+      [[row('a', 'B'), row('b', 'A')], 'keys a, b trade values in one sync'],
+    ];
+    for (const [lookup, problem] of refused) {
+      await writeSchema({ lookup });
+      const result = await runBin('sync');
+      expect(result.code).toBe(1);
+      expect(result.stderr).toContain(`fin.categories: ${problem}`);
+      expect(await migrationFiles()).toEqual(files);
+      expect(await readFile(join(library, 'migrations/tables.json'), 'utf8')).toBe(record);
+    }
   });
 });
 

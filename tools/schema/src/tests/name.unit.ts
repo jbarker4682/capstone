@@ -1,5 +1,5 @@
 import type { Change } from '../compare.ts';
-import { helperMigrationName, MAX_NAME_LENGTH, migrationName } from '../name.ts';
+import { helperMigrationName, lookupMigrationName, MAX_NAME_LENGTH, migrationName } from '../name.ts';
 
 const create = (table: string): Change => ({ kind: 'create-table', table });
 
@@ -83,5 +83,23 @@ describe('helperMigrationName', () => {
     const name = helperMigrationName(many, ['fin']);
     expect(name).toBe('update_fin_12_tables_helpers');
     expect(name.length).toBeLessThanOrEqual(MAX_NAME_LENGTH);
+  });
+});
+
+describe('lookupMigrationName', () => {
+  it('names a lookup-only migration after the lookups whose rows changed, each once', () => {
+    expect(lookupMigrationName(['iam.roles', 'iam.roles'])).toBe('update_iam_roles_table_lookup');
+    expect(lookupMigrationName(['iam.titles', 'iam.roles'])).toBe('update_iam_roles_and_titles_tables_lookup');
+  });
+
+  it('counts the lookups when their names are too long', () => {
+    const many = Array.from({ length: 12 }, (_, index) => `iam.lookup_number_${index}`);
+    const name = lookupMigrationName(many);
+    expect(name).toBe('update_iam_12_tables_lookup');
+    expect(name.length).toBeLessThanOrEqual(MAX_NAME_LENGTH);
+  });
+
+  it('refuses an empty lookup list', () => {
+    expect(() => lookupMigrationName([])).toThrow('no lookups to name');
   });
 });

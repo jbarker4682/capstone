@@ -1,4 +1,4 @@
-import { changesOf, lookup, text } from 'platform-shared-iam-data/schema';
+import { changesOf, column, lookup, text } from 'platform-shared-iam-data/schema';
 import { AUDIT_READER } from 'platform-shared-postgres';
 import { fin, FIN_READER, FIN_WRITER } from './domain.ts';
 
@@ -7,7 +7,7 @@ import { fin, FIN_READER, FIN_WRITER } from './domain.ts';
  * owner, no row-level security. References show the label; display order is the UI's.
  */
 export const categories = lookup(fin, 'categories', {
-  columns: { id: text('id').primaryKey(), label: text('label').notNull() },
+  columns: { id: text('id').primaryKey(), label: column(text('label').notNull(), { searchable: true }) },
   value: 'label',
   values: [
     { key: 'food', value: 'Food' },

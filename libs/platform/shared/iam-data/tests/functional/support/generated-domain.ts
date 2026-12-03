@@ -97,6 +97,8 @@ export interface ColumnSpec extends GeneratedName {
   readonly meta: ColumnMeta;
   /** A decimal's numeric precision and scale; undefined for every other type. */
   readonly digits: { readonly precision: number; readonly scale: number } | undefined;
+  /** Marked for the matcher's index and the `like` filter (ADR 0099); never drawn, only asked for. */
+  readonly searchable?: true;
 }
 
 export interface ColumnSpecOptions {
@@ -106,6 +108,7 @@ export interface ColumnSpecOptions {
   readonly ruled?: boolean;
   /** Whether a ruled text column takes an inline value list rather than length and pattern rules. */
   readonly listed?: boolean;
+  readonly searchable?: true;
 }
 
 export const COLUMN_TYPES: readonly ColumnType[] = ['text', 'date', 'timestamp', 'decimal', 'integer'];
@@ -157,7 +160,7 @@ export function columnSpec(names: Names, options: ColumnSpecOptions = {}): Colum
   let rules: ColumnRules = {};
   if (ruled && type === 'text') rules = textRules(names, options.listed ?? random.int(0, 3) === 0);
   if (ruled && (type === 'decimal' || type === 'integer')) rules = numberBounds(random, ceilingOf({ digits }));
-  return { ...generated, type, notNull, rules, meta: metaOf(names, type), digits };
+  return { ...generated, type, notNull, rules, meta: metaOf(names, type), digits, ...(options.searchable === true ? { searchable: true } : {}) };
 }
 
 /** One spec of each type, then `extra` more of any type: every table that takes columns gets each type at least once. */
@@ -179,9 +182,9 @@ const BUILDERS: { readonly [Type in ColumnType]: (spec: ColumnSpec) => PgColumnB
   integer: (spec) => (spec.notNull ? integer(spec.name).notNull() : integer(spec.name)),
 };
 
-/** The column builder for a spec, with its rules and meta recorded by `column()`. */
+/** The column builder for a spec, with its rules, meta and searchable mark recorded by `column()`. */
 export function builderOf(spec: ColumnSpec): PgColumnBuilderBase {
-  return column(BUILDERS[spec.type](spec), { rules: spec.rules, meta: spec.meta });
+  return column(BUILDERS[spec.type](spec), { rules: spec.rules, meta: spec.meta, ...(spec.searchable === true ? { searchable: true } : {}) });
 }
 
 /** The builders of several specs by key, as `table()`'s `columns` takes them. */

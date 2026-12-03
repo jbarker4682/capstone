@@ -48,7 +48,8 @@ export const resetMessage = (login: string, inserted: number, softDeleted: numbe
   `${login}: reset ${inserted} (soft-deleted ${softDeleted})`;
 
 export interface SeedInput {
-  adminUrl: string;
+  /** The base URL the sample writer's login goes in (ADR 0098). */
+  databaseUrl: string;
   tenant: string;
   secrets: JobSecrets;
   traceId: string;
@@ -97,7 +98,7 @@ type AsUser = <R>(userId: string, step: (tx: Queryable) => Promise<R>) => Promis
 
 /** Opens the writer login once for the run; each persona's work is then its own transaction in its own context. */
 async function asSampleWriter<T>(input: SeedInput, work: (forPersona: AsUser) => Promise<T>): Promise<T> {
-  const database: Database = createDatabase({ url: loginUrl(input.adminUrl, input.tenant, WRITER), password: await input.secrets.login(WRITER) });
+  const database: Database = createDatabase({ url: loginUrl(input.databaseUrl, input.tenant, WRITER), password: await input.secrets.login(WRITER) });
   const forPersona: AsUser = (userId, step) =>
     withDataContext(database, { userId, appId: APP_ID, appVersion: SAMPLE_APP_VERSION, traceId: input.traceId }, step);
   try {

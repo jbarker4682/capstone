@@ -1,6 +1,7 @@
 import { and, sql, type SQL } from 'drizzle-orm';
 import { QueryRefusedError, type DatasetColumn, type DatasetPlan } from 'platform-shared-iam-data';
 import { matcher } from 'platform-shared-iam-data/schema';
+import type { Queryable } from 'platform-shared-postgres';
 import type { ColumnType, Filter } from 'runtime-agnostic-shared-data-contracts';
 import { z } from 'zod';
 
@@ -71,9 +72,16 @@ function condition(plan: DatasetPlan, field: string, filter: Filter): SQL {
         sql`, `,
       )})`;
     case 'range': {
+      // Each bound is inclusive unless the filter says it is exclusive (#123)
       const bounds: SQL[] = [];
-      if (filter.from !== undefined) bounds.push(sql`${expr} >= ${typedValue(plan, field, column, filter.from)}`);
-      if (filter.to !== undefined) bounds.push(sql`${expr} <= ${typedValue(plan, field, column, filter.to)}`);
+      if (filter.from !== undefined) {
+        const above = filter.fromExclusive === true ? sql`>` : sql`>=`;
+        bounds.push(sql`${expr} ${above} ${typedValue(plan, field, column, filter.from)}`);
+      }
+      if (filter.to !== undefined) {
+        const below = filter.toExclusive === true ? sql`<` : sql`<=`;
+        bounds.push(sql`${expr} ${below} ${typedValue(plan, field, column, filter.to)}`);
+      }
       return sql.join(bounds, sql` AND `);
     }
     case 'contains':
@@ -81,6 +89,14 @@ function condition(plan: DatasetPlan, field: string, filter: Filter): SQL {
     case 'like':
       return matcher.condition(expr, filter.value);
   }
+}
+
+/**
+ * The matcher's settings for the caller's transaction, when a filter uses it (ADR 0096); a query without `like` costs
+ * no extra round trip. Run after the query is checked and before its SQL.
+ */
+export async function prepareFilters(tx: Queryable, filters: readonly Filter[]): Promise<void> {
+  if (filters.some((filter) => filter.op === 'like')) await matcher.prepare?.(tx);
 }
 
 /** Every filter as one condition, soft-deleted rows left out (contracts/data-access.md); checked before any SQL. */

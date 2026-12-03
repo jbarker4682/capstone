@@ -1,20 +1,8 @@
 {
   "migrations": [
     {
-      "file": "0000_update_chat_5_tables.sql",
-      "sha256": "19d9461a047888804268dbc83939b9a2810ecce31d838ed0b009c271dbb4e76d"
-    },
-    {
-      "file": "0001_update_chat_conversations_table_helpers.sql",
-      "sha256": "bb1974ec9c213fbb26e031bb3b20bd826bfe63b0d9063d1adfc5df434765a5d5"
-    },
-    {
-      "file": "0002_create_chat_turn_events_table.sql",
-      "sha256": "4391d9f291f22aa99f317fa2441f7a67f977063a8ba8aeb9bb3899986004ecff"
-    },
-    {
-      "file": "0003_alter_chat_agent_steps_table.sql",
-      "sha256": "03a4d0980b88b3daada6c01ffe70951f9019017821ae16ac88a11a9b939a4357"
+      "file": "0000_update_chat_6_tables.sql",
+      "sha256": "2cdebe2252da0b10a3506303281907fa319c2b73cfe5bb7f9cd4bc6256ae3601"
     }
   ],
   "helpers": [
@@ -96,22 +84,6 @@
         "role": "chat_wrtr_grp"
       },
       "sha256": "0ed9ee437104ab96f4902d7e4d5a117a32f16250b74ca2b93464c202c67de0b9"
-    },
-    {
-      "key": {
-        "kind": "schema-usage",
-        "schema": "sys",
-        "role": "audit_rdr_grp"
-      },
-      "sha256": "a18444bd90d48aab5de379f9771d613f0ecb0c30d933efaa05780161f9641e18"
-    },
-    {
-      "key": {
-        "kind": "schema-usage",
-        "schema": "sys",
-        "role": "chat_wrtr_grp"
-      },
-      "sha256": "ec29692aecbf2fefd7fc20f2449c7bb6bc13d80d5a664e684d0a1e2b325731d5"
     }
   ],
   "tables": [
@@ -400,47 +372,11 @@
             "where": null
           },
           {
-            "name": "agent_steps_model_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "model"
-            ],
-            "where": null
-          },
-          {
             "name": "agent_steps_owner_user_id_idx",
             "unique": false,
             "method": "btree",
             "columns": [
               "owner_user_id"
-            ],
-            "where": null
-          },
-          {
-            "name": "agent_steps_provider_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "provider"
-            ],
-            "where": null
-          },
-          {
-            "name": "agent_steps_raw_reply_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "raw_reply"
-            ],
-            "where": null
-          },
-          {
-            "name": "agent_steps_span_id_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "span_id"
             ],
             "where": null
           },
@@ -454,29 +390,11 @@
             "where": null
           },
           {
-            "name": "agent_steps_trace_id_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "trace_id"
-            ],
-            "where": null
-          },
-          {
             "name": "agent_steps_turn_id_idx",
             "unique": false,
             "method": "btree",
             "columns": [
               "turn_id"
-            ],
-            "where": null
-          },
-          {
-            "name": "agent_steps_validation_outcome_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "validation_outcome"
             ],
             "where": null
           }
@@ -540,7 +458,7 @@
           }
         ]
       },
-      "createdIn": "0000_update_chat_5_tables.sql",
+      "createdIn": "0000_update_chat_6_tables.sql",
       "helpers": [
         {
           "key": {
@@ -1018,7 +936,7 @@
           }
         ]
       },
-      "createdIn": "0000_update_chat_5_tables.sql",
+      "createdIn": "0000_update_chat_6_tables.sql",
       "helpers": [
         {
           "key": {
@@ -1362,24 +1280,6 @@
               "owner_user_id"
             ],
             "where": null
-          },
-          {
-            "name": "conversations_title_source_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "title_source"
-            ],
-            "where": null
-          },
-          {
-            "name": "conversations_title_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "title"
-            ],
-            "where": null
           }
         ],
         "checks": [
@@ -1443,7 +1343,7 @@
           }
         ]
       },
-      "createdIn": "0000_update_chat_5_tables.sql",
+      "createdIn": "0000_update_chat_6_tables.sql",
       "helpers": [
         {
           "key": {
@@ -1887,24 +1787,6 @@
             "where": null
           },
           {
-            "name": "tool_calls_error_code_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "error_code"
-            ],
-            "where": null
-          },
-          {
-            "name": "tool_calls_outcome_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "outcome"
-            ],
-            "where": null
-          },
-          {
             "name": "tool_calls_owner_user_id_idx",
             "unique": false,
             "method": "btree",
@@ -1914,45 +1796,9 @@
             "where": null
           },
           {
-            "name": "tool_calls_result_id_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "result_id"
-            ],
-            "where": null
-          },
-          {
-            "name": "tool_calls_span_id_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "span_id"
-            ],
-            "where": null
-          },
-          {
-            "name": "tool_calls_tool_name_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "tool_name"
-            ],
-            "where": null
-          },
-          {
             "name": "tool_calls_trace_id_idx",
             "unique": false,
             "method": "btree",
-            "columns": [
-              "trace_id"
-            ],
-            "where": null
-          },
-          {
-            "name": "tool_calls_trace_id_trgm",
-            "unique": false,
-            "method": "gin",
             "columns": [
               "trace_id"
             ],
@@ -2019,7 +1865,7 @@
           }
         ]
       },
-      "createdIn": "0000_update_chat_5_tables.sql",
+      "createdIn": "0000_update_chat_6_tables.sql",
       "helpers": [
         {
           "key": {
@@ -2432,38 +2278,11 @@
         ],
         "indexes": [
           {
-            "name": "turn_events_action_name_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "action_name"
-            ],
-            "where": null
-          },
-          {
-            "name": "turn_events_component_id_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "component_id"
-            ],
-            "where": null
-          },
-          {
             "name": "turn_events_created_at_idx",
             "unique": false,
             "method": "btree",
             "columns": [
               "created_at"
-            ],
-            "where": null
-          },
-          {
-            "name": "turn_events_kind_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "kind"
             ],
             "where": null
           },
@@ -2477,27 +2296,9 @@
             "where": null
           },
           {
-            "name": "turn_events_span_id_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "span_id"
-            ],
-            "where": null
-          },
-          {
             "name": "turn_events_trace_id_idx",
             "unique": false,
             "method": "btree",
-            "columns": [
-              "trace_id"
-            ],
-            "where": null
-          },
-          {
-            "name": "turn_events_trace_id_trgm",
-            "unique": false,
-            "method": "gin",
             "columns": [
               "trace_id"
             ],
@@ -2551,7 +2352,7 @@
           }
         ]
       },
-      "createdIn": "0002_create_chat_turn_events_table.sql",
+      "createdIn": "0000_update_chat_6_tables.sql",
       "helpers": [
         {
           "key": {
@@ -2952,15 +2753,6 @@
             "where": null
           },
           {
-            "name": "turn_results_fingerprint_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "fingerprint"
-            ],
-            "where": null
-          },
-          {
             "name": "turn_results_owner_user_id_idx",
             "unique": false,
             "method": "btree",
@@ -2970,45 +2762,9 @@
             "where": null
           },
           {
-            "name": "turn_results_reason_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "reason"
-            ],
-            "where": null
-          },
-          {
-            "name": "turn_results_result_id_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "result_id"
-            ],
-            "where": null
-          },
-          {
-            "name": "turn_results_span_id_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "span_id"
-            ],
-            "where": null
-          },
-          {
             "name": "turn_results_trace_id_idx",
             "unique": false,
             "method": "btree",
-            "columns": [
-              "trace_id"
-            ],
-            "where": null
-          },
-          {
-            "name": "turn_results_trace_id_trgm",
-            "unique": false,
-            "method": "gin",
             "columns": [
               "trace_id"
             ],
@@ -3066,7 +2822,7 @@
           }
         ]
       },
-      "createdIn": "0000_update_chat_5_tables.sql",
+      "createdIn": "0000_update_chat_6_tables.sql",
       "helpers": [
         {
           "key": {
@@ -3487,54 +3243,9 @@
             "where": null
           },
           {
-            "name": "turns_prompt_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "prompt"
-            ],
-            "where": null
-          },
-          {
-            "name": "turns_reason_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "reason"
-            ],
-            "where": null
-          },
-          {
-            "name": "turns_section_title_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "section_title"
-            ],
-            "where": null
-          },
-          {
-            "name": "turns_status_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "status"
-            ],
-            "where": null
-          },
-          {
             "name": "turns_trace_id_idx",
             "unique": false,
             "method": "btree",
-            "columns": [
-              "trace_id"
-            ],
-            "where": null
-          },
-          {
-            "name": "turns_trace_id_trgm",
-            "unique": false,
-            "method": "gin",
             "columns": [
               "trace_id"
             ],
@@ -3584,7 +3295,7 @@
           }
         ]
       },
-      "createdIn": "0000_update_chat_5_tables.sql",
+      "createdIn": "0000_update_chat_6_tables.sql",
       "helpers": [
         {
           "key": {

@@ -19,8 +19,10 @@ export type RecordedTable = TableDescription & {
   readonly createdIn: string;
   /** The table's helper objects as the last migration left them. */
   readonly helpers: readonly RecordedHelper[];
-  /** A lookup's declared rows as its migration inserted them; absent for other tables. */
+  /** A lookup's declared rows as its migrations left them; absent for other tables. */
   readonly lookupRows?: readonly LookupRow[];
+  /** A lookup's rows its migrations retired by a soft delete, whose keys and values stay taken; absent when none (#120). */
+  readonly retiredLookupRows?: readonly LookupRow[];
 };
 
 export type DomainRecord = {
@@ -64,10 +66,17 @@ function narrowHelpers(value: unknown, where: string): RecordedHelper[] {
   });
 }
 
+function narrowRows(value: unknown, where: string, field: string): LookupRow[] {
+  return list(value, `${where}.${field}`).map((row) => {
+    if (!isLookupRow(row)) throw new TypeError(`${where} has a lookup row without string key and value`);
+    return { key: row.key, value: row.value };
+  });
+}
+
 function narrowTable(value: unknown, index: number): RecordedTable {
   const where = `${RECORD_FILE}: tables[${index}]`;
   if (!isObject(value)) throw new TypeError(`${where} is not an object`);
-  const { name, columns, other, createdIn, helpers, lookupRows } = value;
+  const { name, columns, other, createdIn, helpers, lookupRows, retiredLookupRows } = value;
   if (typeof name !== 'string' || typeof createdIn !== 'string') throw new TypeError(`${where} needs string name and createdIn`);
   if (!Array.isArray(columns) || !isJson(other)) throw new TypeError(`${where} needs columns and other`);
   const narrowed = columns.map((column: unknown) => {
@@ -76,13 +85,15 @@ function narrowTable(value: unknown, index: number): RecordedTable {
     }
     return { name: column['name'], definition: column['definition'] };
   });
-  const recorded = { name, columns: narrowed, other, createdIn, helpers: narrowHelpers(helpers, `${where}.helpers`) };
-  if (lookupRows === undefined) return recorded;
-  const narrowedRows = list(lookupRows, `${where}.lookupRows`).map((row) => {
-    if (!isLookupRow(row)) throw new TypeError(`${where} has a lookup row without string key and value`);
-    return { key: row.key, value: row.value };
-  });
-  return { ...recorded, lookupRows: narrowedRows };
+  return {
+    name,
+    columns: narrowed,
+    other,
+    createdIn,
+    helpers: narrowHelpers(helpers, `${where}.helpers`),
+    ...(lookupRows === undefined ? {} : { lookupRows: narrowRows(lookupRows, where, 'lookupRows') }),
+    ...(retiredLookupRows === undefined ? {} : { retiredLookupRows: narrowRows(retiredLookupRows, where, 'retiredLookupRows') }),
+  };
 }
 
 function narrowMigrations(value: unknown): RecordedMigration[] {

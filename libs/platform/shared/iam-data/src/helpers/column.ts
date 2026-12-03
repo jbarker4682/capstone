@@ -41,6 +41,11 @@ export interface ColumnRules {
 export interface ColumnOptions {
   readonly meta?: ColumnMeta;
   readonly rules?: ColumnRules;
+  /**
+   * Opts a text dimension into the matcher's index and the `like` filter (ADR 0099); a column without it gets neither.
+   * `matchColumns` refuses it on any other column.
+   */
+  readonly searchable?: true;
 }
 
 // Keyed by the builder, so `column()` can hand back the builder itself and Drizzle's own types flow unchanged

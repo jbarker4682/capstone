@@ -24,8 +24,12 @@ export const ADMIN_DATABASE_URL: Setting<string> = {
   hideValue: true,
 };
 
-export const MIGRATOR_DATABASE_URL: Setting<string> = {
-  name: 'MIGRATOR_DATABASE_URL',
+/**
+ * The routine commands' base URL, with no login: each puts its own login and the tenant's database in it, so the
+ * function that runs them never holds the admin's URL or password (ADR 0098).
+ */
+export const DATABASE_URL: Setting<string> = {
+  name: 'DATABASE_URL',
   parse: databaseUrl,
   expected: URL_EXPECTED,
   hideValue: true,
@@ -44,38 +48,34 @@ export const LOG_LEVEL: Setting<LogLevel> = {
   expected: 'debug, info, warn, or error',
 };
 
-export type Command = 'bootstrap' | 'migrate' | 'install' | 'seed' | 'reset' | 'recreate';
-
-export const COMMANDS: readonly Command[] = ['bootstrap', 'migrate', 'install', 'seed', 'reset', 'recreate'];
-
 export interface JobConfig {
   logLevel: LogLevel;
   tenant: string;
   adminUrl?: string;
-  migratorUrl?: string;
+  databaseUrl?: string;
   /** Where each password is in the secret source; every name has a default, so every command has them all. */
   secretNames: SecretNames;
 }
 
 export type ConfigResult = { ok: true; config: JobConfig } | { ok: false; errors: string[] };
 
-type UrlKey = 'adminUrl' | 'migratorUrl';
+/**
+ * The job's two connection URLs: the admin's, and the routine commands' base with no login. Each command reads the one
+ * it names (`JobCommand.uses`), and each Lambda function runs only the commands that use its URL (ADR 0098).
+ */
+export type UrlKey = 'adminUrl' | 'databaseUrl';
 
-const URLS: Record<UrlKey, Setting<string>> = { adminUrl: ADMIN_DATABASE_URL, migratorUrl: MIGRATOR_DATABASE_URL };
+const URLS: Record<UrlKey, Setting<string>> = { adminUrl: ADMIN_DATABASE_URL, databaseUrl: DATABASE_URL };
 
-// Each command reads only the URL it uses (contracts/cli.md); the sample data's writer login and recreate's drop are
-// found from the admin URL, as install finds the migrator's
-const USES: Record<Command, UrlKey> = {
-  bootstrap: 'adminUrl',
-  migrate: 'migratorUrl',
-  install: 'adminUrl',
-  seed: 'adminUrl',
-  reset: 'adminUrl',
-  recreate: 'adminUrl',
-};
+/** The URL `readConfig` read for the command; a missing one is a programming error, since it reads the one used. */
+export function requiredUrl(config: JobConfig, key: UrlKey): string {
+  const url = config[key];
+  if (url === undefined) throw new Error(`${URLS[key].name} was not read for this command`);
+  return url;
+}
 
 // Every missing or invalid value is reported at once, so one run fixes them all
-export function readConfig(command: Command, env: Env): ConfigResult {
+export function readConfig(key: UrlKey, env: Env): ConfigResult {
   const errors: string[] = [];
   function take<T>(setting: Setting<T>): T | undefined {
     const result = readSetting(env, setting);
@@ -85,7 +85,6 @@ export function readConfig(command: Command, env: Env): ConfigResult {
   }
   const logLevel = take(LOG_LEVEL);
   const tenant = take(TENANT);
-  const key = USES[command];
   const url = take(URLS[key]);
   const admin = take(ADMIN_PASSWORD_SECRET);
   const logins: Record<string, string> = {};

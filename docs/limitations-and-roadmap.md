@@ -37,7 +37,7 @@ The v1 definition of done (#115) lists these as known limitations, recorded and 
 | Storybook | Storybook spec (#11) | A browsable catalog of the design system's components. The components are tested in real browsers without it. |
 | Full Operability | operability: OpenTelemetry backend, SLOs, dashboards, runbooks, load and failure tests (#112) | Service level objectives, dashboards, runbooks and load and failure tests. v1 sends traces to X-Ray and has a post-deploy smoke test. |
 | Cleanup | cleanup spec (#13) | The final pass after the feature specs: documentation and the workaround register. |
-| Data backlog | upgrade migrations after go-live (#120); upgrade logic for helper SQL and lookup values (#121, closed); relative date ranges and custom date grouping (#123); a `queryBuilder` export if insert and update code repeats (#124); word-similarity fuzzy matching (#145); a SCRAM verifier instead of a plain password in `CREATE ROLE` (#146); recording the pre-go-live data exemption in the constitution (#147); tests that prove the hard-delete refusal triggers fire (#148) | Data-layer improvements that matter once tenants are live or the data grows; the demo database is recreated before go-live. |
+| Data backlog | backfills on user-data tables after go-live, an audited path under forced row-level security, designed when the first one is needed (#372); custom date buckets in summaries, such as every 10 days or ranges a user names (#373); recording the pre-go-live data exemption in the constitution (#147) | Data-layer improvements that matter once tenants are live or the data grows; the demo database is recreated before go-live. Helper function replacement and lookup value diffs after go-live are built ([ADR 0097](adr/0097-lookup-value-upgrade-migrations.md), #120), and so are grouping by ISO week and exclusive range bounds (#123); relative date ranges are turned into dates by the chat agent (#326). |
 
 ## Later in the competency register
 
@@ -60,7 +60,7 @@ Every register row with the status Later (21 rows), by register section. Each li
 ### [4. Data](competencies.md#4-data)
 - Scheduled demo data reset: a schedule that runs the migration job's `reset`; today the owner resets on demand
   (demo hardening follow-up, #164).
-- Backup and restore, connection pooler, upgrade migrations after go-live (#92, #120, #121).
+- Backup and restore, connection pooler (#92).
 - Retrieval over user text with pgvector (#113).
 
 ### [5. Cloud, CI and CD](competencies.md#5-cloud-ci-and-cd)
@@ -76,7 +76,7 @@ Every register row with the status Later (21 rows), by register section. Each li
 ### [8. Security](competencies.md#8-security)
 - Dependency vulnerability handling (Dependabot alerts): documented only in the v1 definition of done (#115); the
   auto-pin issue (#31) is closed. See "Dependabot alert handling" above.
-- Permissions and sharing, a SCRAM verifier, Content Security Policy (#94, #146).
+- Permissions and sharing, Content Security Policy (#94).
 
 ### [9. Performance and cost](competencies.md#9-performance-and-cost)
 - Model token or cost cap in place of the call cap: needs token counts from each provider adapter and a column to
@@ -129,7 +129,9 @@ its body comes after v1:
   Later) and evidence. **Later**: built after the 12-1 demo.
 - **Executive view**: a short top-level doc for a reader who will not open the code, one section per competency.
 - **Tenant**: one customer, with a database of its own. **Migration**: a versioned change to a database's structure.
-  **Baseline (squash)**: one migration that replaces a long history of them.
+  **Baseline (squash)**: one migration that replaces a long history of them. **Backfill**: a migration that updates
+  existing rows after a schema change. **Forced row-level security**: row-level security that applies to a table's
+  owner too. **Lookup value diff**, **ISO week**, **exclusive bound**: see the [glossary](glossary.md).
 - **`SET LOCAL ROLE`**: a PostgreSQL command that switches the database role for one transaction only.
   **Connection pooler**: a process that shares a few database connections among many clients.
 - **`registry.json`**: the file that tells the web host which release of each micro-frontend to load.
@@ -149,7 +151,6 @@ its body comes after v1:
 - **Content Security Policy** (CSP): a browser rule set limiting where a page may load code and data from.
 - **Idempotency key**: a request id that lets a server run a repeated request only once. **OpenAPI**: a standard
   description of an HTTP API. **zod**: the TypeScript library our shared contracts are written in.
-- **SCRAM verifier**: a salted hash of a password that PostgreSQL stores in place of the password itself.
 - **Design system**: the shared library of UI components and design tokens every web app uses.
 - **A2UI**, **migration job**, **lookup**, **OpenTelemetry**, **X-Ray**: see the [glossary](glossary.md).
 - **Spec**: a written feature specification with its plan and tasks, under `specs/`. **AGENTS.md**: the operating

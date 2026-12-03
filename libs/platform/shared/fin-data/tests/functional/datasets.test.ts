@@ -25,7 +25,7 @@ beforeAll(async () => {
   OTHER_USER = fin.otherUser;
   await addExpense(LOCAL_USER_ID, '2026-10-05', 'Groceries', 'food', '0.10');
   await addExpense(LOCAL_USER_ID, '2026-10-06', 'Bus pass', 'transport', '0.20');
-  await addExpense(LOCAL_USER_ID, '2026-10-07', 'Groceries again', 'food', '0.20');
+  await addExpense(LOCAL_USER_ID, '2026-10-07', 'Weekly groceries at Costco', 'food', '0.20');
   await addExpense(LOCAL_USER_ID, '2026-11-02', '50% off lunch', 'food', '12.00');
   for (let day = 1; day <= 7; day += 1) await addExpense(LOCAL_USER_ID, `2026-09-0${day}`, `Item ${day}`, 'other', '1.00');
   await addExpense(OTHER_USER, '2026-10-05', 'Groceries for B', 'food', '99.99');
@@ -74,20 +74,20 @@ test('filters by a category value and by the created-by name, never by id', asyn
   expect(descriptions(await list({ filters: [{ column: 'categoryId', op: 'eq', value: 'Food' }] })).sort()).toEqual([
     '50% off lunch',
     'Groceries',
-    'Groceries again',
+    'Weekly groceries at Costco',
   ]);
   expect((await list({ filters: [{ column: 'createdByUserId', op: 'eq', value: 'Local developer' }] })).totalRows).toBe(11);
   expect((await list({ filters: [{ column: 'categoryId', op: 'eq', value: 'food' }] })).totalRows).toBe(0);
 });
 
-test('like matches a typo and contains matches % literally', async () => {
-  expect(descriptions(await list({ filters: [{ column: 'description', op: 'like', value: 'Grocerys' }] }))).toContain('Groceries');
+test('like matches a typo, also in one word of a longer description, and contains matches % literally', async () => {
+  const like = async (column: string, value: string) => descriptions(await list({ filters: [{ column, op: 'like', value }] })).sort();
+  expect(await like('description', 'Grocerys')).toEqual(['Groceries', 'Weekly groceries at Costco']);
+  // #145's example: whole-string similarity scored it 0.24 against the longer description, under its 0.3 threshold
+  expect(await like('description', 'grocries')).toEqual(['Groceries', 'Weekly groceries at Costco']);
+  expect(await like('description', 'unmatchedword')).toEqual([]);
   expect(descriptions(await list({ filters: [{ column: 'description', op: 'contains', value: '50%' }] }))).toEqual(['50% off lunch']);
-  expect(descriptions(await list({ filters: [{ column: 'categoryId', op: 'like', value: 'Fod' }] })).sort()).toEqual([
-    '50% off lunch',
-    'Groceries',
-    'Groceries again',
-  ]);
+  expect(await like('categoryId', 'Fod')).toEqual(['50% off lunch', 'Groceries', 'Weekly groceries at Costco']);
 });
 
 test('groups by category and month, ordered by the group values', async () => {
@@ -107,6 +107,29 @@ test('groups by category and month, ordered by the group values', async () => {
     ['spentOn', 'date'],
     ['amount', 'decimal'],
   ]);
+});
+
+test('groups by ISO week, Monday to Sunday, labelled with the ISO year and week (#123)', async () => {
+  const result = await summarize({
+    groupBy: [{ column: 'spentOn', part: 'week' }],
+    measures: [{ column: 'amount', fn: 'sum' }, { column: 'amount', fn: 'count' }],
+  });
+  // 2026-09-01 is a Tuesday: the 1st to the 6th share week 36, and Monday the 7th starts week 37
+  expect(result.rows.map((row) => [row.values['spentOn'], row.measures[0]?.value, row.measures[1]?.value])).toEqual([
+    ['2026-W36', '6.00', 6],
+    ['2026-W37', '1.00', 1],
+    ['2026-W41', '0.50', 3],
+    ['2026-W45', '12.00', 1],
+  ]);
+});
+
+test('a range includes its bounds unless one is marked exclusive (#123)', async () => {
+  const between = async (exclusive: object) =>
+    descriptions(await list({ filters: [{ column: 'spentOn', op: 'range', from: '2026-10-05', to: '2026-10-07', ...exclusive }] })).sort();
+  expect(await between({})).toEqual(['Bus pass', 'Groceries', 'Weekly groceries at Costco']);
+  expect(await between({ fromExclusive: true })).toEqual(['Bus pass', 'Weekly groceries at Costco']);
+  expect(await between({ toExclusive: true })).toEqual(['Bus pass', 'Groceries']);
+  expect(await between({ fromExclusive: true, toExclusive: true })).toEqual(['Bus pass']);
 });
 
 test('pages a summary sorted by a measure', async () => {

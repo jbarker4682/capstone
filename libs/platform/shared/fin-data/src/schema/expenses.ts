@@ -24,6 +24,7 @@ export const expenses = table(fin, 'expenses', {
     description: column(text('description').notNull(), {
       meta: { pii: 'possible' },
       rules: { minLength: 1, maxLength: 200, trim: true },
+      searchable: true,
     }),
     categoryId: text('category_id')
       .notNull()

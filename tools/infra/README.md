@@ -45,7 +45,7 @@ flowchart LR
   smain -->|"OIDC sign-in, main scan<br/>(the next PR's baseline)"| sq
   subgraph app[tools-infra/src/cdk-app.ts]
     oidc["CapstoneGithubOidcStack<br/>OIDC provider, deploy role,<br/>stack policy"]
-    demo["CapstoneDemoStack<br/>VPC, RDS, migrate + chat + data-mcp Lambdas,<br/>Bedrock and X-Ray endpoints,<br/>Secrets Manager secrets,<br/>S3 + CloudFront, Cognito,<br/>nightly reset schedule"]
+    demo["CapstoneDemoStack<br/>VPC, RDS with pgAudit log,<br/>locked backup vault,<br/>migrate Lambdas: routine + admin,<br/>chat + data-mcp Lambdas,<br/>Bedrock and X-Ray endpoints,<br/>Secrets Manager secrets,<br/>S3 + CloudFront, Cognito,<br/>nightly reset schedule (routine)"]
   end
   stackTests --> oidc
   stackTests --> demo
@@ -54,10 +54,10 @@ flowchart LR
   demo -->|"code from"| builds["dist/apps/platform/db-migrate/app<br/>dist/apps/platform/chat/app<br/>dist/apps/platform/data-mcp/app"]
   app -->|"tools-infra:synth"| out["dist/tools/infra/cdk.out"]
   out -->|"tools-infra:deploy<br/>tools-infra:deploy-oidc (owner)"| aws["AWS us-east-1"]
-  cmds -->|"Budgets, Cost Explorer,<br/>Lambda invoke"| aws
+  cmds -->|"Budgets, Cost Explorer,<br/>Lambda invoke: routine function,<br/>admin one with --admin (owner only)"| aws
   awscheck -->|"sts get-caller-identity --profile<br/>(after aws and uvx --version)"| aws
   awscheck -->|"uvx mcp-proxy-for-aws --read-only:<br/>connect, listTools"| awsmcp["aws-mcp server<br/>aws-mcp.us-east-1.api.aws"]
-  djob -->|"normal path: verify-guardrails,<br/>tools-infra:deploy, invoke-migrate"| out
+  djob -->|"normal path: verify-guardrails,<br/>tools-infra:deploy,<br/>invoke-migrate migrate, seed<br/>(never --admin)"| out
   djob -->|"normal: publish-s3, release-s3<br/>rollback: release-s3 --registry-override"| cdn["S3 + CloudFront<br/>(tools-deploy)"]
   djob -->|"host-e2e:smoke on CLOUDFRONT_URL;<br/>failed: release-s3 --restore"| cdn
 ```
@@ -72,16 +72,18 @@ warns W3010 "Avoid hardcoding availability zones" for this).
 
 - **`CapstoneGithubOidcStack`** (`src/github-oidc-stack.ts`): the GitHub OIDC provider and the role
   `capstone-demo-github-deploy`, trusted only for `repo:jbarker4682@187717606/capstone@885139004:environment:demo`. Its policy is the
-  contract's list (CDK bootstrap roles, `DescribeStacks`, the guardrail reads, invoking the migration function, the
-  CDN bucket, invalidations) and has no SSM action. Termination protection on; `tools-infra:deploy-oidc` applies the
-  `Deny Update:*` stack policy (`GITHUB_OIDC_STACK_POLICY`, printed by the `stack-policy` bin) after deploying.
-  Deployed only by the owner.
+  contract's list (CDK bootstrap roles, `DescribeStacks`, the guardrail reads, invoking the routine migration
+  function only, never the admin one, the CDN bucket, invalidations) and has no SSM action. Termination protection
+  on; `tools-infra:deploy-oidc` applies the `Deny Update:*` stack policy (`GITHUB_OIDC_STACK_POLICY`, printed by the
+  `stack-policy` bin) after deploying. Deployed only by the owner.
 - **`CapstoneDemoStack`** (`src/demo-stack.ts`): a dual-stack VPC with no NAT gateway and no internet gateway (the
   egress-only gateway is the only way out, over IPv6); RDS PostgreSQL 17 on one private `db.t4g.micro` (TLS forced,
   no password statement in logs or `pg_stat_statements`, retained, deletion protected, master password from a Secrets
-  Manager secret); the demo's secrets in AWS Secrets Manager (see
-  [Secrets in AWS Secrets Manager](#secrets-in-aws-secrets-manager)); the
-  migration Lambda in the egress subnets (`lambda-handler.handler`, IPv6 outbound allowed, no traces endpoint: the
+  Manager secret, pgAudit's DDL lines in its exported log, daily backups in a locked vault; see
+  [Live tenant database protection](#live-tenant-database-protection)); the demo's secrets in AWS Secrets Manager (see
+  [Secrets in AWS Secrets Manager](#secrets-in-aws-secrets-manager)); the migration job's two Lambda functions in the
+  egress subnets, from one build and in one security group (the routine `lambda-handler.routineHandler` and the
+  break-glass admin `lambda-handler.adminHandler`, IPv6 outbound allowed, no traces endpoint: the
   endpoint security group below admits only chat and data-mcp); the chat Lambda and the data-mcp Lambda in the same
   subnets behind the web adapter (`run.sh`), with interface endpoints for Bedrock Runtime and X-Ray (see
   [Chat in the VPC](#chat-in-the-vpc)); the CDN bucket and CloudFront (origin access control to S3 and to the chat
@@ -103,7 +105,7 @@ option, so every CDK use fails to compile; every other strict option stays on (s
 
 ### Nightly demo data reset
 
-An EventBridge Scheduler schedule (`DemoResetSchedule`) invokes the migration Lambda with
+An EventBridge Scheduler schedule (`DemoResetSchedule`) invokes the routine migration function with
 `{"command":"reset","tenant":"demo"}` (the tenant from `DEMO_TENANT` in `src/names.ts`) every day at 04:00
 America/New_York, the flexible time window off, as the role CDK's `LambdaInvoke` makes for it, which may only invoke
 that function. `reset` soft-deletes each persona's live expenses and adds the persona's sample set again, so the
@@ -120,6 +122,50 @@ cap, are left alone ([ADR 0093](../../docs/adr/0093-daily-model-call-cap.md)).
   queue can still, rarely, deliver an event twice, which only the lock rules out.
 - **A missed night:** a failed run trips `MigrateErrorsAlarm`, and the next night's run puts the data back; the owner
   can still run `reset` by hand with `invoke-migrate` ([Commands](#commands)).
+- **No drop:** the routine function (`capstone-demo-db-migrate`) holds no admin password and refuses the admin
+  commands, so the schedule can never drop a database
+  ([Live tenant database protection](#live-tenant-database-protection)).
+
+### Live tenant database protection
+
+**Status: synthesized and unit-tested on Batch E's branch (#367, Unit 9 of #198), not deployed.** Decision:
+[ADR 0098](../../docs/adr/0098-protect-live-tenant-databases.md). The go-live record stops our own tooling from
+dropping a live tenant ([Going live with the demo tenant](#going-live-with-the-demo-tenant)); these three controls
+narrow who else can, and keep a copy and a record if someone does.
+
+- **Two migration functions from one build.** Each job command's `uses`, the connection URL it reads, decides which
+  function runs it, and each handler refuses the other's commands before any secret is read:
+  - `capstone-demo-db-migrate`, the routine function (`lambda-handler.routineHandler`): `migrate`, `seed`, `reset`
+    and `go-live`. It has `DATABASE_URL`, a base URL with no login, and only the migrator's and the fin writer's
+    secrets (`MIGRATE_ROUTINE_SECRETS`). The nightly reset and the deploy call it; CI's role may invoke only it.
+  - `capstone-demo-db-admin`, the break-glass admin function (`lambda-handler.adminHandler`): `bootstrap`,
+    `install`, `recreate` and `drop-undeclared-groups`. It has `ADMIN_DATABASE_URL` and all seven secrets
+    (`MIGRATE_ADMIN_SECRETS`), and is the only function that can read the admin password. Only the owner calls it,
+    with `invoke-migrate --admin` ([Commands](#commands)). Output: `DbAdminFunctionName`.
+
+  Both share `MigrateSecurityGroup` and the egress subnets, so database ingress stays three rules. Each has its own
+  retained two-year log group and its own error alarm (five alarms in all).
+- **Locked daily backups.** AWS Backup copies the database every day at 05:00 UTC into the retained vault
+  `capstone-demo-rds-backups` (output `BackupVaultName`), each copy kept 7 days. The vault has a Compliance-mode lock
+  (7 days least, 14 most) that locks 3 days after the deploy that creates it; from then on no one, the root user
+  included, can delete a copy or shorten its retention before it expires. A locked vault cannot be deleted while it
+  holds a copy: tearing the stack down means removing the backup plan, then waiting 7 days for the last copies to
+  expire.
+- **A drop audit (pgAudit).** The parameter group adds `shared_preload_libraries`
+  `pg_stat_statements,pg_tle,pgaudit` (RDS's own postgres17 default plus pgAudit) and `pgaudit.log` `ddl`, and the
+  instance exports its `postgresql` log to CloudWatch Logs, so each `DROP DATABASE` leaves a line there. The `ddl`
+  class leaves out the `role` class, where statements that set a password fall, and the critique R2-C27 settings
+  (`log_statement` `none`, `pg_stat_statements.track_utility` `0`, `log_min_error_statement` `panic`) stay as they
+  were. The stack sets no retention on that log: CDK's `cloudwatchLogsRetention` does it through a helper function
+  whose own logs would have no retention (critique R3-C17), so the owner sets two years once
+  ([Going live with the demo tenant](#going-live-with-the-demo-tenant)).
+
+What holds, and against whom: the nightly reset and CI's deploy can no longer read the admin password or run a
+command that drops a database. In this one standalone account an IAM administrator can still invoke the admin
+function, change its code, or turn pgAudit off for a user or a database first; the locked vault is the one control
+that holds against them, or the root user. The admin function's log group keeps each run's command and output for two
+years. Multi-account guardrails, AWS Organizations SCPs and a narrowed CDK execution policy, are a Backlog issue
+(#376). Cost: $0.00 a month ([Budget ceiling](#budget-ceiling-50-a-month)).
 
 ## Chat in the VPC
 
@@ -215,8 +261,8 @@ template, a setting or a file. The stack declares every secret, under `capstone/
 
 | Secret | Value | Read by |
 |---|---|---|
-| `capstone/demo/postgres/admin` | generated | the migration job (`ADMIN_PASSWORD_SECRET`); RDS takes it as the master password |
-| `capstone/demo/postgres/demo_<login>`, one for each of the six tenant logins (`db_mgrtr_lgn`, `audit_rdr_lgn`, `chat_wrtr_lgn`, `fin_rdr_lgn`, `fin_wrtr_lgn`, `chat_fin_orc_lgn`) | generated | the migration job, all six, since it sets every login's password (`MIGRATE_SECRETS`); chat, its three logins; data-mcp, `fin_rdr_lgn` |
+| `capstone/demo/postgres/admin` | generated | the break-glass admin migration function only (`ADMIN_PASSWORD_SECRET`, ADR 0098); RDS takes it as the master password |
+| `capstone/demo/postgres/demo_<login>`, one for each of the six tenant logins (`db_mgrtr_lgn`, `audit_rdr_lgn`, `chat_wrtr_lgn`, `fin_rdr_lgn`, `fin_wrtr_lgn`, `chat_fin_orc_lgn`) | generated | the admin migration function, all six, since it sets every login's password (`MIGRATE_ADMIN_SECRETS`); the routine migration function, `db_mgrtr_lgn` and `fin_wrtr_lgn` (`MIGRATE_ROUTINE_SECRETS`); chat, its three logins; data-mcp, `fin_rdr_lgn` |
 | `capstone/demo/context/current` | generated | chat (signs) and data-mcp (checks) |
 | `capstone/demo/context/previous` | generated | data-mcp (still accepted while the key rotates) |
 | `capstone/demo/anthropic-api-key` | created empty; the owner pastes the key in the Secrets Manager console | chat (`ANTHROPIC_API_KEY_SECRET`) |
@@ -229,7 +275,7 @@ template, a setting or a file. The stack declares every secret, under `capstone/
 - **Kept:** every secret has `DeletionPolicy: Retain`, like the database the passwords open.
 - **Grants:** CDK's `grantRead` on each secret, to the functions that name it and no other
   (`secretsmanager:GetSecretValue` and `DescribeSecret`). The settings and grants come from one table per function
-  (`MIGRATE_SECRETS`, `CHAT_SECRETS`, `DATA_MCP_SECRETS`), which the tests read too.
+  (`MIGRATE_ROUTINE_SECRETS`, `MIGRATE_ADMIN_SECRETS`, `CHAT_SECRETS`, `DATA_MCP_SECRETS`), which the tests read too.
 - **The RDS master password:** `Credentials.fromPassword('postgres', <admin secret>.secretValue)`, which puts a
   dynamic reference (`{{resolve:secretsmanager:...}}`) in the template; CloudFormation reads the value at deploy
   time. The secret holds the password alone, not JSON, because the secret source returns a secret's whole text.
@@ -272,6 +318,10 @@ first deploy with them. Spec 014's sign-in adds cents at most: Cognito Essential
 monthly active users, the certificate and alias queries to CloudFront are free, SNI has no charge, and the pre-token
 trigger and the probe are small functions that run once per sign-in and by hand (two more log groups, one more alarm)
 ([ADR 0091](../../docs/adr/0091-demo-domain-and-cognito-sign-in.md)).
+#367's protection adds $0.00 a month, so the fixed cost above stays: an idle Lambda has no fixed charge, the fifth
+alarm stays inside CloudWatch's 10 free alarm metrics, the locked backups fit in RDS's free backup allowance (equal to
+the provisioned 20 GiB) and Vault Lock costs nothing, and the exported database log stays inside CloudWatch Logs' 5 GB
+a month free tier ([ADR 0098](../../docs/adr/0098-protect-live-tenant-databases.md), Consequences).
 Arithmetic and sources: [ADR 0068](../../docs/adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) item 7
 and Consequences.
 
@@ -296,18 +346,22 @@ Secrets Manager change; nothing in them has run live yet.
       password (`libs/platform/shared/postgres/src/bootstrap.ts:229`). Step 3's `recreate` drops and re-creates
       them with the new secrets' values; until then the services cannot sign in.
 3. Recreate the demo tenant's database with spec 012's login names and migrations (#254). The first deploy after
-   the merge deploys the migration Lambda, then stops at "Install the demo tenant's database": the database still
-   holds the old logins and the old migration history. Then, before go-live (2026-12-01) only:
+   the merge deploys the migration functions, then stops at "Migrate the demo tenant's database": the database still
+   holds the old logins and the old migration history. Then, only while the tenant is not live:
    1. `pnpm aws:check`
-   2. `pnpm nx run tools-infra:invoke-migrate -- --command recreate --tenant demo`: drops the `demo` database and
-      every login allowed to connect to it, then installs it again; it prints each login dropped, each migration
+   2. `pnpm nx run tools-infra:invoke-migrate -- --admin --command recreate --tenant demo`: drops the `demo` database
+      and every login allowed to connect to it, then installs it again; it prints each login dropped, each migration
       applied and the run's trace id, and logs the drop to CloudWatch.
-   3. `gh run rerun <that deploy run's id> --failed`: install finds `exists`, then seed, publish, release and the
-      smoke test run. Re-running an earlier run would deploy its own Lambda code, which has no `recreate`.
+   3. `gh run rerun <that deploy run's id> --failed`: migrate finds nothing to apply, then seed, publish, release and
+      the smoke test run. Re-running an earlier run would deploy its own Lambda code, which has no `recreate`.
 
-   The job refuses `recreate` from go-live (`GO_LIVE_DATE`), and `deploy.yml` never calls it (ADR 0064 item 6). The
-   four pre-012 group roles (`db_migrator`, `audit_reader`, `fin_reader`, `fin_writer`) stay on the server, holding
-   no rights, until #256.
+   The job refuses `recreate` for a tenant marked live (its go-live record,
+   [ADR 0095](../../docs/adr/0095-per-tenant-go-live-flag.md); a go-live date did this until #366), `deploy.yml`
+   never calls it (ADR 0064 item 6), and only the break-glass admin function runs it
+   ([ADR 0098](../../docs/adr/0098-protect-live-tenant-databases.md)). `recreate` leaves the four pre-012 group roles
+   (`db_migrator`, `audit_reader`, `fin_reader`, `fin_writer`) on the server, holding no rights; the job's
+   `drop-undeclared-groups` drops them (#256, [Going live with the demo tenant](#going-live-with-the-demo-tenant)
+   step 1).
 4. Enable Bedrock model access for Claude Haiku 5.5 (the Anthropic first-use form) once AWS finishes verifying the
    account, and make the first call, which also creates the Marketplace subscription.
 5. After the merge deploys, check one turn's trace in CloudWatch Transaction Search, which also shows whether the
@@ -316,6 +370,76 @@ Secrets Manager change; nothing in them has run live yet.
    `/capstone/demo/context`; nothing reads them any more.
 
 The $50 monthly budget is already in place (owner, 2026-11-15).
+
+### Going live with the demo tenant
+
+Go-live is per tenant, not a date: the owner marks a tenant live with the migration job's `go-live`, which writes its
+go-live record, and from then on `recreate` refuses that tenant
+([ADR 0095](../../docs/adr/0095-per-tenant-go-live-flag.md)). No deploy writes the record: `deploy.yml` runs only
+`migrate` and `seed`, never `--admin` (`deploy-workflow.unit.ts`). The first deploy with #366 gives the demo tenant an
+empty `sys.go_live` table through `migrate`, and `recreate` works on the demo again (the date check refused it from
+2026-12-01 00:00 UTC). The owner runs these from their own terminal; each `invoke-migrate` runs one command on the
+deployed routine migration function, or with `--admin` on the break-glass admin function, and prints its output and
+trace id ([Commands](#commands)).
+
+After the deploy that carries #367 ([Live tenant database protection](#live-tenant-database-protection)), the owner,
+never an agent, runs two steps signed in with the `capstone-demo` profile, after step 1 below (`pnpm aws:check`) and
+before step 2:
+
+- **Restart check:** `shared_preload_libraries` is a static parameter, applied only when the database restarts. The
+  deploy may already restart it for a minute or two, since `ApplyImmediately` defaults to true. Check the status:
+  `aws rds describe-db-instances --query 'DBInstances[].[DBInstanceIdentifier,DBParameterGroups[].ParameterApplyStatus]' --output text`
+  prints the instance's identifier (`<id>` below) and its parameter group's status. Only if it shows
+  `pending-reboot`, run `aws rds reboot-db-instance --db-instance-identifier <id>`.
+- **Log retention, once:**
+  `aws logs put-retention-policy --log-group-name /aws/rds/instance/<id>/postgresql --retention-in-days 731` keeps
+  the exported database log two years. RDS creates that log group outside CloudFormation, so this causes no drift.
+
+The steps with `--admin` run on the break-glass admin function. After 14 days with no call, its first call may fail
+while Lambda readies its network interface (the function is `Inactive`); run the same command again a few minutes
+later.
+
+Batch E (#198) ships as one deploy, carrying #366, #367 and the pre-live baselines, each domain's migrations written
+again from its current schema ([ADR 0100](../../docs/adr/0100-pre-live-baseline-migrations.md)). The baselines
+replace the migrations the demo recorded, so that deploy updates the stack and then stops at "Migrate the demo
+tenant's database" with `0000_<name>.sql changed after it was applied`: `migrate()` refuses a history that no longer
+matches its folder. Seed, publish, release and the smoke test do not run. This is expected; the owner then starts the
+demo clean, so it holds no answers older than #359, and marks it live:
+
+1. `pnpm aws:check`: checks the `capstone-demo` profile is signed in to the demo account ([Commands](#commands)).
+2. `pnpm nx run tools-infra:invoke-migrate -- --admin --command recreate --tenant demo`: drops the `demo` database
+   and its logins, then installs it again, empty, with the baseline migrations.
+3. `pnpm nx run tools-infra:invoke-migrate -- --admin --command drop-undeclared-groups --tenant demo`: drops the
+   server's undeclared group roles, the group roles no registered domain or orchestrator declares, all or none, and
+   logs them to CloudWatch. It acts on the whole server: the event needs `--tenant`, but the command does not read it.
+   On the demo it is expected to print the four pre-012 names,
+   `dropped 4 undeclared group roles: audit_reader, db_migrator, fin_reader, fin_writer`; a second run prints
+   `no undeclared group roles to drop`. It refuses, dropping none, while any of them still has a member or is a
+   member, and PostgreSQL refuses one that still holds a right (#256).
+4. Rerun the stopped deploy job: "Re-run failed jobs" on the deploy run in GitHub Actions, or
+   `gh run rerun <run id> --failed`. Its `migrate` finds nothing to apply, its `seed` adds each persona's sample set,
+   and it publishes, releases and smoke-tests the site.
+5. A manual snapshot of the demo's RDS instance, the first restore point: in the RDS console, Snapshots, then Take
+   snapshot, choosing the demo's instance and a snapshot name, or `aws rds create-db-snapshot` with
+   `--db-instance-identifier` and `--db-snapshot-identifier`
+   ([RDS User Guide: Creating a DB snapshot](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_CreateSnapshot.html)).
+   Unlike the automated backups, kept 7 days (`backupRetention` in `src/demo-stack.ts`), a manual snapshot never
+   expires: it stays until someone deletes it.
+6. `pnpm nx run tools-infra:invoke-migrate -- --command go-live --tenant demo`: writes the go-live record and prints
+   `demo marked live at <iso>`; a second run writes nothing and prints `demo already live since <iso>`. No command
+   undoes it.
+
+A local database migrated before the baselines stops the same way; `platform-db-migrate-app:db-recreate`, the
+developer's to run, starts it again from the baselines
+([db-migrate README](../../apps/platform/db-migrate/app/README.md)).
+
+From then on a schema change is a new migration. The record guards against our own tooling's accidents only: whoever
+owns the database, or a superuser, can still drop it, and anyone the account allows `rds:DeleteDBSnapshot`, an
+administrator included, can delete a manual snapshot
+([RDS User Guide: Deleting a DB snapshot](https://docs.aws.amazon.com/AmazonRDS/latest/UserGuide/USER_DeleteSnapshot.html)).
+"Protect live tenant databases from deliberate drops" (#367) narrows who can drop it: only the owner's break-glass
+admin function can read the admin password, the daily backups sit in a locked vault no one can empty early, and
+pgAudit logs each `DROP DATABASE` ([Live tenant database protection](#live-tenant-database-protection)).
 
 ### Rotating the context secret
 
@@ -563,7 +687,7 @@ The 5-attempt lockout check stays in T021, on a throwaway user.
 | `deploy-oidc` | deploys `CapstoneGithubOidcStack`, then sets its stack policy | owner, once |
 | `verify-guardrails` | checks a monthly COST budget of at most $50 and an anomaly alert of at most $5 on a monitor exist; creates nothing | owner, deploy workflow |
 | `deploy` | builds the three Lambda apps, then `cdk deploy CapstoneDemoStack`, outputs to `dist/tools/infra/cdk-outputs.json` | deploy workflow |
-| `invoke-migrate -- --command <c> --tenant <t>` | runs one migration command on the deployed Lambda; fails on a function error | deploy workflow (`install`, `seed`); owner (`reset`, which the [nightly schedule](#nightly-demo-data-reset) also runs, and `recreate` before go-live) |
+| `invoke-migrate -- [--admin] --command <c> --tenant <t>` | runs one migration command on the deployed routine migration function, or with `--admin` on the break-glass admin function ([Live tenant database protection](#live-tenant-database-protection)); fails on a function error. It checks only the command name's form (lowercase letters, digits and hyphens) and holds no list of the job's commands: each function's handler refuses a name the job's command registry does not hold, and every command that belongs to the other function (ADR 0095, ADR 0098). After 14 idle days the admin function's first call may fail while Lambda readies it; run it again a few minutes later | deploy workflow (`migrate`, `seed`; never `--admin`); owner (`reset`, which the [nightly schedule](#nightly-demo-data-reset) also runs; `go-live`; with `--admin`: `bootstrap`, `install`, `recreate`, refused for a live tenant, and `drop-undeclared-groups`, server-wide, the `--tenant` it needs not read; see [Going live with the demo tenant](#going-live-with-the-demo-tenant)) |
 | `provision-demo-users -- --user-pool-id <id> [--rotate]` | creates each missing demo persona in the Cognito pool (`AdminCreateUser`, no invitation) with a permanent random password (24 characters, upper and lower case, a digit and one of `-_.!`), printed once (`created <login> <password>`); keeps one that exists (`kept <login>`) unless `--rotate` sets a new password (`rotated <login> <password>`); writes no file | owner (T008a step 8) |
 | `aws-check [--profile <p>]` (root: `pnpm aws:check`) | checks, one line each, that the AWS CLI and `uvx` are installed, that the profile (default `capstone-demo`) is signed in to account `<aws-account-id>`, and that the `aws-mcp` server answers through its proxy started `--read-only`; each failure names its fix (for example `aws login --profile <p>`); reads only | owner, agents, before AWS work |
 
@@ -650,13 +774,19 @@ The deploy job takes one of two paths:
 | Sign in to AWS | yes | yes | `aws-actions/configure-aws-credentials` (OIDC) |
 | Guardrails | yes | no | `tools-infra:verify-guardrails` |
 | Deploy the stack | yes | no | `tools-infra:deploy` (`CapstoneDemoStack`) |
-| Install and seed the demo tenant | yes | no | `tools-infra:invoke-migrate` (`install`, then `seed`) |
+| Migrate and seed the demo tenant | yes | no | `tools-infra:invoke-migrate` (`migrate`, then `seed`, on the routine migration function; never `--admin`) |
 | Read the stack outputs | yes | yes | `aws cloudformation describe-stacks`: `CdnBucketName`, `DistributionId`, `CloudFrontUrl` |
 | Publish the web apps | yes | no | `tools-deploy:publish-s3 --version-suffix git-<short SHA>` |
 | Release | `release-s3 --registry apps/web/ui/host/app/registry/local.json` | `release-s3 --registry-override <app>=<version>` per pair (pointer rollback) | `tools-deploy:release-s3` |
 | Smoke test | yes | yes | `host-e2e:smoke` with `CLOUDFRONT_URL` from the stack outputs |
 | Restore the snapshot | only after a failed smoke test, when a snapshot was saved | no | `release-s3 --restore dist/tools/deploy/previous` |
 | Upload reports and SBOM | always | always | `actions/upload-artifact` |
+
+The deploy's `migrate` cannot create a database, group role or login: only the admin's `bootstrap`, which `install`
+runs, does. So a release that declares a new group role or login, or a new tenant, fails at "Migrate the demo
+tenant's database" until the owner runs
+`pnpm nx run tools-infra:invoke-migrate -- --admin --command install --tenant demo` and reruns the job
+([ADR 0098](../../docs/adr/0098-protect-live-tenant-databases.md)).
 
 Why some steps run on both paths: setup does, so the smoke test always has its dependencies; the stack outputs step
 does, since it reads after `cdk deploy` on the normal path and before any write on a rollback. The restore runs only
@@ -686,8 +816,9 @@ Decisions: [ADR 0062](../../docs/adr/0062-aws-demo-hosting.md) (hosting),
   chat its only caller; two interface endpoints in one zone with private DNS, reachable only from the two service
   groups; three database ingress rules; the Bedrock grant absent by default and, with `bedrockEnabled`, on chat only
   for the profile and model ARNs; the `DataMcpFunctionName` output. For #272, derived from the stack's own tables
-  (`MIGRATE_SECRETS`, `CHAT_SECRETS`, `DATA_MCP_SECRETS`): exactly the secrets the functions name are declared,
-  each retained; no secret has a `SecretString`; each generated one has the 32-character rule and the Claude key has
+  (`MIGRATE_ROUTINE_SECRETS`, `MIGRATE_ADMIN_SECRETS`, `CHAT_SECRETS`, `DATA_MCP_SECRETS`): exactly the secrets the
+  functions name are declared, each retained; no secret has a `SecretString`; each generated one has the
+  32-character rule and the Claude key has
   none; each function's `GetSecretValue` grant covers exactly its own secrets, and its settings name them with
   `SECRET_SOURCE=aws-secrets-manager`; no SSM grant but chat's `ssm:GetParameter` on its live-settings prefix (#164),
   and no `*_FILE` or `SSM_*` setting; chat's `PARAMETER_SOURCE` and `PARAMETER_PREFIX`; chat's `AI_PROVIDER` and
@@ -705,6 +836,12 @@ Decisions: [ADR 0062](../../docs/adr/0062-aws-demo-hosting.md) (hosting),
   exactly the JSON of `{ command: 'reset', tenant }` with the tenant from `DEMO_TENANT`; no retry and a 1800-second
   maximum age, both from `DEMO_RESET_DELIVERY`, in the schedule's retry policy and in the migration function's
   `AWS::Lambda::EventInvokeConfig`; and a role whose only grant is `lambda:InvokeFunction` on the migration function.
+  For #367 (ADR 0098): the routine and admin migration functions, each on its own handler, in the same security group
+  and subnets; the routine one with only `DATABASE_URL` (no login) and `MIGRATE_ROUTINE_SECRETS`, the admin one with
+  `ADMIN_DATABASE_URL` and `MIGRATE_ADMIN_SECRETS`; only the admin function may read the admin password; the
+  parameter group's `shared_preload_libraries` and `pgaudit.log` `ddl`, and the `postgresql` log export; the retained
+  vault with its Compliance-mode lock (7 to 14 days, 3-day grace); the daily 05:00 UTC plan into it, each backup kept
+  7 days, selecting the database; and the `DbAdminFunctionName` and `BackupVaultName` outputs.
 - **`pre-token-handler.unit.ts`, `cognito-probe-handler.unit.ts`:** each handler's inline source run in `node:vm` with
   only the globals it needs. The trigger, for each user trigger source and generated values, removes only the
   self-service scope and changes nothing else in the event; the probe, with stub DNS and `fetch`, reports a target's
@@ -718,7 +855,9 @@ Decisions: [ADR 0062](../../docs/adr/0062-aws-demo-hosting.md) (hosting),
   `aws login --profile <p>` fix; another account names the expected one; a failed handshake shows its error and wait;
   a missing tool skips its check without calling the probe.
 - **`verify-guardrails.unit.ts`, `invoke-migrate.unit.ts`, `ci-base.unit.ts`:** the commands with their AWS, git and
-  GitHub calls replaced by fakes; the budget amounts come from `BUDGET_CEILING_USD`.
+  GitHub calls replaced by fakes; the budget amounts come from `BUDGET_CEILING_USD`; `invoke-migrate` passes any
+  well-formed command name on and refuses an empty, upper-case or malformed one before anything is invoked; it
+  invokes the break-glass admin function only with `--admin`, else the routine one.
 - **`verified-pr.unit.ts`:** with fake GitHub reads: verified, naming the run, only when a merged pull request into
   `main` has a head with the same tree and a passing `verify` that points at a workflow run; not verified without
   such a pull request, with another tree (the status is then never read), with a pending, failed, errored or missing
@@ -755,8 +894,9 @@ Decisions: [ADR 0062](../../docs/adr/0062-aws-demo-hosting.md) (hosting),
   rollback, after a verified head, or after `checks`, `e2e` and `sonar` all passed (`sonar` only by the owner's skip,
   which a step records in the summary), signs in through OIDC to the deploy role on both paths, and holds no static
   AWS key; every expression goes through `env:`; every action pinned to a SHA, no `actions/cache`; setup before any
-  path-specific step; the SBOM attested only on a normal deploy of a public repository; deploy, install and seed only
-  on the normal path; the stack outputs read on both paths, after `cdk deploy` and before any release; publish and
+  path-specific step; the SBOM attested only on a normal deploy of a public repository; deploy, migrate and seed only
+  on the normal path, and `invoke-migrate` only for migrate and seed, never with `--admin`; the stack outputs read on
+  both paths, after `cdk deploy` and before any release; publish and
   release on the normal path, `--registry-override` pairs on the rollback path; the smoke test on both paths; the
   restore only after a failed smoke test on a normal deploy that saved a snapshot. The `sonar` job has `id-token` for
   Sonar only (no AWS role, no environment), no project code (the hoisted install), the token for the scan alone, no
@@ -798,14 +938,28 @@ whole system); diagrams in this README: the [overview diagram](#how-it-fits-toge
 [0085](../../docs/adr/0085-coverage-counts-code-with-logic.md),
 [0089](../../docs/adr/0089-secrets-off-the-file-system.md),
 [0091](../../docs/adr/0091-demo-domain-and-cognito-sign-in.md),
-[0093](../../docs/adr/0093-daily-model-call-cap.md) and
-[0094](../../docs/adr/0094-live-settings-through-a-parameter-source.md).
+[0093](../../docs/adr/0093-daily-model-call-cap.md),
+[0094](../../docs/adr/0094-live-settings-through-a-parameter-source.md),
+[0095](../../docs/adr/0095-per-tenant-go-live-flag.md) and
+[0098](../../docs/adr/0098-protect-live-tenant-databases.md).
 
 - Implemented:
+  - `invoke-migrate` without its own list of the migration job's commands: it checks a name's form, and the Lambda's
+    handler checks the job's command registry; plus the owner's go-live runbook
+    ([Going live with the demo tenant](#going-live-with-the-demo-tenant)): Built (#366; its `drop-undeclared-groups`
+    step, #256, on the Batch E branch, #198) ([overview
+    diagram](#how-it-fits-together); rows "Migration job with run history" and "A live tenant is never dropped by our
+    tooling" in [4. Data](../../docs/competencies.md#4-data), Built).
   - The nightly demo data reset: an EventBridge Scheduler schedule that invokes the migration Lambda with `reset`
     for the demo tenant at 04:00 New York time, one attempt dropped after 30 minutes, through an invoke-only role:
     synthesized and unit-tested (#351), not deployed ([overview diagram](#how-it-fits-together); row "Scheduled demo
     data reset" in [4. Data](../../docs/competencies.md#4-data)).
+  - Live tenant databases protected from deliberate drops: a break-glass admin function, locked backups and a drop
+    audit (the routine and admin migration functions with `invoke-migrate --admin`, daily backups in a
+    Compliance-mode locked vault, pgAudit's `ddl` class in the exported PostgreSQL log): synthesized and unit-tested
+    (#367, Unit 9 of Batch E, #198, on its branch), not deployed ([overview diagram](#how-it-fits-together);
+    [Live tenant database protection](#live-tenant-database-protection); row of the same name in
+    [8. Security](../../docs/competencies.md#8-security), Built).
   - The chat function's live settings from Parameter Store: its `PARAMETER_SOURCE` and `PARAMETER_PREFIX`, and
     `ssm:GetParameter` on its own prefix only, no parameter written by the stack: synthesized and unit-tested (#164),
     not deployed ([chat in the VPC diagram](#chat-in-the-vpc); row "Live settings through a parameter source
@@ -922,6 +1076,10 @@ whole system); diagrams in this README: the [overview diagram](#how-it-fits-toge
   - Skip the deploy on documentation-only pushes: Backlog (#190) ([overview diagram](#how-it-fits-together); row
     "Deploy the CDK stacks from GitHub Actions through OIDC" in
     [5. Cloud, CI and CD](../../docs/competencies.md#5-cloud-ci-and-cd)).
+  - Multi-account guardrails (AWS Organizations SCPs and a narrowed CDK execution policy): Later (#376)
+    ([overview diagram](#how-it-fits-together); row "Live tenant databases protected from deliberate drops: a
+    break-glass admin function, locked backups and a drop audit" in
+    [8. Security](../../docs/competencies.md#8-security)).
 
 ## Terms
 
@@ -986,6 +1144,10 @@ whole system); diagrams in this README: the [overview diagram](#how-it-fits-toge
   check for each.
 - **Model spend cap:** a limit on what the public demo's model calls may cost (#164).
 - **Go-live, CONNECT grant, group role, migration job, trace ID:** see [docs/glossary.md](../../docs/glossary.md).
+- **Go-live record, command registry, baseline migration (squash), RDS snapshot (manual), undeclared group role:** see
+  [docs/glossary.md](../../docs/glossary.md).
+- **Superuser:** a PostgreSQL role that passes every permission check. **IAM administrator:** an AWS user or role
+  with full rights in the account.
 - **Managed Login v2, branding style, pre-token-generation trigger, trigger source, self-service scope
   (`aws.cognito.signin.user.admin`), choice-based sign-in (`ALLOW_USER_AUTH`), feature plan, PKCE, JWKS, prefix
   domain, hosted zone, alias record, alternate domain name, ACM, DNS validation, SNI, persona:** see
@@ -1002,3 +1164,19 @@ whole system); diagrams in this README: the [overview diagram](#how-it-fits-toge
 - **EventBridge Scheduler, cron expression, flexible time window, retry policy, maximum event age, daylight-saving
   change, UTC day:** defined in [ADR 0093's Terms](../../docs/adr/0093-daily-model-call-cap.md#terms). **Soft
   delete:** see [docs/glossary.md](../../docs/glossary.md).
+- **Break-glass function, routine function (migration job), Compliance-mode vault lock (AWS Backup), pgAudit,
+  Hyperplane ENI, inactive function:** see [docs/glossary.md](../../docs/glossary.md).
+- **AWS Backup, backup vault, backup plan, Vault Lock:** AWS's service that copies a resource, such as the database,
+  on a schedule; the vault holds the copies, the plan says when to copy and how long to keep each copy, and Vault
+  Lock is the vault's lock.
+- **DDL:** statements that create, change or drop database objects (`CREATE`, `ALTER`, `DROP`); `DROP DATABASE` is
+  one.
+- **Parameter group, static parameter:** the PostgreSQL settings an RDS instance runs with; a static one takes effect
+  only after the database restarts. **`ApplyImmediately` (RDS):** whether a change to the instance is made at once
+  rather than in its next maintenance window.
+- **Root user:** the AWS account's original sign-in, which holds every right in the account.
+- **SCP (service control policy), AWS Organizations:** a policy that caps what the accounts in an AWS organization
+  may do; it needs an organization and never limits its management account. **CDK execution policy:** the rights
+  CloudFormation's role has when CDK deploys a stack.
+- **Critique R2-C27, R3-C17:** critique findings the stack keeps: no statement that sets a password reaches a log or
+  `pg_stat_statements`; every function's logs are kept two years in their own retained log group.

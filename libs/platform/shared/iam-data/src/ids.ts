@@ -1,6 +1,6 @@
-// Fixed ids, inserted by the iam seed migrations (migrations/0001_seed_users_profiles_and_apps.sql, and the persona
-// migration migrations/0005_seed_persona_users_and_profiles.sql for the demo personas); the install functional test
-// checks that the rows exist with these ids
+// Fixed ids, inserted by the iam seed migrations (migrations/0001_seed_users.sql for the users, and
+// migrations/0003_seed_profiles_and_apps.sql for their profiles); the install functional test checks that the rows
+// exist with these ids
 /** The local developer's user, the owner of the sample expenses. */
 export const LOCAL_USER_ID = '00000000-0000-4000-8000-000000000100';
 /** The system user the migration job acts as (`system_name` `db-migrate`). */

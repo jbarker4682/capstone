@@ -52,6 +52,9 @@ it.
   see [ADR 0051](adr/0051-multi-model-design-consult.md).
 - **Contention record:** a file listing each point where Claude's review conflicts with another model's claim, with
   verbatim proof (URL and quote, code, or run data) and the outcome; kept in `specs/<spec>/reviews/`.
+- **Copy-paste detection (CPD, SonarQube Cloud, `sonar.cpd.exclusions`):** Sonar's finder of repeated blocks of code,
+  which sets the quality gate's duplication figure; files in `sonar.cpd.exclusions` are left out of it but still
+  analysed otherwise, here generated migration SQL ([ADR 0101](adr/0101-duplication-leaves-out-generated-migrations.md)).
 - **Core plumbing:** a layer's fixed mechanics with one implementation by design, such as the HTTP server loop, the
   settings reader or the database pool; the only code the injection rule lets be concrete.
 - **Coverage exclusion (SonarQube Cloud, `sonar.coverage.exclusions`):** files left out of coverage but still
@@ -540,6 +543,9 @@ it.
 - **Deny by default, public allow-list:** every route needs a caller unless it is on a short list of public routes,
   the **public allow-list** (in the chat service `GET /health`, `POST /traces`, `POST /session` and
   `DELETE /session`, and on a local run also `GET /people`). A request with no caller to any other path, even one that does not exist, gets `401`.
+- **Fail closed:** when a check itself fails or cannot tell, the request is refused rather than let through; for
+  example `dropTenant` refuses a tenant whose go-live record it cannot read
+  ([ADR 0095](adr/0095-per-tenant-go-live-flag.md)).
 - **Failure fields:** what a service may log about a failed data command: the error's class name, its code (the
   database's SQLSTATE, or the fixed reason a query was refused) and a constraint name, never the error's message,
   which may quote a value the user sent (`failureFields`, `platform-shared-iam-data`; `platform-shared-fin-data`
@@ -813,9 +819,16 @@ it.
 - **Append-only table:** a table whose rows are only inserted, never updated or deleted, by any role; each row is its
   own audit record, so it has no change table. See
   [ADR 0067](adr/0067-append-only-user-data-tables.md).
+- **Baseline migration (squash):** one migration file that builds the schema a run of earlier files built, replacing
+  them. Squashing the pre-live migrations into one baseline is the last code unit before go-live (Batch E, #198).
 - **Change table, change event:** a record table's `<record>_changes` table, written by a trigger in the same
   transaction as the change: one row (a change event) per create, update or soft delete, with who made it, when, and
   the request's trace. A record's edit history is its change events, oldest first.
+- **Command registry (migration job):** `JOB_COMMANDS` (`src/job-commands.ts` in `platform-db-migrate-app`), the
+  migration job's option registry (Workspace and workflow, **Option registry**): its job commands keyed by name, and
+  the only list of them. The usage line, the settings read, the Lambda handler's event check and the job's dispatch
+  all read it, so a new command is one module and one line, and `invoke-migrate` holds no list of its own. See
+  [ADR 0095](adr/0095-per-tenant-go-live-flag.md) and [ADR 0081](adr/0081-pluggable-by-injection.md).
 - **CONNECT grant:** the PostgreSQL right to open a session on a database. `bootstrapTenant` grants it on a tenant's
   database to that tenant's own logins only, so its holders are the tenant's logins, whatever their names;
   `dropTenant` finds them that way (#254).
@@ -830,17 +843,33 @@ it.
 - **Daylight-saving change:** the two nights a year New York's clocks skip an hour (02:00 to 03:00 in spring) or
   repeat one (01:00 to 02:00 in autumn); the nightly demo reset runs at 04:00, outside it
   ([ADR 0093](adr/0093-daily-model-call-cap.md)).
+- **Declared group:** a group role something registered creates: the two platform groups (`db_mgrtr_grp`,
+  `audit_rdr_grp`), each registered domain's groups (`TENANT_GROUPS` in the migration job) and each orchestrator's
+  group (`TENANT_ORCHESTRATIONS`). The migration job's `drop-undeclared-groups` keeps every one (#256).
 - **Drizzle ORM, drizzle-kit:** a TypeScript library that describes database tables and builds queries, and its tool
   that writes SQL migrations from those descriptions.
+- **Exclusive bound:** a `range` filter end the range leaves out (`fromExclusive`, `toExclusive`: `>` or `<` instead
+  of `>=` or `<=`). Each end is included unless the filter says otherwise (#123).
 - **Expand/contract migration:** a schema change made in steps so existing rows never break it: add the new columns
   as nullable, fill them, then make them required. Spec 014's persona migration is one (iam `0004` to `0006`).
 - **Generic write path:** `addRecord`, `updateRecord`, `softDeleteRecord` and `checkedValues`, which write any record
   table through its dataset plan, plus `insertRow` for an append-only table; in
   [platform-shared-iam-data](../libs/platform/shared/iam-data/README.md), so any domain, and the unit of work, uses one
   copy.
-- **Go-live:** the day the public demo opens, 2026-12-01 (`GO_LIVE_DATE` in `platform-db-migrate-app`). Before it,
-  migrations may be regenerated and the demo database recreated (`recreate`); from it, stored data is never
-  destroyed, and a schema change is a new migration.
+- **GIN index:** PostgreSQL's generalized inverted index: for each key (here each trigram, `sys.gin_trgm_ops`) it
+  lists the rows that hold it, so a fuzzy filter finds its rows without reading the whole table. See
+  [ADR 0049](adr/0049-swappable-fuzzy-matcher.md).
+- **Go-live:** the point at which one tenant's data becomes live: a per-tenant state, not a date. The owner marks a
+  tenant live with the migration job's `go-live`, which writes its go-live record; from then on our tooling never
+  drops that tenant's database (`dropTenant`, and so `recreate`, refuses it). Before it, the pre-live migrations may
+  be regenerated and the tenant recreated; after it, stored data is never destroyed, and a schema change is a new
+  migration. It replaced a go-live date (`GO_LIVE_DATE`, 2026-12-01) in #366; see
+  [ADR 0095](adr/0095-per-tenant-go-live-flag.md).
+- **Go-live record:** a tenant's one `sys.go_live` row: when the tenant went live, the trace id of the run that marked
+  it, and the standard audit columns. `migrate()` creates the table empty; it holds one row at most and refuses
+  updates, deletes and `TRUNCATE`, and only the migration job's `go-live` writes it (`markTenantLive`,
+  `platform-shared-postgres`), once: a repeat reports the first record. See
+  [ADR 0095](adr/0095-per-tenant-go-live-flag.md).
 - **Group role, login:** PostgreSQL roles per tenant database: a group role (`<base>_grp`, such as `fin_rdr_grp`)
   holds a set of grants and cannot sign in; a login (the admin, the migrator `<tenant>_db_mgrtr_lgn`, one
   `<tenant>_<base>_lgn` per group role) signs in with its own password. See
@@ -849,8 +878,16 @@ it.
 - **Identity column:** a `bigint` key PostgreSQL numbers itself (`GENERATED ALWAYS AS IDENTITY`); no insert sets it.
 - **Install, recreate (migration job):** `install` sets up a tenant's database and logins if missing and applies any
   new migrations; the deploy workflow runs it on every deploy. `recreate` drops the tenant's database and logins, then
-  runs `install`; it loses the tenant's data, so it runs only before go-live, by the owner. See
-  [platform-db-migrate-app](../apps/platform/db-migrate/app/README.md#commands).
+  runs `install`; it loses the tenant's data, so only the owner runs it, and it is refused for a tenant that has a
+  go-live record. See [platform-db-migrate-app](../apps/platform/db-migrate/app/README.md#commands).
+- **ISO week:** an ISO 8601 week, Monday to Sunday, written with its ISO year (`2026-W41`, PostgreSQL's
+  `IYYY-"W"IW`), so the text sorts in date order even across a year's end. A summary can group a date column by it
+  (`part: 'week'`, #123).
+- **Job command:** one command of the migration job (`bootstrap`, `migrate`, `install`, `seed`, `reset`, `recreate`,
+  `go-live`): an option of its command registry, in its own module (`src/job-commands/<name>-command.ts` in
+  `platform-db-migrate-app`) that declares the connection URL it reads (`uses`), the options it takes (`usage`) and its
+  work (`prepare`, which first checks the arguments after the name). The contract is `JobCommand`. See
+  [ADR 0095](adr/0095-per-tenant-go-live-flag.md).
 - **Keyset cursor:** a page marker made from the last row's sort key, so the next page starts after that row rather
   than at a row count, and rows added meanwhile do not shift it (`nextCursor` in a result envelope).
 - **Login default role:** the setting `ALTER ROLE <login> IN DATABASE <tenant> SET role = '<group>'`, which
@@ -865,6 +902,16 @@ it.
   `iam.titles`), written into the domain's migration by schema sync, with soft delete and a change table; a
   reference to it shows, filters and sorts by its value column. Its declared keys are also a type
   (`LookupKey<typeof table>`). See [platform-shared-iam-data](../libs/platform/shared/iam-data/README.md).
+- **Lookup value diff (`LookupDiff`):** what changed in a lookup's declared rows since its last migration, compared by
+  key: the rows to add, the rows whose value changed (in an order whose updates never collide on the unique value
+  column), and the rows to retire. Schema sync finds it and writes it as a migration of soft deletes, updates and an
+  insert, so each change goes through the triggers that record it. See
+  [ADR 0097](adr/0097-lookup-value-upgrade-migrations.md).
+- **Matcher (`Matcher`):** the swappable fuzzy matcher behind the `like` filter (`pgTrgmMatcher`, selected in
+  `libs/platform/shared/iam-data/src/helpers/matcher.ts`): the extension it needs, the index it adds to each text
+  dimension, the condition a query uses, and an optional `prepare` that sets what the condition relies on for one
+  transaction. See [ADR 0049](adr/0049-swappable-fuzzy-matcher.md) and
+  [ADR 0096](adr/0096-word-similarity-fuzzy-matching.md).
 - **Migration:** a versioned script that changes the database schema; run by the migration job. See
   [ADR 0040](adr/0040-migration-job.md).
 - **Migration job:** `platform-db-migrate-app`, the one program that installs tenants and applies migrations
@@ -889,12 +936,22 @@ it.
   sample expenses come from the migration job's `PERSONAS` registry (`platform-db-migrate-app`). On the demo the first
   three sign in through Cognito; on a local run the name menu switches between them (the chat service's person cookie,
   `capstone_local_person`, else `OWNER_ID`, #335).
+- **`pg_trgm`, trigram:** the PostgreSQL extension the matcher uses, installed in schema `sys`; it compares text by
+  its trigrams, the three-letter pieces of each word with two spaces before it and one after (`food` gives `  f`,
+  ` fo`, `foo`, `ood`, `od `). See [ADR 0049](adr/0049-swappable-fuzzy-matcher.md).
+- **pgAudit:** a PostgreSQL extension that logs chosen classes of statements. The demo database loads it and logs its
+  `ddl` class, which takes in every `DROP DATABASE` and leaves out its `role` class, where statements that set a
+  password fall; the database log goes to CloudWatch Logs. The admin can turn it off for a user or a database, so it
+  records careless drops, not a determined admin's. See [ADR 0098](adr/0098-protect-live-tenant-databases.md).
 - **Phantom type property:** an optional property that exists only in a type, never at run time. `lookup()` uses one
   (`'~lookupKeys'`) to carry a lookup's declared keys to the code typed against them.
 - **Platform group:** a group role no business domain owns: the migrator group (`db_mgrtr_grp`) and the audit reader
   group (`audit_rdr_grp`). `platform-shared-postgres` defines both (`DB_MIGRATOR_GROUP`, `AUDIT_READER`), every
   tenant bootstrap creates both, and `migrate()` grants the audit group its reads on `sys`. See
   [ADR 0073](adr/0073-dependent-domains-declare-their-reads.md).
+- **Printable ASCII:** the characters from space to `~` (U+0020 to U+007E): letters, digits, punctuation and space,
+  with no control characters. A tenant login's password must be printable ASCII, so every end hashes it the same way
+  (see SASLprep).
 - **Published action:** an action a dataset's metadata lists for users (`datasetMetadata`'s `actions`, collected by
   name by `publishedActions` in `platform-chat-app`): the only actions a presentation plan may offer and
   `POST /actions` may run. A `system-create` action, such as `recordTurnEvent`, is never published. See
@@ -907,6 +964,10 @@ it.
   reading domain's own migrations. See [ADR 0073](adr/0073-dependent-domains-declare-their-reads.md).
 - **Read-only pool:** a connection pool (`platform-shared-postgres`, `readOnly: true`) whose every transaction starts
   read only, so PostgreSQL refuses any write even where the login's grants would allow it.
+- **Retired lookup row:** a lookup row a later migration soft-deleted because its key is no longer declared.
+  `migrations/tables.json` keeps it (`retiredLookupRows`): its key (the primary key) and its value (the unique value
+  column) stay taken, so schema sync refuses to declare either again. See
+  [ADR 0097](adr/0097-lookup-value-upgrade-migrations.md).
 - **RLS (row-level security):** PostgreSQL rules that limit which rows each database role can see or change; see
   [ADR 0038](adr/0038-roles-and-row-level-security.md).
 - **Role (`iam.roles`):** what a user may do, held on their profile as a role key (`user_profiles.role_id`, a
@@ -924,10 +985,19 @@ it.
 - **Role key:** a role's short text name, such as `member` or `auditor`: an `iam.roles` row's key, matching
   `^[a-z][a-z0-9_]{1,31}$` (`ROLE_KEY_RULE`). Its TypeScript type, `RoleKey`, is derived from the rows, so a key with
   no row fails typecheck. The signed internal context carries the acting user's role key.
+- **Roll forward, down migration, compensating change:** three ways back from a change. Rolling forward moves the code
+  back and fixes the schema with a new migration (often an expand/contract one), keeping every row: the usual
+  production practice. A down migration is a script that takes the schema back a version, and loses what was written
+  since in a column or table it drops; this repo has none (forward only). A compensating change undoes a change's
+  business effect with new rows, recording the undo. See [ADR 0095](adr/0095-per-tenant-go-live-flag.md), Rollback.
 - **Sample marker:** `created_by_app_version = '0.0.0-sample'` on an expense the migration job seeded
   (`SAMPLE_APP_VERSION`), so `seed` can count a persona's live sample rows apart from rows the persona added.
 - **Sample set:** one persona's sample expenses: how many, the descriptions with their categories, and the amount
   range (`SampleSet` in `platform-db-migrate-app`'s `PERSONAS`).
+- **SASLprep:** a Unicode clean-up of a password (RFC 4013: some spaces mapped, invisible characters removed, and NFKC
+  normalization, which gives characters that look alike one spelling) applied before a SCRAM hash. PostgreSQL returns pure ASCII unchanged and falls back to the raw bytes
+  on a prohibited character; the `pg` driver maps and normalizes without that fallback. Printable ASCII is unchanged by
+  both, which is why tenant login passwords are limited to it (#146).
 - **Savepoint:** a named point inside a transaction (`SAVEPOINT name`) that it can roll back to (`ROLLBACK TO
   SAVEPOINT name`) without aborting the whole transaction. The tenant bootstrap creates each group role in one, so a
   role another transaction creates at the same moment counts as existing (`createGroupRoles`,
@@ -937,6 +1007,15 @@ it.
   derived from them. DSL: domain-specific language.
 - **schema-sync:** the Nx target that regenerates migrations and ERDs from schema code; see
   [ADR 0046](adr/0046-schema-sync-names-migrations.md).
+- **SCRAM-SHA-256 verifier:** the salted, hashed form of a password that PostgreSQL stores in `pg_authid.rolpassword`
+  (`SCRAM-SHA-256$<iterations>:<salt>$<StoredKey>:<ServerKey>`, RFC 5802 and RFC 7677). A login proves it knows the
+  password without sending it. `CREATE ROLE ... PASSWORD` stores a verifier as given, so the tenant bootstrap computes
+  one and sends it in place of the password (`scramSha256Verifier`, #146).
+- **Searchable column (`searchable: true`):** a text dimension marked in its `column()` options for fuzzy search: the
+  matcher indexes it, its table's readers get `USAGE` on `sys` for the matcher's operator, and the dataset metadata
+  offers `like` on it and on a reference that shows it. Unmarked text columns keep `eq`, `in` and `contains`. Three are
+  marked: `fin.expenses.description`, `fin.categories.label` and `iam.user_profiles.display_name`
+  ([ADR 0099](adr/0099-opt-in-fuzzy-search-indexes.md)).
 - **Secrets folder (removed):** the temporary folder of password and key files `tools-test-e2e`'s `with-postgres`
   once made for one test run ([ADR 0043](adr/0043-secrets-injected-as-files.md)). Since
   [ADR 0089](adr/0089-secrets-off-the-file-system.md) no secret is a file: `with-postgres` hands the admin password
@@ -947,6 +1026,16 @@ it.
   the demo personas (`avery.collins`, `jordan.patel`).
 - **Seed rows (test):** the rows, such as expenses, a test writes before it runs, so it can check what it shows
   against them. Compare seed and reset, which loads the demo's sample data.
+- **`SET ROLE`, `SET LOCAL ROLE`:** PostgreSQL statements that make a session act as another role it may switch to
+  (see switch-only membership); `SET LOCAL ROLE` lasts only until the transaction ends. `dropTenant` uses it to read a
+  tenant's go-live record as the tenant's migrator, with no migrator password.
+- **Similarity, word similarity, strict word similarity:** `pg_trgm`'s scores from 0 to 1 for how alike two texts
+  are. Similarity (`%`) divides the trigrams they share by all the trigrams of both; word similarity (`<%`, `%>`)
+  compares the term with the best-matching run of words in the text, so a long text does not dilute a short term;
+  strict word similarity (`<<%`, `%>>`) compares with whole words only. Each counts as a match at or above its own
+  threshold. The matcher uses word similarity at 0.45; see [ADR 0096](adr/0096-word-similarity-fuzzy-matching.md).
+- **Singleton table:** a table that holds one row at most: its primary key is a `boolean` column that can only be
+  `true` (`sys.go_live`).
 - **Soft delete:** marking a row deleted (`deleted_at`) instead of removing it, so its history stays; a deleted
   conversation no longer lists or opens, but its rows remain for the audit trail.
 - **Storable text:** text with no NUL and no lone surrogate, so PostgreSQL's `text` and `jsonb` can hold it.
@@ -964,6 +1053,16 @@ it.
   a service builds each pool's connection from one URL naming the tenant database (`tenantLoginUrl`).
 - **Title (iam):** the job title shown with a user's name (`CEO`, `Business Manager`), a row of the `iam.titles`
   lookup held on the profile (`title_id`). It says nothing about what the user may do; that is the role's.
+- **Transaction-local GUC:** a PostgreSQL setting (GUC, Grand Unified Configuration, PostgreSQL's name for its
+  settings) given for the open transaction only, with `SET LOCAL` or `set_config(name, value, true)`, so a pooled
+  connection never carries it into the next request. The request context (`ctx.*`) and the matcher's threshold
+  (`Matcher.prepare`) are set this way.
+- **Undeclared group role:** a plain `NOLOGIN` role (one that cannot sign in and has no other attribute) that the
+  admin manages, holding `ADMIN OPTION` on it (the right to grant it to others and drop it), as an admin that is not a
+  superuser does on every role it created, and that is not a declared group, such as the four group roles from before
+  spec 012's `_grp` names left on the demo server. The migration job's `drop-undeclared-groups` drops them, all or
+  none, through `dropUndeclaredGroupRoles` in
+  [platform-shared-postgres](../libs/platform/shared/postgres/README.md#dropping-undeclared-group-roles) (#256).
 - **Unit of work:** one transaction that runs a list of named actions, possibly in several domains, each under its own
   writer group, so they commit or roll back together (`withUnitOfWork` in
   [platform-shared-iam-data](../libs/platform/shared/iam-data/README.md#unit-of-work);
@@ -987,6 +1086,12 @@ it.
   it has one. The demo's uses Cognito's own look ([ADR 0091](adr/0091-demo-domain-and-cognito-sign-in.md)).
 - **Break-glass item:** an emergency-only credential, such as the AWS root login or MFA recovery codes, used when
   normal access fails; kept sealed, used rarely, every use noted.
+- **Break-glass function, routine function (migration job):** the migration job's two Lambda functions, from one
+  build. The break-glass function (`capstone-demo-db-admin`) runs the commands that connect as the database admin
+  (`bootstrap`, `install`, `recreate`, `drop-undeclared-groups`), only when the owner calls it with `invoke-migrate
+  --admin`; it alone can read the admin's password. The routine function (`capstone-demo-db-migrate`) runs `migrate`,
+  `seed`, `reset` and `go-live`; the nightly reset and the deploy call it, and it holds no admin URL or password. See
+  [ADR 0098](adr/0098-protect-live-tenant-databases.md).
 - **Choice-based sign-in (`ALLOW_USER_AUTH`):** an app client setting that lets the user pick a sign-in method from the
   ones the pool allows as first factors (`AllowedFirstAuthFactors`); the demo's pool allows only password, so the
   hosted pages show a password form ([ADR 0091](adr/0091-demo-domain-and-cognito-sign-in.md)).
@@ -1039,6 +1144,11 @@ it.
 - **Availability Zone (AZ):** one of the separate data centers in an AWS region.
 - **Cold start:** the first invocation of a new Lambda instance, when its code is loaded and set up before it
   handles the request.
+- **Compliance-mode vault lock (AWS Backup):** a lock on a backup vault under which no one, the account's root user
+  included, can delete a backup or shorten its retention before it expires, once the lock's grace time (at least 3
+  days) ends; the vault cannot be deleted while it holds a backup. It costs nothing; the demo database's daily
+  backups go into one (`capstone-demo-rds-backups`, kept 7 days). See
+  [ADR 0098](adr/0098-protect-live-tenant-databases.md).
 - **Cron expression:** the fields (minute, hour, day of month, month, day of week, year) that say when a recurring
   schedule runs; `cron(0 4 * * ? *)` is 04:00 every day. The nightly demo reset's schedule is one, read in New York
   time ([ADR 0093](adr/0093-daily-model-call-cap.md)).
@@ -1053,6 +1163,10 @@ it.
   [ADR 0093](adr/0093-daily-model-call-cap.md)).
 - **Flexible time window:** how long after the scheduled time EventBridge Scheduler may start the target, to spread
   load; the demo reset's is off, so it starts at the scheduled time.
+- **Hyperplane ENI, inactive function:** the network interface Lambda creates so a function in a VPC can reach it;
+  functions with the same subnets and security group share one. A VPC function idle for 14 days may be set inactive:
+  its next call fails while Lambda readies the interface, and a call a few minutes later works. The break-glass
+  migration function is idle by design (see [ADR 0098](adr/0098-protect-live-tenant-databases.md)).
 - **Interface VPC endpoint:** a private address inside a VPC for one AWS service (about $7.30 a month per zone); with
   private DNS on, the service's usual host name resolves to it, so code keeps its usual endpoint. The demo has two,
   for Bedrock Runtime and X-Ray, in one zone ([ADR 0068](adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md)).
@@ -1065,6 +1179,11 @@ it.
   one value, so two layers that each need it collide.
 - **NAT gateway:** a paid VPC device (about $32 per month) giving private resources outbound IPv4 internet access.
 - **RDS:** AWS's managed relational database service (PostgreSQL here).
+- **RDS snapshot (manual), point-in-time restore:** a manual snapshot is a copy of a whole RDS database instance,
+  every tenant's database in it, that the owner takes and that stays until someone deletes it (an administrator of
+  the account can); the demo's automated backups, by contrast, are kept 7 days. A point-in-time restore rebuilds the
+  instance as it was at a chosen second from those backups. Both restore into a new instance. See
+  [ADR 0095](adr/0095-per-tenant-go-live-flag.md), Rollback.
 - **Reserved concurrency:** a slice of the account's simultaneous-execution limit set aside for, and capping, one
   Lambda function.
 - **`RESPONSE_STREAM`:** a Lambda Function URL mode that sends the response as it is written, not all at the end (the

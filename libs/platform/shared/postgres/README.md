@@ -28,11 +28,16 @@ flowchart LR
   caller --> bootstrap["bootstrapTenant<br/>(bootstrap.ts)"]
   bootstrap -->|"admin login"| tenant[("tenant database, logins, sys schema")]
   caller --> drop["dropTenant<br/>(bootstrap.ts)"]
+  drop -->|"first refuseIfLive: readGoLive as the migrator<br/>(SET LOCAL ROLE), failing closed"| goLive
   drop -->|"admin login: database, then its CONNECT logins"| tenant
+  caller --> dropGroups["dropUndeclaredGroupRoles<br/>(drop-undeclared-group-roles.ts)"]
+  dropGroups -->|"admin login: the plain NOLOGIN roles it manages<br/>that nothing declares, all or none"| tenant
+  caller --> mark["markTenantLive<br/>(mark-tenant-live.ts)"]
+  mark -->|"migrator login: one record, once"| goLive[("sys.go_live")]
   caller --> migrate["migrate<br/>(migrate.ts)"]
   migrate --> files["readMigrations / compareHistory<br/>(migration-files.ts)"]
   migrate --> locked["locked: withSettings + pg_advisory_xact_lock"]
-  locked -->|"history table, extensions,<br/>then one pending file per transaction"| ops
+  locked -->|"history and go-live record tables, extensions,<br/>then one pending file per transaction"| ops
   ops --> history[("sys.schema_migrations")]
 ```
 
@@ -67,7 +72,9 @@ The library reads no environment variable and no secret: the caller hands in eve
 | `run(tx, query, parse)` | runs a Drizzle `SQL`, select, insert, or update query; rows through `parse` |
 | `migrate(database, { folder, domain, identity, extensions })` | applies one domain's pending migrations; returns `{ applied }` (file names, empty when nothing was pending) |
 | `bootstrapTenant(admin, { tenant, groups, orchestrations?, logins })`, `OrchestratorRoles` | creates a tenant's database, logins, and `sys` schema, and each orchestrator's group, memberships and login (`{ base, members }`); returns `{ created }` |
-| `dropTenant(admin, tenant)` | drops a tenant's database and every login granted `CONNECT` on it; group roles stay; returns `{ database, logins }` (see [Dropping a tenant](#dropping-a-tenant)) |
+| `dropTenant(admin, tenant)` | drops a tenant's database and every login granted `CONNECT` on it, and refuses a tenant that has a go-live record; group roles stay; returns `{ database, logins }` (see [Dropping a tenant](#dropping-a-tenant)) |
+| `dropUndeclaredGroupRoles(admin, declared)` | drops, in one transaction, every plain `NOLOGIN` role the admin manages that is neither in `declared` nor a platform group, and refuses, dropping none, while any of them has a member or is a member; returns the names dropped, in name order (see [Dropping undeclared group roles](#dropping-undeclared-group-roles)) |
+| `markTenantLive(database, identity)`, `GoLive`, `MarkedLive` | marks the tenant live, once: writes its go-live record (`sys.go_live`) as the migrator, with `identity` as the request context; returns `{ since, traceId, already }`, `already` being `true` when an earlier call wrote it (see [Going live](#going-live)) |
 | `isTenantName(name)`, `TENANT_NAME_RULE` | the tenant name check and its rule in words (`^[a-z][a-z0-9]{1,4}$`, not `pg`) |
 | `roleBase(owner, access)`, `Access` | a role base from its owner and access, each part abbreviated once here: `fin_wrtr` for the `fin` domain's writers (`reader`, `writer`, `migrator` become `rdr`, `wrtr`, `mgrtr`) |
 | `orchestratorBase(domains)` | the role base of the orchestrator for two or more domains, sorted: `chat_fin_orc` (ADR 0070) |
@@ -77,7 +84,7 @@ The library reads no environment variable and no secret: the caller hands in eve
 | `tenantRoleNames` | `{ loginBases, loginName }`, for `tools-test-isolated`'s `createTestTenant`, which cannot import this library |
 | `tenantLoginUrl(url, base)` | `url` with its user set to the tenant's login for `base`, the tenant being the URL's database name (any user in `url` is replaced), so a service with one URL reaches each of its logins |
 | `DB_MIGRATOR_GROUP` | `'db_mgrtr_grp'`, the group role every tenant's migrator login belongs to |
-| `AUDIT_READER` | `'audit_rdr_grp'`, the platform group that reads every user's rows, every change table and the migration history; every bootstrap creates it, and `migrate()` grants it its `sys` reads ([ADR 0073](../../../../docs/adr/0073-dependent-domains-declare-their-reads.md)) |
+| `AUDIT_READER` | `'audit_rdr_grp'`, the platform group that reads every user's rows, every change table, the migration history and the go-live record; every bootstrap creates it, and `migrate()` grants it its `sys` reads ([ADR 0073](../../../../docs/adr/0073-dependent-domains-declare-their-reads.md)) |
 | `DatabaseConfigError` | invalid setting; `setting` names it |
 | `DatabaseQueryError` | failed query; `code` (SQLSTATE) and `constraint` when PostgreSQL gives them |
 | `DatabaseConnectionError` | database unreachable, connect timeout, or connection lost mid-query |
@@ -215,9 +222,18 @@ Runs with an admin login and follows spec 011 `contracts/roles.md` "Bootstrap", 
   `ADMIN` on the group roles) works too (spec 013 FR-014). PostgreSQL 16 and later let such an admin create a schema
   owned by another role only while it may `SET ROLE` to it, so step 4 first grants the tenant's migrator login to the
   admin `WITH INHERIT FALSE, SET TRUE`: the admin can act as the migrator but does not gain its rights.
-- A password is a quoted literal in the `CREATE ROLE` statement, because that statement takes no parameters.
-  Statement logging is turned off for that transaction where the admin may do so, and a failure keeps only the
-  SQLSTATE code: neither the statement nor the server's message leaves the library.
+- A login is created from its password's SCRAM-SHA-256 verifier, computed here (`scram-sha256-verifier.ts`), which
+  PostgreSQL stores as given ([`CREATE ROLE`](https://www.postgresql.org/docs/17/sql-createrole.html)): the password
+  itself never reaches the server, its logs or its statistics (#146). The verifier is a quoted literal in the
+  statement, because `CREATE ROLE` takes no parameters.
+- A password must be printable ASCII (space to `~`), refused otherwise before anything is created. Both ends hash
+  such a password unchanged: PostgreSQL's SASLprep returns pure ASCII as it is, and `pg`'s only maps non-ASCII
+  characters, so the verifier computed here is the one both would compute. For other characters the two differ
+  (PostgreSQL falls back to the raw bytes on a prohibited character, `pg` does not), so no verifier could match both.
+  Every password this repo generates already is printable ASCII.
+- A verifier still lets someone test password guesses offline, so statement logging is turned off for that
+  transaction where the admin may do so, and a failure keeps only the SQLSTATE code: neither the statement nor the
+  server's message leaves the library.
 
 ### Dropping a tenant
 
@@ -228,18 +244,59 @@ const { database, logins } = await dropTenant({ url: adminUrl, password: adminPa
 ```
 
 The inverse of `bootstrapTenant`, run by the same admin, for a tenant whose data may be lost (the migration job's
-`recreate`, before go-live only, #254):
+`recreate`, #254), and refused for a live one
+([ADR 0095](../../../../docs/adr/0095-per-tenant-go-live-flag.md)):
 
-1. Reads the tenant's logins: the roles granted `CONNECT` on its database other than its owner. Bootstrap grants
+1. Refuses a live tenant (`refuseIfLive`). It connects to the tenant database as the admin and, in one transaction,
+   switches to the tenant's migrator login (`SET LOCAL ROLE`) and reads its go-live record (`sys.go_live`), since the
+   migrator owns `sys` and the admin cannot read it as itself. The admin holds that login switch-only (bootstrap step
+   4 grants it again on every run), so no migrator password is needed, and `recreate` still repairs a tenant whose
+   migrator password is out of step with its secret.
+   - A record refuses: `dropping <tenant> is refused: it is live since <iso>, and a live tenant is never dropped`.
+   - It fails closed: a missing table (a tenant bootstrapped but never migrated: run `migrate` first), a failed switch
+     or any other read error refuses too, as a `DatabaseQueryError` with the reason and, for a database error, its
+     SQLSTATE code.
+   - The connection closes before step 3, whose `FORCE` would end it.
+2. Reads the tenant's logins: the roles granted `CONNECT` on its database other than its owner. Bootstrap grants
    `CONNECT` to the tenant's own logins only, so this finds them whatever scheme named them, and never another
    tenant's logins (a name prefix would: `demo_` also matches a tenant `demo_x`).
-2. `DROP DATABASE <tenant> WITH (FORCE)`, which first ends any session still open on it. The RDS master user may do
+3. `DROP DATABASE <tenant> WITH (FORCE)`, which first ends any session still open on it. The RDS master user may do
    this: `rds_superuser` "can stop any connections by using `pg_terminate_backend`" (RDS User Guide, "Understanding
    the rds_superuser role").
-3. Drops those logins in one transaction. A failure names the tenant and the logins and keeps only the SQLSTATE code.
+4. Drops those logins in one transaction. A failure names the tenant and the logins and keeps only the SQLSTATE code.
 
 Group roles stay, since they are server-wide and another tenant may use them. With no database there is nothing
-to find, so it returns `{ database: false, logins: [] }`; otherwise `{ database: true, logins }`, in name order.
+to check or find, so it returns `{ database: false, logins: [] }`, and an interrupted `recreate` resumes; otherwise
+`{ database: true, logins }`, in name order.
+
+### Dropping undeclared group roles
+
+```ts
+import { dropUndeclaredGroupRoles } from 'platform-shared-postgres';
+
+const dropped = await dropUndeclaredGroupRoles({ url: adminUrl, password: adminPassword }, declaredGroups);
+```
+
+Removes the group roles nothing declares any more, such as the names a rename left on a server (the migration job's
+`drop-undeclared-groups`, #256). `dropTenant` keeps group roles, since they are server-wide; this drops the ones no
+caller declares. Run by the same admin, in one transaction:
+
+1. Reads the candidates, in name order: every plain `NOLOGIN` role (no login, superuser, `CREATEDB`, `CREATEROLE`,
+   replication or `BYPASSRLS` attribute) that the admin holds `ADMIN OPTION` on through its own row in
+   `pg_auth_members`, whose name starts with neither `pg_` (PostgreSQL reserves it for its own roles) nor `rds`
+   (Amazon RDS's own roles), and that is neither in `declared` nor a platform group (`db_mgrtr_grp`,
+   `audit_rdr_grp`, added here, as `bootstrapTenant` creates them).
+2. Refuses, dropping none, while any candidate has a member other than the admin or is a member of a role:
+   `undeclared group role <name> is refused: it still has role memberships`. `DROP ROLE` would remove those
+   memberships itself, so the check is ours.
+3. Drops each. PostgreSQL refuses a role that still holds a right in any database (SQLSTATE `2BP01`); the failure is
+   `dropping group role <name> failed` with only that code, and the transaction undoes the drops made before it.
+
+- Why the `ADMIN OPTION` scope: an admin with `CREATEROLE` that is not a superuser is granted `ADMIN OPTION` on each
+  role it creates (PostgreSQL 16 and later), so RDS's master user reaches the roles our tooling made on that server,
+  and no others. A superuser gets no such row, so a local run, whose admin is the container's superuser, drops
+  nothing.
+- All or none: it returns the names dropped, and a second run returns none.
 
 ## Migrations
 
@@ -266,6 +323,11 @@ const report = await migrate(createDatabase(migratorConfig), {
   own `sys`, and `sys` belongs to no domain, so no domain's migration grants on it
   ([ADR 0073](../../../../docs/adr/0073-dependent-domains-declare-their-reads.md)). Without a bootstrap, create
   `audit_rdr_grp` first.
+- In the same step, on its own check, `migrate` creates the go-live record table, `sys.go_live`, when it is missing,
+  so a database migrated before the table existed gets it on its next run. It is a singleton table (a `boolean`
+  primary key, `singleton`, that can only be `true`), with `trace_id`, `created_at` (indexed) and the same identity
+  columns as the history; the same triggers refuse `UPDATE`, `DELETE` and `TRUNCATE` for every role, and
+  `audit_rdr_grp` may `SELECT` it. It stays empty until `markTenantLive` writes it ([Going live](#going-live)).
 - `domain` must match `^[a-z]{3,4}$`. `identity` (`userId` a lowercase uuid, `appId`, `appVersion` a semver,
   `traceId` 32 lowercase hex characters) becomes the request context of every step, so the history rows and any
   seed rows record the same user, app, version, and trace. A bad option throws a `TypeError` before any SQL runs.
@@ -285,6 +347,34 @@ const report = await migrate(createDatabase(migratorConfig), {
   already applied.
 - Statements PostgreSQL refuses inside a transaction (for example `CREATE INDEX CONCURRENTLY`) are not supported.
 
+## Going live
+
+```ts
+import { createDatabase, markTenantLive } from 'platform-shared-postgres';
+
+const marked = await markTenantLive(createDatabase(migratorConfig), {
+  userId,
+  appId: 'platform-db-migrate-app',
+  appVersion: '1.2.0',
+  traceId,
+});
+// marked: { since: '2026-12-01T10:00:00.000Z', traceId: '<the run that wrote it>', already: false }
+```
+
+A tenant goes live once, and from then on `dropTenant` refuses it
+([ADR 0095](../../../../docs/adr/0095-per-tenant-go-live-flag.md)):
+
+- Run it as the tenant's migrator login, after `migrate` has created `sys.go_live`. Without the table it refuses with
+  `sys.go_live does not exist: run install or migrate first`.
+- One transaction, with `identity` as its request context under the same rules as `migrate`'s (a bad value throws a
+  `TypeError` before any SQL). It runs `INSERT ... ON CONFLICT (singleton) DO NOTHING RETURNING`, so the insert
+  decides: a row written returns `already: false`; none means an earlier call wrote the record, which comes back with
+  `already: true`. Two calls at once cannot both report writing it.
+- `since` is the record's `created_at` as an ISO 8601 string, and `traceId` is the trace id of the run that wrote it.
+- Nothing here removes or changes the record, and the table refuses updates, deletes and `TRUNCATE` for every role.
+- A guard against our own tooling's accidents, not a security control: whoever owns the database, or a superuser,
+  can still drop it ("Protect live tenant databases from deliberate drops", #367).
+
 ## Tests
 
 ```bash
@@ -294,7 +384,17 @@ pnpm nx run platform-shared-postgres:functional   # needs Docker Desktop running
 
 The functional run starts one PostgreSQL container through `tools-test-isolated`, gives each test file its own
 empty database, and removes the container at the end. `connection.test.ts` includes a `readOnly` pool that reads but
-has a write refused with `25006`, inside a transaction too. The unit tests check the password setting
+has a write refused with `25006`, inside a transaction too. `migrations.test.ts` covers the go-live record table
+(created empty with the audit group's read, added to a database migrated before it, `UPDATE`, `DELETE` and `TRUNCATE`
+refused) and `markTenantLive` (one record with the identity, a repeat and two calls at once reporting it, a missing
+table refused); `bootstrap.test.ts` has `dropTenant`, as an RDS-like admin, refuse a live tenant and one without the
+table and leave both whole, and `dropUndeclaredGroupRoles`, as an RDS-like admin, drop two undeclared roles it created
+and keep the declared groups, an `rds_t_` role and a role the superuser made (a second call drops none), and refuse an
+undeclared role that has a member, is a member or still holds `CONNECT` on a database, dropping none (#256); its every
+login connects through a verifier the library computed, a password holding a quote and a backslash included. The
+unit tests check the verifier against RFC 7677's example exchange, as a server checks it
+(`scram-sha256-verifier.unit.ts`), that every `CREATE ROLE ... LOGIN` carries a verifier and no password and that a
+non-ASCII password is refused (`bootstrap.unit.ts`), the password setting
 (`config.unit.ts`: percent-encoded into the URL, an empty one and a URL already holding one refused, neither named
 in the message) and `lazyDatabase` (`lazy-database.unit.ts`: the config read once and the pool shared, a failed
 read or refused config tried again, a new pool after `close`), on generated values. In CI, JUnit reports are written to
@@ -313,7 +413,8 @@ file; decisions: [ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-syste
 system, superseding [ADR 0043](../../../../docs/adr/0043-secrets-injected-as-files.md) for files),
 [ADR 0062](../../../../docs/adr/0062-aws-demo-hosting.md) (AWS demo hosting),
 [ADR 0063](../../../../docs/adr/0063-tracing-manual-spans-and-browser-relay.md) (spans),
-[ADR 0073](../../../../docs/adr/0073-dependent-domains-declare-their-reads.md) (the platform groups).
+[ADR 0073](../../../../docs/adr/0073-dependent-domains-declare-their-reads.md) (the platform groups),
+[ADR 0095](../../../../docs/adr/0095-per-tenant-go-live-flag.md) (the go-live record).
 
 - Implemented:
   - Roles and row-level security per user; migration runner with run history. Diagram: the one above
@@ -324,9 +425,19 @@ system, superseding [ADR 0043](../../../../docs/adr/0043-secrets-injected-as-fil
     `migrate`). Row: "Roles and row-level security per user" in [4. Data](../../../../docs/competencies.md#4-data)
     (Built).
   - Tenant bootstrap without a superuser (the RDS master user), TLS settings from the URL, and its inverse,
-    `dropTenant`, which drops a tenant's database and logins as the same admin (#254). Diagram: the one above
+    `dropTenant`, which drops a tenant's database and logins as the same admin (#254), and refuses a live one
+    (ADR 0095). Diagram: the one above
     (`checkConfig`, `bootstrapTenant`, `dropTenant`). Row: "Tenant bootstrap and install without a superuser (the RDS master user);
     TLS settings from the URL" in [4. Data](../../../../docs/competencies.md#4-data) (Built).
+  - The group roles nothing declares dropped as the same admin, `dropUndeclaredGroupRoles`: only the plain roles it
+    manages, all or none, refused while one has a member or is a member (#256, on the Batch E branch, #198).
+    Diagram: the one above (`dropUndeclaredGroupRoles`). Row: "Tenant bootstrap and install without a superuser (the
+    RDS master user); TLS settings from the URL" in [4. Data](../../../../docs/competencies.md#4-data) (Built).
+  - A live tenant is never dropped by our tooling: the go-live record (`sys.go_live`, created by `migrate()`,
+    append-only, one row at most), `markTenantLive`, which writes it once, and `dropTenant`'s guard, which reads it as
+    the migrator through the admin's switch-only membership and fails closed (#366, ADR 0095, on the Batch E branch,
+    #198). Diagram: the one above (`markTenantLive`, `dropTenant`, `sys.go_live`). Row: "A live tenant is never dropped
+    by our tooling" in [4. Data](../../../../docs/competencies.md#4-data) (Built).
   - Each orchestrator's group, switch-only memberships and login, created by the bootstrap (#231, ADR 0070).
     Diagram: the one above (`bootstrapTenant`). Row: "Atomic writes across domains, each under its own domain's
     writer group (unit of work)" in [4. Data](../../../../docs/competencies.md#4-data) (Built).
@@ -335,6 +446,10 @@ system, superseding [ADR 0043](../../../../docs/adr/0043-secrets-injected-as-fil
     one above (`checkConfig`). Rows: "Secrets never committed and never in a file" (Built) and
     "Secrets read through one injected secret source" (12-1) in
     [8. Security](../../../../docs/competencies.md#8-security).
+  - Database login passwords sent only as SCRAM-SHA-256 verifiers: computed by `scramSha256Verifier`, printable
+    ASCII only (#146, on the Batch E branch, #198). Diagram: the one above (`bootstrapTenant`). Row: "Database login
+    passwords sent only as SCRAM-SHA-256 verifiers" in [8. Security](../../../../docs/competencies.md#8-security)
+    (Built).
   - A client span per statement and transaction. Row: "Manual OpenTelemetry spans (HTTP server, SQL, model) and a
     SigV4-signed OTLP exporter for X-Ray, no collector" in
     [7. Observability](../../../../docs/competencies.md#7-observability) (Built).
@@ -353,8 +468,8 @@ system, superseding [ADR 0043](../../../../docs/adr/0043-secrets-injected-as-fil
     its read-only `fin_rdr_lgn`, each from one `DATABASE_URL`. Row: "Roles and row-level security per user" in
     [4. Data](../../../../docs/competencies.md#4-data) (Built).
 - Planned:
-  - Backup and restore, a connection pooler: Later, #92, #120. Row: "Backup and restore, pooler, upgrade migrations
-    after go-live" in [4. Data](../../../../docs/competencies.md#4-data) (Later).
+  - Backup and restore, a connection pooler: Later, #92. Row: "Backup and restore, connection pooler" in
+    [4. Data](../../../../docs/competencies.md#4-data) (Later).
 
 ## Terms
 
@@ -376,4 +491,15 @@ system, superseding [ADR 0043](../../../../docs/adr/0043-secrets-injected-as-fil
 - **TLS:** encryption of the connection to the database, set by the URL's `sslmode`.
 - **Superuser:** a PostgreSQL role that passes every permission check.
 - **CONNECT grant, go-live:** see the glossary; `dropTenant` finds a tenant's logins by their CONNECT grant.
+- **Go-live record, singleton table, `SET LOCAL ROLE`, fail closed, append-only table:** see the glossary; the record
+  is a tenant's one `sys.go_live` row, and failing closed means a check that cannot tell refuses.
+- **ISO 8601:** the standard text form of a date and time, such as `2026-12-01T10:00:00.000Z`.
 - **`WITH (FORCE)` (on `DROP DATABASE`):** ends every other session on the database first, then drops it.
+- **SCRAM-SHA-256 verifier, SASLprep:** see the glossary.
+- **Printable ASCII:** the characters from space to `~` (U+0020 to U+007E), with no control characters.
+- **RFC 7677:** the standard for SCRAM-SHA-256; its section 3 gives an example exchange with known values.
+- **Declared group, undeclared group role:** see the glossary.
+- **`NOLOGIN`, `CREATEROLE`, `ADMIN OPTION`, `pg_auth_members`:** a `NOLOGIN` role cannot sign in; `CREATEROLE` is
+  the attribute that lets a role create roles; `ADMIN OPTION` on a role lets its holder grant the role to others and,
+  with `CREATEROLE`, drop it; `pg_auth_members` is PostgreSQL's table of role memberships, one row per member, with
+  whether it holds `ADMIN OPTION`.

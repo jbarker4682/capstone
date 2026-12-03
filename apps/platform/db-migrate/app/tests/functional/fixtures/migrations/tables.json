@@ -2,15 +2,11 @@
   "migrations": [
     {
       "file": "0000_create_fxt_notes_table.sql",
-      "sha256": "a98d67e30e78e543c5b53bdf78a5ebf3b7db1205797503bac8cff1f51723856a"
+      "sha256": "d7dfd2ac1f64998e07598139eda9c9dd0114c249d88124d5a7e57f11c83add3f"
     },
     {
-      "file": "0001_add_topic_column_to_fxt_notes_table_and_alter_fxt_notes_table.sql",
-      "sha256": "7c46e7ed023d0acdc4d28fda03415493597b9e5049b0be9a2afac6370cb1c9c7"
-    },
-    {
-      "file": "0002_update_fxt_notes_table_helpers.sql",
-      "sha256": "7d9208f1b90b587466ba324b54087ce32a9c3a9a55926babd3007a654b33dc96"
+      "file": "0001_add_topic_column_to_fxt_notes_table.sql",
+      "sha256": "d6e48cdb677ebb5a5d88f601ce150e284e92d7ccbcd7dffa4f44affc99cb7e67"
     }
   ],
   "helpers": [
@@ -37,30 +33,6 @@
         "role": "fxt_wrtr_grp"
       },
       "sha256": "1903c2638350f3bd028981e38f20c7a3f765d34f8de93511708ad0a545d98340"
-    },
-    {
-      "key": {
-        "kind": "schema-usage",
-        "schema": "sys",
-        "role": "audit_rdr_grp"
-      },
-      "sha256": "a18444bd90d48aab5de379f9771d613f0ecb0c30d933efaa05780161f9641e18"
-    },
-    {
-      "key": {
-        "kind": "schema-usage",
-        "schema": "sys",
-        "role": "fxt_rdr_grp"
-      },
-      "sha256": "977eecd10787ca0b4c4f0d7cb91b88717e1b1528b8b084e23cdd60c4ceddbd63"
-    },
-    {
-      "key": {
-        "kind": "schema-usage",
-        "schema": "sys",
-        "role": "fxt_wrtr_grp"
-      },
-      "sha256": "dfa91a3f32ff60a46dbfbf8858168ac32ce65e800501f3ce3445cd2e04bf13c8"
     }
   ],
   "tables": [
@@ -680,15 +652,6 @@
         ],
         "indexes": [
           {
-            "name": "notes_body_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "body"
-            ],
-            "where": null
-          },
-          {
             "name": "notes_created_at_idx",
             "unique": false,
             "method": "btree",
@@ -703,15 +666,6 @@
             "method": "btree",
             "columns": [
               "owner_user_id"
-            ],
-            "where": null
-          },
-          {
-            "name": "notes_topic_trgm",
-            "unique": false,
-            "method": "gin",
-            "columns": [
-              "topic"
             ],
             "where": null
           }

@@ -11,7 +11,7 @@ import {
   SEEDS,
   type ColumnSpec,
 } from '../../../tests/functional/support/generated-domain.ts';
-import { date, domain, recordInfo, table, text, uuid, type ActionDeclaration, type ColumnRules, type Grants } from '../index.ts';
+import { column, date, domain, recordInfo, table, text, uuid, type ActionDeclaration, type ColumnRules, type Grants } from '../index.ts';
 import { actionEntry } from '../records.ts';
 
 // The helper-added columns are the helpers' published contract (data-model.md), so their names are stated here
@@ -58,7 +58,7 @@ describe.each(SEEDS)('table, seed %i', (seed) => {
   const usersName = getTableConfig(owner.users).name;
 
   function defined(softDelete: boolean) {
-    // Text without a value list, so each text column is one the matcher indexes
+    // Text without a value list or a searchable mark, so no column is one the matcher indexes
     const specs = columnSpecs(names, 2, { listed: false });
     const columns: Record<string, PgColumnBuilderBase> = { ...idColumn(), ...buildersOf(specs) };
     const name = names.table();
@@ -68,16 +68,22 @@ describe.each(SEEDS)('table, seed %i', (seed) => {
     return { specs, name, built, config: getTableConfig(built) };
   }
 
-  it('adds the identity columns, required and filled by default, and indexes created_at and each text dimension', () => {
-    const { specs, name, config } = defined(false);
+  it('adds the identity columns, required and filled by default, and indexes created_at, not an unmarked text column', () => {
+    const { name, config } = defined(false);
     expect(config.schema).toBe(owner.domain.name);
     const identity = config.columns.filter((item) => item.name.startsWith('created_'));
     expect(identity.map((item) => item.name)).toEqual(IDENTITY);
     expect(identity.every((item) => item.notNull && item.hasDefault)).toBe(true);
-    // A text column is a dimension, so the matcher indexes it (issue #140)
-    const matched = specs.filter((spec) => spec.type === 'text').map((spec) => `${name}_${spec.name}_trgm`);
-    expect(config.indexes.map((item) => item.config.name)).toEqual([`${name}_created_at_idx`, ...matched]);
+    expect(config.indexes.map((item) => item.config.name)).toEqual([`${name}_created_at_idx`]);
     expect(config.columns.some((item) => item.name.startsWith('deleted_'))).toBe(false);
+  });
+
+  it("adds the matcher's index on a searchable text dimension only (issue #140, ADR 0099)", () => {
+    const [searchable, plain] = [names.column(), names.column()];
+    const name = names.table();
+    const columns = { ...idColumn(), [searchable.key]: column(text(searchable.name), { searchable: true }), [plain.key]: text(plain.name) };
+    const built = table(owner.domain, name, { kind: 'system', grants: {}, columns });
+    expect(getTableConfig(built).indexes.map((item) => item.config.name)).toEqual([`${name}_created_at_idx`, `${name}_${searchable.name}_trgm`]);
   });
 
   it('adds the update columns, nullable, with their all-or-none check, and one check per ruled column', () => {

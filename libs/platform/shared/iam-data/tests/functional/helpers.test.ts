@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from 'node:crypto';
 import { rm } from 'node:fs/promises';
 import { eq, sql as drizzleSql, type SQL } from 'drizzle-orm';
-import { QueryBuilder, type PgColumnBuilderBase } from 'drizzle-orm/pg-core';
+import { getTableConfig, QueryBuilder, type PgColumnBuilderBase, type PgTable } from 'drizzle-orm/pg-core';
 import {
   AUDIT_READER,
   baseOfGroup,
@@ -320,17 +320,82 @@ test(`an insert without a trace id is refused (critique R6-C4, seed ${SEED})`, a
   await expect(withSettings(writer, settings, (tx) => run(tx, drizzleSql`INSERT INTO ${owned} (${measureColumn}) VALUES (${measureValue()})`, (row) => row))).rejects.toThrow();
 });
 
-// One statement per table the owning migrator may never change
-const ownerRefusals: [string, SQL][] = [
-  ['DELETE on a record table', drizzleSql`DELETE FROM ${soft}`],
-  ['DELETE on a change table', drizzleSql`DELETE FROM ${softChanges}`],
-  ['UPDATE on a change table', drizzleSql`UPDATE ${softChanges} SET kind = 'created'`],
-  ['TRUNCATE on a change table', drizzleSql`TRUNCATE ${ownedChanges}`],
+/** What sys.refuse_change() raises for `op` on `target`: the message names the table, which no other refusal does (#148). */
+function refusedBy(op: string, target: PgTable): { code: string; message: string } {
+  const { schema = 'public', name } = getTableConfig(target);
+  return { code: '42501', message: `${op} on ${schema}.${name} is refused: rows are append-only` };
+}
+
+const rowCount = z.object({ n: z.number() }).transform((row) => row.n);
+
+/** The rows of `target`, counted by the audit reader, which reads every user's rows of the tables granted to it. */
+async function auditedRows(target: PgTable): Promise<number> {
+  const [n] = await auditor.transaction((tx) => run(tx, drizzleSql`SELECT count(*)::integer AS n FROM ${target}`, (row) => rowCount.parse(row)));
+  if (n === undefined) throw new Error('the count returned no row');
+  return n;
+}
+
+const forceRow = z.object({ force: z.boolean() }).transform((row) => row.force);
+
+/** Whether `target` forces row-level security, read from the catalog. */
+async function forcesRowSecurity(target: PgTable): Promise<boolean> {
+  const { schema = 'public', name } = getTableConfig(target);
+  const [force] = await auditor.transaction((tx) =>
+    run(
+      tx,
+      drizzleSql`SELECT c.relforcerowsecurity AS force FROM pg_class c JOIN pg_namespace n ON n.oid = c.relnamespace WHERE n.nspname = ${schema} AND c.relname = ${name}`,
+      (row) => forceRow.parse(row),
+    ),
+  );
+  if (force === undefined) throw new Error(`${schema}.${name} is not in the catalog`);
+  return force;
+}
+
+// Each refusal below is the refusal trigger's: its message names the table, which a privilege or foreign key refusal
+// would not (#148)
+test(`the owning migrator is refused DELETE on a record table by the refusal trigger, and the row stays (critique R7-C2, #148, seed ${SEED})`, async () => {
+  const id = await insertSoft(writer);
+  await expect(statement(migrator, drizzleSql`DELETE FROM ${soft}`, MIGRATION)).rejects.toMatchObject(refusedBy('DELETE', soft));
+  expect((await readSoft(id)).deleted_at).toBeNull();
+});
+
+// TRUNCATE only on change tables, which no foreign key references, so a reference cannot refuse it first
+const changeRefusals: [string, string, PgTable, SQL][] = [
+  ['DELETE on a change table', 'DELETE', softChanges, drizzleSql`DELETE FROM ${softChanges}`],
+  ['UPDATE on a change table', 'UPDATE', softChanges, drizzleSql`UPDATE ${softChanges} SET kind = 'created'`],
+  ['TRUNCATE on a change table', 'TRUNCATE', softChanges, drizzleSql`TRUNCATE ${softChanges}`],
+  ['TRUNCATE on a user-data change table', 'TRUNCATE', ownedChanges, drizzleSql`TRUNCATE ${ownedChanges}`],
 ];
 
-test.each(ownerRefusals)(`the owning migrator is refused %s (critique R7-C2, seed ${SEED})`, async (_what, refused) => {
+test.each(changeRefusals)(`the owning migrator is refused %s by the refusal trigger, and the rows stay (critique R7-C2, #148, seed ${SEED})`, async (_what, op, target, refused) => {
   await insertSoft(writer);
-  await expect(statement(migrator, refused, MIGRATION)).rejects.toMatchObject({ code: '42501' });
+  await insertOwned(measureValue(), traceId());
+  const before = await auditedRows(target);
+  expect(before).toBeGreaterThan(0);
+  await expect(statement(migrator, refused, MIGRATION)).rejects.toMatchObject(refusedBy(op, target));
+  expect(await auditedRows(target)).toBe(before);
+});
+
+// Forced row-level security gives the owning migrator no policy, so its DELETE or UPDATE on a user-data table matches
+// no row and succeeds without running a row trigger. Lifting FORCE in the refused statement's transaction lets the
+// owner see the rows; the refusal rolls the lift back with it
+const forcedRefusals: [string, string, PgTable, SQL][] = [
+  ['DELETE on a user-data record table', 'DELETE', owned, drizzleSql`DELETE FROM ${owned}`],
+  ['DELETE on a user-data change table', 'DELETE', ownedChanges, drizzleSql`DELETE FROM ${ownedChanges}`],
+  ['UPDATE on a user-data change table', 'UPDATE', ownedChanges, drizzleSql`UPDATE ${ownedChanges} SET kind = 'created'`],
+];
+
+test.each(forcedRefusals)(`the owning migrator, seeing the rows, is refused %s by the refusal trigger, and FORCE stays (#148, seed ${SEED})`, async (_what, op, target, refused) => {
+  await insertOwned(measureValue(), traceId());
+  const before = await auditedRows(target);
+  expect(before).toBeGreaterThan(0);
+  const lifted = asUser(migrator, MIGRATION, async (tx) => {
+    await run(tx, drizzleSql`ALTER TABLE ${target} NO FORCE ROW LEVEL SECURITY`, (row) => row);
+    return run(tx, refused, (row) => row);
+  });
+  await expect(lifted).rejects.toMatchObject(refusedBy(op, target));
+  expect(await auditedRows(target)).toBe(before);
+  expect(await forcesRowSecurity(target)).toBe(true);
 });
 
 test(`history of a shared table is readable through changesOf by the audit reader (seed ${SEED})`, async () => {

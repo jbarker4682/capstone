@@ -8,6 +8,7 @@ import {
   AUDIT_READER,
   createDatabase,
   DatabaseQueryError,
+  markTenantLive,
   migrate,
   MigrationError,
   sql,
@@ -15,6 +16,7 @@ import {
   type MigrationIdentity,
 } from '../../src/index.ts';
 import { createGroupRoles } from '../../src/bootstrap.ts';
+import { NO_GO_LIVE_TABLE } from '../../src/mark-tenant-live.ts';
 import { parseValue } from './support/sample-table.ts';
 
 const FIXTURES = fileURLToPath(new URL('./fixtures/migrations/', import.meta.url));
@@ -252,4 +254,72 @@ test.each([
   await expect(refused).rejects.toBeInstanceOf(DatabaseQueryError);
   await expect(refused).rejects.toMatchObject({ code: '42501' });
   expect(await recordedVersions(db)).toEqual([1]);
+});
+
+// Another run's trace id, for a second go-live call
+const OTHER_TRACE_ID = '0af7651916cd43dd8448eb211c80319c';
+
+test('a first run creates the go-live record table, empty, and grants the audit group its reads (ADR 0095)', async () => {
+  const { folder, db } = await newCase();
+  await migrate(db, finIn(folder));
+  expect(await db.query(sql`SELECT count(*)::int AS value FROM sys.go_live`, parseValue)).toEqual([0]);
+  expect(await db.query(sql`SELECT has_table_privilege(${AUDIT_READER}, 'sys.go_live', 'SELECT') AS value`, parseValue)).toEqual([true]);
+});
+
+test('a database migrated before the go-live record existed gets its table on the next run (ADR 0095)', async () => {
+  const { folder, db } = await newCase();
+  await migrate(db, finIn(folder));
+  // As the demo's database was: a history, and no go-live record table
+  await db.execute(sql`DROP TABLE sys.go_live`);
+  expect(await migrate(db, finIn(folder))).toEqual({ applied: [] });
+  expect(await tableExists(db, 'sys.go_live')).toEqual([true]);
+});
+
+test('markTenantLive writes one record with the identity; a second call writes none and returns the first (ADR 0095)', async () => {
+  const { folder, db } = await newCase();
+  await migrate(db, finIn(folder));
+  const first = await markTenantLive(db, IDENTITY);
+  expect(first).toEqual({ already: false, since: expect.any(String), traceId: IDENTITY.traceId });
+  const record = await db.query(
+    sql`SELECT json_build_object('user', created_by_user_id, 'app', created_by_app_id, 'version', created_by_app_version,
+          'trace', trace_id, 'role', created_by_db_role = current_user,
+          'since', date_trunc('milliseconds', created_at) = ${first.since}::timestamptz) AS value
+        FROM sys.go_live`,
+    parseValue,
+  );
+  expect(record).toEqual([
+    { user: IDENTITY.userId, app: IDENTITY.appId, version: IDENTITY.appVersion, trace: IDENTITY.traceId, role: true, since: true },
+  ]);
+  expect(await markTenantLive(db, { ...IDENTITY, traceId: OTHER_TRACE_ID })).toEqual({ ...first, already: true });
+  expect(await db.query(sql`SELECT count(*)::int AS value FROM sys.go_live`, parseValue)).toEqual([1]);
+});
+
+test('two markTenantLive calls at once: one writes the record, the other reports it (ADR 0095)', async () => {
+  const { folder, url, db } = await newCase();
+  await migrate(db, finIn(folder));
+  second = createDatabase({ url });
+  const results = await Promise.all([markTenantLive(db, IDENTITY), markTenantLive(second, { ...IDENTITY, traceId: OTHER_TRACE_ID })]);
+  expect(results.map(({ already }) => already).sort()).toEqual([false, true]);
+  expect(new Set(results.map(({ since, traceId }) => `${since} ${traceId}`)).size).toBe(1);
+});
+
+test('markTenantLive refuses when the go-live record table is missing, so install or migrate runs first (ADR 0095)', async () => {
+  const { folder, db } = await newCase();
+  await migrate(db, finIn(folder));
+  await db.execute(sql`DROP TABLE sys.go_live`);
+  await expect(markTenantLive(db, IDENTITY)).rejects.toThrow(NO_GO_LIVE_TABLE);
+});
+
+test.each([
+  ['UPDATE', sql`UPDATE sys.go_live SET trace_id = trace_id`],
+  ['DELETE', sql`DELETE FROM sys.go_live`],
+  ['TRUNCATE', sql`TRUNCATE sys.go_live`],
+])('%s on the go-live record is refused, even for its owner (ADR 0095)', async (_label, statement) => {
+  const { folder, db } = await newCase();
+  await migrate(db, finIn(folder));
+  await markTenantLive(db, IDENTITY);
+  const refused = db.execute(statement);
+  await expect(refused).rejects.toBeInstanceOf(DatabaseQueryError);
+  await expect(refused).rejects.toMatchObject({ code: '42501' });
+  expect(await db.query(sql`SELECT trace_id AS value FROM sys.go_live`, parseValue)).toEqual([IDENTITY.traceId]);
 });

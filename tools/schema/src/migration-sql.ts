@@ -16,8 +16,9 @@ export function currentObjects(schema: LoadedSchema) {
 }
 
 /**
- * The block `schema sync` appends for each lookup it creates. It follows every helper block, so the triggers that
- * fill the rows' identity and record their changes already exist.
+ * The block `schema sync` appends for each lookup it creates, and for each existing lookup whose rows changed (issue
+ * #120). It follows every helper block, so the triggers that fill the rows' identity and record their changes already
+ * exist.
  */
 export function lookupBlock(table: string, sql: string): string {
   return `\n\n-- Lookup rows for ${table}, added by tools-schema (schema sync)\n${sql.trim()}\n`;

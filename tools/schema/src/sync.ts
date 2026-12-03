@@ -6,8 +6,9 @@ import { generateArgs, kitFailed, listSql, MIGRATIONS_FOLDER, type KitRunner } f
 import { renderErd } from './erd.ts';
 import { diffHelpers, duplicateKeys, hasChanges, helperStatements, type Dropped, type HelperChanges } from './helper-changes.ts';
 import { loadSchema, qualifiedName } from './load-schema.ts';
+import { diffLookupRows } from './lookup-changes.ts';
 import { currentObjects, helperBlock, lookupBlock } from './migration-sql.ts';
-import { helperMigrationName, migrationName } from './name.ts';
+import { helperMigrationName, lookupMigrationName, migrationName } from './name.ts';
 import { formatRecord, readRecord, RECORD_FILE, sha256, type DomainRecord, type RecordedMigration, type RecordedTable } from './record.ts';
 
 export const ERD_FILE = 'erd.md';
@@ -129,17 +130,20 @@ export async function sync(io: Io): Promise<number> {
     return 1;
   }
 
-  // Committed migrations never change, so a lookup whose rows would now differ needs a generated upgrade: Backlog #121
-  const byName = new Map(current.map((entry) => [entry.description.name, entry]));
-  const staleRows = recorded.tables.filter((table) => {
-    const now = byName.get(table.name);
-    return now !== undefined && JSON.stringify(now.lookupRows) !== JSON.stringify(table.lookupRows ?? []);
+  // Committed migrations never change, so an existing lookup's rows change through a generated upgrade (issue #120)
+  const recordedByName = new Map(recorded.tables.map((table) => [table.name, table]));
+  const lookupChanges = current.flatMap((entry) => {
+    const before = recordedByName.get(entry.description.name);
+    if (before === undefined || entry.lookupRows.length === 0) return [];
+    return [{ entry, changes: diffLookupRows(entry.description.name, before.lookupRows ?? [], before.retiredLookupRows ?? [], entry.lookupRows) }];
   });
-  if (staleRows.length > 0) {
-    for (const table of staleRows) io.err(`schema sync: ${table.name}: its lookup values would change from what ${table.createdIn} holds;`);
-    io.err('schema sync: changes to existing lookup rows are not generated yet (#121)');
+  const lookupProblems = lookupChanges.flatMap(({ changes }) => changes.problems);
+  if (lookupProblems.length > 0) {
+    for (const problem of lookupProblems) io.err(`schema sync: ${problem};`);
+    io.err('schema sync: a retired lookup row keeps its key and value, and two values swap only across two syncs; nothing was written');
     return 1;
   }
+  const changedLookups = lookupChanges.filter(({ changes }) => changes.hasChanges);
 
   const changes = compareTables(
     recorded.tables,
@@ -164,8 +168,12 @@ export async function sync(io: Io): Promise<number> {
   const ownSchemas = new Set(
     [...recorded.tables.map((table) => table.name), ...current.map((entry) => entry.description.name)].map((table) => table.slice(0, table.indexOf('.'))),
   );
-  const helpersOnly = changes.length === 0 && hasChanges(helperChanges);
-  const name = changes.length > 0 ? migrationName(named) : helpersOnly ? helperName(helperChanges, ownSchemas) : undefined;
+  const helpersChanged = hasChanges(helperChanges);
+  // drizzle-kit writes no file when only helper objects or lookups' rows changed; --custom gets one numbered after the last
+  const customOnly = changes.length === 0 && (helpersChanged || changedLookups.length > 0);
+  const lookupName = () => lookupMigrationName(changedLookups.map(({ entry }) => entry.description.name));
+  const name =
+    changes.length > 0 ? migrationName(named) : helpersChanged ? helperName(helperChanges, ownSchemas) : customOnly ? lookupName() : undefined;
 
   // drizzle-kit compares its own snapshots, which hold what tables.json does not (an index's operator class or sort
   // order), so it runs even when tools-schema finds no table change, and must then write nothing (ADR 0046)
@@ -188,8 +196,7 @@ export async function sync(io: Io): Promise<number> {
   let migration: RecordedMigration | undefined;
   if (name !== undefined) {
     const before = new Set(await listSql(migrations));
-    // drizzle-kit writes no file when only helper objects changed; --custom gets one numbered after the last
-    const result = await io.kit(generateArgs([...(helpersOnly ? ['--custom'] : []), '--name', name]), io.cwd);
+    const result = await io.kit(generateArgs([...(customOnly ? ['--custom'] : []), '--name', name]), io.cwd);
     if (kitFailed(result)) {
       io.err(result.stderr.trim() === '' ? `schema sync: drizzle-kit exited with ${result.code}` : result.stderr.trim());
       return 1;
@@ -204,15 +211,16 @@ export async function sync(io: Io): Promise<number> {
       return 1;
     }
     const path = join(migrations, file);
-    // A custom migration holds only drizzle-kit's comment line, which the helper objects replace
-    const kitSql = helpersOnly ? '' : await readFile(path, 'utf8');
+    // A custom migration holds only drizzle-kit's comment line, which the helper objects and lookup rows replace
+    const kitSql = customOnly ? '' : await readFile(path, 'utf8');
     const statements = helperStatements(helperChanges, objects, droppedBy(changes), ownSchemas);
     // After the helper objects, so the triggers that fill the rows' identity and record their changes exist
-    const lookups = current
+    const created = current
       .filter((entry) => createdNow.has(entry.description.name) && entry.lookupSql.trim() !== '')
       .map((entry) => lookupBlock(entry.description.name, entry.lookupSql));
-    const content = `${kitSql}${statements.length === 0 ? '' : helperBlock(statements)}${lookups.join('')}`;
-    const final = helpersOnly ? content.trimStart() : content;
+    const upgraded = changedLookups.map(({ entry, changes: { diff } }) => lookupBlock(entry.description.name, schema.lookupSql(entry.table, diff)));
+    const content = `${kitSql}${statements.length === 0 ? '' : helperBlock(statements)}${[...created, ...upgraded].join('')}`;
+    const final = customOnly ? content.trimStart() : content;
     await writeFile(path, final);
     migration = { file, sha256: sha256(final) };
     written.push(`${MIGRATIONS_FOLDER}/${file}`, `${MIGRATIONS_FOLDER}/meta/`);
@@ -222,13 +230,18 @@ export async function sync(io: Io): Promise<number> {
   const createdIn = new Map(recorded.tables.map((table) => [table.name, table.createdIn]));
   const fingerprints = (owner: string | undefined) =>
     objects.filter((object) => object.owner === owner).map((object) => ({ key: object.key, sha256: sha256(object.sql) }));
-  const tables: RecordedTable[] = current.map((entry) => ({
-    ...entry.description,
-    createdIn: createdIn.get(entry.description.name) ?? migration?.file ?? '',
-    helpers: fingerprints(entry.description.name),
-    // Only lookups carry rows, so the records of other tables stay as they were
-    ...(entry.lookupRows.length === 0 ? {} : { lookupRows: entry.lookupRows }),
-  }));
+  const retired = new Map(lookupChanges.map(({ entry, changes: { nextRetired } }) => [entry.description.name, nextRetired]));
+  const tables: RecordedTable[] = current.map((entry) => {
+    const retiredRows = retired.get(entry.description.name) ?? [];
+    return {
+      ...entry.description,
+      createdIn: createdIn.get(entry.description.name) ?? migration?.file ?? '',
+      helpers: fingerprints(entry.description.name),
+      // Only lookups carry rows, and only one that retired some keeps them, so the records of others stay as they were
+      ...(entry.lookupRows.length === 0 ? {} : { lookupRows: entry.lookupRows }),
+      ...(retiredRows.length === 0 ? {} : { retiredLookupRows: retiredRows }),
+    };
+  });
   const record: DomainRecord = {
     migrations: [...recorded.migrations, ...(migration === undefined ? [] : [migration])],
     helpers: fingerprints(undefined),

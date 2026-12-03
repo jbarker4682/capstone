@@ -159,10 +159,13 @@ pnpm nx run platform-shared-chat-data:functional             # tests/functional/
 pnpm nx run platform-shared-chat-data:schema-sync            # uncached; brings migrations/, tables.json, erd.md up to date
 ```
 
-`migrations/` holds `0000_update_chat_5_tables.sql`, `0001_update_chat_conversations_table_helpers.sql` (helpers
-only: the conversation triggers record the group a write ran as,
-[ADR 0070](../../../../docs/adr/0070-unit-of-work-orchestrator.md)) and `0002_create_chat_turn_events_table.sql`
-(#222), written by schema sync; never edit them by hand.
+`migrations/` holds chat's pre-live baseline, one file written by schema sync from the current schema before go-live
+([ADR 0100](../../../../docs/adr/0100-pre-live-baseline-migrations.md)): `0000_update_chat_6_tables.sql`, with the
+tables (`chat.turn_events` among them, #222), their helper objects (the triggers record the group a write ran as,
+[ADR 0070](../../../../docs/adr/0070-unit-of-work-orchestrator.md)), no trigram index and no `USAGE` on `sys` for
+`chat_wrtr_grp`: chat marks no column searchable
+([ADR 0099](../../../../docs/adr/0099-opt-in-fuzzy-search-indexes.md)). Never edit it by hand; from go-live on,
+migrations are only appended.
 
 Unit tests cover the domain descriptor, the turn bundle and the title. Functional tests share `tests/functional/chat-test-tenant.ts`, which
 migrates `iam` then `chat` into a throwaway tenant, adds a second user, and opens a database per login
@@ -206,6 +209,10 @@ Rows in [docs/competencies.md](../../../../docs/competencies.md). Diagrams: the 
   - The module flow drawn from the code, and the ERD's copy in Mermaid Chart (spec 012 T036). Row: "Docs by
     competency, kept current per spec" in
     [12. Leadership and process](../../../../docs/competencies.md#12-leadership-and-process) (12-1).
+  - chat's pre-live baseline, one migration written from the current schema, with no searchable column and so no
+    trigram index (#366, [ADR 0099](../../../../docs/adr/0099-opt-in-fuzzy-search-indexes.md),
+    [ADR 0100](../../../../docs/adr/0100-pre-live-baseline-migrations.md)). Diagram: [erd.md](erd.md). Row: "A live
+    tenant is never dropped by our tooling" in [4. Data](../../../../docs/competencies.md#4-data) (Built).
 - Planned: nothing open for this project.
 
 ## Terms
@@ -219,8 +226,8 @@ Rows in [docs/competencies.md](../../../../docs/competencies.md). Diagrams: the 
 - **Mermaid Chart:** the online editor where each diagram is also saved; the "Edit in Mermaid Chart" link opens it.
 - **Adapter:** a library that connects the app to something outside it, here PostgreSQL.
 - **Change table:** a record table's `<record>_changes` table, one row per create, update or soft delete.
-- **Append-only table, RLS, schema-sync, migration, group role, login, ADR, read declaration:** see
-  [docs/glossary.md](../../../../docs/glossary.md).
+- **Append-only table, RLS, schema-sync, migration, group role, login, ADR, read declaration, baseline migration
+  (squash), searchable column, `pg_trgm` and trigram:** see [docs/glossary.md](../../../../docs/glossary.md).
 - **Column grant:** `SELECT` on named columns only. **`USAGE` (on a schema):** the privilege to look up the objects in
   a schema; a table grant is useless without it.
 - **Soft delete:** marking a row deleted (`deleted_at`) instead of removing it, so its history stays.

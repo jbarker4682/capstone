@@ -85,7 +85,7 @@ flowchart TD
 | `auditIam(tx, query)` | `iam`'s audit events for `{ recordId }`, `{ userId }`, or `{ traceId }`; run as `audit_rdr_grp` |
 | `auditMessageKeys`, `auditDefaultMessages` | the shared label message keys of the audit columns the helpers add to every table (`data.audit.createdAt`, `createdByUserId`, `updatedAt`, `updatedByUserId`, `deletedAt`, `deletedByUserId`), and their `en-US` text ("Created", "Created by", "Updated", "Updated by", "Deleted", "Deleted by"), which a consuming app registers with its domains' messages (#328) |
 | `LOCAL_USER_ID`, `SYSTEM_DB_MIGRATE_USER_ID`, `SYSTEM_AUDIT_USER_ID` | fixed ids the seed migration inserts |
-| `DEMO_CEO_USER_ID`, `DEMO_MANAGER_USER_ID`, `DEMO_AUDITOR_USER_ID` | the demo personas' fixed ids (`avery.collins`, `jordan.patel`, `riley.morgan`), inserted by the persona migration (`0005`) |
+| `DEMO_CEO_USER_ID`, `DEMO_MANAGER_USER_ID`, `DEMO_AUDITOR_USER_ID` | the demo personas' fixed ids (`avery.collins`, `jordan.patel`, `riley.morgan`), inserted by the users seed (`0001_seed_users.sql`), their profiles by `0003_seed_profiles_and_apps.sql` |
 | `users`, `userProfiles`, `apps`, `userChanges`, `userProfileChanges`, `appChanges` | the `iam` Drizzle tables and their change tables; since spec 014 a profile has `login` (unique), `roleId` (an FK to `iam.roles`), `titleId` (an FK to `iam.titles`), `firstName` and `lastName` |
 | `signInternalContext(request, { secret, now?, nonce? })`, `SignedRequest`, `InternalContextHeaders` | the two headers of a signed internal context for one request (see below) |
 | `verifyInternalContext(headers, request, { secrets, replayCache, now? })` | the `{ userId, role, traceparent }` a request's signed context names, or `InternalContextError`; `secrets` is a list of keys, and a signature made with any of them passes |
@@ -126,9 +126,9 @@ caller's transaction (`Queryable`) and never opens its own.
 | `RoleAccess` | `{ read, write? }`: the group a role's reads use in a domain, and the group its writes use, absent when it has none (ADR 0090) |
 | `table(domain, name, options)` and its option types | a record table: `kind` `user-data` (needs `owner`) or `system`; `softDelete`, `appendOnly` (user data only), `grants`, `columns`, `indexes`, `unique`, `actions` |
 | `ActionDeclaration` | one of `table()`'s `actions`: `{ name, kind, rules? }`, `kind` `create` or `system-create`. Names are global across domains (a repeat is refused), and a table that declares any needs exactly one group granted `insert`, its writer group. `rules` (#222, [ADR 0069](../../../../docs/adr/0069-action-driven-forms-and-turn-events.md)) are the action rules a column CHECK cannot hold, such as `{ field, kind: 'maxDate', bound: 'today' }`, on a `create` action's writable `date` columns only |
-| `lookup(domain, name, { columns, value, values, grants })`, `lookupRows`, `lookupSql` | shared rows declared in code; their seed `INSERT`. The returned table carries its declared keys as a type: a phantom type property (`LookupKeys<TKey>`), inferred from `values` with no `as const` |
+| `lookup(domain, name, { columns, value, values, grants })`, `lookupRows`, `lookupSql(table, diff?)` | shared rows declared in code; their seed `INSERT`, or, given schema sync's `LookupDiff`, the upgrade: soft deletes, ordered updates, then one `INSERT` ([ADR 0097](../../../../docs/adr/0097-lookup-value-upgrade-migrations.md)). The returned table carries its declared keys as a type: a phantom type property (`LookupKeys<TKey>`), inferred from `values` with no `as const` |
 | `LookupKey<typeof table>`, `LookupKeys` | the declared keys of a lookup as a union of literal types (iam's `RoleKey` is `LookupKey<typeof roles>`), and the phantom property that carries them (ADR 0090) |
-| `column(builder, { meta, rules })` and `ColumnMeta`, `ColumnRules`, `ColumnOptions`, `ValueBound` | attaches metadata (`pii`, `measure`, `role`) and value rules; returns the builder unchanged |
+| `column(builder, { meta, rules, searchable })` and `ColumnMeta`, `ColumnRules`, `ColumnOptions`, `ValueBound` | attaches metadata (`pii`, `measure`, `role`), value rules, and `searchable: true`, which opts a text dimension into the matcher's index and the `like` filter (ADR 0099); returns the builder unchanged |
 | `changesOf(table)`, `isChangeTable`, `requiredTables` | a record table's `<record>_changes` table; which tables an entry must export (none for an append-only table) |
 | `helperObjects(table)`, `domainHelperObjects(tables)`, `HelperObject`, `HelperKey` | the keyed SQL objects schema sync writes; `domainHelperObjects` takes one domain's tables and adds that domain's `reads` |
 | `readHelperObjects(group, reads)` | one group's grants on tables it reads from another domain: a column grant per column, `USAGE` on each read table's schema, and on `sys` when the matcher indexes that table |
@@ -138,7 +138,7 @@ caller's transaction (`Queryable`) and never opens its own.
 | `datasetMetadata(table)` | the dataset as plain `DatasetMetadata` (#222): its visible columns as `ColumnMetadata`, each with the label message key `table()` or `lookup()` gave it (#328), its published actions (each `create` action with its `fieldKeys`, the writable columns, and its `rules`; a `system-create` is never listed), and `history`, whether the table has a change table |
 | `valueSchema(table)`, `writableColumns(table)`, `ValueSchema` | the zod schema of the values a user may write; each field is checked by the shared `fieldSchema` (`runtime-agnostic-shared-data-contracts`), the same check the browser's Form runs |
 | `insertSchema(table)` | the zod schema of a `system-create` action's values: every column the domain declared except the primary key, `traceId` and `spanId`, by the same rules; a reference by its key, a `jsonb` column any JSON value |
-| `matcher`, `Matcher`, `matchedColumns(exported)` | the `like` matcher (`pg_trgm`) and the columns it indexes |
+| `matcher`, `Matcher`, `matchedColumns(exported)` | the `like` matcher (`pg_trgm`, word similarity `%>`; ADR 0049, ADR 0096) and the columns it indexes, the text dimensions marked `searchable: true` (ADR 0099; a mark on any other column is refused); `matcher.prepare?.(tx)` pins its threshold (0.45) for the caller's transaction, run before a query that uses it |
 | `auditDomain(tx, source, input)`, `auditQuery`, `AuditQuery`, `AuditQueryError`, `AuditSource`, `AuditProfiles` | one domain's part of an audit trail |
 | `Grants`, `Privilege` | `select`, `insert`, `update`, `soft-delete`, or `{ select: [column keys] }` |
 | `TableRead` | `{ table, select: [column keys] }`: columns read from a table of another domain |
@@ -150,7 +150,8 @@ browser's Form compares a bound the same way.
 ## What the helpers add
 
 - Every table: the five `created_*` identity columns, the five `updated_*` columns, a `created_at` index, a CHECK
-  constraint per column with rules, and the matcher's index on each text dimension.
+  constraint per column with rules, and the matcher's index on each text dimension marked `searchable: true` (ADR
+  0099); the metadata offers `like` on exactly those, and on a reference that shows one.
 - `softDelete: true`: the five `deleted_*` columns. `kind: 'user-data'`: `owner_user_id` with its index, row-level
   security policies built from the grants, and `FORCE ROW LEVEL SECURITY`.
 - `indexes: [['a'], ['a', 'b']]`: one index per entry, named `<table>_<columns>_idx`. `unique: [['a', 'b']]`: one
@@ -164,7 +165,12 @@ browser's Form compares a bound the same way.
 - Helper objects (`helperObjects`): triggers that fill identity, update, and soft-delete columns from the request
   context; `BEFORE DELETE` and `BEFORE TRUNCATE` refusals for every role; one grant per role, privilege, and column;
   and a `SECURITY DEFINER` trigger that writes each change row. `domainHelperObjects` adds `USAGE` on the domain's
-  schema, and on `sys` for roles that read a table the matcher indexes.
+  schema, and on `sys` for roles that read a table the matcher indexes (one with a searchable column).
+- A `DELETE` or `UPDATE` whose rows no policy shows is a silent no-op (#148): on a table that forces row-level
+  security, PostgreSQL filters the rows through the policies before any row trigger runs, so a role that sees no row,
+  such as the owning migrator, matches none and succeeds with nothing changed. The refusal triggers act on the rows a
+  role does see; `helpers.test.ts` proves they fire by lifting `FORCE` inside the refused statement's transaction,
+  which the refusal rolls back.
 - Who acted ([ADR 0070](../../../../docs/adr/0070-unit-of-work-orchestrator.md)): `created_by_db_role`,
   `updated_by_db_role` and `deleted_by_db_role` record `current_user`, the role acting; a change row records
   `coalesce(nullif(current_setting('role'), 'none'), session_user)`, because inside the `SECURITY DEFINER` trigger
@@ -211,7 +217,7 @@ Spec 014 Phase 2 (#271). Roles are declared once, in the schema DSL
 - `iam.titles` holds the job titles shown in the header (`CEO`, `Business Manager`, `Auditor`, `Developer`,
   `Service Account`). A title says nothing about what a user may do.
 
-The six identity rows after the persona migration (`0004` to `0006`):
+The six identity rows, as the baseline's seeds (`0001` and `0003`) insert them:
 
 | Id constant | Kind | Login | Name | Role | Title |
 |---|---|---|---|---|---|
@@ -222,27 +228,32 @@ The six identity rows after the persona migration (`0004` to `0006`):
 | `DEMO_MANAGER_USER_ID` | person | `jordan.patel` | Jordan Patel | `member` | `business_manager` |
 | `DEMO_AUDITOR_USER_ID` | person | `riley.morgan` | Riley Morgan | `auditor` | `auditor` |
 
-The persona migration is an expand/contract migration, run by the migration job with its own identity, one
-transaction per file:
+iam's pre-live baseline ([ADR 0100](../../../../docs/adr/0100-pre-live-baseline-migrations.md)) seeds the users before
+the tables whose lookup rows reference them, and the profiles after the roles and titles they reference. The
+migration job runs it with its own identity, one transaction per file. Spec 014 first added the personas as an
+expand/contract migration; the baseline replaced that history before go-live:
 
 [Edit in Mermaid Chart](https://mermaid.ai/app/projects/e2e18107-db9e-4528-aeab-20b68ea8975f/diagrams/8abc378c-6acb-4248-a1a0-647993441329/version/v0.1/edit)
 
 ```mermaid
 ---
-title: "[Data - Identity] Persona migration order · spec-014"
+title: "[Data - Identity] iam baseline migration order · ADR 0100"
 ---
 flowchart TD
   ctx["platform-db-migrate-app commands.ts runMigrate<br/>identity: SYSTEM_DB_MIGRATE_USER_ID + run trace id<br/>platform-shared-postgres migrate(): one transaction per file"]
-  a["iam 0004 (schema sync) update_iam_roles_and_titles_and_user_profiles_tables<br/>create iam.roles + iam.role_changes, iam.titles + iam.title_changes<br/>add nullable login, role_id (FK), title_id (FK), first_name, last_name<br/>helper objects, then the 3 role rows and 5 title rows (lookupSql)"]
-  b["iam 0005 (schema add-sql) seed_persona_users_and_profiles<br/>insert 3 persona users<br/>update the 3 existing profiles<br/>insert 3 persona profiles"]
-  c["iam 0006 (schema sync) alter_login_and_role_id_and_title_id_columns<br/>login, role_id, title_id NOT NULL; UNIQUE(login)<br/>fails, naming the column, on any profile left without one"]
-  d["fin 0003 (schema sync) update_iam_schema_helpers<br/>fin_rdr_grp column grants from LOGIN_READS<br/>(fin's access declaration writes no SQL)"]
-  ch["triggers write role_changes, title_changes, user_changes,<br/>user_profile_changes rows with that identity"]
-  ctx --> a
-  a -- "commits first; role_id and title_id FKs need its rows" --> b --> c
-  c -. "iam's folder, then fin's" .-> d
-  a -.-> ch
+  a["iam 0000 (schema sync) create_iam_users_table<br/>iam.users + iam.user_changes, their helper objects"]
+  b["iam 0001 (schema add-sql) seed_users<br/>the 2 system users, the local developer, the 3 personas"]
+  c["iam 0002 (schema sync) create_iam_apps_and_roles_and_titles_and_user_profiles_tables<br/>iam.apps, iam.roles, iam.titles, iam.user_profiles + change tables<br/>login, role_id (FK), title_id (FK) NOT NULL; UNIQUE(login)<br/>helper objects, then the 3 role rows and 5 title rows (lookupSql)"]
+  d["iam 0003 (schema add-sql) seed_profiles_and_apps<br/>the 6 profiles with login, role and title<br/>the 4 apps"]
+  f["fin 0000 (schema sync) create_fin_categories_and_expenses_tables<br/>fin_rdr_grp column grants from LOGIN_READS<br/>(fin's access declaration writes no SQL)"]
+  ch["triggers write user_changes, role_changes, title_changes,<br/>user_profile_changes, app_changes rows with that identity"]
+  ctx --> a --> b
+  b -- "the lookup rows' created_by_user_id references iam.users" --> c
+  c -- "role_id and title_id FKs need its rows" --> d
+  d -. "iam's folder, then fin's" .-> f
   b -.-> ch
+  c -.-> ch
+  d -.-> ch
 ```
 
 How the role declaration reaches each project:
@@ -283,8 +294,9 @@ flowchart LR
 ```
 
 A new role is a row in `roles` plus access in at least one domain; `platform-db-migrate-app`'s install test fails
-until both exist. Schema sync refuses to change a created lookup's rows, so after go-live adding a role needs the
-upgrade migrations of #120.
+until both exist. After go-live, adding, renaming or retiring a role is a change to its declared rows: schema sync
+writes it as an upgrade migration that each change row records
+([ADR 0097](../../../../docs/adr/0097-lookup-value-upgrade-migrations.md), #120).
 
 ## Request context
 
@@ -382,24 +394,19 @@ secret source and secret name of the context key. The functional test `migration
 
 ## Migrations
 
-`migrations/` is written by tools-schema, never by hand: `0000_create_iam_apps_and_user_profiles_and_users_tables.sql`
-(schema sync), `0001_seed_users_profiles_and_apps.sql` (`schema add-sql`), and `0002_seed_data_mcp_app.sql`
-(`schema add-sql`, spec 012 Phase 3: the `platform-data-mcp-app` row in `iam.apps`, since `withDataContext` refuses an
-app that is not there). They were regenerated before go-live for the role rename (ADR 0070), which folded the
-earlier helpers-only migration for `chat_wrtr_grp`'s grants into `0000`, and again when those grants and `fin`'s moved
-to the reading domains' own migrations (ADR 0073). `0001` grants nothing on `sys`: `migrate()` grants the audit
-group its `sys` reads (`platform-shared-postgres`). From here on migrations are only appended:
-`0003_update_iam_apps_and_user_profiles_and_users_tables_helpers.sql` (schema sync, helpers only) replaces the trigger
-functions so every `*_by_db_role` records the group a write ran as (ADR 0070). Spec 014 Phase 2 adds the persona
-migration, an expand/contract migration in three files (diagram in "Roles, titles and personas" above):
-`0004_update_iam_roles_and_titles_and_user_profiles_tables.sql` (schema sync: `iam.roles`, `iam.titles` and their
-change tables with their rows, and the five new profile columns, nullable),
-`0005_seed_persona_users_and_profiles.sql` (`schema add-sql`: the three persona users and profiles, and the three
-existing profiles filled in) and
-`0006_alter_login_and_role_id_and_title_id_columns_in_iam_user_profiles_table.sql` (schema sync: `login`, `role_id`
-and `title_id` required, `login` unique). `migrations/tables.json`
-records each file's sha256 and each helper object; `erd.md` is the generated diagram. Usage:
-[tools/schema/README.md](../../../../tools/schema/README.md).
+`migrations/` is written by tools-schema, never by hand. It holds iam's pre-live baseline
+([ADR 0100](../../../../docs/adr/0100-pre-live-baseline-migrations.md)), four files written again from the current
+schema before go-live (diagram in "Roles, titles and personas" above):
+`0000_create_iam_users_table.sql` (schema sync, run with only `users` and `user_changes` in the schema entry),
+`0001_seed_users.sql` (`schema add-sql`: the two system users, the local developer and the three personas),
+`0002_create_iam_apps_and_roles_and_titles_and_user_profiles_tables.sql` (schema sync: the other tables and their
+change tables, the profiles' `login`, `role_id` and `title_id` required and `login` unique, and the role and title
+rows, whose `created_by_user_id` needs the users) and `0003_seed_profiles_and_apps.sql` (`schema add-sql`: the six
+profiles, and the four apps, `platform-data-mcp-app` among them, since `withDataContext` refuses an app that is not
+there). `0002` grants the audit group `USAGE` on `sys`, for the matcher's operator on the searchable `display_name`
+(ADR 0099); `migrate()` grants the same group its `sys` reads (`platform-shared-postgres`). From go-live on,
+migrations are only appended. `migrations/tables.json` records each file's sha256 and each helper object; `erd.md` is
+the generated diagram. Usage: [tools/schema/README.md](../../../../tools/schema/README.md).
 
 ## How to run and test
 
@@ -420,7 +427,8 @@ The functional run uses `tools-test-isolated` with `database: 'postgres'`. Test 
 `iam` migrations; `context.test.ts` runs its checks as a test-only group (`ctx_rdr_grp`) granted exactly
 `CONTEXT_READS` through `readHelperObjects` and `migrate()`, so it also proves those columns are enough for the
 context check; `helpers.test.ts` uses a domain generated from its seed (`tests/functional/support/generated-domain.ts`) to run the
-helpers' generated SQL as the migrator, reader, writer, and auditor logins; `matcher.test.ts` runs the shared matcher suite against the selected matcher;
+helpers' generated SQL as the migrator, reader, writer, and auditor logins, and proves each refusal trigger fires by
+its message, on rows the migrator sees (#148); `matcher.test.ts` runs the shared matcher suite against the selected matcher;
 `schema-upgrade.test.ts` adds a column to a table that already has rows, through `schema sync` and `migrate()`.
 `persona-migration.test.ts` (spec 014) migrates each case from an empty database: the six identity rows resolve with
 their logins, roles and titles, every change row is the migration job's, `0005` runs after the lookup rows, and a
@@ -519,17 +527,31 @@ DSL).
   - Tests on generated domains, not a real one (#222). Row: "Generated test data from a contract's own schema" in
     [10. Testing](../../../../docs/competencies.md#10-testing) (Built).
   - The demo personas, roles and titles (spec 014 Phase 2, #271): `iam.roles` and `iam.titles` as lookups, each
-    profile's login, role key and title, the three persona users put in by an expand/contract migration, roles
-    declared once in the schema DSL (`lookup()`'s key type, `domain()`'s `access`,
-    [ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md)), `LOGIN_READS`, and the acting
-    user's role inside the signed internal context. Diagrams: "Roles, titles and personas" above (persona migration
-    order; roles declared in the schema DSL). Rows: "Login as a predefined demo user (Amazon Cognito)" and "Signed
+    profile's login, role key and title, the three persona users (seeded by the pre-live baseline since ADR 0100;
+    spec 014 first added them by an expand/contract migration), roles declared once in the schema DSL (`lookup()`'s
+    key type, `domain()`'s `access`, [ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md)),
+    `LOGIN_READS`, and the acting user's role inside the signed internal context. Diagrams: "Roles, titles and
+    personas" above (iam baseline migration order; roles declared in the schema DSL). Rows: "Login as a predefined demo user (Amazon Cognito)" and "Signed
     internal context; prompt-injection threat model" in [8. Security](../../../../docs/competencies.md#8-security)
     (both 12-1).
   - Column labels from domain message files (#328 part 1, #317): `table()` and `lookup()` give each column its label's
     message key, the audit columns a shared one, and `auditMessageKeys` and `auditDefaultMessages` hold the audit
     columns' keys and `en-US` text. Diagram: "What the helpers add" above (label message keys). Row: "Column labels
     from domain message files" in [2. Frontend](../../../../docs/competencies.md#2-frontend) (Built).
+  - Adding a role after go-live (#120, Unit 7 of Batch E, #198): `lookupSql(table, diff)` writes a lookup's added,
+    changed and retired rows as an upgrade migration, each change recorded with the migration's identity
+    ([ADR 0097](../../../../docs/adr/0097-lookup-value-upgrade-migrations.md)). Diagram: "Roles declared in the
+    schema DSL" above (`iam.roles`). Row: "Upgrade migrations after go-live (helper function replacement and lookup
+    value diffs)" in [4. Data](../../../../docs/competencies.md#4-data) (Built).
+  - Searchable columns (#366, the squash unit of Batch E, #198): `column(builder, { searchable: true })` decides the
+    matcher's index, the readers' `USAGE` on `sys` and where the metadata offers `like`; `matchColumns` refuses a mark
+    on a column it cannot index ([ADR 0099](../../../../docs/adr/0099-opt-in-fuzzy-search-indexes.md)). Diagram:
+    "What the helpers add" above. Row: "Swappable fuzzy matcher (pg_trgm)" in
+    [4. Data](../../../../docs/competencies.md#4-data) (Built).
+  - iam's pre-live baseline (#366): four migrations written again from the current schema
+    ([ADR 0100](../../../../docs/adr/0100-pre-live-baseline-migrations.md)). Diagram: "Roles, titles and personas"
+    above (iam baseline migration order). Row: "A live tenant is never dropped by our tooling" in
+    [4. Data](../../../../docs/competencies.md#4-data) (Built).
 - Planned:
   - Locale files for the audit columns' labels, loaded by the browser: Later, #352. Row: "Internationalization" in
     [2. Frontend](../../../../docs/competencies.md#2-frontend) (Later).
@@ -544,9 +566,6 @@ DSL).
     [Chat in the VPC](../../../../tools/infra/README.md#chat-in-the-vpc). Row: "Chat in the VPC with Bedrock and
     X-Ray interface endpoints, a data-mcp Lambda only chat may call, secrets by name and a rotatable context key" in
     [5. Cloud, CI and CD](../../../../docs/competencies.md#5-cloud-ci-and-cd) (12-1).
-  - Adding a role after go-live: a lookup's rows change only through the upgrade migrations: Later, #120. Diagram:
-    "Roles declared in the schema DSL" above (`iam.roles`). Row: "Backup and restore, pooler, upgrade migrations
-    after go-live" in [4. Data](../../../../docs/competencies.md#4-data) (Later).
   - Login as a predefined demo user (Amazon Cognito), the sign-in lookup reading `LOGIN_READS` (spec 014 Phase 3
     onward): 12-1, #93, #122. Diagram: the overview in
     [docs/competencies.md](../../../../docs/competencies.md#architecture-overview-c4-container-level-draft)
@@ -557,7 +576,12 @@ DSL).
 
 - **Schema helpers:** the functions a domain's schema module is written with; they add the columns, policies,
   triggers and grants every table needs.
+- **Matcher (`Matcher`), `pg_trgm`, word similarity, transaction-local GUC:** see the
+  [glossary](../../../../docs/glossary.md); the matcher behind `like` scores a term against the best-matching run of
+  words in a text, with its threshold set for one transaction only.
 - **Change table:** a record table's `<record>_changes` table, one row per create, update or soft delete.
+- **Lookup value diff (`LookupDiff`), retired lookup row:** see the [glossary](../../../../docs/glossary.md); what
+  changed in a lookup's declared rows since its last migration, and a row a migration retired by a soft delete.
 - **Record table:** a table a domain declares with `table()`, holding its records; not a change table or a lookup.
 - **Dataset plan (`DatasetPlan`):** what the reads and writes need about one record table (its visible columns, the
   joins that show a reference's value, the writable columns, the value schema, the change table), built from the
@@ -591,6 +615,9 @@ DSL).
   a schema; a table grant is useless without it.
 - **Soft delete:** marking a row deleted (`deleted_at`) instead of removing it, so its history stays.
 - **Trigger:** a database function that runs before or after a row changes; here it fills or refuses columns.
+  **Refusal trigger:** one that calls `sys.refuse_change()`, which refuses the statement with a message naming the
+  table. **`FORCE ROW LEVEL SECURITY`:** makes a table's row-level security policies apply to its owner too, which
+  otherwise bypasses them.
   **Helpers-only migration:** one that changes only triggers, grants or functions, not tables.
 - **Helper objects:** the SQL the helpers generate that drizzle-kit cannot write (triggers, grants, policies).
 - **Request context:** who acts, from which app and version, and under which trace, set for one transaction.
@@ -614,8 +641,8 @@ DSL).
 - **Drizzle, drizzle-kit:** the library the tables are declared with, and its tool that writes table SQL.
 - **zod:** the TypeScript library the input schemas are written in.
 - **Schema DSL, lookup, persona, role (`iam.roles`), role key, role access, person-assignable role, phantom type
-  property, title (iam), expand/contract migration, go-live:** see [docs/glossary.md](../../../../docs/glossary.md)
-  (Data).
+  property, title (iam), expand/contract migration, go-live, baseline migration (squash), searchable column:** see
+  [docs/glossary.md](../../../../docs/glossary.md) (Data).
 - **FK (foreign key):** a database rule that a column's value exists in another table.
 - **Typecheck:** the TypeScript compiler's check of the types; a role key with no row fails it.
 - **Composition module:** the one module in a layer that names the concrete options; see the glossary.

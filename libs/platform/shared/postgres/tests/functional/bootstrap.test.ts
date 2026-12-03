@@ -1,4 +1,7 @@
-import { randomBytes, randomInt } from 'node:crypto';
+import { randomBytes, randomInt, randomUUID } from 'node:crypto';
+import { mkdtemp, rm } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { Client } from 'pg';
 import { createRdsLikeAdmin, createTestDatabase, type TestDatabase } from 'tools-test-isolated/postgres';
@@ -8,18 +11,24 @@ import {
   createDatabase,
   DatabaseQueryError,
   DB_MIGRATOR_BASE,
+  DB_MIGRATOR_GROUP,
   dropTenant,
+  dropUndeclaredGroupRoles,
   groupName,
   loginBases,
   loginName,
+  markTenantLive,
+  migrate,
   orchestratorBase,
   roleBase,
   sql,
   type BootstrapOptions,
   type Database,
+  type MigrationIdentity,
   type OrchestratorRoles,
   type SqlStatement,
 } from '../../src/index.ts';
+import { NO_GO_LIVE_TABLE } from '../../src/mark-tenant-live.ts';
 import { parseValue } from './support/sample-table.ts';
 
 const FIN_READER = roleBase('fin', 'reader');
@@ -198,6 +207,21 @@ async function addOldStyleLogin(admin: { url: string; password: string }, tenant
   return name;
 }
 
+/** A run's identity, generated: any valid one will do. */
+function identity(): MigrationIdentity {
+  return { userId: randomUUID(), appId: 'platform-db-migrate-app', appVersion: '0.1.0', traceId: randomBytes(16).toString('hex') };
+}
+
+/** migrate() with no files, as the tenant's migrator, as install runs it: the sys tables, the go-live record's included. */
+async function migrateTenant(options: BootstrapOptions): Promise<void> {
+  const folder = await mkdtemp(join(tmpdir(), 'bootstrap-migrations-'));
+  try {
+    await asLogin(options, DB_MIGRATOR_BASE, options.tenant, (db) => migrate(db, { folder, domain: 'fin', identity: identity(), extensions: [] }));
+  } finally {
+    await rm(folder, { recursive: true, force: true });
+  }
+}
+
 test("dropTenant, as an admin that is not a superuser, drops the tenant's database and logins only, and again drops nothing (#254)", async () => {
   // As in the bootstrap test above: the group roles exist before the RDS-like admin is given ADMIN on them
   await bootstrapTenant(adminConfig(), tenantOptions());
@@ -207,6 +231,8 @@ test("dropTenant, as an admin that is not a superuser, drops the tenant's databa
   try {
     await bootstrapTenant(config, dropped);
     await bootstrapTenant(config, kept);
+    // Installed and not live: dropTenant reads its go-live record first (ADR 0095)
+    await migrateTenant(dropped);
     const oldLogin = await addOldStyleLogin(config, dropped.tenant);
     // In name order, as the catalog returns them (a role name sorts in "C" order); the old-style login included
     expect(await dropTenant(config, dropped.tenant)).toEqual({
@@ -223,6 +249,115 @@ test("dropTenant, as an admin that is not a superuser, drops the tenant's databa
     expect(await dropTenant(config, dropped.tenant)).toEqual({ database: false, logins: [] });
   } finally {
     // The kept tenant's database and logins, then the admin that owns and granted them
+    await rdsAdmin.drop();
+  }
+});
+
+/** Runs `statements` as `login`, in order. Plain driver calls: role DDL takes no parameters, and every name is generated here. */
+async function runAs(login: { url: string; password?: string }, statements: readonly string[]): Promise<void> {
+  const url = new URL(login.url);
+  if (login.password !== undefined) url.password = encodeURIComponent(login.password);
+  const client = new Client({ connectionString: url.href });
+  await client.connect();
+  try {
+    for (const statement of statements) await client.query(statement);
+  } finally {
+    await client.end();
+  }
+}
+
+/** A role name not used before: lowercase, so it needs no quoting. */
+function roleNamed(prefix: string): string {
+  return `${prefix}${randomBytes(4).toString('hex')}`;
+}
+
+// The groups bootstrapTenant creates for these tests; the platform groups dropUndeclaredGroupRoles keeps itself
+const DECLARED = [...GROUPS, ORCHESTRATOR_GROUP];
+
+test('dropUndeclaredGroupRoles, as an admin that is not a superuser, drops the undeclared groups it manages and keeps every other role; again drops nothing (#256)', async () => {
+  await bootstrapTenant(adminConfig(), tenantOptions());
+  const rdsAdmin = await createRdsLikeAdmin({ groups: DECLARED });
+  const config = { url: rdsAdmin.url, password: rdsAdmin.password };
+  const options = tenantOptions();
+  const [first, second, rds, unmanaged] = [roleNamed('u'), roleNamed('u'), roleNamed('rds_t_'), roleNamed('u')];
+  try {
+    await bootstrapTenant(config, options);
+    // Created by the RDS-like admin, which so manages them, except one the superuser makes, which it does not
+    await runAs(config, [first, second, rds].map((role) => `CREATE ROLE ${role} NOLOGIN`));
+    await runAs(adminConfig(), [`CREATE ROLE ${unmanaged} NOLOGIN`]);
+    expect(await dropUndeclaredGroupRoles(config, DECLARED)).toEqual([first, second].sort());
+    const kept = [rds, unmanaged, ...DECLARED, DB_MIGRATOR_GROUP, AUDIT_READER];
+    expect(await valuesOf(sql`SELECT rolname AS value FROM pg_roles WHERE rolname = ANY(${[first, second, ...kept]}::text[])`)).toEqual(
+      expect.arrayContaining(kept),
+    );
+    expect(await valuesOf(sql`SELECT count(*)::int AS value FROM pg_roles WHERE rolname = ANY(${[first, second]}::text[])`)).toEqual([0]);
+    expect(await asLogin(options, FIN_READER, options.tenant, (db) => db.query(sql`SELECT 1 AS value`, parseValue))).toEqual([1]);
+    expect(await dropUndeclaredGroupRoles(config, DECLARED)).toEqual([]);
+  } finally {
+    await rdsAdmin.drop();
+    await runAs(adminConfig(), [first, second, rds, unmanaged].map((name) => `DROP ROLE IF EXISTS ${name}`));
+  }
+});
+
+test.each<[string, (role: string, options: BootstrapOptions) => string, (role: string) => object]>([
+  [
+    'has a member',
+    (role, options) => `GRANT ${role} TO ${loginName(options.tenant, FIN_READER)}`,
+    (role) => ({ message: `undeclared group role ${role} is refused: it still has role memberships` }),
+  ],
+  [
+    'is a member',
+    (role) => `GRANT ${groupName(FIN_READER)} TO ${role}`,
+    (role) => ({ message: `undeclared group role ${role} is refused: it still has role memberships` }),
+  ],
+  [
+    'still holds a right',
+    (role, options) => `GRANT CONNECT ON DATABASE ${options.tenant} TO ${role}`,
+    (role) => ({ message: `dropping group role ${role} failed`, code: '2BP01' }),
+  ],
+])('dropUndeclaredGroupRoles refuses an undeclared group that %s, and drops none (#256)', async (_label, grant, refusal) => {
+  await bootstrapTenant(adminConfig(), tenantOptions());
+  const rdsAdmin = await createRdsLikeAdmin({ groups: DECLARED });
+  const config = { url: rdsAdmin.url, password: rdsAdmin.password };
+  const options = tenantOptions();
+  // Plain ones before and after the refused role in name order: a membership refuses before any drop, and
+  // PostgreSQL's 2BP01 undoes the drop already made of the one before it
+  const [plainFirst, role, plainLast] = [roleNamed('u0'), roleNamed('u5'), roleNamed('uz')];
+  try {
+    await bootstrapTenant(config, options);
+    await runAs(config, [plainFirst, role, plainLast].map((name) => `CREATE ROLE ${name} NOLOGIN`));
+    // Granted by the superuser, so the RDS-like admin is the grantor of nothing left when it is dropped
+    await runAs(adminConfig(), [grant(role, options)]);
+    expect(await rejectionOf(dropUndeclaredGroupRoles(config, DECLARED))).toMatchObject(refusal(role));
+    expect(await valuesOf(sql`SELECT count(*)::int AS value FROM pg_roles WHERE rolname = ANY(${[plainFirst, role, plainLast]}::text[])`)).toEqual([3]);
+  } finally {
+    // The admin's tenant database first, its grant with it, then the roles, their memberships with them
+    await rdsAdmin.drop();
+    await runAs(adminConfig(), [plainFirst, role, plainLast].map((name) => `DROP ROLE IF EXISTS ${name}`));
+  }
+});
+
+test('dropTenant refuses a live tenant, and one without its go-live record table, and drops neither (ADR 0095)', async () => {
+  await bootstrapTenant(adminConfig(), tenantOptions());
+  const rdsAdmin = await createRdsLikeAdmin({ groups: [...GROUPS, ORCHESTRATOR_GROUP] });
+  const config = { url: rdsAdmin.url, password: rdsAdmin.password };
+  const [live, unmigrated] = [tenantOptions(), tenantOptions()];
+  try {
+    await bootstrapTenant(config, live);
+    await bootstrapTenant(config, unmigrated);
+    await migrateTenant(live);
+    const marked = await asLogin(live, DB_MIGRATOR_BASE, live.tenant, (db) => markTenantLive(db, identity()));
+    await expect(dropTenant(config, live.tenant)).rejects.toThrow(`dropping ${live.tenant} is refused: it is live since ${marked.since}`);
+    // Bootstrapped only, so its go-live record cannot be read: refused until install or migrate creates the table
+    const missing = await rejectionOf(dropTenant(config, unmigrated.tenant));
+    expect(missing).toBeInstanceOf(DatabaseQueryError);
+    expect(missing).toMatchObject({ message: expect.stringContaining(NO_GO_LIVE_TABLE) });
+    for (const { tenant } of [live, unmigrated]) {
+      expect(await valuesOf(sql`SELECT count(*)::int AS value FROM pg_database WHERE datname = ${tenant}`)).toEqual([1]);
+      expect(await valuesOf(sql`SELECT count(*)::int AS value FROM pg_roles WHERE rolname LIKE ${`${tenant}\\_%`}`)).toEqual([expectedLogins(tenant).length]);
+    }
+    expect(await asLogin(live, FIN_READER, live.tenant, (db) => db.query(sql`SELECT 1 AS value`, parseValue))).toEqual([1]);
+  } finally {
     await rdsAdmin.drop();
   }
 });

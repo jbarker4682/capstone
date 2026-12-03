@@ -17,6 +17,11 @@ describe('platform-shared-chat-data', () => {
     expect(isAbsolute(chatDomain.migrations)).toBe(true);
   });
 
+  it('marks no column searchable, so the matcher indexes nothing in chat (the owner D3, ADR 0099)', () => {
+    expect(chatDomain.matchedColumns.length).toBeGreaterThan(0);
+    expect(chatDomain.matchedColumns.filter((entry) => entry.columns.length > 0)).toEqual([]);
+  });
+
   it('puts every exported table in the chat schema', () => {
     expect(tables.every((table) => getTableConfig(table).schema === 'chat')).toBe(true);
   });

@@ -8,9 +8,10 @@ export type RowRef = z.infer<typeof rowRef>;
 
 /**
  * A value on the wire, encoded by its column's `type` so a client knows how to compare it: `text` and `decimal` as
- * strings (compare a decimal as a number, exactly, from the string); `date` as `YYYY-MM-DD`, or `YYYY-MM` and `YYYY`
- * when grouped by month or year (text order is date order); `timestamp` as ISO with an offset; `integer` and counts as
- * numbers. No money, date, or large integer passes through a JavaScript number.
+ * strings (compare a decimal as a number, exactly, from the string); `date` as `YYYY-MM-DD`, or `YYYY-Www` (the ISO
+ * week, such as `2026-W41`), `YYYY-MM` and `YYYY` when grouped by week, month or year (text order is date order);
+ * `timestamp` as ISO with an offset; `integer` and counts as numbers. No money, date, or large integer passes through a
+ * JavaScript number.
  */
 export const rowValue = z.union([z.string(), z.number(), z.null()]);
 

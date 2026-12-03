@@ -226,23 +226,24 @@ describe('deploy.yml deploy job', () => {
     expect(indexOf(deploy, 'CycloneDX SBOM')).toBeLessThan(indexOf(deploy, "Attest the SBOM's provenance"));
   });
 
-  it('deploys, installs and seeds only on the normal path, after sign-in', () => {
+  it('deploys, migrates and seeds only on the normal path, after sign-in', () => {
     for (const name of [
       'Confirm the budget and cost anomaly guardrails',
       'Deploy CapstoneDemoStack',
-      'Install the demo tenant\'s database',
+      'Migrate the demo tenant\'s database',
       'Seed the demo tenant',
     ]) {
       expect(named(deploy, name).if).toBe(NORMAL_PATH);
       expect(indexOf(deploy, name)).toBeGreaterThan(signIn);
     }
-    expect(named(deploy, "Install the demo tenant's database").run).toContain('--command install --tenant demo');
+    expect(named(deploy, "Migrate the demo tenant's database").run).toContain('--command migrate --tenant demo');
     expect(named(deploy, 'Seed the demo tenant').run).toContain('--command seed --tenant demo');
   });
 
-  it('calls invoke-migrate only to install and seed: reset and recreate stay the owner\'s (ADR 0064 item 6, #254)', () => {
-    const callers = allSteps.filter((step) => step.run?.includes('tools-infra:invoke-migrate')).map((step) => step.name);
-    expect(callers).toEqual(["Install the demo tenant's database", 'Seed the demo tenant']);
+  it('calls invoke-migrate only to migrate and seed, never --admin: the admin commands stay the owner\'s (ADR 0064 item 6, #254, ADR 0098)', () => {
+    const callers = allSteps.filter((step) => step.run?.includes('tools-infra:invoke-migrate'));
+    expect(callers.map((step) => step.name)).toEqual(["Migrate the demo tenant's database", 'Seed the demo tenant']);
+    expect(callers.filter((step) => step.run?.includes('--admin'))).toEqual([]);
   });
 
   it('reads the stack outputs on both paths, after cdk deploy and before any release (P1)', () => {

@@ -66,6 +66,7 @@ describe('bootstrapTenant', () => {
     ['a login for no group', { ...VALID, logins: { ...VALID.logins, [WRITER]: 'w' } }],
     ['an empty password', { ...VALID, logins: { [DB_MIGRATOR_BASE]: '', [READER]: 'r' } }],
     ['a password with a NUL character', { ...VALID, logins: { [DB_MIGRATOR_BASE]: 'a\0b', [READER]: 'r' } }],
+    ['a password with a non-ASCII character', { ...VALID, logins: { [DB_MIGRATOR_BASE]: 'pässword', [READER]: 'r' } }],
     ['a login name over 63 bytes', { ...VALID, groups: [groupName(LONG)], logins: { [DB_MIGRATOR_BASE]: 'm', [LONG]: 'g' } }],
     ['an orchestrator with no members', { ...VALID, orchestrations: [{ base: ORCHESTRATOR, members: [] }], logins: WITH_ORCHESTRATOR }],
     [
@@ -85,6 +86,17 @@ describe('bootstrapTenant', () => {
   it('never names a password when it refuses', async () => {
     const options = { ...VALID, logins: { [DB_MIGRATOR_BASE]: 'secret-one\0', [READER]: 'secret-two' } };
     await expect(bootstrapTenant(ADMIN, options)).rejects.not.toThrow(/secret-/);
+  });
+
+  it('sends each login a SCRAM-SHA-256 verifier, never its password (#146)', async () => {
+    await bootstrapTenant(ADMIN, VALID);
+    const passwords = Object.values(VALID.logins);
+    const created = recorded.statements.filter((text) => text.startsWith('CREATE ROLE ') && text.includes(' LOGIN '));
+    expect(created).toHaveLength(passwords.length);
+    for (const text of created) {
+      expect(text).toMatch(/ PASSWORD 'SCRAM-SHA-256\$4096:[^']+'$/);
+      for (const password of passwords) expect(text).not.toContain(password);
+    }
   });
 
   // migrate() grants the audit group its sys reads, so every tenant has it, with or without a login for it

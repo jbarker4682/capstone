@@ -1,4 +1,5 @@
-import { invokeMigrate, parseMigrateEvent, type InvokeReply, type MigrateEvent } from '../invoke-migrate.ts';
+import { invokeMigrate, migrateFunctionName, parseMigrateEvent, type InvokeReply, type MigrateEvent } from '../invoke-migrate.ts';
+import { ADMIN_MIGRATE_FUNCTION_NAME, MIGRATE_FUNCTION_NAME } from '../names.ts';
 
 // One migration command on the deployed Lambda: its output on success, its error payload on failure (T024)
 function invoker(reply: InvokeReply) {
@@ -17,20 +18,38 @@ describe('parseMigrateEvent', () => {
     expect(parseMigrateEvent({ command: 'install', tenant: 'demo' })).toEqual({ command: 'install', tenant: 'demo' });
   });
 
-  it("accepts recreate, the owner's pre-go-live reset of a tenant's database (#254)", () => {
-    expect(parseMigrateEvent({ command: 'recreate', tenant: 'demo' })).toEqual({ command: 'recreate', tenant: 'demo' });
+  it.each([['recreate'], ['go-live']])("accepts %s, one of the owner's commands (#254, ADR 0095)", (command) => {
+    expect(parseMigrateEvent({ command, tenant: 'demo' })).toEqual({ command, tenant: 'demo' });
+  });
+
+  // The Lambda checks the name against the job's command registry, so this tool holds no list of its own
+  it('passes any command name on, for the Lambda to accept or refuse', () => {
+    expect(parseMigrateEvent({ command: 'drop', tenant: 'demo' })).toEqual({ command: 'drop', tenant: 'demo' });
   });
 
   it.each([
-    [{ command: 'secrets-init', tenant: 'demo' }],
-    [{ command: 'drop', tenant: 'demo' }],
     [{ command: undefined, tenant: 'demo' }],
+    [{ command: '', tenant: 'demo' }],
+    [{ command: 'Install', tenant: 'demo' }],
+    [{ command: 'install; drop', tenant: 'demo' }],
+    [{ command: '--command', tenant: 'demo' }],
     [{ command: 'install', tenant: undefined }],
     [{ command: 'install', tenant: '' }],
   ])('refuses %j before anything is invoked', (input) => {
     expect(() => parseMigrateEvent(input)).toThrow(
-      'invoke-migrate: --command must be one of bootstrap, migrate, install, seed, reset, recreate and --tenant must be set',
+      'invoke-migrate: --command must be a command name (lowercase letters, digits and hyphens) and --tenant must be set',
     );
+  });
+});
+
+// The deploy and the nightly reset reach only the routine function; the owner names the admin one (ADR 0098)
+describe('migrateFunctionName', () => {
+  it('invokes the routine function unless --admin is given', () => {
+    expect(migrateFunctionName(false)).toBe(MIGRATE_FUNCTION_NAME);
+  });
+
+  it('invokes the break-glass admin function with --admin', () => {
+    expect(migrateFunctionName(true)).toBe(ADMIN_MIGRATE_FUNCTION_NAME);
   });
 });
 

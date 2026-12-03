@@ -92,6 +92,19 @@ export function helperMigrationName(tableNames: readonly string[], schemas: read
 }
 
 /**
+ * The name of a migration that changes only lookups' rows, which drizzle-kit leaves to `generate --custom`: after the
+ * lookups (`update_fin_categories_table_lookup`), else how many (`update_fin_3_tables_lookup`) (issue #120).
+ */
+export function lookupMigrationName(tableNames: readonly string[]): string {
+  const unique = [...new Set(tableNames)];
+  if (unique.length === 0) throw new RangeError('no lookups to name');
+  const candidates = [`update_${tables(unique)}_lookup`, `${counted(unique.map((table): Change => ({ kind: 'alter-table', table })))}_lookup`];
+  const name = candidates.find((candidate) => candidate.length <= MAX_NAME_LENGTH) ?? candidates[candidates.length - 1] ?? '';
+  if (!NAME_RULE.test(name)) throw new RangeError(`${name} is not lowercase words joined by underscores`);
+  return name;
+}
+
+/**
  * The migration name for a set of changes, e.g. `add_note_column_to_fin_expenses_table`. Names describe what the
  * schema shows changed; sync refuses a drop and an add in one change before naming it, since that may be a rename.
  */

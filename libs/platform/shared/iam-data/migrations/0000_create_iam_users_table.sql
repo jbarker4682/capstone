@@ -1,0 +1,147 @@
+CREATE SCHEMA "iam";
+--> statement-breakpoint
+CREATE TABLE "iam"."user_changes" (
+	"id" bigint PRIMARY KEY GENERATED ALWAYS AS IDENTITY (sequence name "iam"."user_changes_id_seq" INCREMENT BY 1 MINVALUE 1 MAXVALUE 9223372036854775807 START WITH 1 CACHE 1),
+	"user_id" uuid NOT NULL,
+	"kind" text NOT NULL,
+	"before" jsonb,
+	"after" jsonb NOT NULL,
+	"trace_id" text NOT NULL,
+	"span_id" text,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"created_by_user_id" uuid DEFAULT current_setting('ctx.user_id')::uuid NOT NULL,
+	"created_by_app_id" text DEFAULT current_setting('ctx.app_id') NOT NULL,
+	"created_by_app_version" text DEFAULT current_setting('ctx.app_version') NOT NULL,
+	"created_by_db_role" text DEFAULT current_user NOT NULL,
+	CONSTRAINT "user_changes_kind_check" CHECK (kind IN ('created', 'updated', 'soft_deleted')),
+	CONSTRAINT "user_changes_trace_id_check" CHECK (trace_id ~ '^[0-9a-f]{32}$'),
+	CONSTRAINT "user_changes_span_id_check" CHECK (span_id ~ '^[0-9a-f]{16}$')
+);
+--> statement-breakpoint
+CREATE TABLE "iam"."users" (
+	"id" uuid PRIMARY KEY NOT NULL,
+	"kind" text NOT NULL,
+	"system_name" text,
+	"created_at" timestamp with time zone DEFAULT now() NOT NULL,
+	"created_by_user_id" uuid DEFAULT current_setting('ctx.user_id')::uuid NOT NULL,
+	"created_by_app_id" text DEFAULT current_setting('ctx.app_id') NOT NULL,
+	"created_by_app_version" text DEFAULT current_setting('ctx.app_version') NOT NULL,
+	"created_by_db_role" text DEFAULT current_user NOT NULL,
+	"updated_at" timestamp with time zone,
+	"updated_by_user_id" uuid,
+	"updated_by_app_id" text,
+	"updated_by_app_version" text,
+	"updated_by_db_role" text,
+	"deleted_at" timestamp with time zone,
+	"deleted_by_user_id" uuid,
+	"deleted_by_app_id" text,
+	"deleted_by_app_version" text,
+	"deleted_by_db_role" text,
+	CONSTRAINT "users_system_name_unique" UNIQUE("system_name"),
+	CONSTRAINT "users_updated_all_or_none" CHECK ((updated_at IS NULL) = (updated_by_user_id IS NULL) AND (updated_at IS NULL) = (updated_by_app_id IS NULL) AND (updated_at IS NULL) = (updated_by_app_version IS NULL) AND (updated_at IS NULL) = (updated_by_db_role IS NULL)),
+	CONSTRAINT "users_deleted_all_or_none" CHECK ((deleted_at IS NULL) = (deleted_by_user_id IS NULL) AND (deleted_at IS NULL) = (deleted_by_app_id IS NULL) AND (deleted_at IS NULL) = (deleted_by_app_version IS NULL) AND (deleted_at IS NULL) = (deleted_by_db_role IS NULL)),
+	CONSTRAINT "users_kind_check" CHECK ("kind" IN ('person', 'system'))
+);
+--> statement-breakpoint
+ALTER TABLE "iam"."user_changes" ADD CONSTRAINT "user_changes_user_id_users_id_fk" FOREIGN KEY ("user_id") REFERENCES "iam"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "iam"."user_changes" ADD CONSTRAINT "user_changes_created_by_user_id_users_id_fk" FOREIGN KEY ("created_by_user_id") REFERENCES "iam"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "iam"."users" ADD CONSTRAINT "users_created_by_user_id_users_id_fk" FOREIGN KEY ("created_by_user_id") REFERENCES "iam"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "iam"."users" ADD CONSTRAINT "users_updated_by_user_id_users_id_fk" FOREIGN KEY ("updated_by_user_id") REFERENCES "iam"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+ALTER TABLE "iam"."users" ADD CONSTRAINT "users_deleted_by_user_id_users_id_fk" FOREIGN KEY ("deleted_by_user_id") REFERENCES "iam"."users"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "user_changes_created_at_idx" ON "iam"."user_changes" USING btree ("created_at");--> statement-breakpoint
+CREATE INDEX "user_changes_user_id_idx" ON "iam"."user_changes" USING btree ("user_id");--> statement-breakpoint
+CREATE INDEX "user_changes_trace_id_idx" ON "iam"."user_changes" USING btree ("trace_id");--> statement-breakpoint
+CREATE INDEX "users_created_at_idx" ON "iam"."users" USING btree ("created_at");
+
+-- Helper objects, added by tools-schema (schema sync)
+CREATE OR REPLACE FUNCTION "iam"."users_set_identity"() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+BEGIN
+  NEW.created_at := now();
+  NEW.created_by_user_id := current_setting('ctx.user_id')::uuid;
+  NEW.created_by_app_id := current_setting('ctx.app_id');
+  NEW.created_by_app_version := current_setting('ctx.app_version');
+  NEW.created_by_db_role := current_user;
+  NEW.updated_at := NULL;
+  NEW.updated_by_user_id := NULL;
+  NEW.updated_by_app_id := NULL;
+  NEW.updated_by_app_version := NULL;
+  NEW.updated_by_db_role := NULL;
+  NEW.deleted_at := NULL;
+  NEW.deleted_by_user_id := NULL;
+  NEW.deleted_by_app_id := NULL;
+  NEW.deleted_by_app_version := NULL;
+  NEW.deleted_by_db_role := NULL;
+  RETURN NEW;
+END
+$$;
+CREATE OR REPLACE FUNCTION "iam"."users_set_updated"() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+BEGIN
+  IF (NEW."kind", NEW."system_name") IS DISTINCT FROM (OLD."kind", OLD."system_name") THEN
+    IF OLD.deleted_at IS NOT NULL THEN
+      RAISE EXCEPTION 'changing a soft-deleted row of %.% is refused', TG_TABLE_SCHEMA, TG_TABLE_NAME
+        USING ERRCODE = 'insufficient_privilege';
+    END IF;
+    NEW.updated_at := clock_timestamp();
+    NEW.updated_by_user_id := current_setting('ctx.user_id')::uuid;
+    NEW.updated_by_app_id := current_setting('ctx.app_id');
+    NEW.updated_by_app_version := current_setting('ctx.app_version');
+    NEW.updated_by_db_role := current_user;
+  ELSE
+    NEW.updated_at := OLD.updated_at;
+    NEW.updated_by_user_id := OLD.updated_by_user_id;
+    NEW.updated_by_app_id := OLD.updated_by_app_id;
+    NEW.updated_by_app_version := OLD.updated_by_app_version;
+    NEW.updated_by_db_role := OLD.updated_by_db_role;
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE OR REPLACE FUNCTION "iam"."users_soft_delete"() RETURNS trigger LANGUAGE plpgsql SET search_path = pg_catalog AS $$
+BEGIN
+  IF OLD.deleted_at IS NOT NULL THEN
+    IF (NEW.deleted_at, NEW.deleted_by_user_id, NEW.deleted_by_app_id, NEW.deleted_by_app_version, NEW.deleted_by_db_role) IS DISTINCT FROM (OLD.deleted_at, OLD.deleted_by_user_id, OLD.deleted_by_app_id, OLD.deleted_by_app_version, OLD.deleted_by_db_role) THEN
+      RAISE EXCEPTION 'changing a soft-deleted row of %.% is refused', TG_TABLE_SCHEMA, TG_TABLE_NAME
+        USING ERRCODE = 'insufficient_privilege';
+    END IF;
+  ELSIF NEW.deleted_at IS NOT NULL THEN
+    NEW.deleted_at := clock_timestamp();
+    NEW.deleted_by_user_id := current_setting('ctx.user_id')::uuid;
+    NEW.deleted_by_app_id := current_setting('ctx.app_id');
+    NEW.deleted_by_app_version := current_setting('ctx.app_version');
+    NEW.deleted_by_db_role := current_user;
+  ELSIF (NEW.deleted_at, NEW.deleted_by_user_id, NEW.deleted_by_app_id, NEW.deleted_by_app_version, NEW.deleted_by_db_role) IS DISTINCT FROM (OLD.deleted_at, OLD.deleted_by_user_id, OLD.deleted_by_app_id, OLD.deleted_by_app_version, OLD.deleted_by_db_role) THEN
+    RAISE EXCEPTION 'setting deleted columns of %.% without deleted_at is refused', TG_TABLE_SCHEMA, TG_TABLE_NAME
+      USING ERRCODE = 'insufficient_privilege';
+  END IF;
+  RETURN NEW;
+END
+$$;
+CREATE OR REPLACE FUNCTION "iam"."user_record_change"() RETURNS trigger LANGUAGE plpgsql SECURITY DEFINER SET search_path = pg_catalog AS $$
+BEGIN
+  IF TG_OP = 'INSERT' THEN
+    INSERT INTO "iam"."user_changes" ("user_id", kind, before, after, trace_id, span_id, created_at, created_by_user_id, created_by_app_id, created_by_app_version, created_by_db_role)
+      VALUES (NEW."id", 'created', NULL, jsonb_build_object('id', NEW."id"::text, 'kind', NEW."kind"::text, 'system_name', NEW."system_name"::text, 'created_at', NEW."created_at"::text, 'created_by_user_id', NEW."created_by_user_id"::text, 'created_by_app_id', NEW."created_by_app_id"::text, 'created_by_app_version', NEW."created_by_app_version"::text, 'created_by_db_role', NEW."created_by_db_role"::text, 'updated_at', NEW."updated_at"::text, 'updated_by_user_id', NEW."updated_by_user_id"::text, 'updated_by_app_id', NEW."updated_by_app_id"::text, 'updated_by_app_version', NEW."updated_by_app_version"::text, 'updated_by_db_role', NEW."updated_by_db_role"::text, 'deleted_at', NEW."deleted_at"::text, 'deleted_by_user_id', NEW."deleted_by_user_id"::text, 'deleted_by_app_id', NEW."deleted_by_app_id"::text, 'deleted_by_app_version', NEW."deleted_by_app_version"::text, 'deleted_by_db_role', NEW."deleted_by_db_role"::text), current_setting('ctx.trace_id'), NULLIF(current_setting('ctx.span_id', true), ''), NEW.created_at, NEW.created_by_user_id, NEW.created_by_app_id, NEW.created_by_app_version, coalesce(nullif(current_setting('role'), 'none'), session_user));
+  ELSIF (NEW."id", NEW."created_at", NEW."created_by_user_id", NEW."created_by_app_id", NEW."created_by_app_version", NEW."created_by_db_role") IS DISTINCT FROM (OLD."id", OLD."created_at", OLD."created_by_user_id", OLD."created_by_app_id", OLD."created_by_app_version", OLD."created_by_db_role") THEN
+    RAISE EXCEPTION 'changing a key or identity column of %.% is refused', TG_TABLE_SCHEMA, TG_TABLE_NAME
+      USING ERRCODE = 'feature_not_supported';
+  ELSIF OLD.deleted_at IS NULL AND NEW.deleted_at IS NOT NULL THEN
+    INSERT INTO "iam"."user_changes" ("user_id", kind, before, after, trace_id, span_id, created_at, created_by_user_id, created_by_app_id, created_by_app_version, created_by_db_role)
+      VALUES (NEW."id", 'soft_deleted', jsonb_build_object('id', OLD."id"::text, 'kind', OLD."kind"::text, 'system_name', OLD."system_name"::text, 'created_at', OLD."created_at"::text, 'created_by_user_id', OLD."created_by_user_id"::text, 'created_by_app_id', OLD."created_by_app_id"::text, 'created_by_app_version', OLD."created_by_app_version"::text, 'created_by_db_role', OLD."created_by_db_role"::text, 'updated_at', OLD."updated_at"::text, 'updated_by_user_id', OLD."updated_by_user_id"::text, 'updated_by_app_id', OLD."updated_by_app_id"::text, 'updated_by_app_version', OLD."updated_by_app_version"::text, 'updated_by_db_role', OLD."updated_by_db_role"::text, 'deleted_at', OLD."deleted_at"::text, 'deleted_by_user_id', OLD."deleted_by_user_id"::text, 'deleted_by_app_id', OLD."deleted_by_app_id"::text, 'deleted_by_app_version', OLD."deleted_by_app_version"::text, 'deleted_by_db_role', OLD."deleted_by_db_role"::text), jsonb_build_object('id', NEW."id"::text, 'kind', NEW."kind"::text, 'system_name', NEW."system_name"::text, 'created_at', NEW."created_at"::text, 'created_by_user_id', NEW."created_by_user_id"::text, 'created_by_app_id', NEW."created_by_app_id"::text, 'created_by_app_version', NEW."created_by_app_version"::text, 'created_by_db_role', NEW."created_by_db_role"::text, 'updated_at', NEW."updated_at"::text, 'updated_by_user_id', NEW."updated_by_user_id"::text, 'updated_by_app_id', NEW."updated_by_app_id"::text, 'updated_by_app_version', NEW."updated_by_app_version"::text, 'updated_by_db_role', NEW."updated_by_db_role"::text, 'deleted_at', NEW."deleted_at"::text, 'deleted_by_user_id', NEW."deleted_by_user_id"::text, 'deleted_by_app_id', NEW."deleted_by_app_id"::text, 'deleted_by_app_version', NEW."deleted_by_app_version"::text, 'deleted_by_db_role', NEW."deleted_by_db_role"::text), current_setting('ctx.trace_id'), NULLIF(current_setting('ctx.span_id', true), ''), NEW.deleted_at, NEW.deleted_by_user_id, NEW.deleted_by_app_id, NEW.deleted_by_app_version, coalesce(nullif(current_setting('role'), 'none'), session_user));
+  ELSIF (NEW."kind", NEW."system_name") IS DISTINCT FROM (OLD."kind", OLD."system_name") THEN
+    INSERT INTO "iam"."user_changes" ("user_id", kind, before, after, trace_id, span_id, created_at, created_by_user_id, created_by_app_id, created_by_app_version, created_by_db_role)
+      VALUES (NEW."id", 'updated', jsonb_build_object('id', OLD."id"::text, 'kind', OLD."kind"::text, 'system_name', OLD."system_name"::text, 'created_at', OLD."created_at"::text, 'created_by_user_id', OLD."created_by_user_id"::text, 'created_by_app_id', OLD."created_by_app_id"::text, 'created_by_app_version', OLD."created_by_app_version"::text, 'created_by_db_role', OLD."created_by_db_role"::text, 'updated_at', OLD."updated_at"::text, 'updated_by_user_id', OLD."updated_by_user_id"::text, 'updated_by_app_id', OLD."updated_by_app_id"::text, 'updated_by_app_version', OLD."updated_by_app_version"::text, 'updated_by_db_role', OLD."updated_by_db_role"::text, 'deleted_at', OLD."deleted_at"::text, 'deleted_by_user_id', OLD."deleted_by_user_id"::text, 'deleted_by_app_id', OLD."deleted_by_app_id"::text, 'deleted_by_app_version', OLD."deleted_by_app_version"::text, 'deleted_by_db_role', OLD."deleted_by_db_role"::text), jsonb_build_object('id', NEW."id"::text, 'kind', NEW."kind"::text, 'system_name', NEW."system_name"::text, 'created_at', NEW."created_at"::text, 'created_by_user_id', NEW."created_by_user_id"::text, 'created_by_app_id', NEW."created_by_app_id"::text, 'created_by_app_version', NEW."created_by_app_version"::text, 'created_by_db_role', NEW."created_by_db_role"::text, 'updated_at', NEW."updated_at"::text, 'updated_by_user_id', NEW."updated_by_user_id"::text, 'updated_by_app_id', NEW."updated_by_app_id"::text, 'updated_by_app_version', NEW."updated_by_app_version"::text, 'updated_by_db_role', NEW."updated_by_db_role"::text, 'deleted_at', NEW."deleted_at"::text, 'deleted_by_user_id', NEW."deleted_by_user_id"::text, 'deleted_by_app_id', NEW."deleted_by_app_id"::text, 'deleted_by_app_version', NEW."deleted_by_app_version"::text, 'deleted_by_db_role', NEW."deleted_by_db_role"::text), current_setting('ctx.trace_id'), NULLIF(current_setting('ctx.span_id', true), ''), NEW.updated_at, NEW.updated_by_user_id, NEW.updated_by_app_id, NEW.updated_by_app_version, coalesce(nullif(current_setting('role'), 'none'), session_user));
+  END IF;
+  RETURN NULL;
+END
+$$;
+CREATE OR REPLACE TRIGGER refuse_change BEFORE UPDATE OR DELETE ON "iam"."user_changes" FOR EACH ROW EXECUTE FUNCTION sys.refuse_change();
+CREATE OR REPLACE TRIGGER refuse_truncate BEFORE TRUNCATE ON "iam"."user_changes" FOR EACH STATEMENT EXECUTE FUNCTION sys.refuse_change();
+CREATE OR REPLACE TRIGGER set_identity BEFORE INSERT ON "iam"."users" FOR EACH ROW EXECUTE FUNCTION "iam"."users_set_identity"();
+CREATE OR REPLACE TRIGGER set_updated BEFORE UPDATE ON "iam"."users" FOR EACH ROW EXECUTE FUNCTION "iam"."users_set_updated"();
+CREATE OR REPLACE TRIGGER soft_delete BEFORE UPDATE ON "iam"."users" FOR EACH ROW EXECUTE FUNCTION "iam"."users_soft_delete"();
+CREATE OR REPLACE TRIGGER refuse_delete BEFORE DELETE ON "iam"."users" FOR EACH ROW EXECUTE FUNCTION sys.refuse_change();
+CREATE OR REPLACE TRIGGER refuse_truncate BEFORE TRUNCATE ON "iam"."users" FOR EACH STATEMENT EXECUTE FUNCTION sys.refuse_change();
+CREATE OR REPLACE TRIGGER record_change AFTER INSERT OR UPDATE ON "iam"."users" FOR EACH ROW EXECUTE FUNCTION "iam"."user_record_change"();
+GRANT SELECT ON "iam"."user_changes" TO "audit_rdr_grp";
+GRANT SELECT ON "iam"."users" TO "audit_rdr_grp";
+GRANT USAGE ON SCHEMA "iam" TO "audit_rdr_grp";

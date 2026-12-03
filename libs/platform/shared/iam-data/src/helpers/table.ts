@@ -369,8 +369,9 @@ const choosingColumns = new WeakSet<PgTable>();
 
 /**
  * The matcher's index on each column `like` filters (ADR 0049), written by drizzle-kit like any index, so it follows
- * its column's changes (issue #140). Chosen by `matchColumns`, the rule the query engine uses, so the two never
- * differ. Drizzle reads the extra config only when a table's config is asked for, after table() returned.
+ * its column's changes (issue #140). Chosen by `matchColumns` from the columns marked `searchable` (ADR 0099), the
+ * mark the metadata offers `like` on, so the two never differ. Drizzle reads the extra config only when a table's
+ * config is asked for, after table() returned.
  */
 function searchIndexes(name: string, building: Building, built: object) {
   const { table } = building;

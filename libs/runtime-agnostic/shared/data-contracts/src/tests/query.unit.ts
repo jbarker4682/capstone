@@ -53,6 +53,21 @@ for (const seed of SEEDS) {
       expect(filter.safeParse({ column, op: 'in', values: [] }).success).toBe(false);
       expect(filter.safeParse({ column, op: 'range' }).success).toBe(false);
     });
+
+    it('takes an exclusive range bound only with that bound', () => {
+      const random = randomSource(seed);
+      const range = { column: random.key(), op: 'range', from: random.date(), to: random.date() };
+      const { to: _to, ...fromOnly } = range;
+      const { from: _from, ...toOnly } = range;
+      for (const exclusive of [true, false]) {
+        expect(filter.safeParse({ ...range, fromExclusive: exclusive, toExclusive: !exclusive }).success).toBe(true);
+        expect(filter.safeParse({ ...fromOnly, fromExclusive: exclusive }).success).toBe(true);
+        expect(filter.safeParse({ ...toOnly, toExclusive: exclusive }).success).toBe(true);
+        expect(filter.safeParse({ ...fromOnly, toExclusive: exclusive }).success).toBe(false);
+        expect(filter.safeParse({ ...toOnly, fromExclusive: exclusive }).success).toBe(false);
+      }
+      expect(filter.safeParse({ ...range, fromExclusive: random.word() }).success).toBe(false);
+    });
   });
 
   describe(`summary queries (seed ${seed})`, () => {

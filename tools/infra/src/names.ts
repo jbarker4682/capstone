@@ -10,7 +10,12 @@ export const OIDC_STACK_NAME = 'CapstoneGithubOidcStack';
 export const DEMO_STACK_NAME = 'CapstoneDemoStack';
 
 export const CDN_BUCKET_NAME = `capstone-demo-cdn-${ACCOUNT}-${REGION}`;
+/** The routine migration function: the nightly reset and the deploy call it; it holds no admin secret (ADR 0098). */
 export const MIGRATE_FUNCTION_NAME = 'capstone-demo-db-migrate';
+/** The break-glass admin function: the commands that connect as the admin, run only by the owner (ADR 0098). */
+export const ADMIN_MIGRATE_FUNCTION_NAME = 'capstone-demo-db-admin';
+/** The database's daily backups, in a Compliance-mode locked vault (ADR 0098). */
+export const BACKUP_VAULT_NAME = 'capstone-demo-rds-backups';
 export const CHAT_FUNCTION_NAME = 'capstone-demo-chat-api';
 export const DATA_MCP_FUNCTION_NAME = 'capstone-demo-data-mcp';
 export const PRE_TOKEN_FUNCTION_NAME = 'capstone-demo-cognito-pre-token';

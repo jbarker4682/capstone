@@ -52,24 +52,30 @@ const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/;
 // W3C trace context: 32 lowercase hex characters, not all zero
 const TRACE_ID = /^(?!0{32})[0-9a-f]{32}$/;
 
-// The same rules as the request context (spec 011 data-model.md "Validation rules"), checked before any SQL so a
-// bad value never reaches a column default (critique R5-C1)
-function checkOptions(options: MigrateOptions): Settings {
-  const { domain, identity } = options;
-  if (!DOMAIN.test(domain)) throw new TypeError('domain must match ^[a-z]{3,4}$');
+/**
+ * The request context a `sys` write records, under the same rules as the request context (spec 011 data-model.md
+ * "Validation rules"), checked before any SQL so a bad value never reaches a column default (critique R5-C1).
+ */
+export function identitySettings(identity: MigrationIdentity): Settings {
   if (!UUID.test(identity.userId)) throw new TypeError('identity.userId must be a lowercase uuid');
   if (!APP_ID.test(identity.appId)) throw new TypeError('identity.appId must match ^[a-z][a-z0-9-]*$');
   if (!SEMVER.test(identity.appVersion)) throw new TypeError('identity.appVersion must be a semver version');
   if (!TRACE_ID.test(identity.traceId)) throw new TypeError('identity.traceId must be 32 lowercase hex characters');
-  for (const extension of options.extensions) {
-    if (!EXTENSION.test(extension)) throw new TypeError(`extension ${extension} must match ^[a-z][a-z0-9_]*$`);
-  }
   return {
     'ctx.user_id': identity.userId,
     'ctx.app_id': identity.appId,
     'ctx.app_version': identity.appVersion,
     'ctx.trace_id': identity.traceId,
   };
+}
+
+function checkOptions(options: MigrateOptions): Settings {
+  if (!DOMAIN.test(options.domain)) throw new TypeError('domain must match ^[a-z]{3,4}$');
+  const settings = identitySettings(options.identity);
+  for (const extension of options.extensions) {
+    if (!EXTENSION.test(extension)) throw new TypeError(`extension ${extension} must match ^[a-z][a-z0-9_]*$`);
+  }
+  return settings;
 }
 
 function parseApplied(row: unknown): AppliedMigration {
@@ -88,7 +94,7 @@ function parseApplied(row: unknown): AppliedMigration {
   throw new TypeError('schema_migrations row has an unexpected shape');
 }
 
-function parseExists(row: unknown): boolean {
+export function parseExists(row: unknown): boolean {
   if (typeof row === 'object' && row !== null && 'exists' in row && typeof row.exists === 'boolean') return row.exists;
   throw new TypeError('to_regclass row has an unexpected shape');
 }
@@ -147,6 +153,34 @@ async function createHistory(tx: Queryable): Promise<void> {
   await tx.execute(compiledStatement(`GRANT SELECT ON sys.schema_migrations TO ${auditReader}`, []));
 }
 
+// The tenant's go-live record (ADR 0095): one row at most, written once by the go-live command and never changed, so
+// dropTenant refuses a live tenant. Created beside the history, by the migrator that owns sys, on its own check: a
+// database migrated before the record existed (the demo's) gets it on its next run. Append-only through the shared
+// refuse function, which the history's creation made.
+async function createGoLive(tx: Queryable): Promise<void> {
+  await tx.execute(sql`
+    CREATE TABLE sys.go_live (
+      singleton boolean PRIMARY KEY DEFAULT true CHECK (singleton),
+      trace_id text NOT NULL CHECK (trace_id ~ '^[0-9a-f]{32}$'),
+      created_at timestamptz NOT NULL DEFAULT now(),
+      created_by_user_id uuid NOT NULL DEFAULT current_setting('ctx.user_id')::uuid,
+      created_by_app_id text NOT NULL DEFAULT current_setting('ctx.app_id'),
+      created_by_app_version text NOT NULL DEFAULT current_setting('ctx.app_version'),
+      created_by_db_role text NOT NULL DEFAULT current_user
+    )
+  `);
+  await tx.execute(sql`CREATE INDEX go_live_created_at_idx ON sys.go_live (created_at)`);
+  await tx.execute(sql`
+    CREATE TRIGGER go_live_refuse_change BEFORE UPDATE OR DELETE ON sys.go_live
+      FOR EACH ROW EXECUTE FUNCTION sys.refuse_change()
+  `);
+  await tx.execute(sql`
+    CREATE TRIGGER go_live_refuse_truncate BEFORE TRUNCATE ON sys.go_live
+      FOR EACH STATEMENT EXECUTE FUNCTION sys.refuse_change()
+  `);
+  await tx.execute(compiledStatement(`GRANT SELECT ON sys.go_live TO ${quoteIdent(AUDIT_READER)}`, []));
+}
+
 /**
  * Applies pending `<version>_<name>.sql` files from `folder` in order, recording them under `domain` in
  * `sys.schema_migrations` (FR-012 to FR-017; spec 011 FR-026). Each file runs with `identity` as its request context.
@@ -159,6 +193,8 @@ export async function migrate(database: Database, options: MigrateOptions): Prom
   await locked(database, settings, async (tx) => {
     const [exists] = await tx.query(sql`SELECT to_regclass('sys.schema_migrations') IS NOT NULL AS exists`, parseExists);
     if (!exists) await createHistory(tx);
+    const [goLive] = await tx.query(sql`SELECT to_regclass('sys.go_live') IS NOT NULL AS exists`, parseExists);
+    if (!goLive) await createGoLive(tx);
     for (const extension of options.extensions) {
       await tx.execute(compiledStatement(`CREATE EXTENSION IF NOT EXISTS ${quoteIdent(extension)} SCHEMA sys`, []));
     }

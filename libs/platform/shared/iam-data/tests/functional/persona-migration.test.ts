@@ -1,7 +1,4 @@
-import { randomBytes, randomUUID } from 'node:crypto';
-import { copyFile, mkdtemp, readdir, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { randomBytes } from 'node:crypto';
 import {
   AUDIT_READER,
   baseOfGroup,
@@ -9,10 +6,8 @@ import {
   createDatabase,
   DB_MIGRATOR_BASE,
   migrate,
-  MigrationError,
   sql,
   tenantRoleNames,
-  withSettings,
   type Database,
 } from 'platform-shared-postgres';
 import { createTestTenant, type TestTenant } from 'tools-test-isolated/postgres';
@@ -28,30 +23,12 @@ import {
   SYSTEM_DB_MIGRATE_USER_ID,
 } from '../../src/index.ts';
 
-// The persona migration (spec 014 data-model.md, expand/contract): sync adds the role and title lookups and the
-// nullable profile columns (A), add-sql inserts the personas and fills the existing profiles (B), sync makes the
-// columns required (C). Each case starts from an empty tenant database.
+// The identity rows (spec 014 data-model.md, "Predefined Users & Persona Seeds") on iam's pre-live baseline (ADR
+// 0100): the users seed, then the tables with the role and title lookups, then the profiles and apps seed. Each case
+// starts from an empty tenant database.
 
 const MIGRATION = { userId: SYSTEM_DB_MIGRATE_USER_ID, appId: 'platform-db-migrate-app', appVersion: '0.1.0' };
 const traceId = () => randomBytes(16).toString('hex');
-
-// Migrations are named by schema sync (A, C) and by the add-sql run (B); their versions are read from the folder
-const NAMES = {
-  lookups: 'update_iam_roles_and_titles_and_user_profiles_tables',
-  personas: 'seed_persona_users_and_profiles',
-  required: 'alter_login_and_role_id_and_title_id_columns_in_iam_user_profiles_table',
-};
-
-interface Migration {
-  readonly fileName: string;
-  readonly version: number;
-}
-
-async function migrationNamed(name: string): Promise<Migration> {
-  const fileName = (await readdir(iamDomain.migrations)).find((each) => each.endsWith(`_${name}.sql`));
-  if (fileName === undefined) throw new Error(`iam has no migration named ${name}`);
-  return { fileName, version: Number(fileName.slice(0, 4)) };
-}
 
 interface Migrated {
   readonly tenant: TestTenant;
@@ -81,8 +58,8 @@ async function emptyTenant(): Promise<Migrated> {
 }
 
 /** Migrates as the migration job does: the migrator login, the job's identity and a run's trace id. */
-function migrateIam(migrator: Database, folder = iamDomain.migrations): Promise<unknown> {
-  return migrate(migrator, { folder, domain: 'iam', identity: { ...MIGRATION, traceId: traceId() }, extensions: REQUIRED_EXTENSIONS });
+function migrateIam(migrator: Database): Promise<unknown> {
+  return migrate(migrator, { folder: iamDomain.migrations, domain: 'iam', identity: { ...MIGRATION, traceId: traceId() }, extensions: REQUIRED_EXTENSIONS });
 }
 
 const identityRow = z.object({
@@ -95,8 +72,6 @@ const identityRow = z.object({
   role_id: z.string(),
   title: z.string(),
 });
-
-const appliedVersion = z.object({ version: z.number() });
 
 it('an empty database resolves all six identity rows', async () => {
   const db = await emptyTenant();
@@ -143,62 +118,5 @@ it('the migration job wrote every change row', async () => {
     }
   } finally {
     await db.close();
-  }
-});
-
-it('migration B follows the lookup rows', async () => {
-  const [lookups, personas] = await Promise.all([migrationNamed(NAMES.lookups), migrationNamed(NAMES.personas)]);
-  const db = await emptyTenant();
-  try {
-    await migrateIam(db.migrator);
-    const recorded = async (version: number) =>
-      db.auditor.query(sql`SELECT version FROM sys.schema_migrations WHERE domain = 'iam' AND version = ${version}`, (row) => appliedVersion.parse(row));
-    expect(await recorded(lookups.version)).toEqual([{ version: lookups.version }]);
-    expect(await recorded(personas.version)).toEqual([{ version: personas.version }]);
-    expect(personas.version).toBeGreaterThan(lookups.version);
-  } finally {
-    await db.close();
-  }
-});
-
-it('an unexpected profile stops the contract step', async () => {
-  const [personas, required] = await Promise.all([migrationNamed(NAMES.personas), migrationNamed(NAMES.required)]);
-  const upToPersonas = await mkdtemp(join(tmpdir(), 'iam-up-to-personas-'));
-  const db = await emptyTenant();
-  try {
-    const files = (await readdir(iamDomain.migrations)).filter((each) => each.endsWith('.sql') && Number(each.slice(0, 4)) <= personas.version);
-    for (const file of files) await copyFile(join(iamDomain.migrations, file), join(upToPersonas, file));
-    await migrateIam(db.migrator, upToPersonas);
-
-    // A person whose profile the persona migration does not know, so it has no login
-    const extra = randomUUID();
-    const context = { 'ctx.user_id': MIGRATION.userId, 'ctx.app_id': MIGRATION.appId, 'ctx.app_version': MIGRATION.appVersion, 'ctx.trace_id': traceId() };
-    await withSettings(db.migrator, context, async (tx) => {
-      await tx.execute(sql`INSERT INTO iam.users (id, kind) VALUES (${extra}::uuid, 'person')`);
-      await tx.execute(sql`INSERT INTO iam.user_profiles (user_id, display_name) VALUES (${extra}::uuid, 'Unexpected person')`);
-    });
-
-    const failure: unknown = await migrateIam(db.migrator).then(
-      () => undefined,
-      (thrown: unknown) => thrown,
-    );
-    expect(failure).toBeInstanceOf(MigrationError);
-    expect(failure instanceof MigrationError ? failure.migration : '').toBe(required.fileName);
-    expect(failure instanceof Error ? failure.message : '').toContain('login');
-
-    const recorded = await db.auditor.query(
-      sql`SELECT version FROM sys.schema_migrations WHERE domain = 'iam' AND version = ${required.version}`,
-      (row) => appliedVersion.parse(row),
-    );
-    expect(recorded).toEqual([]);
-    const profile = z.object({ display_name: z.string(), login: z.string().nullable(), role_id: z.string().nullable(), title_id: z.string().nullable() });
-    const extraProfile = await db.auditor.query(
-      sql`SELECT display_name, login, role_id, title_id FROM iam.user_profiles WHERE user_id = ${extra}::uuid`,
-      (row) => profile.parse(row),
-    );
-    expect(extraProfile).toEqual([{ display_name: 'Unexpected person', login: null, role_id: null, title_id: null }]);
-  } finally {
-    await db.close();
-    await rm(upToPersonas, { recursive: true, force: true });
   }
 });

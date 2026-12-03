@@ -6,7 +6,7 @@ import { run, type Queryable } from 'platform-shared-postgres';
 import { datasetQuery, type RowsResult } from 'runtime-agnostic-shared-data-contracts';
 import { z, type ZodType } from 'zod';
 import { datasetNames, datasetPlan } from './datasets.ts';
-import { columnFor, whereClause } from './filters.ts';
+import { columnFor, prepareFilters, whereClause } from './filters.ts';
 import { checkPageSize, decodeCursor, encodeCursor, keysetCondition, MAX_PAGE_SIZE, orderBy, queryHash, type OrderTerm } from './paging.ts';
 
 export interface ReadOptions {
@@ -70,6 +70,7 @@ export async function listDataset(tx: Queryable, input: unknown, options: ReadOp
     count = count.leftJoin(join.table, join.on);
   }
   const pageWhere = conditions.filter((item) => item !== undefined);
+  await prepareFilters(tx, query.filters);
   const [counted] = await run(tx, where === undefined ? count : count.where(where), (row) => countRow.parse(row));
   const found = await run(
     tx,

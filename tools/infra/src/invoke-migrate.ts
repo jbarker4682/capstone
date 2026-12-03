@@ -1,13 +1,13 @@
 import { z } from 'zod';
+import { ADMIN_MIGRATE_FUNCTION_NAME, MIGRATE_FUNCTION_NAME } from './names.ts';
 
-// The commands the migration Lambda accepts; its own handler checks the tenant name. reset and recreate are the
-// owner's; deploy.yml runs only install and seed (ADR 0064 item 6, deploy-workflow.unit.ts)
+// The form of a command name only: each migration function's handler checks it against the job's command registry,
+// refusing the other function's commands, and checks the tenant name, so this tool holds no list of the job's commands
+// (ADR 0095, ADR 0098). deploy.yml runs only migrate and seed, never --admin (ADR 0064, deploy-workflow.unit.ts)
 const migrateEvent = z.object({
-  command: z.enum(['bootstrap', 'migrate', 'install', 'seed', 'reset', 'recreate']),
+  command: z.string().regex(/^[a-z][a-z0-9-]*$/),
   tenant: z.string().min(1),
 });
-
-export const MIGRATE_COMMANDS: readonly string[] = migrateEvent.shape.command.options;
 
 export type MigrateEvent = z.infer<typeof migrateEvent>;
 
@@ -28,8 +28,16 @@ export interface InvokeResult {
 /** Checks the flags before anything is invoked. */
 export function parseMigrateEvent(input: { command: unknown; tenant: unknown }): MigrateEvent {
   const parsed = migrateEvent.safeParse(input);
-  if (!parsed.success) throw new Error(`invoke-migrate: --command must be one of ${MIGRATE_COMMANDS.join(', ')} and --tenant must be set`);
+  if (!parsed.success) throw new Error('invoke-migrate: --command must be a command name (lowercase letters, digits and hyphens) and --tenant must be set');
   return parsed.data;
+}
+
+/**
+ * The function to invoke: the routine one, or with `--admin` the break-glass admin one, which only the owner runs
+ * (ADR 0098). After 14 idle days the admin function's first run may fail while Lambda readies it; run it again.
+ */
+export function migrateFunctionName(admin: boolean): string {
+  return admin ? ADMIN_MIGRATE_FUNCTION_NAME : MIGRATE_FUNCTION_NAME;
 }
 
 /**

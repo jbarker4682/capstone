@@ -67,4 +67,17 @@ describe('readSchemaExports', () => {
   it('refuses lookup SQL that is not a string', () => {
     expect(() => readSchemaExports({ fx, items, lookupSql: () => 1 }).lookupSql(items)).toThrow('lookupSql(fx.items) did not return a string');
   });
+
+  it("passes a lookup's diff to lookupSql only for an upgrade, so the seed call keeps one argument", () => {
+    const calls: unknown[][] = [];
+    const lookupSql = (...args: unknown[]) => {
+      calls.push(args);
+      return '';
+    };
+    const schema = readSchemaExports({ fx, items, lookupSql });
+    const diff = { added: [{ key: 'b', value: 'B' }], updated: [], removed: [] };
+    schema.lookupSql(items);
+    schema.lookupSql(items, diff);
+    expect(calls).toEqual([[items], [items, diff]]);
+  });
 });

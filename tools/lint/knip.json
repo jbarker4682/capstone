@@ -140,7 +140,6 @@
     "tools/design-tokens/src/generate.ts": ["exports"],
     "tools/infra/package.json": ["catalogReferences"],
     "tools/infra/src/index.ts": ["exports"],
-    "tools/infra/src/invoke-migrate.ts": ["exports"],
     "tools/infra/src/names.ts": ["exports"],
     "tools/infra/src/verify-guardrails.ts": ["exports"],
     "tools/infra/src/workflow.ts": ["exports","types"],

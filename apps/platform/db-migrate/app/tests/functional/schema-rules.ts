@@ -17,6 +17,7 @@ const IDENTITY = ['created_at', 'created_by_user_id', 'created_by_app_id', 'crea
 const UPDATED = ['updated_at', 'updated_by_user_id', 'updated_by_app_id', 'updated_by_app_version', 'updated_by_db_role'];
 // Every policy name the helpers give a user-data table; which of them a table has follows its grants (policies.ts)
 const USER_DATA_POLICIES = ['read_accessible_non_deleted', 'read_accessible_all', 'insert_own', 'update_accessible', 'audit_read_every_user'];
+const CHANGE_POLICIES = ['audit_read_every_user', 'history_insert', 'read_accessible_changes'];
 const FORBIDDEN = ['DELETE', 'TRUNCATE', 'REFERENCES', 'TRIGGER'];
 // pg_trigger.tgtype bits (PostgreSQL's TRIGGER_TYPE_*)
 const ROW = 1;
@@ -99,7 +100,7 @@ async function defaultSetup(domains: readonly DomainDescriptor[]): Promise<Insta
 }
 
 /**
- * Registers the eight T054 whole-schema catalog checks for `domains`. When `prepare` is passed (as in
+ * Registers the T054 whole-schema catalog checks for `domains`. When `prepare` is passed (as in
  * `schema-change.test.ts`), it reuses that already-migrated tenant; otherwise it installs a fresh tenant.
  */
 export function schemaRules(
@@ -172,10 +173,10 @@ export function schemaRules(
   const missing = (table: Table, wanted: readonly string[], have: readonly string[]) =>
     wanted.filter((name) => !have.includes(name)).map((name) => `${table.name} ${name}`);
 
-  test('the catalog holds record tables, change tables, and sys.schema_migrations', () => {
+  test('the catalog holds record tables, change tables, and the sys tables migrate() creates (sys.go_live, sys.schema_migrations)', () => {
     expect(records().length).toBeGreaterThan(0);
     expect(changeTables()).toHaveLength(changing().length);
-    expect(tables.filter(isSystem).map((table) => table.name)).toEqual(['sys.schema_migrations']);
+    expect(tables.filter(isSystem).map((table) => table.name)).toEqual(['sys.go_live', 'sys.schema_migrations']);
   });
 
   test('every table has the five identity columns and an index on created_at', () => {
@@ -194,14 +195,12 @@ export function schemaRules(
     expect(unreferenced).toEqual([]);
   });
 
-  test("every text dimension has the matcher's index, and the code's record tables are the catalog's", () => {
+  test("the matcher's indexes are exactly the searchable columns, and the code's record tables are the catalog's", () => {
     expect(matched.map((entry) => entry.table).sort()).toEqual(records().map((table) => table.name));
     expect(matched.flatMap((entry) => entry.columns).length).toBeGreaterThan(0);
-    const unindexed = matched.flatMap((entry) => {
-      const table = tables.find((each) => each.name === entry.table);
-      return entry.columns.filter((column) => !table?.trigram_columns.includes(column)).map((column) => `${entry.table} ${column}`);
-    });
-    expect(unindexed).toEqual([]);
+    // Both ways (ADR 0099): every searchable column has the index, and no other column has one
+    const indexed = matched.map((entry) => ({ table: entry.table, columns: [...(tables.find((each) => each.name === entry.table)?.trigram_columns ?? [])].sort() }));
+    expect(indexed).toEqual(matched.map((entry) => ({ table: entry.table, columns: [...entry.columns].sort() })));
   });
 
   test('an append-only table has no change table and no updated columns, and carries its trace with an index', () => {
@@ -216,7 +215,7 @@ export function schemaRules(
     expect(changeTables().filter((table) => !table.leading_index_columns.includes('trace_id')).map((table) => table.name)).toEqual([]);
   });
 
-  test('every user-data table forces row-level security with its policies, and its change table has its read policy', () => {
+  test('every user-data table and its change table force row-level security with their policies (#148)', () => {
     const userData = records().filter(isUserData);
     expect(userData.map((table) => table.name)).toEqual(expectedUserData);
     expect(userData.filter((table) => !table.rls || !table.force_rls).map((table) => table.name)).toEqual([]);
@@ -234,14 +233,28 @@ export function schemaRules(
         .map((change) => change.name),
     );
     expect(changeReads).toEqual([]);
+    // The change table forces row-level security too: the owner's trigger writes it, through history_insert only
+    const userChanges = userData.flatMap(changesOf);
+    expect(userChanges.filter((change) => !change.rls || !change.force_rls).map((change) => change.name)).toEqual([]);
+    expect(userChanges.flatMap((change) => change.policies.filter((name) => !CHANGE_POLICIES.includes(name)).map((name) => `${change.name} ${name}`))).toEqual([]);
+    expect(userChanges.flatMap((change) => missing(change, ['audit_read_every_user', 'history_insert'], change.policies))).toEqual([]);
+  });
+
+  test('a reference or system record table, and its change table, neither enables row-level security nor has a policy (#148)', () => {
+    const userData = records().filter(isUserData);
+    const userChanges = new Set(userData.flatMap(changesOf));
+    const others = [...records().filter((table) => !isUserData(table)), ...changeTables().filter((change) => !userChanges.has(change))];
+    expect(others.length).toBeGreaterThan(0);
+    expect(others.filter((table) => table.rls || table.force_rls || table.policies.length > 0).map((table) => table.name)).toEqual([]);
   });
 
   test('no group role holds DELETE, TRUNCATE, REFERENCES, or TRIGGER on any table', () => {
     expect(tables.flatMap((table) => table.forbidden_privileges.map((held) => `${table.name}: ${held}`))).toEqual([]);
   });
 
-  test('every table has a BEFORE DELETE row trigger and a BEFORE TRUNCATE trigger that refuse (critique R7-C2)', () => {
+  test('every table has a BEFORE DELETE row trigger and a BEFORE TRUNCATE trigger that refuse, and every change and sys table a BEFORE UPDATE one (critique R7-C2, #148)', () => {
     expect(tables.filter((table) => !hasRefusal(table, BEFORE | ROW | DELETE)).map((table) => table.name)).toEqual([]);
     expect(tables.filter((table) => !hasRefusal(table, BEFORE | TRUNCATE)).map((table) => table.name)).toEqual([]);
+    expect([...changeTables(), ...tables.filter(isSystem)].filter((table) => !hasRefusal(table, BEFORE | ROW | UPDATE)).map((table) => table.name)).toEqual([]);
   });
 }
