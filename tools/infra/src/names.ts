@@ -153,4 +153,4 @@ export const BEDROCK_PROFILE_REGIONS: readonly string[] = ['us-east-1', 'us-east
  * repository IDs after their names): this repository's default (created after July 15, 2026), and the IDs cannot be
  * removed (https://docs.github.com/en/actions/reference/security/oidc). The deploy role trusts only this (#185).
  */
-export const DEPLOY_SUBJECT = 'repo:jbarker4682@187717606/capstone@885139004:environment:demo';
+export const DEPLOY_SUBJECT = 'repo:jbarker4682@187717606/capstone@1487368614:environment:demo';
