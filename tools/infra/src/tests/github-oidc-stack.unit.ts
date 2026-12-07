@@ -61,7 +61,7 @@ describe('CapstoneGithubOidcStack', () => {
             Condition: {
               StringEquals: {
                 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
-                'token.actions.githubusercontent.com:sub': 'repo:jbarker4682@187717606/capstone@885139004:environment:demo',
+                'token.actions.githubusercontent.com:sub': DEPLOY_SUBJECT,
               },
             },
           }),
