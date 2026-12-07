@@ -2,20 +2,60 @@
 
 ESLint for every project: one flat config with the module boundaries, import cycles, runtime globals and
 complexity limits, run by each project's `lint` target; and typescript-eslint's type-aware rules, run inside each
-project's `typecheck` target. Projects call this tool's bins and config, and never import ESLint or its plugins
-themselves ([ADR 0004](../../docs/adr/0004-tooling-through-tool-projects.md)). It is tooling only: nothing here
-reaches an app's runtime output.
+project's `typecheck` target.
+
+- **Decision:** Projects call this tool's bins and config, and never import ESLint or its plugins themselves
+  ([ADR 0004](../../docs/adrs/records/tooling-and-build/0004-tooling-through-tool-projects.md)).
+- **Tooling only:** It is tooling only: nothing here reaches an app's runtime output.
+
+---
+
+## How it fits together
+
+[View in Mermaid Chart](https://mermaid.ai/d/0cf81c3a-91f6-4bf6-ade1-f946e3fe69bf)
+
+```mermaid
+flowchart LR
+  subgraph proj["each project"]
+    LINT["lint target<br/>eslint ."]
+    TC["typecheck target<br/>tsc, then eslint-typed"]
+    SUP1["eslint-suppressions.json"]
+    SUP2["eslint-typed-suppressions.json"]
+  end
+  subgraph tl["tools-lint (tools/lint)"]
+    CFG["createESLintConfig()<br/>recommended rules, runtime globals,<br/>complexity limits, module boundaries,<br/>no import cycles, optional jsx-a11y"]
+    TYPED["createTypedConfig<br/>the type-aware rules only"]
+    EMPTY["no-typed-suppressions.json<br/>(shared, empty)"]
+    BT["boundary rule table, FAMILY_LAYERS<br/>(src/boundaries/)"]
+    KNIP["knip target<br/>knip.json, the whole workspace"]
+    LINKS["check-links target<br/>relative Markdown links"]
+    ADR["unit target<br/>validateAdrTopics on docs/adrs/"]
+  end
+  LINT -- "bin eslint,<br/>the project's eslint.config.ts" --> CFG
+  TC -- "bin eslint-typed" --> TYPED
+  SUP1 --> CFG
+  SUP2 --> TYPED
+  EMPTY -- "when the project has no file" --> TYPED
+  BT --> CFG
+  BT -- "tools-lint/boundaries" --> GEN["tools-workspace-generators"]
+  CI["pull request gate<br/>(ci.yml)"] --> KNIP
+  CI --> ADR
+```
+
+---
 
 ## Bins
 
 | Bin | Run by | What it does |
 |---|---|---|
 | `eslint` | each project's `lint` (`eslint .`) | ESLint's own CLI, with the project's `eslint.config.ts` (`createESLintConfig()`) |
-| `eslint-typed` | each project's `typecheck` (`tsc -p tsconfig.json --pretty false && eslint-typed`) | ESLint with `src/configs/typed.eslint.config.ts` on the project folder: the type-aware rules only ([ADR 0080](../../docs/adr/0080-code-analysis-next-to-greptile.md)) |
+| `eslint-typed` | each project's `typecheck` (`tsc -p tsconfig.json --pretty false && eslint-typed`) | ESLint with `src/configs/typed.eslint.config.ts` on the project folder: the type-aware rules only ([ADR 0080](../../docs/adrs/records/testing-and-quality/0080-code-analysis-next-to-greptile.md)) |
 
 knip has no bin here: only this project's own `knip` script runs it (below).
 
 Both pass any further arguments on to ESLint, such as `--prune-suppressions`.
+
+---
 
 ## `createESLintConfig(options)`
 
@@ -23,26 +63,32 @@ The `tools-lint` export a project's `eslint.config.ts` default-exports. In order
 
 - ESLint's and typescript-eslint's `recommended` rules, with a `_` prefix marking an intentionally unused name;
 - the globals of the project's `runtime:*` tag, and on runtime source the other runtimes' globals forbidden by name
-  ([ADR 0030](../../docs/adr/0030-runtime-tag-declares-environment.md));
+  ([ADR 0030](../../docs/adrs/records/workspace-and-boundaries/0030-runtime-tag-declares-environment.md));
 - the complexity limits on production and tooling code (`COMPLEXITY_LIMITS`, `src/configs/complexity-limits.ts`):
   complexity 15, blocks nested at most 3 deep, at most 4 parameters, at most 3 nested callbacks; test files
   (`TEST_FILES`, `src/configs/test-files.ts`) keep the rules they had;
 - the module boundaries between projects (`@nx/enforce-module-boundaries`, the rule table in `src/boundaries/`) and
   no import cycles between files (`import-x/no-cycle`)
-  ([ADR 0026](../../docs/adr/0026-module-boundaries.md));
+  ([ADR 0026](../../docs/adrs/records/workspace-and-boundaries/0026-module-boundaries.md));
 - `jsxA11y: 'recommended' | 'strict'` adds jsx-a11y's rules for `.jsx` and `.tsx`; `ignores` and `overrides` extend
   the config.
 
 `tools-lint/boundaries` exports the layer table (`FAMILY_LAYERS`) that the boundary rules and the generators read.
+
+---
 
 ## Type-aware rules (`eslint-typed`)
 
 `createTypedConfig` (`src/configs/typed-config.ts`) takes only the type-aware rules of typescript-eslint's
 `recommendedTypeCheckedOnly`, the ones its `disableTypeChecked` lists, so no rule runs twice. Type information comes
 from the project service: each file uses its nearest `tsconfig.json`, the one `typecheck` compiles, so a production
-file in no tsconfig fails with the parser's message. Tests, configs (`*.config.ts`), declarations, `bin/`, `dist/`
-and `.out-tsc/` are never type-checked. `tsc` is TypeScript 7, which has no JavaScript API, so typescript-eslint
-builds its own program with TypeScript 6; dependencies' compiled `.d.ts` are what the two share.
+file in no tsconfig fails with the parser's message.
+
+Tests, configs (`*.config.ts`), declarations, `bin/`, `dist/` and `.out-tsc/` are never type-checked. `tsc` is
+TypeScript 7, which has no JavaScript API, so typescript-eslint builds its own program with TypeScript 6; dependencies'
+compiled `.d.ts` are what the two share.
+
+---
 
 ## Suppressions
 
@@ -57,12 +103,14 @@ The findings that existed when these rules came in are recorded, not fixed (owne
 - Recording new ones needs the owner's decision: `-- --suppress-rule=<rule>` (lint) or `-- --suppress-all`
   (typecheck) writes the project's own file.
 
+---
+
 ## Dead code (knip)
 
 `pnpm nx run tools-lint:knip` runs knip 6.46.1 from the repo root with `knip.json` over every workspace: files,
 exports, types and dependencies nothing reaches. CI runs it on every `verify` after the lint-to-functional step, over
 the whole workspace, since a change in one project can leave another's export unused; the target is never cached
-(`"cache": false` in this `package.json`) for the same reason ([ADR 0080](../../docs/adr/0080-code-analysis-next-to-greptile.md)).
+(`"cache": false` in this `package.json`) for the same reason ([ADR 0080](../../docs/adrs/records/testing-and-quality/0080-code-analysis-next-to-greptile.md)).
 
 `knip.json` holds two kinds of settings, told apart by their form:
 
@@ -84,47 +132,80 @@ the whole workspace, since a change in one project can leave another's export un
   name and fixes them; a fixed file's entry is removed in the same change (knip reports an entry that matches
   nothing as a configuration hint).
 
+---
+
+## Docs checks
+
+Two checks keep the docs' links and the ADR folder's layout right. Neither is ESLint; both read Markdown
+(`src/docs/`).
+
+- **Relative links (`check-links`).** `pnpm nx run tools-lint:check-links` checks every relative link in the root
+  `README.md` and `AGENTS.md`, every Markdown file under `docs/`, `packages/README.md` and each project's `README.md`
+  (the projects come from the Nx project graph). With paths after `--`, as in
+  `pnpm nx run tools-lint:check-links -- docs/adrs AGENTS.md`, it checks only the Markdown files that are one of them
+  or sit under one. A link passes when its target is a file or folder that Git lists and that is on disk, so a link
+  into an ignored folder fails. URLs with a scheme, links inside code and anchors are not checked (#111). It prints
+  each broken link as `file:line: target`, then the counts, and exits 1 when a link is broken. Nx never caches the
+  target.
+- **ADR topic layout (`validateAdrTopics`).** The seven rules of the ADR folder
+  ([index](../../docs/adrs/README.md)): its root holds only `README.md`, `0000-template.md`, `records/` and the
+  `<topic>-000.md` entry files; every topic folder under `records/` has an entry file, and every entry file has a
+  topic folder that holds an ADR; no ADR number is used twice; every ADR is linked from its topic's entry file and
+  from the index; and every relative link in the index and the entry files points at a file on disk. The `unit`
+  target runs the rules on the workspace's own `docs/adrs/`, and the pull request gate (`ci.yml`) runs
+  `tools-lint:unit` in a step of its own, because `nx affected` picks no project for a change to `docs/` alone.
+
+---
+
 ## Own tests
 
-`pnpm nx run tools-lint:unit` (`node --test`, `src/**/tests/*.unit.ts`): the boundary table and constraints, which
-files the limits and the type-aware rules cover (through ESLint's own `calculateConfigForFile`), that only
-type-aware rules run in `typecheck` and none in `lint`, and which suppressions file `eslint-typed` reads.
+`pnpm nx run tools-lint:unit` (`node --test`, `src/**/tests/*.unit.ts`):
+
+- **ESLint configs:** the boundary table and constraints, which files the limits and the type-aware rules cover
+  (through ESLint's own `calculateConfigForFile`), that only type-aware rules run in `typecheck` and none in `lint`,
+  and which suppressions file `eslint-typed` reads;
+- **Docs checks:** the link scanner and each ADR topic rule on generated folders, then the rules on the workspace's
+  own `docs/adrs/`.
+
 `tools-lint` has no `lint` target of its own; its `typecheck` runs `node bin/eslint-typed.js`. The `unit` script runs
 from the repo root with Node's coverage on and writes `dist/reports/tools/lint/unit/coverage/lcov.info`, each file
-named from the repo root ([ADR 0080](../../docs/adr/0080-code-analysis-next-to-greptile.md)); the tests take their
+named from the repo root ([ADR 0080](../../docs/adrs/records/testing-and-quality/0080-code-analysis-next-to-greptile.md)); the tests take their
 project folder from their own location (`PROJECT_DIR`), not from the folder they run in.
+
+---
 
 ## Competencies
 
-Rows in [docs/competencies.md](../../docs/competencies.md); diagrams: the overview in that file (this project has no
-diagram of its own yet, #14).
+What this project does for items of the [competency register](../../docs/competencies.md), which alone holds each
+item's status and target. Diagrams: ["How it fits together"](#how-it-fits-together) above and the
+[architecture overview](../../docs/competencies.md#architecture-overview-c4-container-level).
 
-- Implemented:
-  - Enforced module boundaries and layers: Built. Row: the same name in
-    [1. System design and architecture](../../docs/competencies.md#1-system-design-and-architecture).
-  - Complexity limits in lint and type-aware rules in typecheck, on production and tooling code: Built (#255 commit
-    1, [ADR 0080](../../docs/adr/0080-code-analysis-next-to-greptile.md)). Row: the same name in
-    [1. System design and architecture](../../docs/competencies.md#1-system-design-and-architecture).
-  - Code coverage from its own unit run (LCOV): Built (#255 commit 2). Row: "Code coverage from every unit and
-    functional run (LCOV)" in [10. Testing](../../docs/competencies.md#10-testing).
-  - Dead-code checks with knip on every CI run: Built (#255 commit 3). Row: "Unused files, exports and dependencies
-    found on every CI run (knip)" in
-    [1. System design and architecture](../../docs/competencies.md#1-system-design-and-architecture).
-- Planned:
-  - The recorded suppressions and knip findings fixed, then the shared empty file and its fallback removed: Later,
-    #258.
+### Implemented
+
+- **[Enforced module boundaries and layers](../../docs/competencies.md#enforced-module-boundaries-and-layers):** the
+  module boundaries between projects (the rule table in `src/boundaries/`) and no import cycles between files, in
+  every project's `lint`.
+- **[Complexity limits in lint, type-aware rules in typecheck](../../docs/competencies.md#complexity-limits-in-lint-type-aware-rules-in-typecheck):**
+  complexity limits in lint and type-aware rules in typecheck, on production and tooling code (#255,
+  [ADR 0080](../../docs/adrs/records/testing-and-quality/0080-code-analysis-next-to-greptile.md)).
+- **[Code coverage from every unit and functional run (LCOV)](../../docs/competencies.md#code-coverage-from-every-unit-and-functional-run-lcov):**
+  code coverage from its own unit run (LCOV) (#255).
+- **[Unused files, exports and dependencies found on every CI run (knip)](../../docs/competencies.md#unused-files-exports-and-dependencies-found-on-every-ci-run-knip):**
+  dead-code checks with knip on every CI run (#255).
+- **[Decisions recorded as ADRs](../../docs/competencies.md#decisions-recorded-as-adrs):** ADR topic layout and
+  relative Markdown links checked (spec 015).
+
+### Planned
+
+- **Recorded findings fixed:** the recorded suppressions and knip findings fixed, then the shared empty file and its
+  fallback removed (#258).
+
+---
 
 ## Terms
 
-- **ESLint, lint, cyclomatic complexity, type-aware rules, project service, suppressions file, LCOV, knip, dead
-  code:** see the [glossary](../../docs/glossary.md).
-- **Entry (knip):** a file a tool or runtime starts from; knip follows imports from the entries and reports what no
-  entry reaches. **Workspace (pnpm):** a project folder `pnpm-workspace.yaml` lists. **Plugin (knip):** knip's
-  knowledge of one tool's config files and entries. **Fixture:** a sample project or file a test hands to the tool
-  under test.
-- **Module Federation, Lambda:** see the [glossary](../../docs/glossary.md).
-- **Flat config:** ESLint's config format: an array of objects, each with the files it applies to and its rules.
-- **Bin:** a command a package puts in `node_modules/.bin` for the projects that depend on it.
-- **Production and tooling code:** a project's code outside its tests (`TEST_FILES`).
-- **Prune:** `--prune-suppressions`, which removes recorded entries whose violations are gone.
-- More terms: [docs/glossary.md](../../docs/glossary.md).
+- **Suppressions file:** ESLint's tracked baseline file recording owner-approved rule suppressions (ADR 0080), pruned
+  with `--prune-suppressions` as violations are resolved.
+
+Shared repository terms are defined in the [glossary](../../docs/glossary.md) and the
+[ADR index](../../docs/adrs/README.md#terms).

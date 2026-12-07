@@ -2,15 +2,19 @@
 
 Builds workspace **apps** (`web` micro-frontends and `node` processes: services, platform jobs) and
 publishable **packages** (`package`), and checks packages before release (`check-package`).
-Vite 8 (Rolldown + Oxc) through its JS API. Web builds use one plugin, `@module-federation/vite`, so a
-host can load them at runtime (constitution Principle II allows build plugins that serve a build or
-deploy requirement). The build only strips TypeScript; type errors
-are caught by the `typecheck` target that `build` depends on. Libraries are never compiled; apps
-bundle them from source.
+
+- **Bundler:** Vite 8 (Rolldown + Oxc) through its JS API.
+- **One build plugin:** Web builds use one plugin, `@module-federation/vite`, so a host can load them at runtime
+  (constitution Principle II allows build plugins that serve a build or deploy requirement).
+- **Types:** The build only strips TypeScript; type errors are caught by the `typecheck` target that `build` depends
+  on.
+- **Libraries:** Libraries are never compiled; apps bundle them from source.
+
+---
 
 ## How it fits together
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/621f6f0c-5f3c-4c49-ad2a-10a22603c5f8/diagrams/bfa67eab-a2ca-4a91-a122-78ca8a810a5b/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/bfa67eab-a2ca-4a91-a122-78ca8a810a5b)
 
 ```mermaid
 flowchart LR
@@ -37,6 +41,8 @@ flowchart LR
   packageOptions --> vite
   checkBin["bin/check-package.js"] --> runCheckPackage["runCheckPackage (check-package.ts)"]
 ```
+
+---
 
 ## Usage
 
@@ -66,11 +72,14 @@ export const config = defineBuildConfig({
 
 A `files` entry can also be `{ from, to }`: `from` is any path, absolute or project-relative (for example a domain
 library's migration folder), and `to` is where it lands inside the output, e.g.
-`{ from: iamDomain.migrations, to: 'migrations/iam' }`. A `to` outside the output folder fails the build.
-A `from` that does not exist fails the build naming it. `bundleDependencies`, `external`, and `files` in a web or
-package build fail validation.
+`{ from: iamDomain.migrations, to: 'migrations/iam' }`.
+
+A `to` outside the output folder fails the build. A `from` that does not exist fails the build naming it.
+`bundleDependencies`, `external`, and `files` in a web or package build fail validation.
 
 Run through Nx: `pnpm nx run <app>:build` → `dist/{projectRoot}/` (cached, depends on `typecheck`).
+
+---
 
 ## Failures
 
@@ -78,6 +87,8 @@ Exit 1 with one message (see `specs/005-finish-tools-build/contracts/build-cli.m
 CSS imports, assets over the inline limit, undeclared packages, Node built-ins in web builds,
 unresolved imports, two installed versions of one package (node), and config errors.
 Usage and config errors leave the last good output in place; any later failure leaves no output folder.
+
+---
 
 ## Web: micro-frontend bundle
 
@@ -114,6 +125,8 @@ Micro-frontend obligations:
 
 Runtime helpers and types for this contract live in `libs/federation/core`, not here.
 
+---
+
 ## Node: deployable output
 
 Output: `main.js` (+ source maps, optional `chunks/`) and a `package.json` listing exactly the external
@@ -132,14 +145,17 @@ Configuration comes from the environment (e.g. `PORT`).
 `bundleDependencies: true` changes this: npm packages are bundled into `main.js` too, except those in `external`.
 The output `package.json` then lists only `external` packages that workspace source imports at their installed
 version. A package reached only through another package (e.g. `pg-native` through `pg`) stays a lazy `require` in
-the output and is not listed. When nothing is listed, `main.js` runs without an install. `files` entries are copied
-beside `main.js` after the bundle and `package.json` are written, keeping their file modes (an executable script
-stays executable).
+the output and is not listed. When nothing is listed, `main.js` runs without an install.
+
+`files` entries are copied beside `main.js` after the bundle and `package.json` are written, keeping their file modes
+(an executable script stays executable).
 
 `entries` builds several entry files from one project instead of `entry`, for example a job's CLI and its Lambda
 handler: each `name: file` pair is written as `<name>.js`, and code they share goes to `chunks/`. Names match
 `[a-z0-9-]+`; setting both `entry` and `entries` fails validation. The output `package.json` still names `main.js`
 as `main`, so include a `main` entry when the output is also run with `node main.js`.
+
+---
 
 ## Package: publishable output
 
@@ -156,6 +172,8 @@ Fails naming the file or package for: a missing or ambiguous `runtime:*` tag; a 
 undeclared import; an import of a workspace library or app (only other packages); a `node:` import in a `browser`
 or `agnostic` package. Contract: `specs/009-workspace-generators/contracts/package-tooling.md`.
 
+---
+
 ## `check-package`
 
 A package's `package-check` script (after `build`, cached). Reports every problem, exit 1 if any:
@@ -167,6 +185,8 @@ A package's `package-check` script (after `build`, cached). Reports every proble
 4. API report: API Extractor compares the API with `api/<name>.api.md`. A match leaves it untouched; locally a
    difference rewrites it with a notice (review and commit it); with `CI=true` a difference fails.
 
+---
+
 ## Samples and tests
 
 `fixtures/` holds samples (not Nx projects): `web` (React, lazy `catalog` group), `service` (REST + MCP),
@@ -174,21 +194,29 @@ A package's `package-check` script (after `build`, cached). Reports every proble
 them with the real bin and tests the output in a browser shell, as deployed processes, and through
 deliberately broken temporary copies (`fixtures/.tmp/`, removed automatically).
 
+---
+
 ## Competencies
 
-Rows in [docs/competencies.md](../../docs/competencies.md); diagrams: the one above and the overview in that file.
+What this project does for items of the [competency register](../../docs/competencies.md), which alone holds each
+item's status and target. Diagrams: the one above and the
+[architecture overview](../../docs/competencies.md#architecture-overview-c4-container-level).
 
-- Implemented:
-  - One build tool for web micro-frontends, node processes and packages (Vite 8 JS API, Module Federation): Built.
-  - Node output that runs without an install (`bundleDependencies`), with copied files keeping their modes: Built.
-  - Several node entries from one project (`entries`), e.g. a job's CLI and its Lambda handler: Built (spec 013
-    Phase 4).
-  - Package checks before release (`check-package`): Built.
-- Planned: none open for this project.
+### Implemented
+
+- **[Only apps are built; outputs in one place](../../docs/competencies.md#only-apps-are-built-outputs-in-one-place)**
+  and **[Shared dependencies through federation; JavaScript-only output](../../docs/competencies.md#shared-dependencies-through-federation-javascript-only-output):**
+  one build tool for web micro-frontends, node processes and packages (Vite 8 JS API, Module Federation).
+- **Node output that runs without an install:** `bundleDependencies`, with copied files keeping their modes.
+- **Several node entries from one project:** `entries`, e.g. a job's CLI and its Lambda handler (spec 013).
+- **Package checks before release:** `check-package`.
+
+### Planned
+
+Nothing open for this project.
+
+---
 
 ## Terms
 
-- **Entry:** a source file the build starts from; each one becomes an output file (`main.js`, `lambda-handler.js`).
-- **Chunk:** a shared output file several entries load (`chunks/`).
-- **Bundle dependencies:** putting npm packages' code into the output, so it runs with no `node_modules`.
-- **Module Federation, micro-frontend, Vite, Rolldown:** see [docs/glossary.md](../../docs/glossary.md).
+Shared repository terms are defined in the [glossary](../../docs/glossary.md).

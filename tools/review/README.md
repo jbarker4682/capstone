@@ -1,50 +1,42 @@
 # tools-review
 
 Review checks for the milestone workflow (spec 008): the critique of a spec's plan by Grok, Gemini and a blind
-Claude, and Greptile's review of a pull request. It also runs design consults (#130, ADR 0051): Grok, Gemini and a blind
-Claude answer an open design question, then cross-examine each other. The skills call the bin; nothing
-imports it.
+Claude, and Greptile's review of a pull request. It also runs design consults (#130, ADR 0051), where the same three
+answer an open design question and then cross-examine each other.
+
+- **Used by:** the skills call the bin; nothing imports it.
+- **Records:** critique records and consult folders live under the governance root, `$GOV_DIR`, not in this
+  repository; where it is and how its commits work: [Where things live](../../docs/ai-workflow/process.md#where-things-live).
 
 ```bash
 node tools/review/bin/review.js <command> [args]
 ```
 
-## Terms
-
-- **Critique:** a blind review of a spec's documents (spec, plan, tasks, design documents) by three models; each run
-  records one **round** of **findings** in `<spec-dir>/critique.md`.
-- **Seat:** one reviewing model in a critique or consult: Grok, Gemini, or a blind Claude (`claude -p` with no
-  repository context).
-- **Resolution:** what the owner and agent decided for a finding: `changed` (the spec changes), `kept` (a note or a
-  contention), or `backlog` (an issue holds it).
-- **Note, contention:** a note is a point below the four triage tests: a seat lists it in its `notes`, recorded under
-  `### Notes` in the round with no resolution needed, or the agent keeps a finding that fails one of the tests
-  (`Note (rule N): `); a contention is a finding the agent disputes with proof
-  ([owner-communication.md](../../docs/ai-workflow/owner-communication.md)).
-- **Consult:** a decision aid where the three seats answer an open design question and cross-examine each other.
-- **Greptile:** the GitHub app that reviews pull requests.
-- **Greptile confidence score (5/5 summary):** the 1-to-5 score in Greptile's summary comment; a 5/5 summary needs no
-  answer of its own ([glossary](../../docs/glossary.md), CI and GitHub).
-- **Lock:** `critique.md.lock` or `consult.lock`, the file that keeps two runs apart; while a critique lock exists,
-  the agents' gate hook refuses edits ([ADR 0066](../../docs/adr/0066-agent-gates-and-rules-card.md)).
-- **Bitwarden / `bws`, machine account, access token, capstone-tooling, tools-secrets:** see the
-  [glossary](../../docs/glossary.md) (Local tools).
-- More terms: [glossary](../../docs/glossary.md).
+---
 
 ## Competencies
 
-Implemented (rows in [docs/competencies.md](../../docs/competencies.md)):
+What this project does for items of the [competency register](../../docs/competencies.md), which alone holds each
+item's status and target. Diagrams: [How the critique calls the reviewers](#how-the-critique-calls-the-reviewers) and
+[How a consult works](#how-a-consult-works).
 
-- AI-assisted engineering: spec-driven work, multi-model critique and consult, AI PR review (section 11); diagrams:
-  [How the critique calls the reviewers](#how-the-critique-calls-the-reviewers),
-  [How a consult works](#how-a-consult-works).
-- Milestones, one issue per change, reviewed merges (section 12): `pr-check`, `pr-findings`.
-- Agents stop at open gates, with a checked triage format (section 12): `critique-verify`'s `kept` reason check.
-- Tooling keys read from Bitwarden inside the tool's process (section 8, 12-1; #272 commit 5, on its issue branch
-  until the PR merges): the Grok and Gemini keys through `tools-secrets`, with no key file; diagram:
+### Implemented
+
+- **[AI-assisted engineering: specs, critique, consult, AI PR review](../../docs/competencies.md#ai-assisted-engineering-specs-critique-consult-ai-pr-review):**
+  the multi-model critique and consult, and the checks on Greptile's pull request review. Diagrams: both above.
+- **[Milestones, one issue per change, squash PRs, reviewed merges](../../docs/competencies.md#milestones-one-issue-per-change-squash-prs-reviewed-merges):**
+  `pr-check` and `pr-findings`.
+- **[Agents stop at open gates: hook, rules card, checked triage format](../../docs/competencies.md#agents-stop-at-open-gates-hook-rules-card-checked-triage-format):**
+  `critique-verify`'s check of each `kept` reason.
+- **[Tooling keys read from Bitwarden inside the tool's process](../../docs/competencies.md#tooling-keys-read-from-bitwarden-inside-the-tools-process):**
+  the Grok and Gemini keys through `tools-secrets`, with no key file (#272). Diagram:
   [How the critique calls the reviewers](#how-the-critique-calls-the-reviewers) (its preflight).
 
-Planned: none in this project; the register lists the AI dev workflow items still to come.
+### Planned
+
+Nothing open for this project; the register lists the AI workflow items still to come.
+
+---
 
 ## Commands
 
@@ -52,17 +44,20 @@ Every check and message is in
 [`specs/008-ai-review-agents/contracts/review-cli.md`](../../specs/008-ai-review-agents/contracts/review-cli.md),
 except `critique-run`'s and the `backlog` resolution, which changed with ADR 0047, ADR 0053 and ADR 0104 (#116, #110,
 #134, #56) and are listed below.
+
 Exit codes: `0` pass, `1` a check failed (one line per reason on stderr), `2` usage error.
 
 | Command | Does |
 |---|---|
-| `critique-run <spec-dir> [--grok-model <id>] [--gemini-model <id>] [--claude-model <id>] [--effort <level>]` | sends spec, plan, tasks, design documents, and the constitution to the three consult seats (Grok, Gemini and a blind Claude), one request each, and records one round in `<spec-dir>/critique.md` when all three answer; when `critique.md` already has rounds, the request also carries their findings and resolutions, which no finding may cite; each seat keeps at most 5 `critical` or `high` findings (the rest go to `rejected.json`) and lists points below the four-test triage rule as notes, written under `### Notes` in the round; models default to `grok-4.7`, `gemini-4-argon` and `claude-opus-5-5`, effort to `high` for all three, and `--effort` must be a level all three take (`low`, `medium` or `high`); at most 3 rounds per change |
+| `critique-run <spec-dir> [--grok-model <id>] [--gemini-model <id>] [--claude-model <id>] [--effort <level>]` | sends spec, plan, tasks, design documents, and the constitution to the three consult seats (Grok, Gemini and a blind Claude), one request each, and records one round in `$GOV_DIR/<spec-dir>/critique.md` when all three answer; when `critique.md` already has rounds, the request also carries their findings and resolutions, which no finding may cite; each seat keeps at most 5 `critical` or `high` findings (the rest go to `rejected.json`) and lists points below the four-test triage rule as notes, written under `### Notes` in the round; models default to `grok-4.7`, `gemini-4-argon` and `claude-opus-5-5`, effort to `high` for all three, and `--effort` must be a level all three take (`low`, `medium` or `high`); at most 3 rounds per change |
 | `critique-verify <spec-dir> [--update-status]` | checks the record is complete (every finding `changed`, `kept`, or `backlog` with an issue number, each with a reason), each `kept` reason in the latest round starts with `Note (rule N): ` or `Contention (<record file>, <finding id>): ` (the triage rule in [`docs/ai-workflow/owner-communication.md`](../../docs/ai-workflow/owner-communication.md), ADR 0066; earlier rounds are not checked), and its hashes match the files; `--update-status` writes `complete` or `open` |
 | `critique-skip <spec-dir> --reason <text>` | owner only: records a skip bound to the current files |
-| `consult-run <consult-dir> [--max-rounds <2\|3>] [--seats <grok,gemini,claude>]` | puts the question in `<consult-dir>` (`brief.md`, `consult.json`) to Grok, Gemini and a blind Claude for 2 rounds (a third only with `--max-rounds 3` and an open disagreement); writes `round-<n>.json` and `synthesis.md` there; see [How a consult works](#how-a-consult-works). `--seats` is a calibration: only the named seats answer round 1 alone (the exact request a full run sends), recorded in `dist/reports/tools/review/consult/<consult>/<time>/`, never in the consult folder |
+| `consult-run <consult-dir> [--max-rounds <2\|3>] [--seats <grok,gemini,claude>]` | puts the question in `<consult-dir>`, a folder under `$GOV_DIR` (`brief.md`, `consult.json`), to Grok, Gemini and a blind Claude for 2 rounds (a third only with `--max-rounds 3` and an open disagreement); writes `round-<n>.json` and `synthesis.md` there; see [How a consult works](#how-a-consult-works). `--seats` is a calibration: only the named seats answer round 1 alone (the exact request a full run sends), recorded in `dist/reports/tools/review/consult/<consult>/<time>/`, never in the consult folder |
 | `pr-check <pr>` | checks Greptile's latest summary covers the head commit and every item is answered (a 5/5 summary counts as answered; each inline comment still needs an answer); prints `verified <sha>` |
 | `pr-findings <pr> --from <file>` | writes the answers into the PR body's `## Review findings` section |
 | `pr-skip <pr> --reason <text>` | owner only: records a skip bound to the head commit |
+
+---
 
 ## How the skills call it
 
@@ -74,16 +69,16 @@ Exit codes: `0` pass, `1` a check failed (one line per reason on stderr), `2` us
 - `/consult` (`.claude/skills/consult/SKILL.md`): `new` drafts the consult folder, `run` runs `consult-run`,
   `read` reports the synthesis.
 - `.claude/settings.json` denies agents both skip commands; the owner runs them with `!`.
-- `.greptile/config.json` adds a high-severity Greptile rule (`flag-critique-record-changes`) limited to
-  `specs/*/critique.md` so Greptile flags every change to a critique record on a pull request and the owner confirms
-  it before merging (#44; `specs/008-ai-review-agents/research.md` R9 layer 3, a model-judgment check that Greptile
-  reads from the pull request's own branch).
+
+---
 
 ## How the critique calls the reviewers
 
 `critique-run` asks the same three seats as a consult (`seatsWith()` in `src/consult-seats.ts`; ADR 0047, ADR
 0053), at once, with the settings in the consult's [Seats](#how-a-consult-works) table. A round counts only when
 all three answer:
+
+[View in Mermaid Chart](https://mermaid.ai/d/727eda87-cf08-40d5-a6ab-6fe7d0b6df92)
 
 ```mermaid
 flowchart LR
@@ -96,8 +91,6 @@ flowchart LR
   H --> I["rejected.json for the others"]
   H --> J["one round in critique.md"]
 ```
-
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/3e2e1641-d7a4-45da-9e20-85de4b2ee777/diagrams/727eda87-cf08-40d5-a6ab-6fe7d0b6df92/version/v0.1/edit)
 
 | Seat | Endpoint | Key | Default model and effort |
 |---|---|---|---|
@@ -120,8 +113,8 @@ flowchart LR
 - **Keys** come from the developer's Bitwarden tooling project, read with `bws` inside this process by
   [`tools-secrets`](../secrets/README.md) (`readApiKey` in `src/reviewers.ts`, ADR 0089): the token reaches `bws`
   only as `BWS_ACCESS_TOKEN` in its own environment, and no key is read from a file or from this process's
-  environment. A key is sent only in its request header, never printed or saved. Setup: the root
-  [README](../../README.md#developer-credentials-bitwarden).
+  environment. A key is sent only in its request header, never printed or saved. Setup:
+  [Developer credentials (Bitwarden)](../../docs/walkthrough/developer-setup.md#3-developer-credentials-bitwarden).
 - **Prompt**: the review instructions as the system message (Gemini's `system_instruction`, Claude's
   `--system-prompt`); every file in full as the user message (Claude's stdin), each under a line
   `=== <path> (<n> lines) ===`, every line numbered `n→text`, so findings cite real lines. The models have no
@@ -153,12 +146,13 @@ flowchart LR
     Claude model from an API seat, a `claude -p` run that reached its `result` event or was stopped by a signal.
   Each failed attempt prints
   `<Seat> attempt <n> of 5 failed: <reason>; data in <attempt folder>`. Every attempt, used or not, is
-  kept in `<spec-dir>/critique-runs/<time>/`, committed with `critique.md` ([Run data](#run-data)).
+  kept in `$GOV_DIR/<spec-dir>/critique-runs/<time>/`, committed with `critique.md` in the governance repository
+  ([Run data](#run-data)).
 - **Stats**: every attempt prints `<Seat> attempt <n>: <s> s, tokens <in> in / <out> out /
   <reasoning> reasoning` (`?` for a count the API leaves out).
 - **Locations**: a finding is kept only when its file was sent and its lines exist in it
   (`1 <= line_start <= line_end <=` the file's line count). Any other prints
-  `<Seat> finding "<title>" rejected: <reason>` and goes to `<spec-dir>/critique-runs/<time>/rejected.json`
+  `<Seat> finding "<title>" rejected: <reason>` and goes to `$GOV_DIR/<spec-dir>/critique-runs/<time>/rejected.json`
   (each with the seat, the title, the reason and the finding as written).
 - **Round**: one round holds the three answers. The Reviewer field lists the three seats, the Model field each
   seat's model, effort and attempts, and the findings table has a Reviewer column. The verdict is
@@ -171,7 +165,7 @@ flowchart LR
   chat-endpoint Gemini (`Gemini (Google API)`) do.
 - **After round 3**, a finding still valid is resolved `backlog`, with a reason that names its Backlog
   issue, for example `#120 (high), Grok and Gemini`.
-- `<spec-dir>/critique.md.lock` keeps two runs apart and names the process that holds it; it is removed on
+- `$GOV_DIR/<spec-dir>/critique.md.lock` keeps two runs apart and names the process that holds it; it is removed on
   every exit, Ctrl-C, SIGTERM and SIGHUP included. A run killed outright (SIGKILL, a power cut) leaves it:
   the next run says whether that process is still running, and the owner deletes a stale lock by hand.
 - `tasks.md` is hashed with its checkboxes cleared, so ticking finished tasks does not make a
@@ -180,14 +174,18 @@ flowchart LR
   without reading them, which needed a `bwrap` jail, a read check on its session files, and retries.
   The measurements are in [`docs/critique-speed.md`](docs/critique-speed.md).
 
+---
+
 ## How a consult works
 
-A consult is a decision aid, not a gate (ADR 0051). Its folder, `specs/<spec>/consults/<name>/`, is committed
-with the work it informs.
+A consult is a decision aid, not a gate (ADR 0051). Its folder, `$GOV_DIR/<spec-dir>/consults/<name>/`, is
+committed in the governance repository with the work it informs; its scope files are files of this repository.
+
+[View in Mermaid Chart](https://mermaid.ai/d/6b08f4f6-c1df-4c5d-ad83-deebdf4a0d74)
 
 ```mermaid
 flowchart TD
-  subgraph IN["Consult folder, committed: specs/SPEC/consults/NAME/"]
+  subgraph IN["Consult folder, committed in the governance repository: GOV_DIR/specs/SPEC/consults/NAME/"]
     BR["brief.md: the question, in prose"]
     CJ["consult.json: question ids + scope paths"]
   end
@@ -213,8 +211,6 @@ flowchart TD
   ROUND -. every attempt .-> RAW["raw/round-N/SEAT/attempt-K/ in the consult folder: request, reply, events, meta"]
 ```
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/3e2e1641-d7a4-45da-9e20-85de4b2ee777/diagrams/6b08f4f6-c1df-4c5d-ad83-deebdf4a0d74/version/v0.1/edit)
-
 - **`consult.json`**: `{ "title": "…", "questions": [{ "id": "Q1", "text": "…" }], "scope": ["<repo path>", …] }`.
   The run refuses a missing `brief.md` or `consult.json`, a scope path outside the repository or not a file, a
   scope path listed twice or a symlink to a file outside the repository, a bundle file that is binary (a NUL
@@ -224,9 +220,9 @@ flowchart TD
 - **Side reviews**: any review or second opinion outside `/review-critique` and `/milestone review` is a consult
   folder run with `consult-run`, in full or one seat with `--seats`, never through the Grok or Gemini chat apps
   (ADR 0053, constitution Principle V).
-- **Preflight**, before the lock, the run folder or any call, every problem printed at once: `consult.json`,
-  `brief.md` and every scope file committed (`commit the bundle first: <path>`), so the record's commit holds
-  exactly what was sent; each asked API seat's key readable from the Bitwarden tooling project; and, when the Claude seat is asked,
+- **Preflight**, before the lock, the run folder or any call, every problem printed at once: `consult.json` and
+  `brief.md` committed in the governance repository and every scope file in this one (`commit the bundle first:
+  <path>`), so the commits hold exactly what was sent; each asked API seat's key readable from the Bitwarden tooling project; and, when the Claude seat is asked,
   `claude --version` starting with the seat's own environment (its output goes in `run.json` as
   `claude_version`). A calibration checks only the seats it asks.
 - **Seats** (`src/consult-seats.ts`), each with up to 5 attempts, retried as in
@@ -283,15 +279,18 @@ flowchart TD
 - `<consult-dir>/consult.lock` keeps two runs apart and names the process that holds it; it is removed on
   every exit, as critique-run's lock is.
 
+---
+
 ## Run data
 
 Every critique-run and consult-run writes everything it sends and receives as it happens, so a failed, cut or
-killed run can be diagnosed from its folder (#134, `specs/011-agent-chat-app/reviews/consult-seats-failure-seams.md`).
+killed run can be diagnosed from its folder (#134, `specs/011-agent-chat-app/reviews/consult-seats-failure-seams.md`,
+private `capstone-governance-logs` archive).
 
 | Run | Folder |
 |---|---|
-| critique-run | `<spec-dir>/critique-runs/<time>/`, committed with `critique.md` |
-| consult-run | the consult folder, committed |
+| critique-run | `$GOV_DIR/<spec-dir>/critique-runs/<time>/`, committed with `critique.md` in the governance repository |
+| consult-run | the consult folder under `$GOV_DIR`, committed there |
 | consult-run `--seats` (a calibration) | `dist/reports/tools/review/consult/<consult>/<time>/` |
 
 - `run.json`: the command, mode, arguments, seats, commit, process id, Node version and platform, the names
@@ -319,11 +318,29 @@ killed run can be diagnosed from its folder (#134, `specs/011-agent-chat-app/rev
 - Each event and log line has the real wall-clock time and a monotonic time; a monotonic gap smaller than the
   wall-clock one shows the machine slept.
 
+---
+
 ## Tests
 
 ```bash
 pnpm nx run tools-review:unit --skip-nx-cache
 ```
 
-Unit tests use a fake process runner, a fake HTTP request, and a fake `bws` that lists a Bitwarden project's keys (`src/tests/fake-vault.unit.ts`), so no test reads a real key; `src/tests/exec.unit.ts` runs the real request against a local server, and the real `git hash-object --stdin` to check that input reaches a process on stdin. The PR tests run on PR #36's real Greptile comments
-(`tests/unit/fixtures/pr-36-*.json`), so the parser follows Greptile's actual format.
+- **Fakes:** unit tests use a fake process runner, a fake HTTP request, and a fake `bws` that lists a Bitwarden
+  project's keys (`src/tests/fake-vault.unit.ts`), so no test reads a real key.
+- **Real calls:** `src/tests/exec.unit.ts` runs the real request against a local server, and the real
+  `git hash-object --stdin` to check that input reaches a process on stdin.
+- **Greptile's format:** the PR tests run on PR #36's real Greptile comments (`tests/unit/fixtures/pr-36-*.json`), so
+  the parser follows Greptile's actual format.
+
+---
+
+## Terms
+
+- **Resolution (`changed`, `kept`, `backlog`):** the recorded disposition for each critique finding, verified by
+  `critique-verify` before phase work starts.
+- **Greptile 5/5 summary:** a pull-request summary comment with maximum confidence score, which `milestone review`
+  treats as needing no separate reply.
+
+Shared workflow and repository terms (critique, consult, seat, note, contention, lock, governance root) are defined in
+[AI-assisted workflow](../../docs/ai-workflow/README.md#terms) and the [glossary](../../docs/glossary.md).

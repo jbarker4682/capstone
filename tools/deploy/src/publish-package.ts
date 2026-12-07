@@ -11,7 +11,7 @@ export interface PublishPackageOptions {
   dryRun: boolean;
 }
 
-export const NOT_ENABLED = 'publish-package: real publishing is not enabled (#18); run with --dry-run';
+export const NOT_ENABLED = 'publish-package: real publishing is not enabled (#184); run with --dry-run';
 
 export const runCommand: Run = (command, args, cwd) => execFileSync(command, args, { cwd, encoding: 'utf8' });
 

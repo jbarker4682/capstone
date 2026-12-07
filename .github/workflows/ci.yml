@@ -133,6 +133,13 @@ jobs:
           echo "::warning title=Flaky task::$message"
           printf '## Flaky tasks\n\n%s\n' "$message" >> "$GITHUB_STEP_SUMMARY"
 
+      # nx affected picks projects by the files they own, and docs/adrs/ belongs to none: a change to the ADRs alone
+      # would never run tools-lint's unit tests, which hold the ADR topic layout check (spec 015). So they run on
+      # every pull request; when tools-lint was affected, the step above already ran them and this is a cache hit
+      - name: Validate the ADR topics on every PR
+        id: adr-topics
+        run: pnpm nx run tools-lint:unit
+
       # Unused files, exports and dependencies across the whole workspace, not only affected projects: a change in
       # one project can leave another's export unused. The target is never cached (ADR 0080, #255)
       - name: Unused files, exports and dependencies (knip)

@@ -6,25 +6,34 @@
 #         checkout -C names: its staged files, -a's changed files, and the files named on its command line).
 #   list <dir>: prints the open gates of the checkout that holds <dir>, one per line (the SessionStart card).
 # The gates, and what each still allows:
-#   - A critique round is running: specs/*/critique.md.lock exists in any worktree of the repo. Only exchange turn
-#     files (specs/**/reviews/**) may change, and nothing is committed: the run records no round when HEAD moves.
-#   - The current spec's critique is open (critique.md "- **Status**: open"). Only files under specs/ may change, so
-#     the triage can change the spec; code waits for the round to pass. The current spec is specs/<NNN>-* on a
-#     branch named <NNN>-*; an issue branch has none, so only the running-round gate applies there.
+#   - A critique round is running: specs/*/critique.md.lock exists in the governance root. Only exchange turn files may
+#     change, and nothing is committed: the run records no round when HEAD moves.
+#   - The current spec's critique is open (critique.md "- **Status**: open"). Only files under specs/ may change,
+#     here or in the governance root, so the triage can change the spec and its record; code waits for the round to
+#     pass. The current spec is specs/<NNN>-* on a branch named <NNN>-*; an issue branch has none, so only the
+#     running-round gate applies there.
 #   - An exchange of the current spec waits on a turn: its newest turn file, unless the owner wrote it, ends
 #     "Status: your-turn" or "Status: needs-owner". Only exchange turn files may change, and nothing is committed
 #     (agent-exchange.md). On an issue branch issue/<N>-<slug>, the exchanges of the issue's folder and of each
 #     folder enclosing it up to its spec (ADR 0072).
+# The governance root (gov.sh; spec 015, contracts/governance-logs-layout.md) holds these records. A write or a commit
+# inside it is checked as a write of this checkout, named gov:<path>: the governance repository carries no hooks of
+# its own. Any write to a governance path inside this checkout is refused, naming $GOV_DIR instead. When the governance
+# root is missing and CAPSTONE_GOVERNANCE_DIR is set or .agents/approvals/*.json exists, every write is refused; an
+# external public clone with neither degrades cleanly.
 # With no gate open, a repo edit or commit still needs the owner's approval record (ADR 0072, approval.sh): a path
-# the record's plan lists, while that plan file is unchanged and HEAD has not moved. Exchange turn files and
-# .agents/plans/ need none; .agents/approvals/ is never writable through a tool call.
+# the record's plan lists, while that plan file is unchanged and neither repository's HEAD has moved. Exchange turn
+# files and .agents/plans/ need none; .agents/approvals/ is never writable through a tool call.
 # No agent override: the owner clears a gate by finishing it.
 set -u
+here=$(cd "$(dirname "$0")" && pwd)
+. "$here/gov.sh"
 
-# waiting <checkout> <turn folder/>...: a turns gate for each exchange folder whose newest turn waits on a turn.
+# waiting <root> <prefix> <turn folder/>...: a turns gate for each exchange folder whose newest turn waits on a turn.
+# The message names the folder relative to <root>, after <prefix> (gov: for the governance root).
 waiting() {
-  local top=$1 d f last st
-  shift
+  local root=$1 prefix=$2 d f last st
+  shift 2
   for d in "$@"; do
     [ -d "$d" ] || continue
     last=""
@@ -35,37 +44,37 @@ waiting() {
     st=$(grep -E '^Status: ' "$last" | tail -n 1 | tr -d '\r')
     case "$st" in
       'Status: your-turn' | 'Status: needs-owner')
-        printf 'turns\tThe exchange %s waits on %s (%s); it clears when the exchange is agreed or moved, or the owner answers.\n' "${d#"$top"/}" "${last##*/}" "$st" ;;
+        printf 'turns\tThe exchange %s waits on %s (%s); it clears when the exchange is agreed or moved, or the owner answers.\n' "$prefix${d#"$root"/}" "${last##*/}" "$st" ;;
     esac
   done
 }
 
 # gates <checkout>: one line per open gate, "<scope><TAB><message>"; scope turns = exchange turn files only,
-# specs = files under specs/ only.
+# specs = files under specs/ only. Reads only the checkout's governance root.
 gates() {
-  local top=$1 wt f b spec d
-  while IFS= read -r wt; do
-    for f in "$wt"/specs/*/critique.md.lock; do
-      [ -e "$f" ] && printf 'turns\tA critique round is running (%s exists); it clears when the round finishes.\n' "$f"
-    done
-  done < <(git -C "$top" worktree list --porcelain 2>/dev/null | sed -n 's/^worktree //p')
+  local top=$1 f b spec d
+  gov_dir "$top"
+  [ -d "$GOV_DIR" ] || return 0
+  for f in "$GOV_DIR"/specs/*/critique.md.lock; do
+    [ -e "$f" ] && printf 'turns\tA critique round is running (%s exists); it clears when the round finishes.\n' "$f"
+  done
 
   b=$(git -C "$top" branch --show-current 2>/dev/null)
   case "$b" in
     [0-9][0-9][0-9]-*)
-      for spec in "$top"/specs/"${b%%-*}"-*/; do
+      for spec in "$GOV_DIR"/specs/"${b%%-*}"-*/; do
         [ -d "$spec" ] || continue
         spec=${spec%/}
         grep -qx -- '- \*\*Status\*\*: open' "$spec/critique.md" 2>/dev/null &&
-          printf 'specs\tThe %s critique is open (critique.md Status: open); it clears when every finding is resolved and critique-verify --update-status passes, or the owner skips the round.\n' "${spec#"$top"/}"
-        waiting "$top" "$spec"/reviews/*/ "$spec"/issues/*/reviews/*/
+          printf 'specs\tThe %s critique is open (critique.md Status: open); it clears when every finding is resolved and critique-verify --update-status passes, or the owner skips the round.\n' "gov:${spec#"$GOV_DIR"/}"
+        waiting "$GOV_DIR" gov: "$spec"/reviews/*/ "$spec"/issues/*/reviews/*/
       done ;;
     issue/*)
       # The issue's folder (as session-handoff.sh finds its hand-off), then each folder enclosing it up to its spec.
-      d=$(find "$top/specs" "$top/docs/issues" -name critique-runs -prune -o -type d -path "*/issues/${b#issue/}" -print 2>/dev/null | head -n 1)
+      d=$(find "$GOV_DIR/specs" "$GOV_DIR/docs/issues" -name critique-runs -prune -o -type d -path "*/issues/${b#issue/}" -print 2>/dev/null | head -n 1)
       while [ -n "$d" ]; do
-        waiting "$top" "$d"/reviews/*/
-        case "$d" in "$top"/specs/[0-9][0-9][0-9]-*/*) d=$(dirname "$d") ;; *) d="" ;; esac
+        waiting "$GOV_DIR" gov: "$d"/reviews/*/
+        case "$d" in "$GOV_DIR"/specs/[0-9][0-9][0-9]-*/*) d=$(dirname "$d") ;; *) d="" ;; esac
       done ;;
   esac
 }
@@ -76,7 +85,6 @@ if [ "${1:-check}" = list ]; then
   exit 0
 fi
 
-here=$(cd "$(dirname "$0")" && pwd)
 . "$here/lib.sh"
 case "$KIND" in shell | write) ;; *) allow ;; esac
 
@@ -85,21 +93,30 @@ base=$(field '.cwd // ""')
 # Each target is an absolute path, or "?commit|<dir>" (a commit made from <dir>), or "?|<dir>" (a write whose files
 # the pattern cannot name).
 targets=()
-# Variables assigned earlier in the command (S=/tmp/x), so a later write through $S names its file.
+# Variables assigned earlier in the command (S=/tmp/x), so a later write or git -C through $S names its path.
 declare -A vars=()
+base_unresolved=0
 
-add() { # add <word>: a path written by the command, relative to the directory the command runs in
+expand_vars() { # expand_vars <word>: strips outer quotes, expands $NAME / ${NAME} from vars[] and ~/; sets EXPANDED.
   local t=$1
   t=${t#\"}; t=${t%\"}; t=${t#\'}; t=${t%\'}
-  [ -n "$t" ] || return 0
-  # Each $NAME or ${NAME} from vars; a name not assigned in this command, or a $ left over ($(...)), names a file the
-  # pattern cannot resolve. Read as a repo path, it would be refused on every write once approvals apply (ADR 0072).
   while [[ $t =~ \$\{?([A-Za-z_][A-Za-z0-9_]*)\}? ]]; do
-    [ -n "${vars[${BASH_REMATCH[1]}]+set}" ] || { unknown; return 0; }
+    [ -n "${vars[${BASH_REMATCH[1]}]+set}" ] || return 1
     t=${t/"${BASH_REMATCH[0]}"/"${vars[${BASH_REMATCH[1]}]}"}
   done
-  case "$t" in *'$'*) unknown; return 0 ;; esac
-  case "$t" in '~/'*) t=$HOME/${t#\~/} ;; /*) ;; *) t=$base/$t ;; esac
+  case "$t" in *'$'*) return 1 ;; esac
+  case "$t" in '~/'*) t=$HOME/${t#\~/} ;; esac
+  EXPANDED=$t
+}
+
+add() { # add <word>: a path written by the command, relative to the directory the command runs in
+  [ -n "$1" ] || return 0
+  # Each $NAME or ${NAME} from vars; a name not assigned in this command, or a $ left over ($(...)), names a file the
+  # pattern cannot resolve. Read as a repo path, it would be refused on every write once approvals apply (ADR 0072).
+  expand_vars "$1" || { unknown; return 0; }
+  local t=$EXPANDED
+  [ -n "$t" ] || return 0
+  case "$t" in /*) ;; *) t=$base/$t ;; esac
   targets+=("$(realpath -m -- "$t")")
 }
 unknown() { targets+=("?|$base"); }
@@ -112,7 +129,7 @@ quoted_words() { # quoted_words <one line>: its words as the shell reads them (q
 
 git_commit() { # git_commit <simple command>: when it is a git commit, the checkout it acts on and the files it writes
   local -a g paths=()
-  local out i k c x dir=$base sub="" all="" quoted=0 skip=0 rest=0 top f
+  local out i k c x dir=$base dir_bad=$base_unresolved sub="" all="" quoted=0 skip=0 rest=0 top f
   # Read the words as the shell would (quotes kept together), so message words are not taken for paths. xargs fails
   # on a quote it cannot close, as in a message written with a heredoc; the files named on the command line are then
   # unknown, and only the staged files are checked.
@@ -125,13 +142,23 @@ git_commit() { # git_commit <simple command>: when it is a git commit, the check
   for ((i = 0; i < ${#g[@]}; i++)); do [ "${g[i]##*/}" = git ] && break; done
   for ((i = i + 1; i < ${#g[@]}; i++)); do
     case "${g[i]}" in
-      -C) i=$((i + 1)); case "${g[i]:-}" in /*) dir=${g[i]} ;; *) dir=$dir/${g[i]:-} ;; esac ;;
+      -C)
+        i=$((i + 1))
+        if expand_vars "${g[i]:-}"; then
+          case "$EXPANDED" in /*) dir=$EXPANDED; dir_bad=0 ;; *) dir=$dir/$EXPANDED ;; esac
+        else
+          dir_bad=1
+        fi ;;
       -c) i=$((i + 1)) ;;
       -*) ;;
       *) sub=${g[i]}; break ;;
     esac
   done
   [ "$sub" = commit ] || return 0
+  if [ "$dir_bad" = 1 ]; then
+    targets+=("?commit-unresolved|$base")
+    return 0
+  fi
   for ((i = i + 1; i < ${#g[@]}; i++)); do
     x=${g[i]}
     if [ "$skip" = 1 ]; then skip=0; continue; fi
@@ -164,8 +191,13 @@ git_commit() { # git_commit <simple command>: when it is a git commit, the check
   targets+=("?commit|$dir")
   if [ "$quoted" = 1 ]; then
     for x in "${paths[@]}"; do
-      case "$x" in /*) ;; *) x=$dir/$x ;; esac
-      targets+=("$(realpath -m -- "$x")")
+      if expand_vars "$x"; then
+        x=$EXPANDED
+        case "$x" in /*) ;; *) x=$dir/$x ;; esac
+        targets+=("$(realpath -m -- "$x")")
+      else
+        targets+=("?|$dir")
+      fi
     done
   fi
   while IFS= read -r f; do
@@ -204,7 +236,13 @@ segment() { # segment <simple command> <has heredoc 0|1>
 
   case "$cmd" in
     cd)
-      [ ${#args[@]} -gt 0 ] && case "${args[0]}" in /*) base=${args[0]} ;; *) base=$base/${args[0]} ;; esac ;;
+      if [ ${#args[@]} -gt 0 ]; then
+        if expand_vars "${args[0]}"; then
+          case "$EXPANDED" in /*) base=$EXPANDED; base_unresolved=0 ;; *) base=$base/$EXPANDED ;; esac
+        else
+          base_unresolved=1
+        fi
+      fi ;;
     tee)
       for x in "${args[@]}"; do case "$x" in -*) ;; *) add "$x" ;; esac; done ;;
     mv | cp)
@@ -271,23 +309,52 @@ else
   done <<< "$CMD"
 fi
 
+# The capstone checkout that holds this hook. A target inside its governance root is checked as a write of this
+# checkout: asked for that target's checkout, git names the governance repository, which carries no approval hook,
+# and every write and commit there would pass.
+cap=$(cd "$here/../.." && pwd -P)
 declare -A open=()
 for t in "${targets[@]}"; do
   case "$t" in
+    '?commit-unresolved|'*) deny "Blocked: git commit targets a directory with an unresolved shell variable, so gate-open.sh cannot verify its gates or staged files (ADR 0066, ADR 0072). Pass a literal path (such as .governance) or assign the variable in the same command." ;;
     '?commit|'*) kind=commit; d=${t#*|}; label='a commit' ;;
     '?|'*) kind=unknown; d=${t#*|}; label='files this command does not name (python reading stdin, or sed -i without a file)' ;;
     *) kind=path; d=$(dirname "$t"); label=$t
        while [ ! -d "$d" ]; do d=$(dirname "$d"); done ;;
   esac
-  top=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null) || continue
-  [ "$kind" = path ] && label=${t#"$top"/}
+  gov_dir "$cap"
+  if [ "$kind" = path ]; then probe=$t; else probe=$(realpath -m -- "$d"); fi
+  if in_gov "$probe"; then
+    top=$cap
+    [ "$kind" = path ] && label=$(gov_label "$t")
+    [ "$kind" = commit ] && label='a commit in the governance root'
+  else
+    top=$(git -C "$d" rev-parse --show-toplevel 2>/dev/null) || continue
+    [ "$kind" = path ] && label=${t#"$top"/}
+    gov_dir "$top"
+  fi
+  # A missing governance root on an owner checkout (CAPSTONE_GOVERNANCE_DIR set, or .agents/approvals/*.json exists):
+  # its gates and plans cannot be read, so nothing is let through.
+  if gov_missing "$top"; then
+    deny "Blocked: $GOV_MISSING_MSG, so the gates and plans kept there cannot be read (spec 015, contracts/governance-logs-layout.md). This call would write $label. Fix the variable, or clone the governance repository at $GOV_DIR."
+  fi
+  # Governance paths belong only under $GOV_DIR, never inside capstone (spec 015, T024a), whatever the approval state.
+  if [ "$kind" = path ]; then
+    case "$label" in
+      gov:*) ;;
+      *) if is_gov_path "$label"; then
+           deny "Blocked: governance records belong under the governance root, not in capstone (spec 015, contracts/governance-logs-layout.md). This call would write $label; write $GOV_DIR/$label instead."
+         fi ;;
+    esac
+  fi
   [ -n "${open[$top]+set}" ] || open[$top]=$(gates "$top")
   if [ -n "${open[$top]}" ]; then
     while IFS=$'\t' read -r scope message; do
       ok=0
       case "$kind:$scope" in
-        path:turns) case "$label" in specs/*/reviews/* | docs/issues/*/reviews/*) ok=1 ;; esac ;;
-        path:specs) case "$label" in specs/*) ok=1 ;; esac ;;
+        path:turns)
+          gov_turn "$label" && ok=1 ;;
+        path:specs) case "$label" in specs/* | gov:specs/*) ok=1 ;; esac ;;
         commit:specs) ok=1 ;;
       esac
       [ "$ok" = 1 ] || deny "Blocked: a gate is open (ADR 0066, docs/ai-workflow/owner-communication.md). $message This call would write $label. Wait for the gate to clear; do not work around it."
@@ -298,8 +365,11 @@ for t in "${targets[@]}"; do
   [ -x "$top/.agents/hooks/approval.sh" ] || continue
   case "$kind:$label" in
     path:.agents/approvals/*) deny "Blocked: approval records are written only from the owner's approve <code> (ADR 0072). This call would write $label." ;;
-    path:specs/*/reviews/* | path:docs/issues/*/reviews/* | path:.agents/plans/*) continue ;;
+    path:.agents/plans/*) continue ;;
   esac
+  # Under the governance root only exchange turn files need no approval; critique.md, hand-offs and every other
+  # record there are listed in an approved plan's files block as gov:<path>.
+  [ "$kind" = path ] && gov_turn "$label" && continue
   case "$kind" in path) arg=$label ;; *) arg=--commit ;; esac
   why=$("$here"/approval.sh check "$top" "$arg") ||
     deny "Blocked: $why (ADR 0072). This call would write $label. Post the plan as a plan file ending in a files block, with its code (.agents/hooks/approval.sh code <plan file>); the owner approves by typing approve <code>."

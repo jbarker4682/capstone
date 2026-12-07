@@ -1,8 +1,9 @@
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { Parsed } from './ask-reviewer.ts';
 import type { Io } from './cli.ts';
 import { CONSULT_SEATS, seatsWith, type Seat, type SeatAnswer, type SeatChoice } from './consult-seats.ts';
+import { git, notRepository, recordFolder, uncommittedRecord, type RecordFolder } from './governance-root.ts';
 import { buildPrompt, MAX_HIGH_FINDINGS_PER_SEAT, OUTPUT_SCHEMA, type Prompt } from './prompt.ts';
 import { manifestOf, type Manifest } from './quote-check.ts';
 import { addRound, artifactHash, ARTIFACTS, DESIGN_DOCUMENTS, field, parseRecord, renderRecord, roundReviewers, setStatus, skipRecord, specArtifacts, type Hashes, type ParsedRecord, type Round } from './record.ts';
@@ -129,12 +130,6 @@ function locationProblem(manifest: Manifest, finding: GrokFinding): string | und
     return `cites ${finding.file}:${finding.line_start}-${finding.line_end}, but the file has ${lines.length} lines`;
   }
   return undefined;
-}
-
-async function git(io: Io, args: string[], cwd: string): Promise<string> {
-  const result = await io.run('git', args, { cwd, env: io.env });
-  if (result.code !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr.trim()}`);
-  return result.stdout.trim();
 }
 
 async function uncommitted(io: Io, dir: string): Promise<string[]> {
@@ -287,15 +282,37 @@ function seatFindings(io: Io, manifest: Manifest, one: Answered): { kept: Array<
   return { kept: kept.map((finding) => ({ ...finding, reviewer: one.seat.name })), rejected };
 }
 
+type Opened = { ok: true; place: RecordFolder } | { ok: false; problems: string[] };
+
+// Before critique-run or critique-skip reads or writes anything: where the record lives, which fails fast without a
+// governance root, then the artifacts, which must be committed in capstone.
+async function openRecord(io: Io, dir: string): Promise<Opened> {
+  const place = await recordFolder(io, dir);
+  if (!place.ok) return { ok: false, problems: [place.problem] };
+  const problems = await uncommitted(io, dir);
+  return problems.length > 0 ? { ok: false, problems } : { ok: true, place };
+}
+
+// critique-run adds a round to the record its repository holds, so the record must be committed there too.
+async function openRecordForRound(io: Io, dir: string): Promise<Opened> {
+  const opened = await openRecord(io, dir);
+  if (!opened.ok) return opened;
+  const problem = await uncommittedRecord(io, opened.place);
+  return problem === undefined ? opened : { ok: false, problems: [problem] };
+}
+
 export async function critiqueRun(dirArg: string, io: Io, choice: ReviewChoice = {}): Promise<number> {
   const dir = resolve(io.cwd, dirArg);
-  const problems = await uncommitted(io, dir);
-  if (problems.length > 0) {
-    problems.forEach((line) => io.err(line));
+  const opened = await openRecordForRound(io, dir);
+  if (!opened.ok) {
+    opened.problems.forEach((line) => io.err(line));
     return 1;
   }
+  // The artifacts, their hashes, the constitution and HEAD are capstone's; the record, its lock and the run folder
+  // are in the record folder.
+  const { capstoneRoot, dir: recordDir, root: recordRoot } = opened.place;
 
-  const recordFile = join(dir, 'critique.md');
+  const recordFile = join(recordDir, 'critique.md');
   const existing = existsSync(recordFile) ? parseRecord(readFileSync(recordFile, 'utf8')) : undefined;
   const latest = existing?.rounds[0];
   if (latest !== undefined && !closes(latest) && cycleRounds(existing) >= ROUND_CAP) {
@@ -318,11 +335,10 @@ export async function critiqueRun(dirArg: string, io: Io, choice: ReviewChoice =
     return 1;
   }
 
-  const root = await git(io, ['rev-parse', '--show-toplevel'], dir);
   const names = specArtifacts(dir);
   const files = [
     ...names.map((name) => ({ name, text: readFileSync(join(dir, name), 'utf8') })),
-    { name: 'constitution.md', text: readFileSync(join(root, '.specify/memory/constitution.md'), 'utf8') },
+    { name: 'constitution.md', text: readFileSync(join(capstoneRoot, '.specify/memory/constitution.md'), 'utf8') },
   ];
   const sent: Hashes = Object.fromEntries(files.filter((file) => names.includes(file.name)).map((file) => [file.name, artifactHash(file.name, file.text)]));
   const head = await git(io, ['rev-parse', 'HEAD'], dir);
@@ -332,7 +348,7 @@ export async function critiqueRun(dirArg: string, io: Io, choice: ReviewChoice =
   // The round starts now: its run folder's name. Every run's data is committed beside critique.md, so it outlives
   // dist/ (#134).
   const started = io.now();
-  const runFolder = join(dir, 'critique-runs', started.toISOString().replace(/[:.]/g, '-'));
+  const runFolder = join(recordDir, 'critique-runs', started.toISOString().replace(/[:.]/g, '-'));
   const runRecord = {
     command: 'critique-run',
     mode: 'critique',
@@ -344,9 +360,11 @@ export async function critiqueRun(dirArg: string, io: Io, choice: ReviewChoice =
     ...priorRunData(prior),
   };
 
-  return withRunFolder(io, { root, folder: runFolder, lock: join(dir, 'critique.md.lock'), name: 'critique', shown: dirArg, record: runRecord }, async (run) => {
+  // A spec's first run makes its folder under the governance root, for the lock that is taken next.
+  mkdirSync(recordDir, { recursive: true });
+  return withRunFolder(io, { root: recordRoot, folder: runFolder, lock: join(recordDir, 'critique.md.lock'), name: 'critique', shown: dirArg, record: runRecord }, async (run) => {
     // The seats run at once, each with its own retries; a round is recorded only when all three answered (D5).
-    const asked = await Promise.all(seats.map((seat) => askSeat(run.io, root, seat, prompt, runFolder)));
+    const asked = await Promise.all(seats.map((seat) => askSeat(run.io, recordRoot, seat, prompt, runFolder)));
     const answered: Answered[] = asked.flatMap((one) => (one.answer.ok ? [{ seat: one.seat, answer: one.answer }] : []));
     if (answered.length < seats.length) {
       const failed = asked.filter((one) => !one.answer.ok).map((one) => one.seat.name);
@@ -419,8 +437,8 @@ function resolved(resolution: string, reason: string): boolean {
   return resolution === 'changed' || resolution === 'kept';
 }
 
-function verifyRecord(dir: string, dirArg: string): { lines: string[]; pass: boolean; skipped: boolean } {
-  const recordFile = join(dir, 'critique.md');
+function verifyRecord(dir: string, recordDir: string, dirArg: string): { lines: string[]; pass: boolean; skipped: boolean } {
+  const recordFile = join(recordDir, 'critique.md');
   const number = specNumber(dir);
   if (!existsSync(recordFile)) {
     if (number !== undefined && number < 8) return { lines: [`no critique required for ${dirArg}`], pass: true, skipped: false };
@@ -487,12 +505,24 @@ function verifyRecord(dir: string, dirArg: string): { lines: string[]; pass: boo
   return { lines: [`critique complete for ${dirArg} (round ${latest?.number ?? '?'})`], pass: true, skipped: false };
 }
 
-export function critiqueVerify(dirArg: string, updateStatus: boolean, io: Io): number {
+export async function critiqueVerify(dirArg: string, updateStatus: boolean, io: Io): Promise<number> {
   const dir = resolve(io.cwd, dirArg);
-  const { lines, pass, skipped } = verifyRecord(dir, dirArg);
+  const place = await recordFolder(io, dir);
+  if (!place.ok) {
+    io.err(place.problem);
+    return 1;
+  }
+  // --update-status writes the status the review-critique skill commits next, so it needs a repository to commit to
+  // and no clean record; every other verify reads the record as a gate, so it must be what its repository holds.
+  const refused = updateStatus ? await notRepository(io, place.root) : await uncommittedRecord(io, place);
+  if (refused !== undefined) {
+    io.err(refused);
+    return 1;
+  }
+  const { lines, pass, skipped } = verifyRecord(dir, place.dir, dirArg);
   lines.forEach((line) => (pass ? io.out(line) : io.err(line)));
 
-  const recordFile = join(dir, 'critique.md');
+  const recordFile = join(place.dir, 'critique.md');
   if (updateStatus && !skipped && existsSync(recordFile)) {
     const record = parseRecord(readFileSync(recordFile, 'utf8'));
     if (field(record, 'Status') !== 'skipped') {
@@ -504,13 +534,14 @@ export function critiqueVerify(dirArg: string, updateStatus: boolean, io: Io): n
 
 export async function critiqueSkip(dirArg: string, reason: string, io: Io): Promise<number> {
   const dir = resolve(io.cwd, dirArg);
-  const problems = await uncommitted(io, dir);
-  if (problems.length > 0) {
-    problems.forEach((line) => io.err(line));
+  const opened = await openRecord(io, dir);
+  if (!opened.ok) {
+    opened.problems.forEach((line) => io.err(line));
     return 1;
   }
-  const recordFile = join(dir, 'critique.md');
+  const recordFile = join(opened.place.dir, 'critique.md');
   const existing = existsSync(recordFile) ? parseRecord(readFileSync(recordFile, 'utf8')) : undefined;
+  mkdirSync(opened.place.dir, { recursive: true });
   writeFileSync(recordFile, renderRecord(skipRecord(existing, specTitle(dir), { reason, date: today(io), hashes: workingHashes(dir) })));
   io.out(`critique skipped for ${dirArg}: ${reason}`);
   return 0;

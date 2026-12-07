@@ -1,9 +1,4 @@
 {
-  "src/cli.ts": {
-    "@typescript-eslint/require-await": {
-      "count": 1
-    }
-  },
   "src/consult-schema.ts": {
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1

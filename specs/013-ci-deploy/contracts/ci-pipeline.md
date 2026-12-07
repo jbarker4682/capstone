@@ -4,12 +4,12 @@
 
 ## Terms
 
-- **Action SHA pinning**: Referencing every third-party GitHub Action by its full 40-character commit SHA (with a trailing `# vX.Y.Z` comment) so upstream tag mutations cannot inject code into CI or deploy runs; see [SHA pinning](../../docs/glossary.md#sha-pinning).
+- **Action SHA pinning**: Referencing every third-party GitHub Action by its full 40-character commit SHA (with a trailing `# vX.Y.Z` comment) so upstream tag mutations cannot inject code into CI or deploy runs; see the [glossary](../../../docs/glossary.md).
 - **Environment-scoped secrets**: Storing deployment credentials and the read-write Nx Cloud token inside the `demo` GitHub Environment (restricted to the `main` branch) so pull request workflows cannot access them.
-- **OIDC**: OpenID Connect; see [OIDC](../../docs/glossary.md#oidc-openid-connect).
-- **SBOM**: Software Bill of Materials; see [SBOM](../../docs/glossary.md#sbom-software-bill-of-materials).
-- **CWV**: Core Web Vitals; see [CWV](../../docs/glossary.md#cwv-core-web-vitals).
-- **Commit status, required status check, ruleset, gitleaks allowlist, `workflow_dispatch`**: see [docs/glossary.md](../../docs/glossary.md) (CI and GitHub).
+- **OIDC**: OpenID Connect; see [OIDC](../../../docs/glossary.md#aws-secrets-and-access).
+- **SBOM**: Software Bill of Materials; see [SBOM](../../../docs/glossary.md#workspace-and-workflow).
+- **CWV**: Core Web Vitals; see [CWV](../../../docs/glossary.md#observability).
+- **Commit status, required status check, ruleset, gitleaks allowlist, `workflow_dispatch`**: see [docs/glossary.md](../../../docs/glossary.md) (CI and GitHub).
 - **CI base**: The commit `nx affected` compares HEAD with (`NX_BASE`); everything changed since it is tested.
 - **Task-level retry**: Running the same `nx affected` command once more after a failure; tasks that passed come back from the local Nx cache, so only failed tasks run again. A task that fails and then passes on the same commit is a **flaky task**.
 - **Annotation**: A `::warning` or `::error` line in a step's output, shown on the run's page.
@@ -17,7 +17,7 @@
 - **Auto-merge**: A pull request marked to merge itself once every requirement passes (`gh pr merge --auto`).
 - **Strict required checks**: The ruleset setting that also requires the branch to be up to date with `main`.
 - **Pre-release snapshot**: Copies of the live `/registry.json` and `/capstone/index.html` that `release-s3` saves before it writes, so a rollback restores both.
-- **Artifact attestation, deploy workflow, GitHub Environment, pointer rollback, smoke test, stack outputs**: see [docs/glossary.md](../../docs/glossary.md).
+- **Artifact attestation, deploy workflow, GitHub Environment, pointer rollback, smoke test, stack outputs**: see [docs/glossary.md](../../../docs/glossary.md).
 - **Normal path / rollback path**: In `deploy.yml`'s `deploy` job, the steps for a push to `main` (`ROLLBACK_REGISTRY` empty) and the steps for a `rollback_registry` dispatch (`ROLLBACK_REGISTRY` set).
 
 ---

@@ -1,12 +1,18 @@
 # runtime-agnostic-shared-secret-contracts
 
 The one interface every secret is read through: `SecretSource.get(name)` returns a secret's value by its name, and
-refuses with `SecretError`, which names the secret and never its value. `SecretSourceAdapter` is one option of a
-secret-source registry. Consumers (provider adapters, services, domains) depend only on this library and never know
-which store holds a secret ([ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)). A contracts
-library (`scope:shared`, `type:contracts`, `runtime:agnostic`).
+refuses with `SecretError`, which names the secret and never its value. Consumers (provider adapters, services, domains)
+depend only on this library and never know which store holds a secret
+([ADR 0089](../../../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md)).
+
+- **Registry option:** `SecretSourceAdapter` is one option of a secret-source registry.
+- **Project type:** A contracts library (`scope:shared`, `type:contracts`, `runtime:agnostic`).
+
+---
 
 ## How it fits together
+
+[View in Mermaid Chart](https://mermaid.ai/d/ca209ea9-aca5-4626-b5f8-d28c7ab6e8c4)
 
 ```mermaid
 flowchart LR
@@ -14,6 +20,8 @@ flowchart LR
   sources["platform-shared-secrets<br/>env, aws-secrets-manager, memory"] -->|"implements"| contract
   contract -->|"refuses with"| error["SecretError<br/>(the name, never the value)"]
 ```
+
+---
 
 ## Exports
 
@@ -23,9 +31,13 @@ flowchart LR
 | `SecretSourceAdapter` | `src/secret-source.ts` | `create(env)`: one registry option checks its own settings and makes its source, or returns every error |
 | `SecretError` | `src/secret-error.ts` | A missing or unreadable secret; `secretName` names it, the message never holds a value |
 
+---
+
 ## Settings
 
 None.
+
+---
 
 ## How to run and test
 
@@ -35,22 +47,29 @@ pnpm nx run runtime-agnostic-shared-secret-contracts:typecheck
 pnpm nx run runtime-agnostic-shared-secret-contracts:unit     # src/tests/secret-error.unit.ts
 ```
 
+---
+
 ## Competencies
 
-Rows in [docs/competencies.md](../../../../docs/competencies.md). Diagram: "How it fits together" above; decision:
-[ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md).
+What this project does for items of the [competency register](../../../../docs/competencies.md), which alone holds each
+item's status and target. Diagram: "How it fits together" above.
 
-- Implemented:
-  - The secret-source interface (#272 commit 2): 12-1. Diagram: "How it fits together" above. Row: "Secrets read
-    through one injected secret source" in [8. Security](../../../../docs/competencies.md#8-security).
-- Planned:
-  - Every service, provider adapter and tool reads its secrets through it: 12-1, #272 commits 3 to 6. Diagram: "How it
-    fits together" above. Row: "Secrets read through one injected secret source" in
-    [8. Security](../../../../docs/competencies.md#8-security).
+- **Decisions:** [ADR 0089](../../../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md)
+
+### Implemented
+
+- **[Secrets read through one injected secret source](../../../../docs/competencies.md#secrets-read-through-one-injected-secret-source):**
+  - the secret-source interface (#272). Diagram: "How it fits together" above.
+  - every service and provider adapter reads its secrets through it (#272); tools read their keys from Bitwarden
+    themselves, through `tools-secrets`. Diagram: "How it fits together" above.
+
+### Planned
+
+Nothing open for this project.
+
+---
 
 ## Terms
 
-- **Secret source, secret-name setting, option registry:** see [docs/glossary.md](../../../../docs/glossary.md)
-  (Workspace and workflow).
-- **Contracts library:** a project that holds only shared types and plain error classes.
-- **ADR (architecture decision record):** see [docs/glossary.md](../../../../docs/glossary.md).
+Shared repository terms are defined in the [glossary](../../../../docs/glossary.md) and
+[secrets architecture](../../../../docs/architecture/secrets.md#terms).

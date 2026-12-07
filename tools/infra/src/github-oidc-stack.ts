@@ -1,7 +1,7 @@
 import { Stack, type StackProps } from 'aws-cdk-lib';
 import { OpenIdConnectProvider, OpenIdConnectPrincipal, PolicyStatement, Role } from 'aws-cdk-lib/aws-iam';
 import type { Construct } from 'constructs';
-import { ACCOUNT, CDN_BUCKET_NAME, DEMO_STACK_NAME, MIGRATE_FUNCTION_NAME, REGION } from './names.ts';
+import { cdnBucketName, DEMO_STACK_NAME, type DemoCoordinates, MIGRATE_FUNCTION_NAME, REGION } from './names.ts';
 
 /** The role GitHub Actions assumes in the `demo` environment (spec 013 contract AWS 1.1). */
 export const DEPLOY_ROLE_NAME = 'capstone-demo-github-deploy';
@@ -28,32 +28,34 @@ export interface StackPolicy {
 }
 
 /**
- * The OIDC stack's settings: the subject comes from the app, not from inside the stack (CDK guide, "Configure with
- * properties and methods, not environment variables").
+ * The OIDC stack's settings: the subject and the account come from the app, not from inside the stack (CDK guide,
+ * "Configure with properties and methods, not environment variables").
  */
-export interface CapstoneGithubOidcStackProps extends StackProps {
+export interface CapstoneGithubOidcStackProps extends StackProps, Pick<DemoCoordinates, 'account'> {
   /** The only OIDC subject (`sub`) the deploy role trusts. */
   readonly deploySubject: string;
 }
 
 // The bootstrap roles `cdk deploy` assumes (default qualifier hnb659fds)
-const CDK_ROLES = ['deploy', 'file-publishing', 'image-publishing', 'lookup'].map(
-  (role) => `arn:aws:iam::${ACCOUNT}:role/cdk-hnb659fds-${role}-role-${ACCOUNT}-${REGION}`,
-);
+function cdkRoles(account: string): string[] {
+  return ['deploy', 'file-publishing', 'image-publishing', 'lookup'].map(
+    (role) => `arn:aws:iam::${account}:role/cdk-hnb659fds-${role}-role-${account}-${REGION}`,
+  );
+}
 
-function deployPermissions(): PolicyStatement[] {
-  const bucket = `arn:aws:s3:::${CDN_BUCKET_NAME}`;
+function deployPermissions(account: string): PolicyStatement[] {
+  const bucket = `arn:aws:s3:::${cdnBucketName(account)}`;
   return [
-    new PolicyStatement({ actions: ['sts:AssumeRole'], resources: CDK_ROLES }),
+    new PolicyStatement({ actions: ['sts:AssumeRole'], resources: cdkRoles(account) }),
     new PolicyStatement({
       actions: ['cloudformation:DescribeStacks'],
-      resources: [DEMO_STACK_NAME, 'CDKToolkit'].map((stack) => `arn:aws:cloudformation:${REGION}:${ACCOUNT}:stack/${stack}/*`),
+      resources: [DEMO_STACK_NAME, 'CDKToolkit'].map((stack) => `arn:aws:cloudformation:${REGION}:${account}:stack/${stack}/*`),
     }),
     // verify-guardrails reads the budget, the anomaly monitor and its alert subscription (critique R3-C12, R4-C8)
     new PolicyStatement({ actions: ['budgets:ViewBudget', 'ce:GetAnomalyMonitors', 'ce:GetAnomalySubscriptions'], resources: ['*'] }),
     new PolicyStatement({
       actions: ['lambda:InvokeFunction'],
-      resources: [`arn:aws:lambda:${REGION}:${ACCOUNT}:function:${MIGRATE_FUNCTION_NAME}`],
+      resources: [`arn:aws:lambda:${REGION}:${account}:function:${MIGRATE_FUNCTION_NAME}`],
     }),
     // DeleteObject: release-s3 --restore removes a file the pre-release snapshot recorded as absent (critique R3-C22)
     new PolicyStatement({
@@ -62,7 +64,7 @@ function deployPermissions(): PolicyStatement[] {
     }),
     new PolicyStatement({
       actions: ['cloudfront:CreateInvalidation', 'cloudfront:GetInvalidation'],
-      resources: [`arn:aws:cloudfront::${ACCOUNT}:distribution/*`],
+      resources: [`arn:aws:cloudfront::${account}:distribution/*`],
     }),
   ];
 }
@@ -85,6 +87,6 @@ export class CapstoneGithubOidcStack extends Stack {
         StringEquals: { [`${GITHUB_ISSUER}:aud`]: 'sts.amazonaws.com', [`${GITHUB_ISSUER}:sub`]: props.deploySubject },
       }),
     });
-    for (const statement of deployPermissions()) role.addToPolicy(statement);
+    for (const statement of deployPermissions(props.account)) role.addToPolicy(statement);
   }
 }

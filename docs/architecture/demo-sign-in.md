@@ -1,38 +1,21 @@
 # Demo sign-in
 
 A plain-words primer on how the demo signs people in with Amazon Cognito, how a sign-in reaches the data, which
-steps happen once and which on every deploy, and where to see each part in the AWS console. Decisions:
-[ADR 0091](../adr/0091-demo-domain-and-cognito-sign-in.md) (domain and Cognito sign-in),
-[ADR 0090](../adr/0090-roles-declared-in-the-schema-dsl.md) (roles declared in the schema DSL),
-[ADR 0089](../adr/0089-secrets-off-the-file-system.md) (secrets off the file system). The exact stack settings and the
-owner's live check are in tools-infra's [Demo sign-in](../../tools/infra/README.md#demo-sign-in) and
+steps happen once and which on every deploy, and where to see each part in the AWS console. It is for a reader new to
+Cognito or to this stack.
+
+Decisions:
+
+- [ADR 0091](../adrs/records/security-and-auth/0091-demo-domain-and-cognito-sign-in.md) (domain and Cognito sign-in)
+- [ADR 0090](../adrs/records/data-governance-and-audit/0090-roles-declared-in-the-schema-dsl.md) (roles declared in
+  the schema DSL)
+- [ADR 0089](../adrs/records/security-and-auth/0089-secrets-off-the-file-system.md) (secrets off the file system)
+
+The exact stack settings and the owner's live check are in tools-infra's
+[Demo sign-in](../../tools/infra/README.md#demo-sign-in) and
 [Owner check before Phase 3 (T008a)](../../tools/infra/README.md#owner-check-before-phase-3-t008a).
 
-## Terms
-
-- **Authentication, authorization; authorization code flow; public client; scope (OAuth); session cookie,
-  `HttpOnly`; redirect URI; PKCE; host sign-in option; Sign-in prompt; sign-in return; redirect loop guard; `HostAuth`; registry (`registry.json`):** see
-  [docs/glossary.md](../glossary.md).
-- **Cognito, user pool, app client, client id, prefix domain, managed login; Managed Login v2; branding style;
-  choice-based sign-in; feature plan; pre-token-generation trigger; self-service scope; account recovery;
-  user-existence errors; ID, access and refresh tokens; claim:** see [docs/glossary.md](../glossary.md).
-- **JWT, JWKS; signed internal context; HMAC; role (`iam.roles`); role key; role access; schema DSL; group role,
-  login; tenant login; RLS (row-level security); persona; go-live; install, recreate; seed and reset; migration
-  job; daily model-call cap:** see [docs/glossary.md](../glossary.md).
-- **Route 53, hosted zone; registrar, name servers; ACM, DNS validation; alias record; AAAA record; alternate domain
-  name; SNI; CloudFront; Lambda; RDS; AWS Secrets Manager; CloudFormation, stack outputs; CDK; CloudWatch, alarm;
-  OIDC; deploy workflow (`deploy.yml`); smoke test:** see [docs/glossary.md](../glossary.md).
-- **Primer:** an explainer for someone new to the subject.
-- **AWS console (AWS Management Console):** AWS's web pages for looking at and changing an account's resources.
-- **Phase 3, Phase 4:** spec 014's implementation steps: Phase 3 builds the chat server's sign-in session,
-  Phase 4 the host page's sign-in.
-- **T008a:** spec 014's task for the owner's live check of the sign-in setup, run from the owner's own terminal.
-- **Probe function:** `capstone-demo-cognito-probe`, a small Lambda in the chat function's subnets that reports
-  whether those subnets can reach Cognito's token endpoint, its JWKS and Secrets Manager.
-- **Hash:** a one-way fingerprint of a value; it can be checked against the value but not turned back into it.
-- **Lockout:** Cognito refusing a user's sign-in for a while after repeated wrong passwords.
-- **Drift:** a difference between a live resource and the template CloudFormation last deployed for it.
-- **Mermaid Chart:** the hosted editor where a copy of each diagram is kept.
+---
 
 ## 1. Authentication versus authorization
 
@@ -42,10 +25,12 @@ Two questions, answered by two different systems:
   page, and Cognito hands back signed tokens that say who signed in.
 - **Authorization: what may you do?** Our own code and database answer it. The signed-in username is looked up in our
   `iam` tables, which give the person's role (`member`, `auditor`). Each domain declares what each role may do in its
-  schema DSL ([ADR 0090](../adr/0090-roles-declared-in-the-schema-dsl.md)), and PostgreSQL enforces it with grants on
-  group roles and row-level security ([ADR 0038](../adr/0038-roles-and-row-level-security.md)).
+  schema DSL ([ADR 0090](../adrs/records/data-governance-and-audit/0090-roles-declared-in-the-schema-dsl.md)), and PostgreSQL enforces it with grants on
+  group roles and row-level security ([ADR 0038](../adrs/records/data-governance-and-audit/0038-roles-and-row-level-security.md)).
 
 Cognito never knows about expenses or roles. It only proves who someone is.
+
+---
 
 ## 2. The user pool
 
@@ -60,7 +45,7 @@ their tokens. It holds three demo users, the personas:
 
 Each Cognito username is the same text as the person's `login` in `iam.user_profiles`, which is how a sign-in is
 matched to our data (section 9). AWS stores the passwords hashed; no password is ever in our code, a setting, a
-template or a file ([ADR 0089](../adr/0089-secrets-off-the-file-system.md)). The owner creates the personas with
+template or a file ([ADR 0089](../adrs/records/security-and-auth/0089-secrets-off-the-file-system.md)). The owner creates the personas with
 `provision-demo-users`, which prints each password once for the owner's password manager.
 
 The pool is locked down, so a visitor can do nothing but sign in:
@@ -73,6 +58,8 @@ The pool is locked down, so a visitor can do nothing but sign in:
 | User-existence errors | hidden (on the app client) | learning which usernames exist from the error message |
 
 The pool's feature plan is Essentials, which the pre-token trigger (section 7) needs.
+
+---
 
 ## 3. The app client
 
@@ -89,6 +76,8 @@ people in.
 - **Public client:** no client secret, since a browser could not keep one. PKCE (section 5) protects the sign-in
   instead.
 
+---
+
 ## 4. Managed Login
 
 Managed Login is the sign-in page AWS hosts for the pool, here version 2 on Cognito's prefix domain
@@ -99,16 +88,18 @@ Our code never sees or handles a password. AWS checks it against the stored hash
 row it locks the user out for a moment, doubling the wait with each further failure up to about 15 minutes
 ([AWS: lockout behavior](https://docs.aws.amazon.com/cognito/latest/developerguide/authentication-flow-things-to-know.html)).
 
+---
+
 ## 5. The authorization code flow with PKCE
 
-How a visitor gets signed in. The server-side exchange is the spec's Option 2b; Phase 3 builds the chat server's
+How a visitor gets signed in. The server-side exchange is the spec's Option 2b; Phase 3 built the chat server's
 part ([spec 014's sign-in contract](../../specs/014-demo-login/contracts/auth-and-api.md)).
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/e2e18107-db9e-4528-aeab-20b68ea8975f/diagrams/d95bb160-e7b9-4c23-a142-af7c15668f55/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/d95bb160-e7b9-4c23-a142-af7c15668f55)
 
 ```mermaid
 ---
-title: "[Cloud - Identity] Sign-in with the code flow and PKCE · spec-014"
+title: "[Security - Identity] Sign-in with the code flow and PKCE · spec-014"
 ---
 sequenceDiagram
   autonumber
@@ -118,7 +109,7 @@ sequenceDiagram
   participant T as Pre-token trigger
   participant C as Chat server<br/>/api/chat/session (Phase 3)
   participant J as Pool JWKS<br/>cognito-idp public keys
-  V->>H: Open <demo-domain>/capstone
+  V->>H: Open #lt;demo-domain#gt;/capstone
   H->>C: GET /api/chat/me
   C-->>H: 401, no session: nothing is shown
   Note over H: random code verifier and state,<br/>kept in sessionStorage.<br/>code challenge = SHA-256 of the verifier
@@ -126,7 +117,7 @@ sequenceDiagram
   ML-->>V: Sign-in page, password only
   V->>ML: Username and password
   Note over ML: AWS checks the hashed password<br/>and counts failed attempts
-  ML-->>H: Redirect to <demo-domain>/capstone<br/>?code=one-time code and state
+  ML-->>H: Redirect to #lt;demo-domain#gt;/capstone<br/>?code=one-time code and state
   H->>C: POST /api/chat/session<br/>code, code verifier, redirect URI
   C->>ML: POST /oauth2/token<br/>code and code verifier
   ML->>T: Before any token is issued
@@ -163,6 +154,8 @@ The owner's T008a step 9 plays the chat server's part by hand: `openssl` makes t
 signs in on Managed Login in the browser, and `curl` trades the code for tokens
 ([T008a](../../tools/infra/README.md#owner-check-before-phase-3-t008a)).
 
+---
+
 ## 6. Tokens
 
 Cognito returns three tokens:
@@ -172,10 +165,13 @@ Cognito returns three tokens:
 - **Refresh token:** gets new ID and access tokens later without signing in again.
 
 The ID and access tokens are each a **JWT**: base64 JSON (readable text, encoded) plus a signature. Anyone can read a
-JWT; nobody can forge one, because only Cognito holds the private key that makes the signature. Our server checks the
-signature against Cognito's public keys, which Cognito publishes at the pool's **JWKS** URL
+JWT; nobody can forge one, because only Cognito holds the private key that makes the signature.
+
+Our server checks the signature against Cognito's public keys, which Cognito publishes at the pool's **JWKS** URL
 (`https://cognito-idp.us-east-1.amazonaws.com/<pool id>/.well-known/jwks.json`). That is why the probe function
 checks that the chat function's subnets can reach the JWKS: if they cannot, no token can be checked.
+
+---
 
 ## 7. Scopes and the pre-token trigger
 
@@ -186,34 +182,37 @@ visitor out.
 
 So a **pre-token-generation trigger** removes that scope. It is a small Lambda function,
 `capstone-demo-cognito-pre-token`, that Cognito calls just before it issues every token (event version `V2_0`, which
-needs the Essentials feature plan). It removes the scope from every access token. If the trigger fails, Cognito
-issues no token at all. With the scope gone, `ChangePassword` fails with `NotAuthorizedException`; the owner's T008a
-step 10 proves it.
+needs the Essentials feature plan).
+
+It removes the scope from every access token. If the trigger fails, Cognito issues no token at all. With the scope
+gone, `ChangePassword` fails with `NotAuthorizedException`; the owner's T008a step 10 proves it.
 
 Why not simply turn password sign-in off on the app client instead? Managed Login shows only the sign-in methods the
 app client allows, so without a password flow the sign-in page would have no form and the personas could not sign in
-([ADR 0091](../adr/0091-demo-domain-and-cognito-sign-in.md), Alternatives).
+([ADR 0091](../adrs/records/security-and-auth/0091-demo-domain-and-cognito-sign-in.md), Alternatives).
+
+---
 
 ## 8. The domain pieces
 
 The demo has its own address, `https://<demo-domain>`.
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/e2e18107-db9e-4528-aeab-20b68ea8975f/diagrams/dabe5e13-081a-4188-b65c-e43b29c1639e/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/dabe5e13-081a-4188-b65c-e43b29c1639e)
 
 ```mermaid
 ---
-title: "[Cloud - Identity] Demo domain and certificate pieces · spec-014"
+title: "[Security - Identity] Demo domain and certificate pieces · spec-014"
 ---
 flowchart TB
-  reg["Porkbun, the registrar<br/>owns <demo-root-domain>, renews yearly"]
-  subgraph zone["Route 53 hosted zone <demo-root-domain> (made by hand, outlives the stack)"]
+  reg["Porkbun, the registrar<br/>owns #lt;demo-root-domain#gt;, renews yearly"]
+  subgraph zone["Route 53 hosted zone #lt;demo-root-domain#gt; (made by hand, outlives the stack)"]
     ns["NS records:<br/>four AWS name servers"]
     val["ACM validation CNAME record"]
-    alias["<demo-domain><br/>A and AAAA alias records"]
+    alias["#lt;demo-domain#gt;<br/>A and AAAA alias records"]
   end
-  acm["ACM certificate <demo-domain><br/>us-east-1, DNS validated"]
-  cf["CloudFront distribution<br/>alternate domain name <demo-domain>,<br/>served with SNI"]
-  client["Cognito app client<br/>callback and logout URL<br/>https://<demo-domain>/capstone"]
+  acm["ACM certificate #lt;demo-domain#gt;<br/>us-east-1, DNS validated"]
+  cf["CloudFront distribution<br/>alternate domain name #lt;demo-domain#gt;,<br/>served with SNI"]
+  client["Cognito app client<br/>callback and logout URL<br/>https://#lt;demo-domain#gt;/capstone"]
   chat["chat function<br/>COGNITO_REDIRECT_URI, COGNITO_CLIENT_ID"]
   reg -->|"points the domain at"| ns
   val -->|"proves we own the name"| acm
@@ -224,27 +223,31 @@ flowchart TB
   client -.->|"names our fixed URL, not<br/>CloudFront's generated name:<br/>no cycle"| alias
 ```
 
-- **Route 53 hosted zone `<demo-root-domain>`:** the domain's DNS records in AWS. The owner made it by hand, outside the
-  stack, so it outlives the stack. Porkbun, where the domain is registered, points the domain at the zone's four AWS
-  name servers.
+- **Route 53 hosted zone `<demo-root-domain>`:** the domain's DNS records in AWS. The owner made it by hand, outside
+  the stack, so it outlives the stack. Porkbun, where the domain is registered, points the domain at the zone's four
+  AWS name servers.
 - **ACM certificate for `<demo-domain>`:** the certificate HTTPS needs. ACM proves we own the name by a DNS
   record it asks for, which the stack adds to the zone. It is in us-east-1 because CloudFront uses certificates only
   from there.
 - **CloudFront alternate domain name:** the distribution answers on `<demo-domain>` with that certificate,
   and A and AAAA alias records in the zone point the name at the distribution.
 - **Why it matters for sign-in:** before the domain, the return address would have been CloudFront's generated name
-  (`*.cloudfront.net`). The app client would need that name, CloudFront sends `/api/chat/*` to the chat function, and
-  the chat function needs the app client's id: three resources each waiting for another, a cycle CloudFormation
-  cannot deploy. A fixed address known before the deploy breaks the cycle: the app client names
-  `https://<demo-domain>/capstone`, and nothing in sign-in reads CloudFront's name.
+  (`*.cloudfront.net`).
+  - **The cycle:** the app client would need that name, CloudFront sends `/api/chat/*` to the chat function, and the
+    chat function needs the app client's id: three resources each waiting for another, a cycle CloudFormation cannot
+    deploy.
+  - **The way out:** a fixed address known before the deploy breaks the cycle: the app client names
+    `https://<demo-domain>/capstone`, and nothing in sign-in reads CloudFront's name.
+
+---
 
 ## 9. How a sign-in reaches the data
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/e2e18107-db9e-4528-aeab-20b68ea8975f/diagrams/ef45b32e-c6e4-4c94-975c-ba49259f5308/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/ef45b32e-c6e4-4c94-975c-ba49259f5308)
 
 ```mermaid
 ---
-title: "[Cloud - Identity] From sign-in to the data · spec-014"
+title: "[Security - Identity] From sign-in to the data · spec-014"
 ---
 flowchart LR
   subgraph authn["Authentication: who are you (Cognito)"]
@@ -272,39 +275,37 @@ flowchart LR
 2. It looks the username up as `iam.user_profiles.login`, and refuses anyone who is not an active person.
 3. The profile gives the user id and the role (`iam.roles`).
 4. The chat server signs `{ user id, role }` into the internal context header with HMAC
-   ([ADR 0077](../adr/0077-signed-internal-context-between-services.md)). Neither the model nor the browser can set
+   ([ADR 0077](../adrs/records/security-and-auth/0077-signed-internal-context-between-services.md)). Neither the model nor the browser can set
    them.
 5. On each data tool call, data-mcp checks the signature, then looks the role up in fin's role access, declared in the
-   schema DSL ([ADR 0090](../adr/0090-roles-declared-in-the-schema-dsl.md)); an unknown role is refused.
+   schema DSL ([ADR 0090](../adrs/records/data-governance-and-audit/0090-roles-declared-in-the-schema-dsl.md)); an unknown role is refused.
 6. It queries as the PostgreSQL login for that role's read group, and PostgreSQL's grants and row-level security
    decide which rows that login sees.
 
+---
+
 ## 10. Where we are
 
-- **Live after the owner's first deploy, proven by T008a:** the user pool and its lockdown, the pre-token trigger,
-  the app client, Managed Login, the domain and certificate, and the three personas.
-- **Phase 3:** the chat server's side: the code exchange (`POST /api/chat/session`), the `HttpOnly` session cookie,
-  and checking the cookie's token on every request.
-- **Phase 4 (built on the spec branch, #310):** the host page's side: the session check (`GET /api/chat/me`) before
-  anything shows, with no session the browser sent straight to Managed Login (the Sign-in prompt only after a sign-in that did not
-  finish), PKCE, the code sent to `POST /api/chat/session`, the header's
-  name and Sign out, and `release-s3` putting the stack's `HostAuth` into `registry.json`. The first live sign-in
-  follows the spec's merge and deploy; then the Claude API key goes into Secrets Manager, and visitors can chat.
+The status of the demo sign-in is in the competency register, under [8. Security](../competencies.md#8-security); the
+two deferred parts (the Auditor read-only database pool and the sign-in browser end-to-end suite) are tracked in
+[Demo sign-in work in Backlog](../limitations-and-roadmap.md#demo-sign-in-work-in-backlog).
+
+---
 
 ## One-time setup versus every deploy
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/e2e18107-db9e-4528-aeab-20b68ea8975f/diagrams/4dd61f9c-c92b-483b-8f1c-e4508134441b/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/4dd61f9c-c92b-483b-8f1c-e4508134441b)
 
 ```mermaid
 ---
-title: "[Cloud - Identity] One-time setup versus every deploy · spec-014"
+title: "[CI/CD - Identity] One-time setup versus every deploy · spec-014"
 ---
 flowchart TB
   subgraph once["One time, by the owner"]
-    o1["Register <demo-root-domain> at Porkbun<br/>(auto-renews yearly)"]
+    o1["Register #lt;demo-root-domain#gt; at Porkbun<br/>(auto-renews yearly)"]
     o2["Route 53 hosted zone,<br/>its name servers set at Porkbun"]
-    o3["First deploy from the branch<br/>tools-infra:deploy (T008a step 4)"]
-    o4["recreate: cut-over to Secrets Manager logins<br/>(refused from go-live, 2026-12-01)"]
+    o3["First deploy, by hand from the spec 014 branch<br/>tools-infra:deploy (T008a step 4)"]
+    o4["recreate: cut-over to Secrets Manager logins<br/>(refused once the tenant is marked live)"]
     o5["provision-demo-users<br/>(again only with --rotate)"]
     o6["T008a checks: sign-in, scope,<br/>refused password change"]
     o7["Claude API key into Secrets Manager<br/>(Phase 4, no deploy replaces it)"]
@@ -313,9 +314,12 @@ flowchart TB
     d1["verified head, or<br/>checks, e2e and sonar pass"]
     d2["deploy job: OIDC sign-in, guardrails"]
     d3["tools-infra:deploy<br/>CapstoneDemoStack"]
-    d4["invoke-migrate install, then seed<br/>(new migrations applied here)"]
+    d4["invoke-migrate migrate, then seed<br/>on the routine migration function<br/>(new migrations applied here)"]
     d5["publish-s3, then release-s3"]
     d6["smoke test,<br/>restore the snapshot on failure"]
+  end
+  subgraph nightly["Every night, on a schedule"]
+    n1["DemoResetSchedule, 04:00 New York:<br/>reset for tenant demo<br/>on the routine migration function"]
   end
   subgraph demand["On demand, by the owner"]
     r1["invoke-migrate --command reset --tenant demo"]
@@ -324,7 +328,7 @@ flowchart TB
     s1["ACM renews the certificate<br/>while its validation record stays"]
   end
   o1 --> o2 --> o3 --> o4 --> o5 --> o6 --> o7
-  o3 -.->|"after the merge to main"| d1
+  o3 -.->|"since spec 014 merged"| d1
   d1 --> d2 --> d3 --> d4 --> d5 --> d6
 ```
 
@@ -337,10 +341,13 @@ flowchart TB
   certificate that is in use as long as its validation record stays in public DNS
   ([AWS: renewal for domains validated by DNS](https://docs.aws.amazon.com/acm/latest/userguide/dns-renewal-validation.html)).
   So never delete that CNAME record from the zone.
-- **This first deploy, by hand from the branch.** Only because `deploy.yml` deploys from `main` alone; after spec
-  014 merges, the workflow deploys every change.
+- **The first deploy, by hand from the spec 014 branch.** `deploy.yml` deploys from `main` alone, so the owner ran
+  `tools-infra:deploy` from the branch once (T008a step 4). Spec 014 is merged, and the workflow now deploys every
+  change.
 - **`recreate`.** A one-time cut-over that drops the demo tenant's database and logins and installs them again with
-  the passwords from Secrets Manager. The migration job refuses it from go-live, 2026-12-01.
+  the passwords from Secrets Manager. It runs only on the break-glass migration function, as the owner's
+  `invoke-migrate --admin` call, and the migration job refuses it once the tenant is marked live with `go-live`
+  ([ADR 0095](../adrs/records/data-governance-and-audit/0095-per-tenant-go-live-flag.md)).
 - **`provision-demo-users`.** Creates the personas once; a later run keeps them, and sets new passwords only with
   `--rotate`.
 - **The Claude API key.** Pasted once into the secret `capstone/demo/anthropic-api-key` in Phase 4. The stack creates
@@ -357,21 +364,30 @@ The deploy workflow runs on every push to `main`
    `sonar` job must pass first, with no AWS access.
 2. **Deploy job:** signs in to AWS through OIDC (no stored key) and checks the cost guardrails.
 3. **`tools-infra:deploy`:** deploys `CapstoneDemoStack` with CloudFormation.
-4. **`invoke-migrate`:** runs `install`, then `seed`, on the migration Lambda.
+4. **`invoke-migrate`:** runs `migrate`, then `seed`, on the routine migration function
+   (`capstone-demo-db-migrate`).
 5. **`publish-s3`, then `release-s3`:** publishes the web apps and points the registry at the new versions.
 6. **Smoke test:** checks the live site; on a failure it restores the snapshot taken before the release.
 
 ### What changes the live database
 
-- **Schema changes** are migrations. `install` applies any new ones on every deploy.
-- **Demo data** is reset on demand by the owner:
-  `pnpm nx run tools-infra:invoke-migrate -- --command reset --tenant demo`. It soft-deletes the personas' expenses
-  and adds their sample sets again; nothing is removed. On AWS the Lambda takes no persona, so it resets the default
-  personas (`avery.collins`, `jordan.patel`); `reset --persona <login>` works on the migration job's own command line
-  ([platform-db-migrate-app commands](../../apps/platform/db-migrate/app/README.md#commands)). It leaves the chat
-  rows, so it does not reset anyone's daily model-call cap. A scheduled reset is Later (#164,
-  [ADR 0093](../adr/0093-daily-model-call-cap.md)).
-- **`recreate`** only before go-live (above).
+- **Schema changes** are migrations. `migrate` applies any new ones on every deploy. A release that declares a new
+  group role, login or tenant stops at that step until the owner runs `install` on the break-glass migration function
+  (`invoke-migrate --admin --command install`) and reruns the job.
+- **Demo data** is reset by `reset`, on a schedule and on demand:
+  - **Nightly:** the stack has an EventBridge Scheduler schedule, `DemoResetSchedule`, set to invoke the routine
+    migration function with `reset` for the demo tenant every day at 04:00 New York time
+    ([Nightly demo data reset](../../tools/infra/README.md#nightly-demo-data-reset)).
+  - **On demand, by the owner:** `pnpm nx run tools-infra:invoke-migrate -- --command reset --tenant demo`.
+  - **What it does:** it soft-deletes the personas' expenses and adds their sample sets again; nothing is removed. On
+    AWS the Lambda takes no persona, so it resets the default personas (`avery.collins`, `jordan.patel`);
+    `reset --persona <login>` works on the migration job's own command line
+    ([platform-db-migrate-app commands](../../apps/platform/db-migrate/app/README.md#commands)).
+  - **What it leaves:** the chat rows, so it does not reset anyone's daily model-call cap
+    ([ADR 0093](../adrs/records/agent-chat-and-ai/0093-daily-model-call-cap.md)).
+- **`recreate`** only until the tenant is marked live (above).
+
+---
 
 ## Where to see it
 
@@ -391,8 +407,8 @@ it, and meanwhile the code no longer describes what runs.
 | Certificate | Certificate Manager, in us-east-1 | `<demo-domain>`: status **Pending validation** until ACM sees the DNS record, then **Issued** |
 | DNS records | Route 53, Hosted zones, `<demo-root-domain>` | the NS records, the validation CNAME, and the `demo` A and AAAA alias records |
 | Site address | CloudFront, the distribution, **General** tab | the alternate domain name and its certificate ([AWS: alternate domain names](https://docs.aws.amazon.com/AmazonCloudFront/latest/DeveloperGuide/cnames-and-https-procedures.html)) |
-| Functions | Lambda, Functions | `capstone-demo-cognito-probe`: the **Test** tab runs it with a test event, such as `{}`, and shows its result ([AWS: testing in the console](https://docs.aws.amazon.com/lambda/latest/dg/testing-functions.html)); also the chat, data-mcp, migration and pre-token functions |
-| Logs and alarms | CloudWatch, Log groups and Alarms | one log group per function, `/aws/lambda/<function name>`; the error alarms for the migration, chat, data-mcp and pre-token functions |
+| Functions | Lambda, Functions | `capstone-demo-cognito-probe`: the **Test** tab runs it with a test event, such as `{}`, and shows its result ([AWS: testing in the console](https://docs.aws.amazon.com/lambda/latest/dg/testing-functions.html)); also the chat, data-mcp and pre-token functions and the two migration functions (routine `capstone-demo-db-migrate`, break-glass `capstone-demo-db-admin`) |
+| Logs and alarms | CloudWatch, Log groups and Alarms | one log group per function, `/aws/lambda/<function name>`; the error alarms for the two migration functions and the chat, data-mcp and pre-token functions |
 | Secrets | Secrets Manager | the names under `capstone/demo/`; look at names and dates, never a value you do not need |
 | Database | RDS, Databases | the instance's health and monitoring only. The console's query editor works only with Aurora clusters that use the Data API ([AWS: query editor](https://docs.aws.amazon.com/AmazonRDS/latest/AuroraUserGuide/query-editor.html)), so it cannot reach this RDS for PostgreSQL instance |
 
@@ -401,3 +417,17 @@ Outside AWS:
 - **GitHub Actions:** the repository's **Actions** tab, workflow **deploy**: each run's jobs, its summary and its
   reports.
 - **Porkbun:** the `<demo-root-domain>` domain, its renewal and its name servers.
+
+---
+
+## Terms
+
+- **Host sign-in option:** the host app's injected authentication adapter—`cognito` (Managed Login with PKCE on the
+  demo) or local persona switching.
+- **Managed Login v2:** Amazon Cognito's hosted sign-in UI version used by the demo user pool.
+- **Pre-token-generation trigger:** the Cognito Lambda trigger that strips self-service password-change scope from
+  issued demo tokens ([ADR 0091](../adrs/records/security-and-auth/0091-demo-domain-and-cognito-sign-in.md)).
+- **Redirect loop guard:** the host's check stopping repeated automatic redirects to Cognito when a session cookie
+  cannot be established.
+
+Shared repository concepts are defined in the [glossary](../glossary.md).

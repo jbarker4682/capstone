@@ -2,13 +2,17 @@
 
 End-to-end tests through Playwright. It gives e2e projects one Playwright config, the test API with an
 accessibility check, and bins that build test micro-frontends, fill a test CDN, run a command against a throwaway
-PostgreSQL, and stand in for Ollama. Projects call this tool and never import Playwright, axe, or Testcontainers
-themselves ([ADR 0004](../../../docs/adr/0004-tooling-through-tool-projects.md)). It is tooling only: nothing here
-reaches an app's runtime output.
+PostgreSQL, and stand in for Ollama.
+
+- **Boundary:** Projects call this tool and never import Playwright, axe, or Testcontainers themselves
+  ([ADR 0004](../../../docs/adrs/records/tooling-and-build/0004-tooling-through-tool-projects.md)).
+- **Scope:** It is tooling only: nothing here reaches an app's runtime output.
+
+---
 
 ## How it fits together
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/95ec5ebc-42b1-41ee-9a8d-039ccdc18578/diagrams/fea8bdff-a7b3-43bf-8898-79ba6f76e4fa/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/fea8bdff-a7b3-43bf-8898-79ba6f76e4fa)
 
 ```mermaid
 flowchart LR
@@ -30,6 +34,8 @@ flowchart LR
   lhciBin --> runLhci["runLhci (lhci.ts)<br/>serve-cdn, optional service, lhci autorun"]
   runLhci --> lhciReports[("dist/reports/(projectRoot)/lhci")]
 ```
+
+---
 
 ## Interface
 
@@ -111,9 +117,9 @@ export default createE2EConfig({
 - `--setup` and the command get the container's admin URL in `--url-env` (default `DATABASE_URL`).
 - `--base-url-env <NAME>` also puts the container's URL with no username and no password in `<NAME>`, for commands
   that put their own login in it: the migration job's routine commands, such as `seed`, read it as `DATABASE_URL`
-  ([ADR 0098](../../../docs/adr/0098-protect-live-tenant-databases.md)).
+  ([ADR 0098](../../../docs/adrs/records/data-governance-and-audit/0098-protect-live-tenant-databases.md)).
 - `--admin-password-env <NAME>` leaves the password out of the URL and puts the container's admin password in
-  `<NAME>`, as the apps' URLs never hold one ([ADR 0089](../../../docs/adr/0089-secrets-off-the-file-system.md)).
+  `<NAME>`, as the apps' URLs never hold one ([ADR 0089](../../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md)).
 - `--secret-env <NAME>`, repeatable, gives `<NAME>` a new random secret, 32 random bytes in base64url, before the
   setup steps run: the login passwords the migration job creates logins with and the services connect with, and the
   signing key the chat and data services share. The apps read them through the `env` secret source under their
@@ -187,9 +193,10 @@ tool does not depend on them: spec 009 research R7).
 
 `e2e.deploy.json` holds `apps` (each a `project` and optional extra `versions`), `fixtures` (true or false, default
 false), `host` (a project name), and `registry` (a file path). `e2e-deploy` checks every project and build output
-first, so a bad config leaves the last deploy in place. Then it empties the
-test CDN (`dist/reports/{projectRoot}/cdn`) and runs `publish --cdn` for each app and each extra version, each
-fixture, and the host (`--host`), then `release --registry <registry>`.
+first, so a bad config leaves the last deploy in place.
+
+Then it empties the test CDN (`dist/reports/{projectRoot}/cdn`) and runs `publish --cdn` for each app and each extra
+version, each fixture, and the host (`--host`), then `release --registry <registry>`.
 
 ### `e2e-lhci`
 
@@ -209,6 +216,8 @@ Audits pages of the test CDN with Lighthouse CI (spec 013 FR-007), from the e2e 
 The exit code is LHCI's. `host-e2e:lhci` runs it on `/capstone` and `/capstone/chat` with the real apps
 (`lhci.deploy.json`) and the chat API started from its build; CI runs it through `nx affected -t lhci`.
 
+---
+
 ## Settings
 
 | Variable | Effect |
@@ -217,6 +226,8 @@ The exit code is LHCI's. `host-e2e:lhci` runs it on `/capstone` and `/capstone/c
 
 `with-postgres` reads no variables; it sets `--url-env`, `--base-url-env`, `--admin-password-env`, each
 `--secret-env` and `SECRET_SOURCE` for its children.
+
+---
 
 ## How to run and test
 
@@ -229,70 +240,58 @@ pnpm nx run tools-test-e2e:typecheck-e2e
 pnpm nx run tools-test-e2e:e2e            # the fixture app in fixtures/app, served by serve-static
 ```
 
+---
+
 ## Competencies
 
-Rows in [docs/competencies.md](../../../docs/competencies.md); diagrams: "How it fits together" above, and for the
-service suites' stack, "How the stack is built" in
-[apps/web/ui/chat/e2e/README.md](../../../apps/web/ui/chat/e2e/README.md#how-the-stack-is-built).
+What this project does for items of the [competency register](../../../docs/competencies.md), which alone holds each
+item's status and target. Diagrams: "How it fits together" above, and for the service suites' stack, "How the stack is
+built" in [apps/web/ui/chat/e2e/README.md](../../../apps/web/ui/chat/e2e/README.md#how-the-stack-is-built).
 
-- Implemented:
-  - Accessibility, WCAG 2.2 AA checked in tests (axe): Built. Row: "Accessibility, WCAG 2.2 AA checked in tests (axe)"
-    in [2. Frontend](../../../docs/competencies.md#2-frontend).
-  - Real PostgreSQL in tests (Testcontainers): Built. Row: "Real PostgreSQL in tests (Testcontainers)" in
-    [10. Testing](../../../docs/competencies.md#10-testing).
-  - A tenant installed per e2e run: repeatable `--setup` steps run the migration job's `install` and `seed`, so each
-    suite builds its stack from nothing and leaves nothing behind: Built, spec 012 Phase 8 (#246); since #272 commit 4
-    the admin password, login passwords and signing key are environment variables (`--admin-password-env`,
-    `--secret-env`), never files. Diagram: chat-e2e's "How the stack is built" (`with-postgres`, the generated
-    secrets). Rows: "Real PostgreSQL in tests (Testcontainers)" in
-    [10. Testing](../../../docs/competencies.md#10-testing); "Secrets never committed and never in a file" (Built)
-    and "Secrets read through one injected secret source" (12-1) in
-    [8. Security](../../../docs/competencies.md#8-security).
-  - A scripted fake model for agent turns: `fake-ollama` replies with text, a delay, or Ollama tool calls, one per
-    attempt, so a test drives the tool phase and the answer phase: Built, spec 012 T013 (#216); result placeholders
-    (`<result:N>`), so a scripted plan names the turn's real results: Built, spec 012 Phase 8 (#246). Diagram: "How it
-    fits together" above (`fake-ollama`). Row: "Scripted fake model for
-    agent turns (text, delays, tool calls)" in [10. Testing](../../../docs/competencies.md#10-testing).
-  - Test tools by execution model (unit, functional, e2e): Built. Row: "Test tools by execution model (unit,
-    functional, e2e)" in [10. Testing](../../../docs/competencies.md#10-testing).
-  - Lighthouse CI lab gate (accessibility 1.0, layout shift) on the host and chat pages, `host-e2e:lhci`: Built. Row:
-    "Lighthouse CI lab gate (accessibility 1.0, layout shift) on the host and chat pages" in
-    [9. Performance and cost](../../../docs/competencies.md#9-performance-and-cost).
-  - Smoke runs: the `smoke` report folder and a `baseURL` for a running site, used by `host-e2e:smoke`: Built (spec
-    013 Phase 5). Row: "Post-deploy smoke test against the live environment" in
-    [6. Reliability (SRE)](../../../docs/competencies.md#6-reliability-sre).
-  - Post-deploy smoke test against the live environment, through these options: Built; 5 of 5 on the live site in
-    T030 (2026-11-13). Row: the same.
-  - The Lighthouse gate as part of the required `verify` check: Built (spec 013; `ci.yml` runs it, and the
-    `Require CI on main` ruleset requires `verify` since spec 013's merge,
-    [ADR 0065](../../../docs/adr/0065-github-actions-ci-and-cd.md)). Row: "PR gate: affected lint, typecheck, unit,
-    functional, e2e and Lighthouse, ..." in [5. Cloud, CI and CD](../../../docs/competencies.md#5-cloud-ci-and-cd).
-- Planned:
-  - An SSE frame reader and a JSON path helper for the e2e projects: the helper, `at()`, is now copied in three
-    suites (`platform-chat-e2e`'s `tests/e2e/turns.spec.ts`, `chat-e2e`'s `tests/e2e/scripted-plan.ts` and
-    `platform-data-mcp-e2e`'s `tests/e2e/mcp.spec.ts`), and the reader lives in `platform-chat-e2e`'s `turns.spec.ts`
-    only (an interface change of this tool): Later, #247, in Batch H (#201). No diagram of its own. Row: "Test tools
-    by execution model (unit, functional, e2e)" in [10. Testing](../../../docs/competencies.md#10-testing).
+### Implemented
+
+- **[Accessibility, WCAG 2.2 AA checked in tests (axe)](../../../docs/competencies.md#accessibility-wcag-22-aa-checked-in-tests-axe):**
+  `checkA11y` and `expect`'s `toHaveNoViolations` matcher, axe with the WCAG 2.2 target-size rule turned on.
+- **[Real PostgreSQL in tests (Testcontainers)](../../../docs/competencies.md#real-postgresql-in-tests-testcontainers):**
+  - `with-postgres`, a command run against a throwaway PostgreSQL.
+  - a tenant installed per e2e run: repeatable `--setup` steps run the migration job's `install` and `seed`, so each
+    suite builds its stack from nothing and leaves nothing behind (spec 012, #246). Diagram: chat-e2e's "How the
+    stack is built" (`with-postgres`).
+- **[Secrets never committed and never in a file](../../../docs/competencies.md#secrets-never-committed-and-never-in-a-file)** and
+  **[Secrets read through one injected secret source](../../../docs/competencies.md#secrets-read-through-one-injected-secret-source):** since
+  #272 the admin password, login passwords and signing key of an e2e run are environment variables
+  (`--admin-password-env`, `--secret-env`), never files. Diagram: chat-e2e's "How the stack is built" (`with-postgres`,
+  the generated secrets).
+- **[Scripted fake model for agent turns (text, delays, tool calls)](../../../docs/competencies.md#scripted-fake-model-for-agent-turns-text-delays-tool-calls):**
+  `fake-ollama` replies with text, a delay, or Ollama tool calls, one per attempt, so a test drives the tool phase and
+  the answer phase (spec 012, #216); result placeholders (`<result:N>`), so a scripted plan names the turn's real
+  results (spec 012, #246). Diagram: "How it fits together" above (`fake-ollama`).
+- **[Test tools by execution model (unit, functional, e2e)](../../../docs/competencies.md#test-tools-by-execution-model-unit-functional-e2e):**
+  the e2e test tool: one Playwright config, the test API and the e2e bins.
+- **[Lighthouse CI lab gate on the host and chat pages](../../../docs/competencies.md#lighthouse-ci-lab-gate-on-the-host-and-chat-pages):**
+  the gate (accessibility 1.0, layout shift) on the host and chat pages, `host-e2e:lhci`, through `e2e-lhci`.
+- **[Post-deploy smoke test against the live environment](../../../docs/competencies.md#post-deploy-smoke-test-against-the-live-environment):**
+  - smoke runs: the `smoke` report folder and a `baseURL` for a running site, used by `host-e2e:smoke` (spec 013).
+  - the smoke test itself, through these options; 5 of 5 on the live site.
+- **[PR gate: affected checks, started by hand, a required `verify` status](../../../docs/competencies.md#pr-gate-affected-checks-started-by-hand-a-required-verify-status):**
+  the Lighthouse gate as part of the required `verify` check (spec 013; `ci.yml` runs it, and the `Require CI on main`
+  ruleset requires `verify`, [ADR 0065](../../../docs/adrs/records/cloud-and-delivery/0065-github-actions-ci-and-cd.md)).
+
+### Planned
+
+- **[Test tools by execution model (unit, functional, e2e)](../../../docs/competencies.md#test-tools-by-execution-model-unit-functional-e2e):**
+  an SSE frame reader and a JSON path helper for the e2e projects: the helper, `at()`, is now copied in three suites
+  (`platform-chat-e2e`'s `tests/e2e/turns.spec.ts`, `chat-e2e`'s `tests/e2e/scripted-plan.ts` and
+  `platform-data-mcp-e2e`'s `tests/e2e/mcp.spec.ts`), and the reader lives in `platform-chat-e2e`'s `turns.spec.ts`
+  only (an interface change of this tool), #247, in #201. No diagram of its own.
+
+---
 
 ## Terms
 
-- **Lighthouse CI (LHCI):** Google's runner that audits pages with Lighthouse several times and fails on score
-  budgets.
-- **Test CDN:** the folder `e2e-deploy` fills with published apps and a registry, served locally by `serve-cdn` as the
-  real CDN would serve them.
-- **CLS, LCP, TBT:** Lighthouse's layout shift, largest paint time, and main-thread blocking time measures.
-- **Target size (WCAG 2.5.8):** see [docs/glossary.md](../../../docs/glossary.md); axe-core ships this rule off,
-  and `checkA11y` turns it on.
-- **Tool call:** a model reply that asks the agent host to run a named tool with arguments, instead of answering
-  in text; Ollama sends them in `message.tool_calls`.
-- **`baseURL`:** the address Playwright puts in front of a relative path such as `page.goto('/capstone')`.
-- **Smoke test:** see [docs/glossary.md](../../../docs/glossary.md).
-- **Secret source, secret-name setting, result placeholder (`<result:N>`), migration job, tenant, SSE:** see
-  [docs/glossary.md](../../../docs/glossary.md).
-- **Testcontainers:** the library that starts and removes Docker containers from test code.
-- **Base64url:** a way to write bytes as text with only letters, digits, `-` and `_`, safe in a header, URL or
-  environment variable.
-- **`resultId`:** the random id the chat service gives each tool result of a turn; a plan names a result by it.
-- **`APIRequestContext`, `APIResponse`:** Playwright's HTTP client, which a test gets as `request`, and its reply.
-- **SSE frame reader:** test code that splits an event-stream body into its named events.
-- More terms: [docs/glossary.md](../../../docs/glossary.md).
+- **`with-postgres` & `fake-ollama`:** CLI helpers that wrap an e2e run around a throwaway PostgreSQL container and a
+  scripted stand-in model server.
+- **Test CDN (`e2e-deploy`):** the local published-app directory and registry served by `tools-deploy`'s `serve-cdn` to
+  mirror CloudFront delivery in browser e2e suites.
+
+Shared repository terms are defined in the [glossary](../../../docs/glossary.md).

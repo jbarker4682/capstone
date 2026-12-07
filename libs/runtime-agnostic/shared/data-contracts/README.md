@@ -3,18 +3,24 @@
 Zod schemas, and the TypeScript types inferred from them, for data that crosses a boundary: a dataset's metadata
 (its columns, the actions it publishes and whether it keeps a history), list and summary queries, their results, a
 record's history, and the audit export's events. It is a contracts library (`type:contracts`, `runtime:agnostic`): it
-uses no Node or browser API, only `zod`, so platform and browser code can share it. Each contract is a schema value
-(`datasetQuery`) with a type of the same name (`DatasetQuery`); a caller validates with the schema and writes code
-against the type. Besides the schemas it holds only the checks the browser and the server must run the same way
-(#222): a form field's check, an action's rules, exact decimal comparison, today in a time zone, the user-facing text
-of their refusals as message descriptors, and the shape of a result a model may read. Decisions:
-[ADR 0042](../../../../docs/adr/0042-generic-results-and-presentational-table.md),
-[ADR 0048](../../../../docs/adr/0048-column-roles-and-value-resolution.md),
-[ADR 0069](../../../../docs/adr/0069-action-driven-forms-and-turn-events.md) (action rules, checked on both sides).
+uses no Node or browser API, only `zod`, so platform and browser code can share it.
+
+- **Contracts:** Each contract is a schema value (`datasetQuery`) with a type of the same name (`DatasetQuery`); a
+  caller validates with the schema and writes code against the type.
+- **Shared checks:** Besides the schemas it holds only the checks the browser and the server must run the same way
+  (#222): a form field's check, an action's rules, exact decimal comparison, today in a time zone, the user-facing
+  text of their refusals as message descriptors, and the shape of a result a model may read.
+- **Decisions:**
+  [ADR 0042](../../../../docs/adrs/records/frontend-and-federation/0042-generic-results-and-presentational-table.md),
+  [ADR 0048](../../../../docs/adrs/records/data-platform-and-schema/0048-column-roles-and-value-resolution.md),
+  [ADR 0069](../../../../docs/adrs/records/agent-chat-and-ai/0069-action-driven-forms-and-turn-events.md) (action
+  rules, checked on both sides).
+
+---
 
 ## How it fits together
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/019e3fa3-491a-446d-95a4-a2e6bb9aab67/diagrams/97c4a3f3-7a9e-4278-879a-d89e0491cd83/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/97c4a3f3-7a9e-4278-879a-d89e0491cd83)
 
 ```mermaid
 flowchart LR
@@ -69,6 +75,8 @@ Dotted arrows are imports inside the library; solid arrows show which projects i
 return. `chat-page` takes the checks and their messages through `runtime-agnostic-chat-contracts`, which re-exports
 them, so a Form refuses in the browser what the server refuses.
 
+---
+
 ## Exports
 
 Everything is exported from the entry (`src/index.ts`); there are no deep imports.
@@ -114,9 +122,13 @@ import { datasetQuery, type RowsResult } from 'runtime-agnostic-shared-data-cont
 const query = datasetQuery.parse(input);
 ```
 
+---
+
 ## Settings
 
 None.
+
+---
 
 ## How to run and test
 
@@ -130,8 +142,12 @@ pnpm nx run runtime-agnostic-shared-data-contracts:unit
 The unit tests sit in `src/tests/`, one file per source file (`audit`, `check-action-rules`, `compare-decimal`,
 `field-schema`, `history`, `message-descriptor`, `metadata`, `query`, `result`, each `.unit.ts`). Since #222 they run
 on generated data: values drawn from the contracts' own schemas by `tools-test-isolated/generate`, over a fixed list
-of seeds, each seed in its test's name, with expected values derived from the generated input; no expense data. The
-library has no build target: consumers import its source through the workspace (`exports` points at `src/index.ts`).
+of seeds, each seed in its test's name, with expected values derived from the generated input; no expense data.
+
+The library has no build target: consumers import its source through the workspace (`exports` points at
+`src/index.ts`).
+
+---
 
 ## What it does not do
 
@@ -141,66 +157,59 @@ library has no build target: consumers import its source through the workspace (
 - No checks that need the database or a dataset's query rules (for example, whether a column can be filtered with
   `like`): the domain library that owns the dataset does those.
 
+---
+
 ## Competencies
 
-Rows in [docs/competencies.md](../../../../docs/competencies.md); diagrams: "How it fits together" above and the
-overview in that file; decisions: ADR 0042, 0048 and 0069 above.
+What this project does for items of the [competency register](../../../../docs/competencies.md), which alone holds each
+item's status and target. Diagrams: "How it fits together" above and the
+[architecture overview](../../../../docs/competencies.md#architecture-overview-c4-container-level).
 
-- Implemented:
-  - Shared validated contracts (zod) across browser and server: Built (spec 011); dataset, action and result
-    metadata added in spec 012. Diagram: "How it fits together" above. Row: the same name in
-    [3. Backend and API](../../../../docs/competencies.md#3-backend-and-api).
-  - Action rules declared once on the schema, checked in the browser and on the server: `actionRule`,
-    `checkActionRules` and `todayIn`: Built (#222). Diagram: `check-action-rules.ts` above. Row: "Action rules
-    declared once on the schema" in [4. Data](../../../../docs/competencies.md#4-data).
-  - Published actions: `actionMetadata` and `datasetMetadata`'s `actions` and `history`, the shape of the domain
-    metadata the chat service is handed at its one composition point: Built (#222). Diagram: `metadata.ts` above.
-    Rows: "Published actions" in [4. Data](../../../../docs/competencies.md#4-data); "Domain metadata handed in at one
-    composition point" in
-    [1. System design and architecture](../../../../docs/competencies.md#1-system-design-and-architecture).
-  - The generic Form's checks: `fieldSchema` and `fieldRefusal`, shared by `chat-page` and the server's value schemas:
-    Built (#222). Diagram: `field-schema.ts` above. Row: "Generic metadata-driven Form" in
-    [2. Frontend](../../../../docs/competencies.md#2-frontend).
-  - Message descriptors: `messageDescriptor`, `formatDefault`, and the field and rule refusals' keys with their
-    `en-US` text: Built (#222); nested descriptors, formatted first, for labels that name another label: Built
-    (#328). Diagram: `message-descriptor.ts` above. Row: "User-facing text as message descriptors" in
-    [2. Frontend](../../../../docs/competencies.md#2-frontend).
-  - Column labels as message keys: `columnMetadata.messageKey`, set by the schema helpers, so no consumer derives a
-    label from a column key: Built (#328 part 1, #317). Diagram: `metadata.ts` above. Row: "Column labels from
-    domain message files" in [2. Frontend](../../../../docs/competencies.md#2-frontend).
-  - Shape-only tool replies: `resultShape`, which the data service's tools and the chat service's eval fakes both
-    answer with: Built (#222). Diagram: `result.ts` above (`resultShape` to the services). Row: "Shape-only tool
-    replies" in [11. AI systems](../../../../docs/competencies.md#11-ai-systems).
-  - Tests on generated data, and the contract gaps they found tightened in the contracts: Built (#222). No diagram of
-    its own. Row: "Generated test data from a contract's own schema" in
-    [10. Testing](../../../../docs/competencies.md#10-testing).
-  - Grouping by ISO week and exclusive range bounds: `datePart`'s `week`, and `range`'s `fromExclusive` and
-    `toExclusive` (#123, Unit 8 of Batch E, #198). Diagram: `metadata.ts` and `query.ts` above. Row: "Metadata-driven
-    reads and summaries (any column)" in [4. Data](../../../../docs/competencies.md#4-data).
-- Planned:
-  - Custom date buckets (a span such as 10 days, or ranges a user names): Later, #373. Row: "Metadata-driven reads and
-    summaries (any column)" in [4. Data](../../../../docs/competencies.md#4-data) (its evidence names the deferral).
-  - Locales and formatjs's `formatMessage` over these descriptors: Later, #239. Diagram: `message-descriptor.ts`
-    above. Row: "Internationalization" in [2. Frontend](../../../../docs/competencies.md#2-frontend).
+- **Decisions:** ADR 0042, 0048 and 0069 above
+
+### Implemented
+
+- **[Shared validated contracts (zod) across browser and server](../../../../docs/competencies.md#shared-validated-contracts-zod-across-browser-and-server):**
+  the shared schemas (spec 011); dataset, action and result metadata added in spec 012. Diagram: "How it fits
+  together" above.
+- **[Action rules declared once on the schema](../../../../docs/competencies.md#action-rules-declared-once-on-the-schema):** checked in the
+  browser and on the server: `actionRule`, `checkActionRules` and `todayIn` (#222). Diagram: `check-action-rules.ts`
+  above.
+- **[Published actions](../../../../docs/competencies.md#published-actions)** and
+  **[Domain metadata handed in at one composition point](../../../../docs/competencies.md#domain-metadata-handed-in-at-one-composition-point):**
+  `actionMetadata` and `datasetMetadata`'s `actions` and `history`, the shape of the domain metadata the chat service
+  is handed at its one composition point (#222). Diagram: `metadata.ts` above.
+- **[Generic metadata-driven Form](../../../../docs/competencies.md#generic-metadata-driven-form):** the generic Form's checks: `fieldSchema` and
+  `fieldRefusal`, shared by `chat-page` and the server's value schemas (#222). Diagram: `field-schema.ts` above.
+- **[User-facing text as message descriptors](../../../../docs/competencies.md#user-facing-text-as-message-descriptors):** `messageDescriptor`,
+  `formatDefault`, and the field and rule refusals' keys with their `en-US` text (#222); nested descriptors, formatted
+  first, for labels that name another label (#328). Diagram: `message-descriptor.ts` above.
+- **[Column labels from domain message files](../../../../docs/competencies.md#column-labels-from-domain-message-files):** column labels as
+  message keys: `columnMetadata.messageKey`, set by the schema helpers, so no consumer derives a label from a column
+  key (#328, #317). Diagram: `metadata.ts` above.
+- **[Shape-only tool replies](../../../../docs/competencies.md#shape-only-tool-replies):** `resultShape`, which the data service's tools and the
+  chat service's eval fakes both answer with (#222). Diagram: `result.ts` above (`resultShape` to the services).
+- **[Generated test data from a contract's own schema](../../../../docs/competencies.md#generated-test-data-from-a-contracts-own-schema):** tests
+  on generated data, and the contract gaps they found tightened in the contracts (#222). No diagram of its own.
+- **[Metadata-driven reads and summaries (any column)](../../../../docs/competencies.md#metadata-driven-reads-and-summaries-any-column):**
+  grouping by ISO week and exclusive range bounds: `datePart`'s `week`, and `range`'s `fromExclusive` and
+  `toExclusive` (#123, #198). Diagram: `metadata.ts` and `query.ts` above.
+
+### Planned
+
+- **[Metadata-driven reads and summaries (any column)](../../../../docs/competencies.md#metadata-driven-reads-and-summaries-any-column):** custom
+  date buckets (a span such as 10 days, or ranges a user names), #373.
+- **[Internationalization](../../../../docs/competencies.md#internationalization):** locales and formatjs's `formatMessage` over these
+  descriptors (#239). Diagram: `message-descriptor.ts` above.
+
+---
 
 ## Terms
 
-- **zod:** the TypeScript library the schemas are written in; each schema also gives its type.
-- **Contract:** a shape both sides of a boundary check with the same schema.
-- **Column metadata, dataset:** a dataset is a table the reads and summaries work on; its column metadata describes
-  each visible column (type, role, constraints).
-- **Action metadata, action rule, published action, message descriptor, shape-only reply, generated fixture:** see
-  [docs/glossary.md](../../../../docs/glossary.md).
-- **Row handle (`rowRef`):** a row's primary key as base64url text, which a client sends back to name that row.
-- **ISO week, exclusive bound:** see the [glossary](../../../../docs/glossary.md); a Monday-to-Sunday week written
-  `2026-W41`, and a range end the range leaves out.
-- **Change history, audit export, RLS, tool call:** see the glossary ("Change table, change event", "RLS").
-- **Decimal string:** a number written as text (`"12.50"`), so no digit is lost to a JavaScript number.
-- **IANA time zone:** a named zone such as `America/New_York`; "today" for a rule is the date there.
-- **formatjs:** the JavaScript internationalization libraries behind react-intl; its `formatMessage` formats a
-  message descriptor in a locale.
-- **Seed:** the number a random source starts from; the same seed gives the same values, so a failing case replays.
-- **Message key:** the stable, scoped id of one user-facing text, such as `data.expenses.spentOn`; a column's
-  metadata carries its label's key, never its text (#328).
-- **Nested descriptor:** a message descriptor given as another's value, formatted first and put in its place, as the
-  column in a measure's label "Total {column}".
+- **Row handle (`rowRef`):** a record's primary key encoded as base64url text for opaque round-tripping between client
+  and server.
+- **Nested descriptor:** a message descriptor passed as a value inside another descriptor (such as a column label inside
+  "Total {column}") and formatted first.
+
+Shared repository terms are defined in the [glossary](../../../../docs/glossary.md) and
+[agent chat architecture](../../../../docs/architecture/agent-chat.md#terms).

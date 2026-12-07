@@ -2,16 +2,23 @@
 
 The settings reader every service, adapter and secret source shares: a `Setting` names one environment variable, its
 default, how to parse it and what a valid value looks like; `readSetting` returns the value or an error message, so a
-process can report every bad setting at start, all at once. It also holds the parameter source's contract: a live
-setting is read on each use through an injected `ParameterSource` with the same rules (`readLiveSetting`,
-[ADR 0094](../../../../docs/adr/0094-live-settings-through-a-parameter-source.md)); the sources themselves are in
-`platform-shared-parameters`. It is core plumbing (AGENTS.md 0.0): one implementation
-by design. A utility library (`scope:shared`, `type:util`, `runtime:agnostic`) with no dependencies.
+process can report every bad setting at start, all at once.
 
-It replaces the copies in `platform-chat-app` and `platform-audit-app` (`src/config.ts`), which move to it in #272's
-commits 3 and 4 ([ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)).
+- **Live settings:** It also holds the parameter source's contract: a live setting is read on each use through an
+  injected `ParameterSource` with the same rules (`readLiveSetting`,
+  [ADR 0094](../../../../docs/adrs/records/cloud-and-delivery/0094-live-settings-through-a-parameter-source.md)); the
+  sources themselves are in `platform-shared-parameters`.
+- **Design:** It is core plumbing (AGENTS.md 0.0): one implementation by design.
+- **Project type:** A utility library (`scope:shared`, `type:util`, `runtime:agnostic`) with no dependencies.
+
+It replaced the copies in `platform-chat-app` and `platform-audit-app` (`src/config.ts`), which moved to it in #272's
+commits 3 and 4 ([ADR 0089](../../../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md)).
+
+---
 
 ## How it fits together
+
+[View in Mermaid Chart](https://mermaid.ai/d/805b06a9-5b6c-47bb-93ad-120d5e4fb201)
 
 ```mermaid
 flowchart LR
@@ -23,6 +30,8 @@ flowchart LR
   liveReader -->|"source.get(name)"| source["a ParameterSource<br/>(platform-shared-parameters)"]
   liveReader -->|"the raw text"| reader
 ```
+
+---
 
 ## Exports
 
@@ -39,9 +48,13 @@ flowchart LR
 | `readLiveSetting` | `src/parameter-source.ts` | The setting as the source holds it now, with `readSetting`'s default and error rules |
 | `integer`, `urlWith`, `nonEmpty` | `src/parsers.ts` | Parsers: digits within a range; a URL with a host and an allowed protocol; text that is not only spaces |
 
+---
+
 ## Settings
 
 None of its own.
+
+---
 
 ## How to run and test
 
@@ -51,29 +64,33 @@ pnpm nx run runtime-agnostic-shared-config:typecheck
 pnpm nx run runtime-agnostic-shared-config:unit     # src/tests/*.unit.ts, on generated names and values
 ```
 
+---
+
 ## Competencies
 
-Rows in [docs/competencies.md](../../../../docs/competencies.md). Diagram: "How it fits together" above; decisions:
-[ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md),
-[ADR 0094](../../../../docs/adr/0094-live-settings-through-a-parameter-source.md).
+What this project does for items of the [competency register](../../../../docs/competencies.md), which alone holds each
+item's status and target. Diagram: "How it fits together" above.
 
-- Implemented:
-  - One shared settings reader for services, provider adapters and secret sources (#272 commit 2): 12-1. Diagram:
-    "How it fits together" above. Row: "Secrets read through one injected secret source" in
-    [8. Security](../../../../docs/competencies.md#8-security).
-  - The parameter source's contract and `readLiveSetting`, for settings read on each use (#164): 12-1. Diagram: "How
-    it fits together" above. Row: "Live settings through a parameter source (Parameter Store on AWS)" in
-    [3. Backend and API](../../../../docs/competencies.md#3-backend-and-api).
-- Planned:
-  - The chat, data-mcp, audit and migration services read their settings through it: 12-1, #272 commits 3 and 4.
-    Diagram: "How it fits together" above. Row: "Secrets read through one injected secret source" in
-    [8. Security](../../../../docs/competencies.md#8-security).
+- **Decisions:** [ADR 0089](../../../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md) ·
+  [ADR 0094](../../../../docs/adrs/records/cloud-and-delivery/0094-live-settings-through-a-parameter-source.md)
+
+### Implemented
+
+- **[Secrets read through one injected secret source](../../../../docs/competencies.md#secrets-read-through-one-injected-secret-source):**
+  - one shared settings reader for services, provider adapters and secret sources (#272). Diagram: "How it fits
+    together" above.
+  - the chat, data-mcp, audit and migration services read their settings through it (#272). Diagram: "How it fits
+    together" above.
+- **[Live settings through a parameter source (Parameter Store on AWS)](../../../../docs/competencies.md#live-settings-through-a-parameter-source-parameter-store-on-aws):**
+  the parameter source's contract and `readLiveSetting`, for settings read on each use (#164). Diagram: "How it fits
+  together" above.
+
+### Planned
+
+Nothing open for this project.
+
+---
 
 ## Terms
 
-- **Setting:** one environment variable a process reads at start, with its default and its check.
-- **Live setting, parameter source:** a setting read on each use, through the injected source of its current value;
-  see [docs/glossary.md](../../../../docs/glossary.md).
-- **Core plumbing, injection rule:** see [docs/glossary.md](../../../../docs/glossary.md) (Workspace and workflow).
-- **Utility library:** a project of plain functions with no outside services.
-- **ADR (architecture decision record):** see [docs/glossary.md](../../../../docs/glossary.md).
+Shared repository terms are defined in the [glossary](../../../../docs/glossary.md).

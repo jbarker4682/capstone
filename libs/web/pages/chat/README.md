@@ -3,6 +3,8 @@
 The UI of [`chat-app`](../../../../apps/web/ui/chat/app), shown by the host at
 `/capstone/chat`. The app only mounts this page; everything the user sees starts here.
 
+---
+
 ## Features
 
 Put each feature of this app in its own folder: `src/features/<feature>/`, with its unit tests in
@@ -15,9 +17,11 @@ Put each feature of this app in its own folder: `src/features/<feature>/`, with 
   `libs/web/shared/<name>` (`scope:shared`), created with
   `pnpm nx g tools-workspace-generators:create-library`. Features never import another app's page.
 
+---
+
 ## How it fits together
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/12477b8d-7bf0-4e96-ab83-ebecb76e0444/diagrams/82bcdf41-c9bc-4682-a50f-b2315e58cb9a/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/82bcdf41-c9bc-4682-a50f-b2315e58cb9a)
 
 ```mermaid
 flowchart LR
@@ -166,7 +170,7 @@ flowchart LR
   route and needs no session.
 - Every chat `POST` (`/turns`, `/actions`, and Refresh, whose body is empty) sends `x-amz-content-sha256`, the SHA-256
   of the exact body (`postHeaders` in `turn-client.ts`, `conversation-client.ts` for Refresh), which CloudFront's origin access control needs to sign a POST to the
-  chat service's Function URL ([ADR 0062](../../../../docs/adr/0062-aws-demo-hosting.md)).
+  chat service's Function URL ([ADR 0062](../../../../docs/adrs/records/cloud-and-delivery/0062-aws-demo-hosting.md)).
 - Web Vitals are not recorded here: `host-app` records them once per page load, and since the host shares
   `web-shared-telemetry` as a singleton, its Web Vitals spans and this page's spans carry the same `session.id`.
 - Layout (#309, #325), the full-height layout: the app's root sets `fill`, so the history panel and the chat area
@@ -228,15 +232,19 @@ flowchart LR
     for none of its measures (an ungrouped total over no rows) says "No rows matched your question." once instead of
     a "-" per measure; otherwise a measure with no value shows "-". A card that binds no `asOf` shows the answer's.
 
+---
+
 ## Layout and style rules
 
 The chat tab follows these rules (the chat layout, #325), which the owner approved on 2026-11-28: one synthesis of a
 Claude design canvas and a Gemini layout drawing, less what the demo does not support. The plan and its review are in
-[325-layout-rules](../../../../docs/issues/262-batch-0-demo-blockers/reviews/325-layout-rules/01-claude.md); the
-numbers are the plan's, where 13a and 21 were added in review. Rules 22 to 24, and the changes to 1, 3, 9, 10, 14 and
-16 to 19, are Batch 1's (#353, the owner's decisions of 2026-11-30; plan and review in
-[353-batch-1-chat-demo-polish](../../../../docs/issues/353-batch-1-chat-demo-polish/plan.md)). Sizes are design
-tokens, so each design-system option sets its own: `space.3` is 12px in ours and 16px in the template.
+`docs/issues/262-batch-0-demo-blockers/reviews/325-layout-rules/01-claude.md` (private `capstone-governance-logs`
+archive); the numbers are the plan's, where 13a and 21 were added in review.
+
+Rules 22 to 24, and the changes to 1, 3, 9, 10, 14 and 16 to 19, are Batch 1's (#353), the owner's decisions of
+2026-11-30, whose plan and review are in `docs/issues/353-batch-1-chat-demo-polish/plan.md` (private
+`capstone-governance-logs` archive). Sizes are design tokens, so each design-system option sets its own: `space.3` is
+12px in ours and 16px in the template.
 
 Whole page:
 
@@ -334,6 +342,8 @@ Left out, since the demo has no such feature: a logo, chat search and its shortc
 settings, a model picker, share, an overflow menu, per-answer actions, code blocks, attachments, tools, voice, and
 stop.
 
+---
+
 ## Tests
 
 - Unit: `pnpm nx run chat-page:unit` (`src/tests/`, `src/features/*/tests/`): `ChatPage.unit.tsx`; in `a2ui`,
@@ -390,186 +400,127 @@ stop.
   for generated results and actions through the catalog's own shapes (with `tools-test-isolated/generate`), and
   `tests/support/form-input.ts` fills a generated Form by its generated labels. Each test puts its seed in its name.
 
+---
+
 ## Competencies
 
-Rows in [docs/competencies.md](../../../../docs/competencies.md) (section 2, Frontend; section 7, Observability;
-section 8, Security, "Login as a predefined demo user (Amazon Cognito)"; section 10, Testing, "Generated test data from a contract's own schema"; section 11, AI systems, "Conversation
-history"); diagrams: the one above, the browser-to-SQL trace in the
+What this project does for items of the [competency register](../../../../docs/competencies.md), which alone holds each
+item's status and target. Diagrams: the one above, the browser-to-SQL trace in the
 [web-shared-telemetry README](../../shared/telemetry/README.md#how-it-fits-together), and the architecture overview in
-docs/competencies.md; decisions:
-[ADR 0042](../../../../docs/adr/0042-generic-results-and-presentational-table.md) (presentational table),
-[ADR 0063](../../../../docs/adr/0063-tracing-manual-spans-and-browser-relay.md) (browser relay),
-[ADR 0069](../../../../docs/adr/0069-action-driven-forms-and-turn-events.md) (action-driven Forms).
+docs/competencies.md.
 
-- Implemented:
-  - Generic results rendering (presentational table), with client-mode sort, filter and paging: Built, spec 012
-    Phase 3 (#216). Diagram: `DataTableView.tsx` above. Row: "Generic results rendering (presentational table)" in
-    [2. Frontend](../../../../docs/competencies.md#2-frontend).
-  - A2UI messages rendered in chat, streamed over SSE: the page side is built in spec 012 Phase 3 (#216): progress,
-    answer and error events, catalog-only rendering of `DataTable` and `Card`, one turn at a time, Resend; 12-1 until
-    spec 012 is deployed. Diagram: `turn-client.ts`, `sse-parser.ts` and `Surface.tsx` above. Row: the same name in
-    [2. Frontend](../../../../docs/competencies.md#2-frontend).
-  - Interactive `Form` with live component sync: fields from column metadata, field errors from the service, and the
-    action's data applied to the same answer (spec 012 Phase 4, #217). Diagram: `FormView.tsx` and `action-client.ts`
-    above. Row: "A2UI messages rendered in chat, streamed over SSE" in
-    [2. Frontend](../../../../docs/competencies.md#2-frontend).
-  - Conversation history: the conversation list, the open conversation in the URL, delete after confirmation, the
-    stale notice with `Refresh`, and a row's edit history beside its table: Built (spec 012 Phase 5, #218); since #222
-    for any table whose `historySource` is set. Diagram: `conversation-path.ts`, `conversation-client.ts` and
-    `RowHistory.tsx` above. Row: "Conversation history: reopen a conversation from its URL, ..." in
-    [11. AI systems](../../../../docs/competencies.md#11-ai-systems).
-  - OpenTelemetry traces from browser to chat API to model and SQL, the page's part: a span for each turn and action,
-    its `traceparent` and the body hash on each `POST`, tested in real Chromium: 12-1, spec 012 Phase 7 (#221), on the
-    spec branch; since #222 an action's span also names its kind, and since Phase 9 (#248) it ends with its own
-    `chat.action.outcome`. Web Vitals for the page are `host-app`'s. Diagrams: `web-shared-telemetry` and `traceRelay`
-    above, and the browser-to-SQL trace. Row: "OpenTelemetry traces from browser to chat API to model and SQL, in
-    X-Ray/CloudWatch" in [7. Observability](../../../../docs/competencies.md#7-observability).
-  - Generic metadata-driven Form: the checks before sending, the service's descriptor refusals, default and
-    overridable labels, the confirm before discarding, the read-only sent and cancelled views, and the `409` notice:
-    Built (spec 012 Phase 4a, #222). Diagram: `FormView.tsx` above. Rows: "Generic metadata-driven Form" in
-    [2. Frontend](../../../../docs/competencies.md#2-frontend); "Action rules declared once on the schema"
-    (`checkActionRules` before sending) in [4. Data](../../../../docs/competencies.md#4-data).
-  - The view registry in `Surface.tsx`, on chat's catalog registry: Built (#222). Diagram: `Surface.tsx` above. Row:
-    "Chat catalog registry" in [2. Frontend](../../../../docs/competencies.md#2-frontend).
-  - User-facing text as message descriptors, formatted by the `formatMessage` stand-in, with app overrides: Built
-    (#222). Diagram: `messages.ts` above. Row: "User-facing text as message descriptors" in
-    [2. Frontend](../../../../docs/competencies.md#2-frontend).
-  - Tests on generated data, never expenses, and a page that names no domain: Built (#222). Diagram: the one above
-    (no domain module in it). Rows: "Generated test data from a contract's own schema" in
-    [10. Testing](../../../../docs/competencies.md#10-testing); "Domain metadata handed in at one composition point" in
-    [1. System design and architecture](../../../../docs/competencies.md#1-system-design-and-architecture).
-  - Browser-to-database e2e through the host: Built, spec 012 T033, Phase 8 (#246), in `chat-e2e`. Diagram:
-    `chat-e2e`'s [How the stack is built](../../../../apps/web/ui/chat/e2e/README.md#how-the-stack-is-built). Row: "E2e
-    through the deployed host" in [10. Testing](../../../../docs/competencies.md#10-testing).
-  - Login as a predefined demo user (Amazon Cognito), the page's part: `credentials: 'same-origin'` on every
-    `/api/chat` call and the `401` signal to the host (`onUnauthorized`): Built, spec 014 Phase 3, T010 (#308), on the
-    spec branch; its plain-words `unauthorized`, `forbidden` and `unavailable` messages are in since Phase 1 (#270).
-    Diagram: `session-fetch.ts` above. Row: the same name in
-    [8. Security](../../../../docs/competencies.md#8-security).
-  - The plain-words message for `daily_limit_reached`, the chat service's refusal at the daily model-call cap: Built
-    (#164). Diagram: `turn-client.ts` above (the request failures). Row: "Model cost cap for the public demo" in
-    [9. Performance and cost](../../../../docs/competencies.md#9-performance-and-cost).
-  - The demo layout's chat page: one h1, the collapsible history panel with a trash button per conversation and its
-    confirm, one centred column, and dates and times in the reader's locale; then the full-height chat: the
-    resizable history panel and the chat area each scrolling on their own, the welcome with the person's first name
-    and the app's suggested questions, the one-line conversation header, and the docked question box: Built on this
-    branch, #325 (Batch 0, #262). Diagram: `ChatPage.tsx`, `Welcome.tsx`, `ConversationHeader.tsx`,
-    `QuestionBox.tsx` and `me-client.ts` above. Row: "Demo layout" in
-    [2. Frontend](../../../../docs/competencies.md#2-frontend).
-  - The chat tab's [layout and style rules](#layout-and-style-rules): New Chat in the history panel's bar and on its
+- **Decisions:**
+  [ADR 0042](../../../../docs/adrs/records/frontend-and-federation/0042-generic-results-and-presentational-table.md)
+  (presentational table) ·
+  [ADR 0063](../../../../docs/adrs/records/observability/0063-tracing-manual-spans-and-browser-relay.md) (browser
+  relay) · [ADR 0069](../../../../docs/adrs/records/agent-chat-and-ai/0069-action-driven-forms-and-turn-events.md)
+  (action-driven Forms)
+
+### Implemented
+
+- **[Generic results rendering (presentational table)](../../../../docs/competencies.md#generic-results-rendering-presentational-table):**
+  - client-mode sort, filter and paging (spec 012, #216). Diagram: `DataTableView.tsx` above.
+  - values by kind through registries, no branch on a column's type: `VALUE_RENDERERS` (semantic `<data>` and
+    `<time>`), `VALUE_COMPARATORS` (timestamps by instant) and `TABLE_COLUMN_HINTS`, shared by the table, the card, a
+    sent Form (its amounts in the surface's currency, #243) and a row's history; the card's empty state and its error
+    for malformed values (#348); measure labels nested from their column's label (#328 Part 1, the page's part); #349,
+    #353. The sent Form's part also serves
+    [Generic metadata-driven Form](../../../../docs/competencies.md#generic-metadata-driven-form). Diagram:
+    `value-renderers.tsx`, `format-value.ts`, `value-comparators.ts` and `table-column-hints.ts` above.
+- **[A2UI messages rendered in chat, streamed over SSE](../../../../docs/competencies.md#a2ui-messages-rendered-in-chat-streamed-over-sse):**
+  - the page side (spec 012, #216): progress, answer and error events, catalog-only rendering of `DataTable` and
+    `Card`, one turn at a time, Resend. Diagram: `turn-client.ts`, `sse-parser.ts` and `Surface.tsx` above.
+  - the interactive `Form` with live component sync: fields from column metadata, field errors from the service, and
+    the action's data applied to the same answer (spec 012, #217). Diagram: `FormView.tsx` and `action-client.ts`
+    above.
+- **[Conversation history: reopen, refresh stale data, delete, row history](../../../../docs/competencies.md#conversation-history-reopen-refresh-stale-data-delete-row-history):**
+  the conversation list, the open conversation in the URL, delete after confirmation, the stale notice with
+  `Refresh`, and a row's edit history beside its table (spec 012, #218), for any table whose `historySource` is set
+  (#222). Diagram: `conversation-path.ts`, `conversation-client.ts` and `RowHistory.tsx` above.
+- **[OpenTelemetry traces from browser to chat API to model and SQL](../../../../docs/competencies.md#opentelemetry-traces-from-browser-to-chat-api-to-model-and-sql):**
+  - the page's part: a span for each turn and action, its `traceparent` and the body hash on each `POST`, tested in
+    real Chromium (spec 012, #221); an action's span also names its kind (#222) and ends with its own
+    `chat.action.outcome` (#248). Diagrams: `web-shared-telemetry` and `traceRelay` above, and the browser-to-SQL
+    trace.
+  - one turn's trace, the page's spans included, exported through the relay to CloudWatch Transaction Search.
+    Diagram: the browser-to-SQL trace.
+- **[Core Web Vitals: field data through OTel, lab data from Lighthouse CI](../../../../docs/competencies.md#core-web-vitals-field-data-through-otel-lab-data-from-lighthouse-ci):**
+  Web Vitals for the page are `host-app`'s; since the host shares `web-shared-telemetry` as a singleton, this page's
+  spans carry the same `session.id` as the host's Web Vitals spans. Diagrams: `web-shared-telemetry` above and the
+  browser-to-SQL trace.
+- **[Generic metadata-driven Form](../../../../docs/competencies.md#generic-metadata-driven-form)** and
+  **[Action rules declared once on the schema](../../../../docs/competencies.md#action-rules-declared-once-on-the-schema):**
+  the checks before sending (`checkActionRules` for the action's rules), the service's descriptor refusals, default
+  and overridable labels, the confirm before discarding, the read-only sent and cancelled views, and the `409` notice
+  (spec 012, #222). Diagram: `FormView.tsx` above.
+- **[Chat catalog registry](../../../../docs/competencies.md#chat-catalog-registry):** the view registry in
+  `Surface.tsx`, on chat's catalog registry (#222). Diagram: `Surface.tsx` above.
+- **[User-facing text as message descriptors](../../../../docs/competencies.md#user-facing-text-as-message-descriptors):**
+  formatted by the `formatMessage` stand-in, with app overrides (#222). Diagram: `messages.ts` above.
+- **[Generated test data from a contract's own schema](../../../../docs/competencies.md#generated-test-data-from-a-contracts-own-schema)**
+  and
+  **[Domain metadata handed in at one composition point](../../../../docs/competencies.md#domain-metadata-handed-in-at-one-composition-point):**
+  tests on generated data, never expenses, and a page that names no domain (#222). Diagram: the one above (no domain
+  module in it).
+- **[E2e through the deployed host](../../../../docs/competencies.md#e2e-through-the-deployed-host):**
+  browser-to-database e2e through the host, in `chat-e2e` (spec 012, #246). Diagram: `chat-e2e`'s
+  [How the stack is built](../../../../apps/web/ui/chat/e2e/README.md#how-the-stack-is-built).
+- **[Login as a predefined demo user (Amazon Cognito)](../../../../docs/competencies.md#login-as-a-predefined-demo-user-amazon-cognito):**
+  - the page's part: `credentials: 'same-origin'` on every `/api/chat` call and the `401` signal to the host
+    (`onUnauthorized`) (spec 014, #308), with its plain-words `unauthorized`, `forbidden` and `unavailable` messages
+    (#270). Diagram: `session-fetch.ts` above.
+  - with the host's sign-in, which signs out on the page's `401` signal (spec 014, #93). Diagram: `session-fetch.ts`
+    above.
+- **[Model cost cap for the live demo](../../../../docs/competencies.md#model-cost-cap-for-the-live-demo):** the
+  plain-words message for `daily_limit_reached`, the chat service's refusal at the daily model-call cap (#164).
+  Diagram: `turn-client.ts` above (the request failures).
+- **[Demo layout: workspace tabs, name menu, full-height chat, showcase](../../../../docs/competencies.md#demo-layout-workspace-tabs-name-menu-full-height-chat-showcase):**
+  - the chat page: one h1, the collapsible history panel with a trash button per conversation and its confirm, one
+    centred column, and dates and times in the reader's locale; then the full-height chat: the resizable history
+    panel and the chat area each scrolling on their own, the welcome with the person's first name and the app's
+    suggested questions, the one-line conversation header, and the docked question box (#325, #262). Diagram:
+    `ChatPage.tsx`, `Welcome.tsx`, `ConversationHeader.tsx`, `QuestionBox.tsx` and `me-client.ts` above.
+  - the chat tab's [layout and style rules](#layout-and-style-rules): New Chat in the history panel's bar and on its
     rail, each conversation, question, text response and A2UI answer a raised block of its own (`AnswerBlock`,
     `TextResponse`), every table's count with page buttons only past one page, the question box as one rounded box
     whose text area grows to 8 lines (Enter sends, Shift+Enter adds a line), and overflow scrolling inside its own
-    space, the A2UI block a tab stop only while it overflows (`useOverflow`): Built on this branch, #325 (Batch 0,
-    #262). Diagram: `ChatPage.tsx`, `chat-layout.ts`, `QuestionBox.tsx`, `TextResponse.tsx`, `use-overflow.ts` and
-    the design-system nodes above. Row: "Demo layout" in [2. Frontend](../../../../docs/competencies.md#2-frontend).
-  - The responsive chat layout (rules 22 to 24): three tiers by the page row's width (container queries over named
+    space, the A2UI block a tab stop only while it overflows (`useOverflow`) (#325, #262). Diagram: `ChatPage.tsx`,
+    `chat-layout.ts`, `QuestionBox.tsx`, `TextResponse.tsx`, `use-overflow.ts` and the design-system nodes above.
+  - the responsive chat layout (rules 22 to 24): three tiers by the page row's width (container queries over named
     rem lengths), the history as a drawer with the page's "Chat history" button where the row has no room for the
-    panel, one 75rem column, the question box as one frame with Ask beside the text and one element across the welcome
-    and a conversation, the history's and the turns' times, "Recent Conversations", and a keyboard-only focus ring:
-    Built on this branch, #350 (Batch 1, #353), 12-1 until it merges. Diagram: `chat-layout.ts`, `chat-page-css.ts`,
-    `HistoryButton.tsx`, `HistoryList.tsx`, `ConversationHeader.tsx` and `QuestionBox.tsx` above. Row: "Demo layout"
-    in [2. Frontend](../../../../docs/competencies.md#2-frontend).
-  - Values by kind through registries, no branch on a column's type: `VALUE_RENDERERS` (semantic `<data>` and
-    `<time>`), `VALUE_COMPARATORS` (timestamps by instant) and `TABLE_COLUMN_HINTS`, shared by the table, the card, a
-    sent Form (its amounts in the surface's currency, #243) and a row's history; the card's empty state and its error
-    for malformed values (#348); measure labels nested from their column's label (#328 Part 1, the page's part): Built
-    on this branch, #349 (Batch 1, #353), 12-1 until it merges. Diagram: `value-renderers.tsx`, `format-value.ts`,
-    `value-comparators.ts` and `table-column-hints.ts` above. Rows: "Generic results rendering (presentational table)"
-    and "Generic metadata-driven Form" in [2. Frontend](../../../../docs/competencies.md#2-frontend).
-- Planned:
-  - Login as a predefined demo user (Amazon Cognito), live: the host's sign-in, which signs out on the page's `401`
-    signal (spec 014 Phase 4), then the demo deploy: 12-1, #93. Diagram: `session-fetch.ts` above. Row: the same name
-    in [8. Security](../../../../docs/competencies.md#8-security).
-  - One turn's trace seen in CloudWatch Transaction Search: 12-1, after the merge deploys spec 012 Phase 7. Diagram:
-    the browser-to-SQL trace. Row: "OpenTelemetry traces from browser to chat API to model and SQL, in X-Ray/CloudWatch"
-    in [7. Observability](../../../../docs/competencies.md#7-observability).
-  - formatjs's `formatMessage` in place of the stand-in, and locales: Later, #239. Diagram: `messages.ts` above. Row:
-    "Internationalization" in [2. Frontend](../../../../docs/competencies.md#2-frontend).
-  - The A2UI views in a shared web UI library, if a second app needs them: Later, #240. Diagram: the `features/a2ui`
-    modules above. Row: "A2UI views in a shared web UI library" in
-    [2. Frontend](../../../../docs/competencies.md#2-frontend).
-  - Nx's unit-test inputs miss `tests/support/`, which the unit tests import: Later, #244 (Batch H). No diagram or
-    row of its own.
-  - Regenerate a reply from a reviewer's note, the page's part: Later, #249. Diagram: `ChatPage.tsx` above. Row:
-    "Regenerate a reply from a reviewer's note (first to cut)" in
-    [11. AI systems](../../../../docs/competencies.md#11-ai-systems).
-  - Agent text replies: the agent's own reply when an answer has no A2UI component, shown as a text response through
-    `TextResponse` (rule 13a): Later, #339. Diagram: `TextResponse.tsx` above. Row: "Demo layout" in
-    [2. Frontend](../../../../docs/competencies.md#2-frontend), which names it.
+    panel, one 75rem column, the question box as one frame with Ask beside the text and one element across the
+    welcome and a conversation, the history's and the turns' times, "Recent Conversations", and a keyboard-only focus
+    ring (#350, #353). Diagram: `chat-layout.ts`, `chat-page-css.ts`, `HistoryButton.tsx`, `HistoryList.tsx`,
+    `ConversationHeader.tsx` and `QuestionBox.tsx` above.
+
+### Planned
+
+- **[Internationalization](../../../../docs/competencies.md#internationalization):** formatjs's `formatMessage` in
+  place of the stand-in, and locales, #239. Diagram: `messages.ts` above.
+- **[A2UI views in a shared web UI library](../../../../docs/competencies.md#a2ui-views-in-a-shared-web-ui-library):**
+  the A2UI views in a shared web UI library, if a second app needs them, #240. Diagram: the `features/a2ui` modules
+  above.
+- **[Regenerate a reply from a reviewer's note](../../../../docs/competencies.md#regenerate-a-reply-from-a-reviewers-note):**
+  the page's part, #249. Diagram: `ChatPage.tsx` above.
+- **[Demo layout: workspace tabs, name menu, full-height chat, showcase](../../../../docs/competencies.md#demo-layout-workspace-tabs-name-menu-full-height-chat-showcase):**
+  agent text replies: the agent's own reply when an answer has no A2UI component, shown as a text response through
+  `TextResponse` (rule 13a), #339. Diagram: `TextResponse.tsx` above.
+- **Unit-test inputs:** Nx's unit-test inputs miss `tests/support/`, which the unit tests import, #244. No diagram of
+  its own.
+
+---
 
 ## Terms
 
-- **A2UI:** the message format an answer's components and data arrive in (version `v0.9.1`); the page renders only
-  the components of its catalog.
-- **Catalog:** the fixed list of components an answer may use (`Column`, `DataTable`, `Card`, `Form`), with the
-  properties each may have. **Catalog registry, view registry:** the lookup from each catalog component's name to its
-  entry (in `runtime-agnostic-chat-contracts`), and the page's lookup from that name to the view that renders it.
-- **Surface:** one answer's components and its data model; its id is the turn id.
-- **SSE (server-sent events):** the server streams a reply in pieces over one response.
-- **JSON Pointer:** a path into JSON data, such as `/components/c1/rows` (RFC 6901).
-- **Client mode:** the page sorts, filters and pages rows it already holds, in the browser.
-- **Action:** what a component sends the service when the user acts on it: a Form's submit or cancel of one published
-  action.
-- **Live sync:** an action's reply updates the other components of the same answer in place.
-- **Daily model-call cap:** see the glossary; past it, a question is refused until the next day.
-- **Message descriptor, `formatMessage` stand-in, published action, action rule, form state, generated fixture:** see
-  [docs/glossary.md](../../../../docs/glossary.md). **react-intl:** the React library for formatjs's message
-  formatting, whose shape the stand-in copies.
-- **Binding:** a component property that points into the surface's data model (`{ path }`).
-- **Collapsible panel, landmark, full-height layout, window splitter, reflow (WCAG 1.4.10):** see
-  [docs/glossary.md](../../../../docs/glossary.md). **Docked:** fixed at the bottom of the chat area while the
-  answers above it scroll.
-- **Rail, raised surface, pager, bare field, sticky header, focus ring, tab stop, A2UI answer, text response:** see
-  [docs/glossary.md](../../../../docs/glossary.md). **Bar:** the history panel's top row, holding its toggle and New
-  Chat. **Accent:** the design system's highlight colour (`theme.accent`); a **tint** is a little of it mixed into a
-  background.
-- **Token names (`space.2`, `radius.md`, `font.size.md`, `theme.surface-raised`):** design tokens for a spacing step,
-  a corner radius, a text size and a colour; `2 x radius.md` is twice that radius.
-- **Avatar, caret:** in the host's account menu button, the circle with the person's initials and the small arrow
-  that shows the button opens a menu.
-- **Group (ARIA `group` role):** a named set of related parts that is not a landmark, so it can repeat on a page.
-  **axe, `scrollable-region-focusable`:** axe is the automated accessibility checker; that rule of its fails a
-  scrolling area a keyboard cannot reach.
-- **rem:** a CSS length in multiples of the reader's root font size, so the widths follow their font size.
-  **Ellipsis:** "…" at the end of text cut to fit one line.
-- **Container query:** a CSS rule that applies when a named ancestor (here the page row) is narrower or wider than a
-  length; unlike a media query it measures the room the page actually gets inside the host's frame. **Tier:** one of
-  the page's three layouts, picked by the page row's width. **Drawer:** the history panel opened over the chat as a
-  modal dialog from the starting edge, for a row with no room for it. **Side space (`--chat-gutter`):** the space
-  either side of the chat column; a **custom property** is a CSS variable a rule sets and others read with `var()`.
-- **Placeholder:** the hint text an empty field shows. **`:focus-visible`:** the CSS state of an element focused in a
-  way that should show where focus is (the keyboard), and not after a mouse click. **Reduced motion
-  (`prefers-reduced-motion`):** the reader's setting asking pages to drop movement; the box then moves at once.
-- **UTC:** Coordinated Universal Time, the zone a bare date string such as `2026-11-22` is read in by `new Date`.
-  **Offset:** how far a written time is ahead of or behind UTC (`-05:00`); **instant:** the one moment a timestamp
-  names, whatever offset it is written in, so `2026-11-29T23:30:00-05:00` is after `2026-11-30T01:00:00Z`.
-- **Value kind:** what a value is for showing, sorting and laying out: its unit when it has one (an amount in a
-  currency), else its column type. **Registry (of kinds):** a lookup with one entry per kind, which the views read
-  instead of branching on a type (AGENTS.md 0.0): `VALUE_RENDERERS` (how a value is shown), `VALUE_TEXT` (its text),
-  `VALUE_COMPARATORS` (how two values order) and `TABLE_COLUMN_HINTS` (a column's alignment and wrapping).
-  **Comparator:** a function saying which of two values comes first.
-- **`<data>`, `<time>`:** HTML elements that show a value's text and keep its machine-readable form alongside it
-  (`value`, `datetime`). **`data-value-type`:** the attribute naming a shown value's kind, for a stylesheet.
-- **Empty summary card:** a card whose summary had no rows to total, so it has a value for none of its measures.
-- **Nested descriptor:** a message descriptor given as another's value, such as a column's label inside a measure's
-  "Total {column}", formatted first.
-- **Micro-frontend, registry, Cognito (Amazon Cognito):** see [docs/glossary.md](../../../../docs/glossary.md).
-  **`401`, `403`, `503`:** HTTP's "not signed in", "not allowed" and "service unavailable" statuses.
-- **Session cookie (`HttpOnly`):** see [docs/glossary.md](../../../../docs/glossary.md).
-  **`credentials: 'same-origin'`:** the `fetch` option that has the browser send the site's cookies, the session
-  cookie among them, on a request to the page's own origin (scheme, host and port), and never to another one.
-- **The `401` signal (`onUnauthorized`):** the callback the host hands the page; the page calls it when a chat API
-  call answers `401`, meaning the session ended, so the host can sign out.
-- **Ref (React `useRef`):** a value a component keeps between renders without rendering again when it changes.
-- **Stale (answer), Refresh, row selection details, change event, client-side navigation, soft delete:** see
-  [docs/glossary.md](../../../../docs/glossary.md).
-  **Design token:** see [docs/glossary.md](../../../../docs/glossary.md).
-- **Base path:** the address the host mounts the app under (`/capstone/chat`); the page's own addresses start with it.
-- **Span, trace, `traceparent` (W3C Trace Context), OAC, Lambda Function URL, CloudFront:** see
-  [docs/glossary.md](../../../../docs/glossary.md).
-- **OpenTelemetry, X-Ray, Transaction Search (CloudWatch's trace search):** see
-  [docs/glossary.md](../../../../docs/glossary.md). **E2e (end-to-end) test:** a test that drives the built apps and
-  services from outside, as a user does.
-- **`session.id`, body hash (`x-amz-content-sha256`), relay, shared singleton:** see the
-  [web-shared-telemetry README](../../shared/telemetry/README.md#terms).
+- **Catalog & view registry:** the A2UI catalog of permitted components (`Column`, `DataTable`, `Card`, `Form`) and the
+  page's registry mapping each catalog name to its React view.
+- **Live sync:** an action response updating sibling components on the same A2UI surface in place without re-running
+  the model.
+- **Value kind registries:** the pluggable per-kind lookup tables (`VALUE_RENDERERS`, `VALUE_TEXT`,
+  `VALUE_COMPARATORS`, `TABLE_COLUMN_HINTS`) driven by column metadata with no type branching (ADR 0081).
+- **`onUnauthorized` signal:** the host callback invoked when a chat API call returns HTTP 401 so the host clears the
+  expired session.
+
+Shared repository terms are defined in the [glossary](../../../../docs/glossary.md),
+[agent chat architecture](../../../../docs/architecture/agent-chat.md#terms), and the
+[web-shared-telemetry README](../../shared/telemetry/README.md#terms).

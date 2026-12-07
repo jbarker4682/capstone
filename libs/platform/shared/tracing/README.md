@@ -1,14 +1,19 @@
 # platform-shared-tracing
 
 The one entry point to the OpenTelemetry API for the repo's runtime code (spec 013 FR-016, FR-017). Libraries and
-apps make spans and read trace ids through it; none of them imports `@opentelemetry/api` itself. It is a utility
-(`type:util`, `runtime:node`), so every platform layer may use it, `platform-shared-logging` included. Its only
-dependency is `@opentelemetry/api`. Which tracer provider, exporter and context manager run is decided by the app at
-startup, through `platform-shared-telemetry`'s `startTracing`; without one, every span is a no-op with all-zero ids.
+apps make spans and read trace ids through it; none of them imports `@opentelemetry/api` itself.
+
+- **Layer:** It is a utility (`type:util`, `runtime:node`), so every platform layer may use it,
+  `platform-shared-logging` included.
+- **Dependency:** Its only dependency is `@opentelemetry/api`.
+- **Provider:** Which tracer provider, exporter and context manager run is decided by the app at startup, through
+  `platform-shared-telemetry`'s `startTracing`; without one, every span is a no-op with all-zero ids.
+
+---
 
 ## How it fits together
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/ffa512e8-402c-428a-a06d-b5115cf1525b/diagrams/c5b96966-94e3-4d1d-a898-e1b7be0f1473/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/c5b96966-94e3-4d1d-a898-e1b7be0f1473)
 
 ```mermaid
 flowchart LR
@@ -21,6 +26,8 @@ flowchart LR
   register --> api
   api --> provider["the registered tracer provider"]
 ```
+
+---
 
 ## Exports
 
@@ -46,6 +53,8 @@ const rows = await inSpan('db.query', { kind: 'client', attributes: { 'db.system
   (a test file, a second job run) would keep the first.
 - `inSpan` looks up the tracer on each call, not once per module, so a provider registered later is used.
 
+---
+
 ## Tests
 
 ```bash
@@ -55,22 +64,33 @@ pnpm nx run platform-shared-tracing:unit
 `src/tests/` registers an in-memory provider from `tools-observability` (`captureSpans`, `createInMemoryTracing`)
 and checks parent and child spans, the `traceparent` continued and echoed, failures, and re-registration.
 
+---
+
 ## Competencies
 
-Rows in [docs/competencies.md](../../../../docs/competencies.md); diagrams: the one above and the overview in that
-file; decision: [ADR 0063](../../../../docs/adr/0063-tracing-manual-spans-and-browser-relay.md).
+What this project does for items of the [competency register](../../../../docs/competencies.md), which alone holds
+each item's status and target. Diagrams: the one above and the overview in that file.
 
-- Implemented:
-  - Third-party frameworks behind one entry-point library each; tooling only through tools projects: Built.
-  - Manual OpenTelemetry spans for HTTP requests, SQL and model calls: Built.
-  - Trace ID on every log line (through `activeTraceIds`): Built.
-  - HTTP server and browser spans seen live in Transaction Search: Built (T030, 2026-11-13).
-- Planned:
-  - Model and SQL spans in the same trace on AWS: 12-1, spec 012.
+- **Decisions:** [ADR 0063](../../../../docs/adrs/records/observability/0063-tracing-manual-spans-and-browser-relay.md)
+
+### Implemented
+
+- **[Frameworks behind entry-point libraries; tooling in tools projects](../../../../docs/competencies.md#frameworks-behind-entry-point-libraries-tooling-in-tools-projects):**
+  the one entry point to the OpenTelemetry API. Diagram: the one above.
+- **[Manual OpenTelemetry spans and a SigV4-signed OTLP exporter for X-Ray](../../../../docs/competencies.md#manual-opentelemetry-spans-and-a-sigv4-signed-otlp-exporter-for-x-ray):**
+  - manual spans for HTTP requests, SQL and model calls, through `inSpan`. Diagram: the one above.
+  - HTTP server and browser spans seen live in Transaction Search. Diagram: the one above.
+- **[Trace ID on every log line](../../../../docs/competencies.md#trace-id-on-every-log-line):** the active span's
+  ids, through `activeTraceIds`. Diagram: the one above.
+- **[OpenTelemetry traces from browser to chat API to model and SQL](../../../../docs/competencies.md#opentelemetry-traces-from-browser-to-chat-api-to-model-and-sql):**
+  model and SQL spans in the same trace on AWS (spec 012). Diagram: the one above.
+
+### Planned
+
+Nothing open for this project.
+
+---
 
 ## Terms
 
-- **Entry-point library, span, span kind, trace ID, tracer provider, context manager, `traceparent`, semantic
-  conventions:** see [docs/glossary.md](../../../../docs/glossary.md).
-- **No-op span:** the span the API hands out when no tracer provider is registered: it records nothing and its ids
-  are all zeros.
+Shared repository terms are defined in the [glossary](../../../../docs/glossary.md).

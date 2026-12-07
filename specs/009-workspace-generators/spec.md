@@ -252,7 +252,7 @@ forbidding the boundary rule.
 **Why this priority**: the decisions were made in conversation; without records the next contributor has only the
 generated output to infer them from.
 
-**Independent Test**: read `docs/adr/README.md`, the new ADRs, ADR 0024, and constitution Principle I.
+**Independent Test**: read `docs/adrs/README.md`, the new ADRs, ADR 0024, and constitution Principle I.
 
 **Acceptance Scenarios**:
 

@@ -6,7 +6,8 @@ Root file applies everywhere; a nested `AGENTS.md` in a subdirectory adds/overri
 
 ## Terms
 
-Plain-words definitions of the terms used here are in [docs/glossary.md](docs/glossary.md). The ones this contract
+Plain-words definitions of the terms used here are in [docs/glossary.md](docs/glossary.md) and, for the AI workflow,
+[docs/ai-workflow/README.md](docs/ai-workflow/README.md#terms). The ones this contract
 leans on most: **agent hook** (a script an agent runs before or after a tool call, which can refuse the call),
 **MCP server** (a process that gives an agent extra tools), **skill** (an on-demand instruction folder),
 **affected** (Nx tasks only for projects changed between two commits), **hand-off** (the per-branch file a session
@@ -15,7 +16,11 @@ waiting on a turn, an owner question), **strategy pattern** (one interface with 
 **composition module** (the one module in a layer that knows the concrete options and hands the chosen one in),
 **option registry** (that module's table of options, keyed by name), **core plumbing** (a layer's fixed mechanics,
 the only code allowed to be concrete), **harness** (the agent loop that drives a model), **provider** (the outside
-service a model is reached through), **secret source** (the one injected interface secrets are read through).
+service a model is reached through), **secret source** (the one injected interface secrets are read through),
+**governance root** (`$GOV_DIR`: the local checkout of the private `capstone-governance-logs` repository, which holds
+the agents' working records; `.governance/` inside this checkout, ignored by Git here, unless
+`CAPSTONE_GOVERNANCE_DIR` names another path), **governance record** (a file that lives only under `$GOV_DIR`:
+section 4, Governance records).
 
 ---
 
@@ -26,7 +31,7 @@ These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, s
 ### 0.0 Pluggable by injection (first rule)
 - The first rule for every design, plan and change, of the product and of the tooling. It takes precedence over
   existing designs and code that do not follow it (constitution Principle VII,
-  [ADR 0081](docs/adr/0081-pluggable-by-injection.md)).
+  [ADR 0081](docs/adrs/records/agent-chat-and-ai/0081-pluggable-by-injection.md)).
 - Every part meant to be pluggable is an interface with injected implementations (strategy pattern), in every layer:
   for example the renderers a table picks from its column metadata, the catalog of components a model may choose
   from, a selectable model provider or agent harness, a request-signing method. Generic code depends only on the
@@ -62,7 +67,8 @@ These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, s
   - why this approach, plus any alternatives considered
 - Then STOP and wait. File edits and commits need the owner's `approve <code>`: write the plan as a plan file (an
   exchange turn file, or `.agents/plans/<branch>/<name>.md` with each `/` in the branch name as `-`) ending in one
-  `files` block that lists every path or glob it may change, and end your message with its code
+  `files` block that lists every path or glob it may change (a path under `$GOV_DIR` as `gov:<path relative to
+  $GOV_DIR>`, for example `gov:specs/<spec>/handoff.md`), and end your message with its code
   (`.agents/hooks/approval.sh code <plan file>`). Each line of the owner's message that is exactly `approve <code>`
   counts; several such lines approve their plans in order, one per commit (ADR 0087). An agent never writes an
   `approve <code>` line on its own line. A hook records the owner's message; `gate-open.sh` refuses any edit
@@ -120,7 +126,7 @@ These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, s
 - Generators: `pnpm nx g tools-workspace-generators:<create-web-app|create-library|create-platform-app|create-package|create-tooling-project>`.
 - Outputs: build → `dist/{projectRoot}/` (packages: `{projectRoot}/dist/`); test reports → `dist/reports/{projectRoot}/{unit|functional|e2e}/` — never inside a project's source or build output.
 - Source of truth for project graph: `pnpm nx show projects` / `pnpm nx graph --file=stdout`.
-- Architecture decisions and their reasons: `docs/adr/` (index `docs/adr/README.md`). A change that makes or reverses one adds an ADR or supersedes the old one.
+- Architecture decisions and their reasons: `docs/adrs/` (index `docs/adrs/README.md`). A change that makes or reverses one adds an ADR or supersedes the old one.
 
 ## 2. Commands
 
@@ -132,7 +138,7 @@ pnpm nx affected -t schema-sync lint typecheck typecheck-unit unit typecheck-fun
 pnpm nx affected -t typecheck-e2e e2e --skip-nx-cache     # e2e (ask first, see §4)
 pnpm nx run-many -t build                 # full build (slow; only when asked)
 pnpm nx show project <project> --json     # inspect inferred targets
-pnpm nx release --dry-run --yes           # package versions, changelogs, packed files; changes nothing (real publishing: #18)
+pnpm nx release --dry-run --yes           # package versions, changelogs, packed files; changes nothing (real publishing: #184)
 ```
 
 Prefer `affected` over `run-many`. Never run watch/dev servers in the foreground — they block the agent loop.
@@ -167,7 +173,7 @@ phase).
   artifacts (`spec.md`, `plan.md`, `tasks.md`, design documents), the critique triage, and the hand-off that passes
   Phase 1 to Claude Code. Reviews every phase plan through an exchange (`docs/ai-workflow/agent-exchange.md`).
 - **Claude Code (local CLI) — phase planner and implementer:** owns Phases 1 and up: writes each phase plan as
-  `specs/<spec>/reviews/phase-<N>-plan/01-claude.md`, revises it in the exchange until `agreed`, implements it after
+  `$GOV_DIR/specs/<spec>/reviews/phase-<N>-plan/01-claude.md`, revises it in the exchange until `agreed`, implements it after
   the owner approves it, and runs verification (§5). Does not author spec artifacts unless the owner asks.
 - Either agent runs `/review-critique` or `/consult` only when the owner starts it.
 
@@ -186,9 +192,11 @@ phase).
 
 **Never**
 - Add Nx plugins, Nx executors, Nx packages outside `tools/*` (constitution Principle I), or root deps
-- Commit or push to `main`; force-push; rebase, amend pushed commits, or otherwise rewrite history
+- Commit or push to `main`; force-push; rebase, amend pushed commits, or otherwise rewrite history (the governance
+  repository's `main`, its only branch, is the one exception to the first: Governance records below)
 - Edit lockfiles by hand
-- Touch `.env*`, secrets, credentials, `~/.ssh`, or anything outside the repo
+- Touch `.env*`, secrets, credentials, `~/.ssh`, or anything outside the repo (`$GOV_DIR` is the one exception, when
+  the owner points `CAPSTONE_GOVERNANCE_DIR` outside it)
 - Run `rm -rf`, `git clean -fdx`, `git reset --hard`, global installs, `sudo`
 - Disable/skip tests, add `eslint-disable`, `@ts-ignore`, `any`, or `--no-verify` to make checks pass (ESLint's
   suppressions files, recorded by the owner's decision with a Backlog issue to fix them, are the one exception: ADR
@@ -214,6 +222,20 @@ issue branch, else `main`), or, when the owner decides so, the current branch, w
 body has `Closes #<issue>` for each issue it carries. Local environment changes (editor or tool
 settings, global config, gitignored files) are not GitHub issues.
 
+**Governance records** (spec 015, `specs/015-docs-by-audience/contracts/governance-logs-layout.md`): hand-offs
+(`handoff.md`), `resolution.md`, exchange turn files and phase plans (`reviews/`), `critique.md` with its lock and
+`critique-runs/`, `consults/`, `checklists/`, and issue folders (`specs/*/issues/`, `docs/issues/`) are created,
+updated and committed only under `$GOV_DIR`, each at the path it would have in this repo, never in this repo.
+- `$GOV_DIR` is its own Git repository with one branch, `main`. Commit there with `git -C "$GOV_DIR"`, after the
+  owner's `approve <code>` for a plan whose `files` block lists the paths as `gov:<path>`, and push it after the
+  commit. Exchange turn files are written without an approval, as before; committing them needs one.
+- One approval covers one commit in either repository, so a commit here plus a commit in `$GOV_DIR` take two
+  `approve` lines, which the owner can type in one message (ADR 0087).
+- A governance commit's message has `Capstone-Commit: <sha>`, naming the commit of this repo it belongs to, and
+  refers to this repo's issues in full (`<owner>/capstone#<N>`): a bare `#N` there points at the governance
+  repository's own issues.
+- The hooks and `tools/review` read both places until spec 015's `T024a`.
+
 ## 5. Definition of done
 
 Run verification with `--skip-nx-cache` so every result comes from a fresh run, not from the local or Nx Cloud
@@ -232,12 +254,24 @@ If e2e specs or the e2e tool changed, also run `pnpm nx affected -t typecheck-e2
 
 - Zero new lint warnings, zero type errors
 - New behavior has tests; bug fixes include a regression test
-- Each touched project's README has a current `## Competencies` section: Implemented and Planned
-  (TBD or backlog, with the issue), each item linked to the project's diagrams and to its row in
-  `docs/competencies.md`; that register and the architecture overview diagram are updated in the same change
-- Every README, ADR, spec document and other doc touched has a `## Terms` section defining, in plain words, each
-  technical term and acronym it uses, or linking its `docs/glossary.md` entry; new terms are added to the glossary
-  in the same change
+- Each touched project's README has a current `## Competencies` section: Implemented and Planned, each item linked
+  to the project's diagrams and to its section in `docs/competencies.md`, which alone holds the item's status and
+  target date; that register, the snapshot counts in `docs/README.md` and the architecture overview diagram are
+  updated in the same change
+- Terminology (`## Terms` and `docs/glossary.md`): assume a technical reader who knows mainstream TypeScript,
+  React, Node.js, PostgreSQL, Docker, Git and core AWS services. Define only repo-specific concepts (such as
+  A2UI, presentation plan, published action, signed internal context, unit of work, governance root) and
+  non-obvious cross-domain acronyms or standards (such as MCP, RLS, OIDC, PKCE, OAC, SigV4, ADOT, OTLP,
+  WCAG 2.2 AA, SBOM). Never add a `## Terms` entry for universal tech terms, plain English, UI chrome, code
+  identifiers, environment variables, CLI flags, file names, CSS, ARIA or SQL literals, or internal review and
+  task IDs: explain those inline where they are used, or in a config or API table
+- Where a term lives: `docs/glossary.md` holds only terms used across several areas of the repository, plus a
+  short `## Domain glossaries` table linking down to the domain hubs (`docs/ai-workflow/README.md`,
+  `docs/adrs/README.md`, `docs/architecture/*.md`); a domain term lives once, in its hub. A doc adds a
+  `## Terms` section only when it introduces one to five specialized terms not already in the glossary or its
+  hub, placed at the bottom so readers reach the content first, and links the glossary in one sentence instead
+  of listing every shared term it mentions. Existing ADR records keep their `## Terms` as written. This rule
+  covers repository docs; owner messages and exchange turn files follow `docs/ai-workflow/owner-communication.md`
 - No unrelated diffs (formatting churn, import reordering in untouched files)
 - If verification can't run, say so explicitly — don't claim success
 - If any verification command fails, follow §0.2
@@ -262,14 +296,16 @@ If e2e specs or the e2e tool changed, also run `pnpm nx affected -t typecheck-e2
   waiting on a turn, an unanswered owner question). After a context reset the SessionStart card lists the open gates;
   `.agents/hooks/gate-open.sh` refuses edits while one is open (ADR 0066).
 - New spec → new chat. Before a new spec's first Spec Kit step (`/speckit-specify`), write
-  `specs/<NNN>-<name>/handoff.md` (milestone skill, `handoff`) and stop; the user starts a fresh chat that
+  `$GOV_DIR/specs/<NNN>-<name>/handoff.md` (milestone skill, `handoff`) and stop; the user starts a fresh chat that
   begins by reading it. The hand-off holds only what the repo and memory don't already record: where things
   stand (last `main` commit, the spec's issues and branch, done and next steps), decisions made in conversation
   that aren't in the spec yet, open questions, and the files to read first. It doesn't restate `AGENTS.md`,
   memory, or the spec.
-- One branch, one hand-off, one session (ADR 0054). A spec branch keeps `specs/<spec>/handoff.md`; an issue branch
-  keeps `handoff.md` and, at `finish`, `resolution.md` in `issues/<N>-<slug>/` inside its parent's folder
-  (`docs/issues/` when the parent is `main`), and both stay after the merge. A branch never writes another branch's
+- One branch, one hand-off, one session (ADR 0054). A spec branch keeps `$GOV_DIR/specs/<spec>/handoff.md`; an issue
+  branch keeps `handoff.md` and, at `finish`, `resolution.md` in `issues/<N>-<slug>/` inside its parent's folder under
+  `$GOV_DIR` (`docs/issues/` when the parent is `main`), and both stay after the merge. A hand-off's second line is
+  `Capstone-Commit: <sha>`, the full ID of the commit of this repo it was written against, which the session-start
+  hook uses to list the commits since. A branch never writes another branch's
   hand-off: an issue found mid-work gets one line in the current hand-off, and its own branch and a new session only
   when the owner gives it one (ADR 0071).
 - Two agents, one hand-off (ADR 0060): within a live session the agents pass work only through exchange turn files;

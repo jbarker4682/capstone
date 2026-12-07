@@ -1,12 +1,16 @@
 # Audit standard
 
-The audit target every project in this repository MUST meet, in the same way WCAG 2.2 AA is the accessibility
-target ([constitution](../../.specify/memory/constitution.md) Principle VI, [ADR 0034](../adr/0034-audit-standard.md)).
-It applies to every persistence store (database tables and logs) and every layer (web, platform apps, MCP servers,
-model calls). Set by the owner on 2026-10-30 (#90).
+The audit target every project in this repository MUST meet, in the same way WCAG 2.2 AA is the accessibility target:
+it applies to every persistence store (database tables and logs) and every layer (web, platform apps, MCP servers,
+model calls). It is for anyone who designs, builds or reviews a feature that stores data or writes logs.
 
-An **audit trail** is the complete, ordered record of who did what, when, where, and with what result, kept so it
-can be reconstructed and checked later. An **audit record** is one entry in it.
+Decisions:
+
+- [Constitution](../../.specify/memory/constitution.md), Principle VI.
+- [ADR 0034](../adrs/records/data-governance-and-audit/0034-audit-standard.md) (an audit standard as a project-wide
+  target).
+
+---
 
 ## Sources
 
@@ -24,6 +28,8 @@ can be reconstructed and checked later. An **audit record** is one entry in it.
 The ISO and PCI texts are paywalled and the NIST and SOC 2 texts were read through summaries, so the controls are
 cited for their intent; exact wording was not checked. SOX itself does not require WORM storage (SEC 17a-4 does, for
 broker-dealers), and sources disagree on when the EU AI Act's Article 12 applies.
+
+---
 
 ## Level 1: MUST (every spec from 011 on)
 
@@ -92,6 +98,8 @@ broker-dealers), and sources disagree on when the EU AI Act's Article 12 applies
     update and delete, and that its trail can be extracted by trace id, in the same way `checkA11y` proves
     accessibility.
 
+---
+
 ## Level 2: SHOULD (each needs its own spec)
 
 - Tamper evidence: hash-chained audit rows (each row stores the hash of the previous one), checked by a command.
@@ -99,11 +107,32 @@ broker-dealers), and sources disagree on when the EU AI Act's Article 12 applies
 - A retention policy per record type, with documented disposal only after it ends (OWASP; AU-11).
 - Crypto-shredding of personal data once real users exist (GDPR erasure without breaking the trail).
 - Alerting when logging stops or fails (AU-5; the backend health spec).
-- Non-repudiation (AU-10) once login exists.
+- Non-repudiation (AU-10) for the actions of signed-in users; sign-in itself exists ([demo sign-in](demo-sign-in.md)).
+
+---
 
 ## Decisions (owner, 2026-10-30)
+
+The owner set this standard on 2026-10-30 (#90), with these decisions:
 
 1. Retention: at least two years (item 13).
 2. Hash chaining: Level 2.
 3. Operational logs: OpenTelemetry to a log store that joins PostgreSQL in SQL by trace id (items 7–9); the backend
    is chosen in #50.
+
+---
+
+## Terms
+
+- **Append-only table:** a user-data table (`appendOnly: true`) protected by refusal triggers so `UPDATE`, `DELETE`,
+  and `TRUNCATE` fail for every role ([ADR 0067](../adrs/records/data-governance-and-audit/0067-append-only-user-data-tables.md)).
+- **Change table (`<record>_changes`):** the append-only history table recording `created`, `updated`, and
+  `soft_deleted` snapshots with `trace_id` and `span_id` in the same transaction as each write.
+- **Level 1 / Level 2 (audit standard):** Level 1 (`MUST`) applies to every spec from 011 onward; Level 2 (`SHOULD`)
+  items require their own spec.
+- **Request context (`ctx.*`):** transaction-local PostgreSQL session settings carrying acting user, app ID, app
+  version, and trace ID for RLS and audit triggers.
+- **Soft delete:** marking a record deleted via `deleted_at` and writing a `soft_deleted` change row rather than
+  removing stored data.
+
+Shared repository concepts are defined in the [glossary](../glossary.md).

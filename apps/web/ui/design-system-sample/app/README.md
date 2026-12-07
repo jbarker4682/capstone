@@ -4,7 +4,11 @@ The Design system page: a micro-frontend the host loads at `/capstone/design-sys
 shows the design-system picker, then every component [`design-system`](../../../../../libs/design-system/README.md)
 exports, filled with mock data, so a visitor can switch design systems and watch each part change (#325).
 
+---
+
 ## How it fits together
+
+[View in Mermaid Chart](https://mermaid.ai/d/d160032d-c0a2-457a-9d2a-0c7c3f508f34)
 
 ```mermaid
 flowchart LR
@@ -33,33 +37,32 @@ flowchart LR
   the filter hides rows. Dates, money and counts are formatted in the reader's locale.
 - A muted last line, "Mounted at {basePath} (path {path})", shows the mount props, and `host-e2e` reads it.
 
+---
+
 ## Competencies
 
-Rows in [docs/competencies.md](../../../../../docs/competencies.md) (section 2, Frontend); diagrams: the one above,
-the [design-system diagram](../../../../../libs/design-system/README.md#how-it-fits-together), and the architecture
+What this project does for items of the [competency register](../../../../../docs/competencies.md), which alone holds
+each item's status and target. Diagrams: the one above, the
+[design-system diagram](../../../../../libs/design-system/README.md#how-it-fits-together), and the architecture
 overview in docs/competencies.md.
 
-- Implemented:
-  - The component showcase: the picker and every exported component with mock data, a table that sorts, filters and
-    pages, checked with axe in `host-e2e` (`tests/open.spec.ts`): 12-1, #325, on the Batch 0 branch (#262).
-    Diagram: the one above. Row: "Demo layout: workspace tabs, name menu, collapsible chat history, one chat column, a
-    component showcase per design system" in [2. Frontend](../../../../../docs/competencies.md#2-frontend).
-  - Loaded through the host with the host's shared React, its styles removed when it unmounts (`host-e2e`'s
-    `tests/shared.spec.ts` and `tests/navigation.spec.ts`): Built. Diagram: the one above. Row: "React host with TanStack Router, failure and loading states" in
-    [2. Frontend](../../../../../docs/competencies.md#2-frontend).
-- Planned:
-  - The showcase live on the demo: 12-1, after the Batch 0 merge deploys (#262). Row: the demo layout row in
-    [2. Frontend](../../../../../docs/competencies.md#2-frontend).
+### Implemented
+
+- **[Demo layout: workspace tabs, name menu, full-height chat, showcase](../../../../../docs/competencies.md#demo-layout-workspace-tabs-name-menu-full-height-chat-showcase):**
+  the component showcase, on the demo too: the picker and every exported component with mock data, a table that
+  sorts, filters and pages, checked with axe in `host-e2e` (`tests/open.spec.ts`; #325, #262). Diagram: the one
+  above.
+- **[React host with TanStack Router, failure and loading states](../../../../../docs/competencies.md#react-host-with-tanstack-router-failure-and-loading-states):**
+  loaded through the host with the host's shared React, its styles removed when it unmounts (`host-e2e`'s
+  `tests/shared.spec.ts` and `tests/navigation.spec.ts`). Diagram: the one above.
+
+### Planned
+
+Nothing open for this project.
+
+---
 
 ## Terms
 
-- **Micro-frontend, host, registry, mock data, menu button, collapsible panel, landmark:** see
-  [docs/glossary.md](../../../../../docs/glossary.md).
-- **Raised surface, bare field, pager:** see [docs/glossary.md](../../../../../docs/glossary.md).
-- **Design-system option, design-system picker, `data-ds-system`:** see the
-  [design-system README](../../../../../libs/design-system/README.md) and the glossary.
-- **Chunk:** one JavaScript file the bundler splits out, which the browser downloads only when the code needs it.
-- **Mount props:** what the host passes to `mount`, among them the base path the app is mounted at and the current
-  path.
-- **axe:** the accessibility checker the browser tests run, against WCAG 2.2 AA (see the glossary).
-- **E2e (end-to-end) test:** a test that drives the built apps from outside, as a user does.
+Shared repository terms are defined in the [glossary](../../../../../docs/glossary.md) and the
+[design-system README](../../../../../libs/design-system/README.md#terms).

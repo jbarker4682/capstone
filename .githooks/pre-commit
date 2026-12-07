@@ -1,8 +1,39 @@
 #!/bin/sh
-# Pre-commit checks (#108, spec 013 research R5): no secret in the staged changes, and every generated schema file
-# (migrations, ERDs) brought up to date and staged. `pnpm install` turns this folder on through the root package.json
-# prepare script (git config core.hooksPath .githooks).
+# Pre-commit checks (#108, spec 013 research R5; spec 015 T024a): no secret in the staged changes, no staged
+# governance archive paths inside capstone (they belong under $GOV_DIR), and every generated schema file (migrations,
+# ERDs) brought up to date and staged. `pnpm install` turns this folder on through the root package.json prepare
+# script (git config core.hooksPath .githooks).
 set -eu
+
+# Refuse governance archive paths staged in capstone (spec 015, contracts/governance-logs-layout.md §3-§4; no
+# .gitignore backstop, which would hide misplaced files instead of refusing them).
+gov_staged=""
+old_ifs=$IFS
+IFS='
+'
+for path in $(git diff --cached --name-only --diff-filter=ACMR); do
+  case "$path" in
+    specs/*/critique-runs | specs/*/critique-runs/* | \
+    specs/*/consults | specs/*/consults/* | \
+    consults | consults/* | \
+    specs/*/reviews | specs/*/reviews/* | \
+    specs/*/checklists | specs/*/checklists/* | \
+    specs/*/issues | specs/*/issues/* | \
+    specs/*/critique.md | specs/*/critique.md.lock | \
+    specs/*/handoff.md | specs/*/resolution.md | \
+    docs/issues | docs/issues/*)
+      gov_staged="${gov_staged}${path}
+" ;;
+  esac
+done
+IFS=$old_ifs
+if [ -n "$gov_staged" ]; then
+  gov_target="${CAPSTONE_GOVERNANCE_DIR:-.governance}"
+  echo "pre-commit: governance archive paths belong under $gov_target, not in capstone (spec 015):" >&2
+  printf '%s' "$gov_staged" >&2
+  echo "Unstage and move these files into $gov_target, then commit again." >&2
+  exit 1
+fi
 
 # Fail closed, like the agent guards (ADR 0058): a missing scanner must not let a commit through unchecked
 if ! command -v gitleaks > /dev/null 2>&1; then

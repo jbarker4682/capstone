@@ -1,13 +1,20 @@
 # tools-secrets
 
-Reads tooling keys from the developer's Bitwarden project with `bws`, inside the tool's own process, and seeds the
-developer's local project once ([ADR 0089](../../docs/adr/0089-secrets-off-the-file-system.md)). No key is read from
-a file or from an environment variable holding the key itself. The tool is tooling only: nothing in it ships in an
-app, and it has no third-party dependencies (`bws` is a program on the PATH, run with `execFile`, no shell).
+Reads tooling keys, such as the review seats' API keys, from the developer's Bitwarden project with `bws`, inside the
+tool's own process, and seeds the developer's local project once.
 
-Every credential a developer holds, and where it is stored: [developer-credentials.md](../../docs/tooling/developer-credentials.md).
+- **Decision:** [ADR 0089](../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md).
+- **No key from a file:** No key is read from a file or from an environment variable holding the key itself.
+- **Tooling only:** The tool is tooling only: nothing in it ships in an app, and it has no third-party dependencies
+  (`bws` is a program on the PATH, run with `execFile`, no shell).
+- **Credentials:** Every credential a developer holds, and where it is stored:
+  [developer-credentials.md](../../docs/tooling/developer-credentials.md).
+
+---
 
 ## How it fits together
+
+[View in Mermaid Chart](https://mermaid.ai/d/16056985-c91a-4a1f-9af3-5758472cacd4)
 
 ```mermaid
 flowchart LR
@@ -20,6 +27,8 @@ flowchart LR
   B --> V[("the developer's Bitwarden project")]
 ```
 
+---
+
 ## API
 
 Exported from `src/index.ts`:
@@ -31,7 +40,8 @@ Exported from `src/index.ts`:
   the one that holds its token.
 - `runBws`: the real `bws` (`src/bws.ts`), started with exactly the environment it is given; a 60-second timeout.
 - `BWS_VERSION`: the `bws` release this repo is written for (2.1.0). The login check fails when the installed one
-  differs, and the root README installs it; a bump changes both in one commit.
+  differs, and the [developer setup](../../docs/walkthrough/developer-setup.md#3-developer-credentials-bitwarden)
+  installs it; a bump changes both in one commit.
 - `bwsCall` and `bwsProblem`: the checked settings and child environment for one call, and the error text for a
   failed call.
 
@@ -39,6 +49,8 @@ Each call runs `bws secret list <project id> --output json` with an environment 
 token), `PATH` and `HOME` (`bws` reads its config, and `state_opt_out`, from `~/.config/bws/config`). The token never
 goes on a command line or into the calling tool's own environment. A failure's text holds the first line of `bws`'s
 stderr with the token masked, never its stdout, which holds values.
+
+---
 
 ## The bin: `seed-local-secrets`
 
@@ -66,6 +78,8 @@ of these keys the project does not hold yet, with 32 random bytes as hex:
 - Each value is on `bws secret create`'s command line for that one call, visible to the same user's `ps`: a residual
   risk ADR 0089 accepts.
 
+---
+
 ## Settings
 
 | Variable | Holds | Secret |
@@ -76,7 +90,10 @@ of these keys the project does not hold yet, with 32 random bytes as hex:
 | `CAPSTONE_LOCAL_BWS_TOKEN` | the local machine account's access token; only in the developer's service terminals | yes |
 
 A missing or blank setting is refused by name, with a pointer to the credentials doc. The tokens rest in the OS
-keychain and are exported per session (root [README](../../README.md#developer-credentials-bitwarden)).
+keychain and are exported per session
+([developer setup, section 3](../../docs/walkthrough/developer-setup.md#3-developer-credentials-bitwarden)).
+
+---
 
 ## Tests
 
@@ -85,25 +102,31 @@ keychain and are exported per session (root [README](../../README.md#developer-c
 tests check what reaches `bws` (the token only as `BWS_ACCESS_TOKEN`) and that no value is printed.
 `tools-review`'s tests use their own fake vault (`tools/review/src/tests/fake-vault.unit.ts`).
 
+---
+
 ## Competencies
 
-Rows in [docs/competencies.md](../../docs/competencies.md); diagrams: [the one above](#how-it-fits-together) and the
-overview in that file; decision: [ADR 0089](../../docs/adr/0089-secrets-off-the-file-system.md).
+What this project does for items of the [competency register](../../docs/competencies.md), which alone holds each
+item's status and target. Diagrams: [the one above](#how-it-fits-together) and the
+[architecture overview](../../docs/competencies.md#architecture-overview-c4-container-level).
 
-- Implemented:
-  - Tooling keys read from Bitwarden inside the tool's process: the row of the same name in
-    [8. Security](../../docs/competencies.md#8-security), 12-1 (#272 commit 5, on its issue branch until the PR
-    merges).
-  - The local project seeded once by `seed-local-secrets`, with its own short-lived read-write machine account, part of
-    the same row.
-- Planned: none.
+- **Decisions:** [ADR 0089](../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md) (secrets off
+  the file system)
+
+### Implemented
+
+- **[Tooling keys read from Bitwarden inside the tool's process](../../docs/competencies.md#tooling-keys-read-from-bitwarden-inside-the-tools-process):**
+  - the tooling keys read inside the tool's process (`readToolSecret`, `listProjectSecrets`), the token only in
+    `bws`'s environment (#272). Diagram: [the one above](#how-it-fits-together).
+  - the local project seeded once by `seed-local-secrets`, with its own short-lived read-write machine account.
+
+### Planned
+
+Nothing open for this project.
+
+---
 
 ## Terms
 
-- **Bitwarden / `bws`, machine account, access token, OS keychain, `state_opt_out`, capstone-tooling /
-  capstone-local, seed-local-secrets:** see the [glossary](../../docs/glossary.md) (Local tools).
-- **Project id:** the id the Bitwarden web app shows for a project; not a secret.
-- **stdout, stderr:** a program's normal output and its error output.
-- **`execFile`:** Node's way to start a program directly, without a shell, so no argument is read as shell syntax.
-- **Residual risk:** a risk that remains after a decision and is accepted on purpose.
-- **Hex:** a value written in the digits 0 to 9 and the letters a to f.
+Shared repository terms are defined in the [glossary](../../docs/glossary.md) and
+[secrets architecture](../../docs/architecture/secrets.md#terms).

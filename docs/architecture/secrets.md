@@ -1,9 +1,18 @@
 # Secrets
 
-Decision: [ADR 0089](../adr/0089-secrets-off-the-file-system.md), which supersedes
-[ADR 0043](../adr/0043-secrets-injected-as-files.md) and the secrets layout of
-[ADR 0057](../adr/0057-migration-job-history-and-secrets-layout.md). Requirement: spec 011 FR-059. No secret is ever
-in source, an image, a template, a URL setting or a file.
+How the capstone creates, stores and reads every secret, token and key, locally, in tests and on AWS: no secret is ever
+in source, an image, a template, a URL setting or a file. It is for a developer who runs or changes a service, and for a
+reviewer of the security design.
+
+Decisions:
+
+- [ADR 0089](../adrs/records/security-and-auth/0089-secrets-off-the-file-system.md) (secrets off the file system),
+  which supersedes [ADR 0043](../adrs/records/security-and-auth/0043-secrets-injected-as-files.md) and the secrets
+  layout of [ADR 0057](../adrs/records/data-platform-and-schema/0057-migration-job-history-and-secrets-layout.md).
+
+Requirement: spec 011 FR-059.
+
+---
 
 ## How a secret is read
 
@@ -18,13 +27,15 @@ in source, an image, a template, a URL setting or a file.
   `capstone/demo/postgres/demo_chat_wrtr_lgn`.
 - No `*_FILE` setting and no secret file remain. A service never knows which store it reads from.
 
+---
+
 ## Every secret, token and key from creation to use
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/e2e18107-db9e-4528-aeab-20b68ea8975f/diagrams/013a99bc-83b3-4abd-8b01-8bfe93dda1f3/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/013a99bc-83b3-4abd-8b01-8bfe93dda1f3)
 
 ```mermaid
 ---
-title: "[DRAFT: Security - Secrets] Each secret, token and key from creation to use · spec-014"
+title: "[Security - Secrets] Each secret, token and key from creation to use · spec-014"
 ---
 flowchart LR
   subgraph VENDORS["Issued by a vendor, typed in by a person"]
@@ -139,6 +150,8 @@ Key to the step labels. Dashed arrows happen once; solid arrows are normal use.
   CloudFormation sets the RDS master password from its secret at deploy (A3).
 - **R1, AWS use:** each function reads its own secrets with `GetSecretValue` (R1).
 
+---
+
 ## Locally: Bitwarden under `bws run`
 
 - Each developer has their own Bitwarden organization, so local values never collide.
@@ -150,6 +163,8 @@ Key to the step labels. Dashed arrows happen once; solid arrows are normal use.
   the `env` source reads it by name.
 - Agents never run `bws`, never hold the local token, and never start the local database or services.
 
+---
+
 ## Tooling keys
 
 - Project `capstone-tooling` holds the xAI and Gemini keys.
@@ -157,6 +172,8 @@ Key to the step labels. Dashed arrows happen once; solid arrows are normal use.
   with `CAPSTONE_TOOLING_BWS_TOKEN` passed only in `bws`'s environment. The value stays in memory and goes only into
   the request header.
 - The tooling token may be in agent sessions; the local token never is.
+
+---
 
 ## Tests
 
@@ -166,6 +183,8 @@ Key to the step labels. Dashed arrows happen once; solid arrows are normal use.
   (`--admin-password-env`) and each generated secret (`--secret-env`) to the processes it starts as environment
   variables, with `SECRET_SOURCE=env`.
 
+---
+
 ## On AWS: Secrets Manager
 
 - The demo stack declares every secret under `capstone/demo/`: the RDS master password, the six tenant login
@@ -173,18 +192,22 @@ Key to the step labels. Dashed arrows happen once; solid arrows are normal use.
   letters and digits); the Claude key starts empty and the owner pastes it once. No value is in the template.
 - Each Lambda's settings set `SECRET_SOURCE=aws-secrets-manager` and its `*_SECRET` names. Its role may read exactly
   its own secrets (`MIGRATE_ROUTINE_SECRETS` and `MIGRATE_ADMIN_SECRETS`, the migration job's routine and break-glass
-  functions, [ADR 0098](../adr/0098-protect-live-tenant-databases.md); `CHAT_SECRETS` and `DATA_MCP_SECRETS`; all in
+  functions, [ADR 0098](../adrs/records/data-governance-and-audit/0098-protect-live-tenant-databases.md); `CHAT_SECRETS` and `DATA_MCP_SECRETS`; all in
   `tools/infra/src/demo-stack.ts`), so only the break-glass function can read the admin password.
 - The RDS master password is a dynamic reference to the plain-text secret `capstone/demo/postgres/admin`.
 - The table of secrets, the grants, the cost and the owner's steps:
   [Secrets in AWS Secrets Manager](../../tools/infra/README.md#secrets-in-aws-secrets-manager). Rotating the context
   key: [Rotating the context secret](../../tools/infra/README.md#rotating-the-context-secret).
 
+---
+
 ## Where each credential is listed
 
 [Developer credentials](../tooling/developer-credentials.md) lists every credential a developer holds: where it is
 stored, what reads it and how it reaches that reader, never a value. GitHub secrets hold only what GitHub's own
 processes need (the Nx Cloud tokens).
+
+---
 
 ## Who owns what
 
@@ -197,30 +220,27 @@ processes need (the Nx Cloud tokens).
 | Developers | Their own Bitwarden organization and local values; never a value in the repository |
 | Auditors | Read the store's access log, not the values |
 
-## Later
+---
+
+## Not in v1
 
 - End state: the store creates short-lived logins per service lease as members of our group roles (`fin_wrtr_grp`,
   `fin_rdr_grp`, and so on), so no long-lived password exists.
 - Where the Bitwarden tokens rest, and what a process can reach, is revisited with sidecar containers (#300).
 
+---
+
 ## Terms
 
-- **Tenant, tenant login, group role, migration job, ADR, CI, FR, Lambda, CDK, CloudFormation, AWS Secrets Manager,
-  dynamic reference:** see [docs/glossary.md](../glossary.md).
-- **Break-glass function, routine function (migration job):** see [docs/glossary.md](../glossary.md); the migration
-  job's two Lambda functions, the one only the owner runs, which alone reads the admin password, and the one the
-  nightly reset and the deploy call.
-- **Secret source, secret-name setting, Bitwarden / `bws`, capstone-tooling / capstone-local, machine account, access
-  token, OS keychain, seed-local-secrets, tools-secrets:** see [docs/glossary.md](../glossary.md).
-- **`with-postgres`:** the `tools-test-e2e` bin that starts a test database and the processes under test with
-  generated secrets.
-- **Service terminal:** a terminal the developer opens to run local services or `db-*` targets, never one an agent
-  session runs in.
-- **Secrets store:** a service that keeps secret values encrypted and controls and logs who reads them.
-- **`GetSecretValue`:** the Secrets Manager call that returns one secret's value.
-- **Context key:** the key the chat service signs each MCP call's internal context with; the data MCP service checks
-  the signature.
-- **Rotation:** replacing a secret's value with a new one.
-- **Dynamic, short-lived login (lease):** a login the store creates for one service for a limited time and then
-  removes.
-- **Mermaid Chart:** the hosted editor where a copy of the diagram is kept.
+- **Break-glass function / routine function:** the migration job's two Lambda functions—an owner-invoked admin function
+  (`bootstrap`, `install`, `recreate`, `drop-undeclared-groups`) that alone reads the admin password, and a routine
+  function (`migrate`, `seed`, `reset`, `go-live`) called by deploys and nightly resets
+  ([ADR 0098](../adrs/records/data-governance-and-audit/0098-protect-live-tenant-databases.md)).
+- **Compliance-mode vault lock:** an AWS Backup vault lock preventing any principal, including root, from deleting or
+  shortening backup retention before expiry.
+- **Go-live record (`sys.go_live`):** the append-only single row marking a tenant database as live so `recreate` and
+  `dropTenant` refuse to touch it ([ADR 0095](../adrs/records/data-governance-and-audit/0095-per-tenant-go-live-flag.md)).
+- **Service terminal:** a developer-owned terminal used for `bws run` local services and `db-*` targets, never run by
+  an AI agent session.
+
+Shared repository concepts are defined in the [glossary](../glossary.md).

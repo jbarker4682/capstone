@@ -6,7 +6,7 @@
 
 **Status**: Draft
 
-**Input**: Spec 014 (`#93`, `#122`): Three predefined persona users (CEO, Business Manager, Auditor) for the 12-1 live demo, with sign-in in the web host, authenticated identity enforcement in the chat service, per-persona sample data showing row-level isolation, and read-only cross-user access for the Auditor.
+**Input**: Spec 014 (`#93`, `#122`): Three predefined persona users (CEO, Business Manager, Auditor) for the live demo, with sign-in in the web host, authenticated identity enforcement in the chat service, per-persona sample data showing row-level isolation, and read-only cross-user access for the Auditor.
 
 ## Terms *(mandatory)*
 
@@ -133,6 +133,6 @@ The database contains the three predefined persona definitions (login name, firs
 ## Assumptions
 
 - **Out-of-band passwords**: The demo owner distributes the three persona passwords directly to visitors; no public password list is rendered in the UI.
-- **Lockout behavior**: The identity provider's built-in progressive lockout after 5 failed attempts (1 second doubling up to ~15 minutes) is accepted as a known limitation for the 12-1 demo.
+- **Lockout behavior**: The identity provider's built-in progressive lockout after 5 failed attempts (1 second doubling up to ~15 minutes) is accepted as a known limitation for the demo.
 - **Post-deploy live check**: Restricting client auth flows (`ALLOW_REFRESH_TOKEN_AUTH` only) to block direct API password changes will be verified against the live managed login page when the sign-in domain is first deployed, before the chat sign-in code is built, and again after the full deployment.
-- **Deferred scope**: Self-service sign-up, encrypted personal data (`iam.user_pii`), signed service-to-service identity tokens replacing internal HMAC headers, and arbitrary user management remain out of scope for 12-1 and are tracked in `#263`.
+- **Deferred scope**: Self-service sign-up, encrypted personal data (`iam.user_pii`), signed service-to-service identity tokens replacing internal HMAC headers, and arbitrary user management remain out of scope for the demo and are tracked in `#263`.

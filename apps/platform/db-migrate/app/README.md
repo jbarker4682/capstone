@@ -1,20 +1,29 @@
 # platform-db-migrate-app
 
 The migration job: a Node command-line app, with no server, that creates a tenant's database and logins, applies
-every domain's migrations to it, seeds or resets the demo data, and marks a tenant live. It reads every password through the secret source,
-never from a file. The build bundles its dependencies and copies each domain's `migrations/` folder beside `main.js`, so the build output runs on its own, with nothing
-installed. Every row the job writes records the job's system user, its app id (`platform-db-migrate-app`), its
-version, and the run's trace id. Decisions: [ADR 0040](../../../../docs/adr/0040-migration-job.md),
-[ADR 0036](../../../../docs/adr/0036-database-per-tenant.md),
-[ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md) (secrets off the file system, superseding
-[ADR 0043](../../../../docs/adr/0043-secrets-injected-as-files.md) for files),
-[ADR 0095](../../../../docs/adr/0095-per-tenant-go-live-flag.md) (the go-live record and the command registry),
-[ADR 0098](../../../../docs/adr/0098-protect-live-tenant-databases.md) (the routine and break-glass functions); secrets
-layout: [docs/architecture/secrets.md](../../../../docs/architecture/secrets.md).
+every domain's migrations to it, seeds or resets the demo data, and marks a tenant live. It reads every password
+through the secret source, never from a file.
+
+- **Build output:** the build bundles its dependencies and copies each domain's `migrations/` folder beside `main.js`,
+  so the build output runs on its own, with nothing installed.
+- **Identity:** every row the job writes records the job's system user, its app id (`platform-db-migrate-app`), its
+  version, and the run's trace id.
+- **Decisions:** [ADR 0040](../../../../docs/adrs/records/data-platform-and-schema/0040-migration-job.md),
+  [ADR 0036](../../../../docs/adrs/records/data-platform-and-schema/0036-database-per-tenant.md),
+  [ADR 0089](../../../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md) (secrets off the
+  file system, superseding
+  [ADR 0043](../../../../docs/adrs/records/security-and-auth/0043-secrets-injected-as-files.md) for files),
+  [ADR 0095](../../../../docs/adrs/records/data-governance-and-audit/0095-per-tenant-go-live-flag.md) (the go-live
+  record and the command registry),
+  [ADR 0098](../../../../docs/adrs/records/data-governance-and-audit/0098-protect-live-tenant-databases.md) (the
+  routine and break-glass functions).
+- **Secrets layout:** [docs/architecture/secrets.md](../../../../docs/architecture/secrets.md).
+
+---
 
 ## How it fits together
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/019e3fa3-491a-446d-95a4-a2e6bb9aab67/diagrams/cf577deb-168a-4c44-8219-fb4b93eceb89/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/cf577deb-168a-4c44-8219-fb4b93eceb89)
 
 ```mermaid
 flowchart LR
@@ -58,13 +67,17 @@ flowchart LR
   migrate --> db
 ```
 
+---
+
 ## On AWS Lambda
 
 The build has two entries (`build.config.ts` `entries`): `main.js`, the command line, and `lambda-handler.js`, which
 exports the two Lambda handlers (spec 013 contract AWS 1.1 and 3.2). Loading `lambda-handler.js` never runs the
-command line. The stack (`tools/infra/src/demo-stack.ts`) runs the same build as two functions, and each command's
-`uses` decides which one runs it (`commandsUsing(uses)`, see "Command registry" below;
-[ADR 0098](../../../../docs/adr/0098-protect-live-tenant-databases.md)):
+command line.
+
+The stack (`tools/infra/src/demo-stack.ts`) runs the same build as two functions, and each command's `uses` decides
+which one runs it (`commandsUsing(uses)`, see "Command registry" below;
+[ADR 0098](../../../../docs/adrs/records/data-governance-and-audit/0098-protect-live-tenant-databases.md)):
 
 | Function | Handler | Commands | URL setting | Secrets (`*_SECRET` settings) |
 |---|---|---|---|---|
@@ -73,26 +86,34 @@ command line. The stack (`tools/infra/src/demo-stack.ts`) runs the same build as
 
 Each handler takes `{ "command": "<command>", "tenant": "<name>" }` and, before reading a secret, refuses a command
 that is not in the command registry or that reads the other function's URL (`command must be one of` and its own
-commands), and a tenant that is not a tenant name. It then runs the same `runJob` with the Lambda's environment plus
-`TENANT` from the event; the job reads its passwords through the secret source its settings name (`SECRET_SOURCE`,
-AWS Secrets Manager on AWS), as it does locally. It returns `{ status: 'ok', command, tenant, traceId, output }`
-(`output` is the job's stdout lines); a failed run throws with the job's own last error line, which never holds a
-password. `runJob` returns `{ exitCode, traceId? }` for both callers.
+commands), and a tenant that is not a tenant name.
+
+It then runs the same `runJob` with the Lambda's environment plus `TENANT` from the event; the job reads its
+passwords through the secret source its settings name (`SECRET_SOURCE`, AWS Secrets Manager on AWS), as it does
+locally.
+
+It returns `{ status: 'ok', command, tenant, traceId, output }` (`output` is the job's stdout lines); a failed run
+throws with the job's own last error line, which never holds a password. `runJob` returns `{ exitCode, traceId? }`
+for both callers.
 
 Both functions set `SECRET_SOURCE=aws-secrets-manager`; the secrets are the admin password
-`capstone/demo/postgres/admin` and the tenant login passwords `capstone/demo/postgres/demo_<login>`. Each function's
-role may read exactly its own secrets (`secretsmanager:GetSecretValue`), so only the break-glass function can read
-the admin password; the secrets are listed in tools-infra's
+`capstone/demo/postgres/admin` and the tenant login passwords `capstone/demo/postgres/demo_<login>`.
+
+Each function's role may read exactly its own secrets (`secretsmanager:GetSecretValue`), so only the break-glass
+function can read the admin password; the secrets are listed in tools-infra's
 [Secrets in AWS Secrets Manager](../../../../tools/infra/README.md#secrets-in-aws-secrets-manager). Both functions
 share the migration security group and subnets.
 
 The nightly reset and the deploy (`migrate`, then `seed`) call only the routine function; the owner calls the
 break-glass function by hand, with `tools-infra`'s `invoke-migrate --admin`. A release that declares a new group role
 or login, or a new tenant, fails at deploy's `migrate` until the owner runs
-`invoke-migrate --admin --command install --tenant <tenant>` and reruns the job. After 14 days with no call, Lambda
-may set the break-glass function inactive, and its next call fails; the owner runs it again a few minutes later.
-Until this stack is deployed, the demo runs the one function from before ADR 0098, which reads the admin password for
-every command.
+`invoke-migrate --admin --command install --tenant <tenant>` and reruns the job.
+
+After 14 days with no call, Lambda may set the break-glass function inactive, and its next call fails; the owner runs
+it again a few minutes later. The demo runs both functions, deployed by `deploy.yml`; before ADR 0098 it ran one
+function, which read the admin password for every command.
+
+---
 
 ## Commands
 
@@ -110,12 +131,14 @@ Run from the build output: `node dist/apps/platform/db-migrate/app/main.js <comm
 | `drop-undeclared-groups` | `dropUndeclaredGroupRoles` as the admin, with every registered domain's groups (`TENANT_GROUPS`) and every orchestrator's group (`TENANT_ORCHESTRATIONS`) as the declared ones: drops the undeclared group roles, the plain `NOLOGIN` roles the admin manages that nothing declares, such as the names from before ADR 0070's `_grp` rename, and logs `dropped_groups` with the `roles`. All or none, in name order: refused while any of them has a member or is a member, and PostgreSQL refuses one that still holds a right in any database. Server-wide: `TENANT` is required, as for every command, but not used. With a superuser admin, as on a local run, it finds none. On AWS it is the owner's `invoke-migrate --admin` call, on the break-glass function, never the deploy workflow's (#256). | `dropped <n> undeclared group roles: <roles>` or `no undeclared group roles to drop` |
 
 Any other argument list is refused with the usage line on stderr and exit code 1:
-`usage: node main.js <bootstrap | migrate | install | seed | reset [--persona <login>] | recreate | go-live | drop-undeclared-groups>`. Only
-`reset` takes an option, `--persona <login>`, and a login not in the persona registry is refused with
+`usage: node main.js <bootstrap | migrate | install | seed | reset [--persona <login>] | recreate | go-live | drop-undeclared-groups>`.
+
+Only `reset` takes an option, `--persona <login>`, and a login not in the persona registry is refused with
 `reset --persona must be one of local.developer, avery.collins, jordan.patel, riley.morgan` and the usage line. No
-refusal repeats the value given, since an extra argument may be a secret pasted in the wrong place. The usage line
-comes from the command registry (each command's `usage`) and the login list from `PERSONAS`. The Lambda event takes
-no persona, so a Lambda `reset` resets the default personas.
+refusal repeats the value given, since an extra argument may be a secret pasted in the wrong place.
+
+The usage line comes from the command registry (each command's `usage`) and the login list from `PERSONAS`. The
+Lambda event takes no persona, so a Lambda `reset` resets the default personas.
 
 Domains and logins come from the domain descriptors, not from lists in this app:
 
@@ -146,8 +169,8 @@ Each run:
 ### Command registry
 
 The commands are one registry, `JOB_COMMANDS` (`src/job-commands.ts`): the job's composition module and the only list
-of the command names ([ADR 0095](../../../../docs/adr/0095-per-tenant-go-live-flag.md),
-[ADR 0081](../../../../docs/adr/0081-pluggable-by-injection.md)). Each command is one module,
+of the command names ([ADR 0095](../../../../docs/adrs/records/data-governance-and-audit/0095-per-tenant-go-live-flag.md),
+[ADR 0081](../../../../docs/adrs/records/agent-chat-and-ai/0081-pluggable-by-injection.md)). Each command is one module,
 `src/job-commands/<name>-command.ts`, exporting a `JobCommand` (`src/job-command.ts`):
 
 - `uses`: the connection URL it reads, `adminUrl` (`ADMIN_DATABASE_URL`) for `bootstrap`, `install`, `recreate` and
@@ -161,8 +184,10 @@ of the command names ([ADR 0095](../../../../docs/adr/0095-per-tenant-go-live-fl
 `install` runs `bootstrap`'s work, then `migrate`'s; `recreate` runs the drop, then `install`'s. The usage line
 (`src/args.ts`), the settings read (`readConfig(uses, env)`, `src/config.ts`), the Lambda handlers' event check
 (`isCommand`, `commandsUsing`) and `runJob`'s dispatch (`src/job.ts`) all read the registry, and none of them names a
-command. `tools-infra`'s `invoke-migrate` checks only a name's form and leaves the rest to the function's handler;
-`--admin` picks the break-glass function. A new command is one module and one registry line.
+command.
+
+`tools-infra`'s `invoke-migrate` checks only a name's form and leaves the rest to the function's handler; `--admin`
+picks the break-glass function. A new command is one module and one registry line.
 
 ### Personas and sample sets
 
@@ -181,6 +206,8 @@ profile with that login and user id, so this list and iam's persona migration ca
 Each set's descriptions are filed under the seven `fin.categories` labels, one each. Sample rows carry the sample
 marker (`created_by_app_version` `0.0.0-sample`), which is how `seed` counts a persona's live sample rows.
 
+---
+
 ## Settings
 
 Each command reads only the URL it uses. Every missing or invalid setting is reported at once, before anything runs.
@@ -197,11 +224,12 @@ The settings are read with the shared settings reader (`runtime-agnostic-shared-
 
 A URL's value never appears in an error message.
 
-No password is a setting's value or a file ([ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)).
+No password is a setting's value or a file ([ADR 0089](../../../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md)).
 Each one is named by a secret-name setting, read through the secret source when a command needs it. Every name has a
-default, the name the local Bitwarden project holds, so a local run sets none of them. The table is
-`LOGIN_PASSWORD_SECRETS` in `src/login-secrets.ts`; a unit test checks its keys are exactly the tenant's logins
-(`TENANT_LOGINS`), so a new login cannot go without a secret.
+default, the name the local Bitwarden project holds, so a local run sets none of them.
+
+The table is `LOGIN_PASSWORD_SECRETS` in `src/login-secrets.ts`; a unit test checks its keys are exactly the tenant's
+logins (`TENANT_LOGINS`), so a new login cannot go without a secret.
 
 | Variable | Default | Login | Read by |
 |---|---|---|---|
@@ -214,6 +242,8 @@ default, the name the local Bitwarden project holds, so a local run sets none of
 | `CHAT_FIN_ORCHESTRATOR_PASSWORD_SECRET` | `LOCAL_CHAT_FIN_ORCHESTRATOR_PASSWORD` | `<tenant>_chat_fin_orc_lgn` | `bootstrap`, `install`, `recreate` (to create it) |
 
 A secret the source does not hold stops the run with the secret's name, never a value.
+
+---
 
 ## Local database
 
@@ -274,6 +304,8 @@ To look at the tenant database as the admin, connect to `postgres://postgres@127
 `psql` on the host) and enter the `POSTGRES_ADMIN_PASSWORD` value when asked. To export the local audit trail,
 see `platform-audit-app`'s README.
 
+---
+
 ## How to run and test
 
 ```bash
@@ -299,7 +331,7 @@ pnpm nx run platform-db-migrate-e2e:e2e                    # the build output, a
 - Functional tests (`tests/functional/`) run against a real PostgreSQL through `tools-test-isolated`:
   `install.test.ts` (schemas, roles and logins, seed rows including the `iam.roles` and `iam.titles` rows and the six
   users, a live profile for each persona, every role row person-assignable or held only by system users (derived
-  from every installed domain's `access`, [ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md)),
+  from every installed domain's `access`, [ADR 0090](../../../../docs/adrs/records/data-governance-and-audit/0090-roles-declared-in-the-schema-dsl.md)),
   identity and trace on every row, a second run, two runs at once, tenants kept apart), `job-logging.test.ts` (a
   failed run logs neither password nor URL, and every line carries the trace id), `schema-change.test.ts` (a
   generated change applies to an installed tenant), `schema-rules.test.ts`, and `seed.test.ts` (with the routine
@@ -311,133 +343,104 @@ pnpm nx run platform-db-migrate-e2e:e2e                    # the build output, a
   admin created dropped, printed and logged, a repeat dropping none, the tenant still whole, #256), then, with the
   routine function's settings (a base URL, no admin URL or admin password, ADR 0098), `migrate` and `go-live` (a
   repeat reporting the first record), then `recreate`, which is refused and leaves the tenant installed (ADR 0095).
+  `install.test.ts` also covers the orchestrator, the chat and fin orchestrator login (`<tenant>_chat_fin_orc_lgn`)
+  every install provisions: it starts as itself, may switch to each member writer group (`chat_wrtr_grp`,
+  `fin_wrtr_grp`) and holds none of their rights (ADR 0070).
 - The e2e project (`apps/platform/db-migrate/e2e`) copies the build output outside the repository, then runs
   `install` and a second `migrate`, the second on `DATABASE_URL`, against a server that `with-postgres` starts for
   the run, with the admin password and generated login passwords in environment variables.
 
+---
+
 ## Competencies
 
-Rows in [docs/competencies.md](../../../../docs/competencies.md); diagrams: the one above and the overview in that
-file; decisions: [ADR 0057](../../../../docs/adr/0057-migration-job-history-and-secrets-layout.md) (secrets layout),
-[ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md) (secrets through the secret source, never files),
-[ADR 0062](../../../../docs/adr/0062-aws-demo-hosting.md) (on AWS),
-[ADR 0063](../../../../docs/adr/0063-tracing-manual-spans-and-browser-relay.md) (why its spans are not exported on AWS),
-[ADR 0095](../../../../docs/adr/0095-per-tenant-go-live-flag.md) (the go-live record and the command registry),
-[ADR 0098](../../../../docs/adr/0098-protect-live-tenant-databases.md) (the routine and break-glass functions).
+What this project does for items of the [competency register](../../../../docs/competencies.md), which alone holds
+each item's status and target. Diagrams: "How it fits together" above, the diagram for every entry below, and the
+[architecture overview](../../../../docs/competencies.md#architecture-overview-c4-container-level).
 
-Each item below names its row and that row's section; "How it fits together" above is the diagram for all of them.
+- **Decisions:** [ADR 0057](../../../../docs/adrs/records/data-platform-and-schema/0057-migration-job-history-and-secrets-layout.md)
+  (secrets layout) ·
+  [ADR 0089](../../../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md) (secrets through
+  the secret source, never files) ·
+  [ADR 0062](../../../../docs/adrs/records/cloud-and-delivery/0062-aws-demo-hosting.md) (on AWS) ·
+  [ADR 0063](../../../../docs/adrs/records/observability/0063-tracing-manual-spans-and-browser-relay.md) (why its
+  spans are not exported on AWS) ·
+  [ADR 0095](../../../../docs/adrs/records/data-governance-and-audit/0095-per-tenant-go-live-flag.md) (the go-live
+  record and the command registry) ·
+  [ADR 0098](../../../../docs/adrs/records/data-governance-and-audit/0098-protect-live-tenant-databases.md) (the
+  routine and break-glass functions)
 
-- Implemented:
-  - Migration job with run history: Built. Row: "Migration job with run history" in
-    [4. Data](../../../../docs/competencies.md#4-data).
-  - Repeatable demo seed and reset, soft-deleting only: Built; since spec 014 Phase 2 (#271) per persona, from the
-    `PERSONAS` registry, with `reset --persona <login>`. Diagram: "How it fits together" above (`PERSONAS`,
-    `runSeed / runReset`). Row: "Repeatable demo seed and reset, soft-deleting only" in
-    [4. Data](../../../../docs/competencies.md#4-data).
-  - The persona rows and role rows checked after install: each persona has a live profile, and every role row is
-    person-assignable or held only by system users, derived from every installed domain's role access (spec 014
-    Phase 2, #271, ADR 0090). Diagram: `platform-shared-iam-data`'s
-    [Roles, titles and personas](../../../../libs/platform/shared/iam-data/README.md#roles-titles-and-personas).
-    Row: "Login as a predefined demo user (Amazon Cognito)" in
-    [8. Security](../../../../docs/competencies.md#8-security) (12-1).
-  - Install as a non-superuser admin (the RDS master user): Built. `recreate` (#254) drops a tenant's database and
-    logins as the same admin, then installs it again, and is refused for a live tenant (ADR 0095); it brought the
-    demo tenant to spec 012's login names. Diagram: "How it fits together" above (`runDrop`, `dropTenant`). Row:
-    "Tenant bootstrap and install without a superuser (the RDS master user); TLS settings from the URL" in
-    [4. Data](../../../../docs/competencies.md#4-data).
-  - The undeclared group roles dropped by the owner-only `drop-undeclared-groups`: `dropUndeclaredGroupRoles` with
+### Implemented
+
+- **[Migration job with run history](../../../../docs/competencies.md#migration-job-with-run-history):**
+  - the job and its commands (see [Commands](#commands)).
+  - the job's commands in one command registry, one module per command, with no branch on a command's name and no
+    other list of the names, here or in `tools-infra` (#366, ADR 0095, ADR 0081). Diagram: "How it fits together"
+    above (`JOB_COMMANDS`).
+- **[Repeatable demo seed and reset, soft-deleting only](../../../../docs/competencies.md#repeatable-demo-seed-and-reset-soft-deleting-only):**
+  `seed` and `reset`, per persona, from the `PERSONAS` registry, with `reset --persona <login>` (spec 014, #271).
+  Diagram: "How it fits together" above (`PERSONAS`, `runSeed / runReset`).
+- **[Scheduled demo data reset](../../../../docs/competencies.md#scheduled-demo-data-reset):** the `reset` the nightly
+  schedule runs on the routine function, which resets the default personas (the Lambda event takes no persona); the
+  schedule is `tools-infra`'s. Diagram: "How it fits together" above (`routineHandler`, `runSeed / runReset`).
+- **[Login as a predefined demo user (Amazon Cognito)](../../../../docs/competencies.md#login-as-a-predefined-demo-user-amazon-cognito):**
+  the persona rows and role rows checked after install: each persona has a live profile, and every role row is
+  person-assignable or held only by system users, derived from every installed domain's role access (spec 014, #271,
+  ADR 0090). Diagram: `platform-shared-iam-data`'s
+  [Roles, titles and personas](../../../../libs/platform/shared/iam-data/README.md#roles-titles-and-personas).
+- **[Tenant bootstrap and install without a superuser; TLS from the URL](../../../../docs/competencies.md#tenant-bootstrap-and-install-without-a-superuser-tls-from-the-url):**
+  - install as a non-superuser admin (the RDS master user). `recreate` (#254) drops a tenant's database and logins as
+    the same admin, then installs it again, and is refused for a live tenant (ADR 0095); it brought the demo tenant
+    to spec 012's login names. Diagram: "How it fits together" above (`runDrop`, `dropTenant`).
+  - the undeclared group roles dropped by the owner-only `drop-undeclared-groups`: `dropUndeclaredGroupRoles` with
     every registered domain's and orchestrator's groups, all or none, for the four names from before spec 012 left on
-    the demo server: Built (#256, on the Batch E branch, #198; left: the owner's run on the demo). Diagram: "How it
-    fits together" above (`dropUndeclaredGroups`, `dropUndeclaredGroupRoles`). Row: "Tenant bootstrap and install
-    without a superuser (the RDS master user); TLS settings from the URL" in
-    [4. Data](../../../../docs/competencies.md#4-data).
-  - A live tenant is never dropped by our tooling: Built (#366, ADR 0095, on the Batch E branch, #198). `go-live`
-    writes the tenant's go-live record once, as its migrator, and reports the first record on a repeat; `recreate`'s
-    drop refuses a tenant that has one, and fails closed. Diagram: "How it fits together" above (`markTenantLive`,
-    `dropTenant`). Row: "A live tenant is never dropped by our tooling" in
-    [4. Data](../../../../docs/competencies.md#4-data).
-  - Live tenant databases protected from deliberate drops: a break-glass admin function, locked backups and a drop
-    audit: Built (#367, ADR 0098, on the Batch E branch, #198; left: the merge and the deploy). The routine function,
-    which the nightly reset and the deploy call, runs only `migrate`, `seed`, `reset` and `go-live`, and cannot read
-    the admin password; the commands that connect as the admin run only on the break-glass function, which the owner
-    calls by hand. The locked backup vault and pgAudit's drop audit are `tools-infra`'s. Diagram: "How it fits
-    together" above (`routineHandler`, `adminHandler`). Row: "Live tenant databases protected from deliberate drops: a
-    break-glass admin function, locked backups and a drop audit" in
-    [8. Security](../../../../docs/competencies.md#8-security).
-  - The job's commands in one command registry, one module per command, with no branch on a command's name and no
-    other list of the names, here or in `tools-infra` (#366, ADR 0095, ADR 0081): Built. Diagram: "How it fits
-    together" above (`JOB_COMMANDS`). Row: "Migration job with run history" in
-    [4. Data](../../../../docs/competencies.md#4-data).
-  - One trace per run, its id on every log line, row and change row: Built. Rows: "Manual OpenTelemetry spans (HTTP
-    server, SQL, model) and a SigV4-signed OTLP exporter for X-Ray, no collector" and "Trace ID on every log line" in
-    [7. Observability](../../../../docs/competencies.md#7-observability).
-  - A Lambda entry that runs the same job: Built (spec 013 Phase 4, with passwords copied from SSM into files);
-    since #272 commit 4 it hands the job only `TENANT`, and the job reads its passwords through the secret source.
-    Since #367 (ADR 0098) there are two entries, `routineHandler` and `adminHandler`, one per function.
-    Row: "Deploy the chat API
-    on Lambda and the migration job to one AWS demo environment" in
-    [5. Cloud, CI and CD](../../../../docs/competencies.md#5-cloud-ci-and-cd).
-  - PostgreSQL on Amazon RDS for the demo, migrated by the job inside AWS: Built; in T030 (2026-11-13) `install`
-    read its passwords from SSM over IPv6 (trace `eb2fda1b4137283c4db823cfb4938170`) and `seed` added 60 rows. Row:
-    "PostgreSQL on Amazon RDS for the demo, migrated by the job inside AWS" in
-    [4. Data](../../../../docs/competencies.md#4-data).
-  - Installs the `chat` domain and the `chat_wrtr_lgn` login (spec 012 Phase 2, T007). Diagram: "How it fits
-    together" above (`chatDomain` in `REGISTERED_DOMAINS`). Row: "Generated replies versioned under the audit
-    standard" in [11. AI systems](../../../../docs/competencies.md#11-ai-systems) (Built).
-  - Provisions the chat and fin orchestrator and its login, with every install (#231, ADR 0070). Diagram: "How it
-    fits together" above (`TENANT_ORCHESTRATIONS`). Row: "Atomic writes across domains, each under its own domain's
-    writer group (unit of work)" in [4. Data](../../../../docs/competencies.md#4-data) (Built).
-  - Every password named by a secret-name setting and read through the secret source, never from a file; no
-    `secrets-init` command; the local database and the `db-*` targets under `bws run` (#272 commit 4, ADR 0089).
-    Diagram: "How it fits together" above (`jobSecrets`, `LOGIN_PASSWORD_SECRETS`). Rows: "Secrets never committed
-    and never in a file" (Built) and "Secrets read through one injected secret source" (12-1) in
-    [8. Security](../../../../docs/competencies.md#8-security).
-- Planned:
-  - Installer, tenant-by-tenant rollout, secret rotation: Later, #92. Row: "Installer, tenant-by-tenant rollout,
-    secret rotation" in [5. Cloud, CI and CD](../../../../docs/competencies.md#5-cloud-ci-and-cd).
+    the demo server (#256, #198). Diagram: "How it fits together" above (`dropUndeclaredGroups`,
+    `dropUndeclaredGroupRoles`).
+- **[A live tenant is never dropped by our tooling](../../../../docs/competencies.md#a-live-tenant-is-never-dropped-by-our-tooling):**
+  `go-live` writes the tenant's go-live record once, as its migrator, and reports the first record on a repeat;
+  `recreate`'s drop refuses a tenant that has one, and fails closed (#366, ADR 0095, #198). Diagram: "How it fits
+  together" above (`markTenantLive`, `dropTenant`).
+- **[Live tenant databases protected from deliberate drops](../../../../docs/competencies.md#live-tenant-databases-protected-from-deliberate-drops):**
+  a break-glass admin function, locked backups and a drop audit (#367, ADR 0098, #198). The routine function, which
+  the nightly reset and the deploy call, runs only `migrate`, `seed`, `reset` and `go-live`, and cannot read the
+  admin password; the commands that connect as the admin run only on the break-glass function, which the owner calls
+  by hand. The locked backup vault and pgAudit's drop audit are `tools-infra`'s. Diagram: "How it fits together"
+  above (`routineHandler`, `adminHandler`).
+- **[Manual OpenTelemetry spans and a SigV4-signed OTLP exporter for X-Ray](../../../../docs/competencies.md#manual-opentelemetry-spans-and-a-sigv4-signed-otlp-exporter-for-x-ray)**
+  and **[Trace ID on every log line](../../../../docs/competencies.md#trace-id-on-every-log-line):** one trace per run,
+  its id on every log line, row and change row.
+- **[Chat API on Lambda and the migration job in one AWS demo environment](../../../../docs/competencies.md#chat-api-on-lambda-and-the-migration-job-in-one-aws-demo-environment):**
+  a Lambda entry that runs the same job (spec 013): it hands the job only `TENANT`, and the job reads its passwords
+  through the secret source (#272); two entries, `routineHandler` and `adminHandler`, one per function (#367,
+  ADR 0098).
+- **[PostgreSQL on Amazon RDS for the demo, migrated by the job inside AWS](../../../../docs/competencies.md#postgresql-on-amazon-rds-for-the-demo-migrated-by-the-job-inside-aws):**
+  `install` and `seed` through the migration Lambda: on one run inside AWS, `install` read its passwords from SSM
+  (their store before #272) over IPv6 and `seed` added 60 rows.
+- **[Generated replies versioned under the audit standard](../../../../docs/competencies.md#generated-replies-versioned-under-the-audit-standard):**
+  installs the `chat` domain and the `chat_wrtr_lgn` login (spec 012). Diagram: "How it fits together" above
+  (`chatDomain` in `REGISTERED_DOMAINS`).
+- **[Atomic writes across domains (unit of work)](../../../../docs/competencies.md#atomic-writes-across-domains-unit-of-work):**
+  provisions the chat and fin orchestrator and its login, with every install (#231, ADR 0070). Diagram: "How it fits
+  together" above (`TENANT_ORCHESTRATIONS`).
+- **[Secrets never committed and never in a file](../../../../docs/competencies.md#secrets-never-committed-and-never-in-a-file)**
+  and **[Secrets read through one injected secret source](../../../../docs/competencies.md#secrets-read-through-one-injected-secret-source):**
+  every password named by a secret-name setting and read through the secret source, never from a file; no
+  `secrets-init` command; the local database and the `db-*` targets under `bws run` (#272, ADR 0089). Diagram: "How
+  it fits together" above (`jobSecrets`, `LOGIN_PASSWORD_SECRETS`).
+
+### Planned
+
+- **[Installer, tenant-by-tenant rollout, secret rotation](../../../../docs/competencies.md#installer-tenant-by-tenant-rollout-secret-rotation):**
+  #92.
+
+---
 
 ## Terms
 
-- **Soft delete:** marking a row deleted (`deleted_at`) instead of removing it, so its history stays.
-- **Persona, sample set, sample marker, role (`iam.roles`), role access, person-assignable role:** see
-  [docs/glossary.md](../../../../docs/glossary.md) (Data); a persona is a predefined demo user, and a sample set is
-  one persona's sample expenses.
-- **Registry (`PERSONAS`):** the one object in code that lists the personas, keyed by login; the rest is derived
-  from it.
-- **Lambda handler:** the function AWS Lambda calls with each invocation's event.
-- **Break-glass function, routine function, inactive function, pgAudit:** see the glossary; the break-glass function
-  (`capstone-demo-db-admin`) runs the commands that connect as the database admin, only when the owner calls it, the
-  routine function (`capstone-demo-db-migrate`) runs the rest for the nightly reset and the deploy, and pgAudit is a
-  PostgreSQL extension that logs chosen classes of statements.
-- **Base URL (`DATABASE_URL`):** a connection URL with no login, into which each routine command puts the tenant's
-  database and its own login.
-- **Locked backup vault, drop audit:** a backup vault whose copies no one, the root user included, can delete or
-  shorten before they expire (a Compliance-mode vault lock, see the glossary); and the log line pgAudit writes for
-  each `DROP DATABASE`, the statement that deletes a whole database.
-- **Migration, seed and reset, rds_superuser, span, trace ID:** see [docs/glossary.md](../../../../docs/glossary.md).
-- **Domain, group role, login, role base, login default role, tenant:** see the glossary; a domain is one business
-  area with its own schema (`iam`, `fin`, `chat`).
-- **Orchestrator, writer group, unit of work:** see the glossary.
-- **Go-live, go-live record, CONNECT grant:** see the glossary; `recreate` is refused for a tenant that has a go-live
-  record, and finds a tenant's logins by their CONNECT grant.
-- **Job command, command registry, option registry, composition module:** see the glossary; a job command is one of
-  this job's commands, and the command registry the one list of them.
-- **`SET LOCAL ROLE`, fail closed, superuser:** see the glossary (the first two); a superuser is a PostgreSQL role that
-  passes every permission check.
-- **Usage line:** the one-line list of commands and their options printed when the arguments are refused.
-- **Declared group, undeclared group role:** see the glossary.
-- **`NOLOGIN` role, `ADMIN OPTION`:** a role that cannot sign in; and the right on a role to grant it to others and,
-  for an admin that may create roles, to drop it, which such an admin holds on every role it created. "The roles the
-  admin manages" are those it holds `ADMIN OPTION` on.
-- **Switch-only membership (`WITH INHERIT FALSE, SET TRUE`):** the member gets a group's rights only after switching
-  to it with `SET ROLE`.
-- **OpenTelemetry, OTLP, SigV4, X-Ray, RDS, SSM Parameter Store, Lambda, AWS Secrets Manager:** see the glossary.
-- **Secret source, secret-name setting:** see the glossary; the one interface every password is read through, and a
-  setting that names a password in it, never the password.
-- **Bitwarden, `bws run`, access token (Bitwarden):** see the glossary; `bws run` starts one command with the local
-  Bitwarden project's secrets as environment variables.
-- **Compose (Docker Compose), data volume:** Docker's tool that starts the containers `compose.yaml` describes, and
-  the Docker-managed storage that keeps the server's data between runs.
-- **Collector:** a separate process that receives spans and forwards them; this job sends its spans itself.
-- **TLS:** the encryption of a connection, here between the job and PostgreSQL; its settings come from the URL's
-  query (for example `sslmode`).
+- **Command registry:** the single registry of `db-migrate` subcommands from which dispatch and usage help are derived.
+- **Switch-only membership:** PostgreSQL role membership granted `WITH INHERIT FALSE, SET TRUE`, so a login gains a
+  domain group's privileges only after an explicit `SET LOCAL ROLE`.
+- **Undeclared group role:** a database group role present in a tenant database that no domain schema declares.
+
+Shared repository terms are defined in the [glossary](../../../../docs/glossary.md) and
+[secrets architecture](../../../../docs/architecture/secrets.md#terms).

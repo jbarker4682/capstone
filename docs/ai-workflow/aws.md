@@ -1,25 +1,23 @@
 # AWS agent guidance
 
 The recommended rules from the Agent Toolkit for AWS, kept here instead of in [AGENTS.md](../../AGENTS.md) so the
-always-loaded contract holds only this repo's rules ([ADR 0066](../adr/0066-agent-gates-and-rules-card.md)).
-AGENTS.md section 10 keeps the five rules agents need on every turn: the AWS MCP server first, an AWS skill before
-AWS work, the secrets rule, the Region, and no em dashes in resource names. The Agent Toolkit user guide says to
-copy this file into an agent's rules file by hand; no AWS tool re-appends it. Where it and AGENTS.md differ,
-AGENTS.md wins (as its first rule says).
+always-loaded contract holds only this repo's rules. It is for the agents, and for anyone who wants to see the AWS
+rules they follow.
 
-## Terms
+Decisions:
 
-- **Agent Toolkit for AWS:** AWS's skills, MCP server and recommended rules text for coding agents, installed per
-  developer with `aws configure agent-toolkit`.
-- **AWS MCP server (`aws-mcp`):** a process that gives an agent sandboxed AWS API calls, documentation search and
-  AWS skills.
-- **CDK, CloudFormation:** AWS's infrastructure-as-code tools; CDK is TypeScript code that produces CloudFormation
-  templates.
-- **Region:** an AWS geographic location (`us-east-1`) where resources live.
-- **Secrets Manager, `asm-exec`:** AWS's secret store, and the toolkit command that resolves a secret into a
-  process at run time without showing it to the agent.
-- **Well-Architected Framework:** AWS's published practices for reliable, secure, cost-aware systems.
-- More terms: [glossary](../glossary.md).
+- [ADR 0066](../adrs/records/ai-assisted-workflow/0066-agent-gates-and-rules-card.md): the always-loaded contract
+  holds only this repo's rules.
+
+How this file relates to AGENTS.md:
+
+- **Kept in AGENTS.md:** section 10 keeps the five rules agents need on every turn: the AWS MCP server first, an AWS
+  skill before AWS work, the secrets rule, the Region, and no em dashes in resource names.
+- **Copied by hand:** the Agent Toolkit user guide says to copy this file into an agent's rules file by hand; no AWS
+  tool re-appends it.
+- **Precedence:** where it and AGENTS.md differ, AGENTS.md wins (as its first rule says).
+
+---
 
 ## The rules text (copied in commit 079fd22)
 
@@ -71,6 +69,8 @@ AGENTS.md wins (as its first rule says).
 - Do not use em dashes in AWS resource names or descriptions. Use
   hyphens instead.
 
+---
+
 ## Before you conclude
 
 - Before deciding the AWS account can't hold what the request asks for,
@@ -86,6 +86,8 @@ AGENTS.md wins (as its first rule says).
   other Regions is for finding resources, not for retrying an auth error.
   Retry throttling with backoff before you report it.
 
+---
+
 ## Secret Safety
 
 - MUST load the `aws-secrets-manager` skill first for any secret,
@@ -94,3 +96,12 @@ AGENTS.md wins (as its first rule says).
   NOT hit the Secrets Manager Agent daemon directly. MUST use
   `{{resolve:secretsmanager:secret-id:SecretString:json-key}}` with
   `asm-exec` so the secret resolves at runtime without entering context.
+
+---
+
+## Terms
+
+- **Agent Toolkit for AWS:** AWS's skills, MCP server, and rules bundle for coding agents (`aws configure agent-toolkit`).
+
+Workflow terms are defined in [AI-assisted workflow](README.md#terms); shared repository terms are in the
+[glossary](../glossary.md).

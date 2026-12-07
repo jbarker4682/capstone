@@ -12,8 +12,12 @@ import { fakeVault, TOOLING_ENV } from './fake-vault.unit.ts';
 const GROK_URL = 'https://api.x.ai/v1/responses';
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 const KEYS = { Grok: 'xai-test-key-0123456789', Gemini: 'gemini-test-key-9876543210' };
+// The consult folder and its brief, by their paths in the governance root.
 const FOLDER = 'specs/900-sample/consults/sample';
 const BRIEF = `${FOLDER}/brief.md`;
+// What git rev-parse HEAD gives in each repository: a record names capstone's commit.
+const CAPSTONE_HEAD = 'b'.repeat(40);
+const GOVERNANCE_HEAD = 'c'.repeat(40);
 const LABEL: Record<string, string> = Object.fromEntries(labelledSeats('sample').map(({ label, seat }) => [seat.name, label]));
 
 function label(seat: string): string {
@@ -114,7 +118,9 @@ type Sent = { seat: string; system: string; user: string; headers: Record<string
 
 function setup(script: Script = defaultScript()) {
   const root = mkdtempSync(join(tmpdir(), 'consult-repo-'));
-  const dir = join(root, FOLDER);
+  // The governance root: the checkout of the governance repository inside capstone, where consult folders live.
+  const governance = join(root, '.governance');
+  const dir = join(governance, FOLDER);
   mkdirSync(dir, { recursive: true });
   mkdirSync(join(root, 'docs'));
   writeFileSync(join(dir, 'brief.md'), '# Brief\nShould readings be deleted nightly?\nThe brief keeps readings for a year.\n');
@@ -128,7 +134,8 @@ function setup(script: Script = defaultScript()) {
   const err: string[] = [];
   // Each wait before a retry, in ms.
   const slept: number[] = [];
-  // Paths git reports as changed, and what claude --version gives.
+  // Paths git reports as changed (by the path asked for, or by the file's full path, which also says which
+  // repository was asked), and what claude --version gives.
   const state: { dirty: Set<string>; claudeVersion: RunResult } = { dirty: new Set(), claudeVersion: { code: 0, stdout: '2.1.317 (Claude Code)\n', stderr: '' } };
   const reply = (seat: string): ConsultAnswer | Reply => {
     const round = sent.filter((one) => one.seat === seat).length;
@@ -151,9 +158,13 @@ function setup(script: Script = defaultScript()) {
     run: async (command, args, options) => {
       if (command === 'git' && args[0] === 'status') {
         const path = args[args.length - 1] ?? '';
-        return { code: 0, stdout: state.dirty.has(path) ? ` M ${path}\n` : '', stderr: '' };
+        // Capstone ignores .governance/, so there --ignored reports any path under it.
+        if (options.cwd === root && path.startsWith('.governance/')) return { code: 0, stdout: '!! .governance/\n', stderr: '' };
+        const dirty = state.dirty.has(path) || state.dirty.has(join(options.cwd, path));
+        return { code: 0, stdout: dirty ? ` M ${path}\n` : '', stderr: '' };
       }
-      if (command === 'git') return { code: 0, stdout: args[1] === '--show-toplevel' ? `${root}\n` : `${'b'.repeat(40)}\n`, stderr: '' };
+      if (command === 'git' && args[1] === '--show-toplevel') return { code: 0, stdout: `${root}\n`, stderr: '' };
+      if (command === 'git') return { code: 0, stdout: `${options.cwd.startsWith(governance) ? GOVERNANCE_HEAD : CAPSTONE_HEAD}\n`, stderr: '' };
       if (command !== 'claude') throw new Error(`unexpected ${command}`);
       if (args[0] === '--version') return state.claudeVersion;
       const system = args[args.indexOf('--system-prompt') + 1] ?? '';
@@ -185,7 +196,7 @@ function setup(script: Script = defaultScript()) {
   const meta = (round: number, seat: string, attempt: number): Record<string, unknown> => JSON.parse(attemptFile(round, seat, attempt, 'meta.json'));
   // A consult.json asking Q1 about these scope paths.
   const scope = (paths: string[]) => writeFileSync(join(dir, 'consult.json'), JSON.stringify({ title: 'T', questions: [{ id: 'Q1', text: 'Q' }], scope: paths }));
-  return { root, dir, io, sent, out, err, slept, state, vault, record, attemptFile, meta, scope };
+  return { root, governance, dir, io, sent, out, err, slept, state, vault, record, attemptFile, meta, scope };
 }
 
 function inRound(sent: Sent[], seat: string, round: number): Sent | undefined {
@@ -439,12 +450,17 @@ describe('consult-run', () => {
       symlinkSync(outside, join(t.root, 'docs/link.md'));
       t.scope(['docs/link.md']);
     }, () => 'scope path docs/link.md links outside the repository'],
-    ['a brief that links outside the repository', (t) => {
+    ['a brief that links outside the governance root', (t) => {
       const outside = join(mkdtempSync(join(tmpdir(), 'consult-outside-')), 'brief.md');
       writeFileSync(outside, '# Not in the repository\n');
       rmSync(join(t.dir, 'brief.md'));
       symlinkSync(outside, join(t.dir, 'brief.md'));
-    }, () => `${BRIEF} links outside the repository`],
+    }, () => `${BRIEF} links outside the governance root`],
+    ['a brief that links to a capstone file', (t) => {
+      rmSync(join(t.dir, 'brief.md'));
+      symlinkSync(join(t.root, 'docs/plan.md'), join(t.dir, 'brief.md'));
+    }, () => `${BRIEF} links outside the governance root`],
+    ['a scope file in the governance root, which capstone ignores', (t) => t.scope([`.governance/${BRIEF}`]), () => `commit the bundle first: .governance/${BRIEF}`],
     ['a scope link whose file is not committed', (t) => {
       writeFileSync(join(t.root, 'docs/target.md'), '# Target\n');
       symlinkSync(join(t.root, 'docs/target.md'), join(t.root, 'docs/alias.md'));
@@ -460,7 +476,7 @@ describe('consult-run', () => {
       writeFileSync(join(t.root, 'docs/latin.md'), Buffer.from([0x63, 0x61, 0x66, 0xe9, 0x0a]));
       t.scope(['docs/latin.md']);
     }, () => 'scope path docs/latin.md is not valid UTF-8'],
-    ['a brief that is not committed', (t) => t.state.dirty.add(BRIEF), () => `commit the bundle first: ${BRIEF}`],
+    ['a brief that is not committed in the governance repository', (t) => t.state.dirty.add(join(t.dir, 'brief.md')), () => `commit the bundle first: ${BRIEF}`],
     ['a key the tooling project does not hold', (t) => t.vault.secrets.delete('XAI_API_KEY'), () => 'Grok: API key not readable: the Bitwarden project in CAPSTONE_TOOLING_BWS_PROJECT_ID has no secret XAI_API_KEY'],
     ['a claude that cannot start', (t) => {
       t.state.claudeVersion = { code: 1, stdout: '', stderr: '', spawnError: { code: 'ENOENT', message: 'spawn claude ENOENT' } };
@@ -475,6 +491,46 @@ describe('consult-run', () => {
     expect(t.sent).toHaveLength(0);
     expect(existsSync(join(t.dir, 'raw'))).toBe(false);
     expect(existsSync(join(t.dir, 'consult.lock'))).toBe(false);
+  });
+
+  const foldersOutside: [string, (t: Setup) => string][] = [
+    ['an absolute path in capstone', (t) => join(t.root, 'docs')],
+    ['a relative path that leaves the governance root', () => '../docs'],
+  ];
+
+  it.each(foldersOutside)('refuses a consult folder outside the governance root (%s), and asks no one', async (_case, argument) => {
+    const t = setup();
+    const dirArg = argument(t);
+    expect(await consultRun(dirArg, t.io, { maxRounds: 2 })).toBe(1);
+    expect(t.err).toEqual([`${dirArg} is outside the governance root ${t.governance}: a consult folder is kept there`]);
+    expect(t.sent).toHaveLength(0);
+  });
+
+  const foldersInside: [string, (t: Setup) => string][] = [
+    ['its path from the working folder', () => `.governance/${FOLDER}`],
+    ['its absolute path', (t) => t.dir],
+  ];
+
+  it.each(foldersInside)('finds the consult folder in the governance root by %s', async (_case, argument) => {
+    const t = setup();
+    expect(await consultRun(argument(t), t.io, { maxRounds: 2 })).toBe(0);
+    expect(existsSync(join(t.dir, 'synthesis.md'))).toBe(true);
+  });
+
+  it('refuses without a governance root, and asks no one', async () => {
+    const t = setup();
+    rmSync(t.governance, { recursive: true });
+    expect(await consultRun(FOLDER, t.io, { maxRounds: 2 })).toBe(1);
+    expect(t.err).toEqual([expect.stringContaining(`the governance root ${t.governance} is not a folder`)]);
+    expect(t.sent).toHaveLength(0);
+  });
+
+  it("names capstone's commit in every record, not the governance repository's", async () => {
+    const { dir, io, record } = setup();
+    expect(await consultRun(FOLDER, io, { maxRounds: 2 })).toBe(0);
+    expect([record(1).commit, record(2).commit]).toEqual([CAPSTONE_HEAD, CAPSTONE_HEAD]);
+    const run: unknown = JSON.parse(readFileSync(join(dir, 'run.json'), 'utf8'));
+    expect(run).toMatchObject({ commit: CAPSTONE_HEAD });
   });
 
   it('leaves the record of a run that ended during its preflight untouched', async () => {

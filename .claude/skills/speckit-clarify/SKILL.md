@@ -11,6 +11,15 @@ disable-model-invocation: false
 ---
 
 
+> **Capstone change (spec 015, T005a; differs from spec-kit's copy):** `checklists/` is a governance record. It
+> lives under the governance root, `$GOV_DIR` (`.governance/` in this checkout unless `CAPSTONE_GOVERNANCE_DIR` names
+> another path), at `$GOV_DIR/<feature folder relative to the repository root>/checklists/` (for example
+> `$GOV_DIR/specs/015-docs-by-audience/checklists/`), never in the feature folder in this repo (`AGENTS.md` section 4,
+> Governance records). `GOV_FEATURE_DIR` below is that folder: `$GOV_DIR/` followed by `FEATURE_DIR`'s path relative
+> to the repository root. Commit a changed checklist in `$GOV_DIR` (`git -C "$GOV_DIR"`), under a plan file that
+> lists it as a `gov:` path; it never goes into a `docs(spec)` commit here. A spec-kit upgrade that restores the
+> original paths needs this change applied again.
+
 ## User Input
 
 ```text
@@ -210,7 +219,7 @@ Execution steps:
 8. Write the updated spec back to `FEATURE_SPEC`.
 
 9. **Re-validate Spec Quality Checklist** (if it exists):
-   - Check if `FEATURE_DIR/checklists/requirements.md` exists.
+   - Check if `GOV_FEATURE_DIR/checklists/requirements.md` exists.
    - If it does NOT exist, skip this step silently.
    - If it exists:
      1. Read the checklist file.
@@ -281,7 +290,7 @@ Report completion (after questioning loop ends or early termination):
 - Number of questions asked & answered.
 - Path to updated spec.
 - Sections touched (list names).
-- Spec quality checklist status (if `FEATURE_DIR/checklists/requirements.md` was re-validated): show before/after pass counts (e.g., "Spec Quality Checklist: 12/16 → 15/16 items passing") and list any items that changed state — both newly checked (unchecked → checked) and any regressions (checked → unchecked). If any items remain unchecked, list them as areas needing attention.
+- Spec quality checklist status (if `GOV_FEATURE_DIR/checklists/requirements.md` was re-validated): show before/after pass counts (e.g., "Spec Quality Checklist: 12/16 → 15/16 items passing") and list any items that changed state — both newly checked (unchecked → checked) and any regressions (checked → unchecked). If any items remain unchecked, list them as areas needing attention.
 - Coverage summary table listing each taxonomy category with Status: Resolved (was Partial/Missing and addressed), Deferred (exceeds question quota, or remaining item is specifically implementation method, tech-stack comparison, or task breakdown), Clear (already sufficient), Outstanding (still Partial/Missing but low impact).
 - If any Outstanding or Deferred remain, recommend whether to proceed to `/speckit-plan` or run `/speckit-clarify` again later post-plan.
 - Suggested next command.
@@ -289,6 +298,6 @@ Report completion (after questioning loop ends or early termination):
 ## Done When
 
 - [ ] Spec ambiguities identified and clarifications integrated into spec file
-- [ ] Spec quality checklist re-validated against updated spec (if `FEATURE_DIR/checklists/requirements.md` exists)
+- [ ] Spec quality checklist re-validated against updated spec (if `GOV_FEATURE_DIR/checklists/requirements.md` exists)
 - [ ] Extension hooks dispatched or skipped according to the rules in Mandatory Post-Execution Hooks above
 - [ ] Completion reported to user with questions answered, sections touched, checklist status, and coverage summary

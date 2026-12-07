@@ -2,13 +2,17 @@
 
 PostgreSQL access for platform (Node) code: a bounded connection pool, parameterized statements built only by the
 `sql` tag, typed rows through a parser you pass in, transactions, JSONB values, and a forward-only migration runner
-(spec 010). It is an adapter (`type:adapters`, `runtime:node`): browsers never import it. It is built on `pg`, and no
-`pg` type appears in its interface, so the driver can change without breaking consumers
-([ADR 0032](../../../../docs/adr/0032-data-access-and-migrations.md)).
+(spec 010).
+
+- **Layer:** It is an adapter (`type:adapters`, `runtime:node`): browsers never import it.
+- **Driver:** It is built on `pg`, and no `pg` type appears in its interface, so the driver can change without
+  breaking consumers ([ADR 0032](../../../../docs/adrs/records/data-platform-and-schema/0032-data-access-and-migrations.md)).
+
+---
 
 ## How it fits together
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/019e3fa3-491a-446d-95a4-a2e6bb9aab67/diagrams/6eea3bc1-ec36-4a0a-a1d1-2168392f47d5/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/6eea3bc1-ec36-4a0a-a1d1-2168392f47d5)
 
 ```mermaid
 flowchart LR
@@ -41,6 +45,8 @@ flowchart LR
   ops --> history[("sys.schema_migrations")]
 ```
 
+---
+
 ## Settings
 
 `createDatabase(config)` checks every setting before a pool exists and throws `DatabaseConfigError` naming the
@@ -49,13 +55,15 @@ setting.
 | Setting | Default | Rule |
 |---|---|---|
 | `url` | none | `postgres:` or `postgresql:` URL with a host and database name; its query (e.g. `?sslmode=verify-full&sslrootcert=/var/runtime/ca-cert.pem` for RDS) is kept and read by `pg` |
-| `password` | none | the login's password, which the caller reads through its secret source ([ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)); not empty, and `url` must hold no password when given; percent-encoded into the URL |
+| `password` | none | the login's password, which the caller reads through its secret source ([ADR 0089](../../../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md)); not empty, and `url` must hold no password when given; percent-encoded into the URL |
 | `maxConnections` | 10 | integer, 1 or more |
 | `connectTimeoutMs` | 5000 | integer, 1 or more |
 | `statementTimeoutMs` | 30000 | integer, 1 or more; sent as PostgreSQL's `statement_timeout` |
 | `readOnly` | `false` | `true` sends `default_transaction_read_only = on` with every connection, so every transaction starts read only and PostgreSQL refuses any write (SQLSTATE `25006`) even where the login's grants would allow it; a second control beside the grants for a read-only service (spec 012, `platform-data-mcp-app`'s `fin_rdr_lgn` pool) |
 
 The library reads no environment variable and no secret: the caller hands in every setting, the password included.
+
+---
 
 ## Exports
 
@@ -84,7 +92,7 @@ The library reads no environment variable and no secret: the caller hands in eve
 | `tenantRoleNames` | `{ loginBases, loginName }`, for `tools-test-isolated`'s `createTestTenant`, which cannot import this library |
 | `tenantLoginUrl(url, base)` | `url` with its user set to the tenant's login for `base`, the tenant being the URL's database name (any user in `url` is replaced), so a service with one URL reaches each of its logins |
 | `DB_MIGRATOR_GROUP` | `'db_mgrtr_grp'`, the group role every tenant's migrator login belongs to |
-| `AUDIT_READER` | `'audit_rdr_grp'`, the platform group that reads every user's rows, every change table, the migration history and the go-live record; every bootstrap creates it, and `migrate()` grants it its `sys` reads ([ADR 0073](../../../../docs/adr/0073-dependent-domains-declare-their-reads.md)) |
+| `AUDIT_READER` | `'audit_rdr_grp'`, the platform group that reads every user's rows, every change table, the migration history and the go-live record; every bootstrap creates it, and `migrate()` grants it its `sys` reads ([ADR 0073](../../../../docs/adrs/records/data-governance-and-audit/0073-dependent-domains-declare-their-reads.md)) |
 | `DatabaseConfigError` | invalid setting; `setting` names it |
 | `DatabaseQueryError` | failed query; `code` (SQLSTATE) and `constraint` when PostgreSQL gives them |
 | `DatabaseConnectionError` | database unreachable, connect timeout, or connection lost mid-query |
@@ -117,13 +125,18 @@ await db.transaction(async (tx) => {
 await db.close();
 ```
 
+---
+
 ## Spans
 
 Every statement is a `db.query` client span and every transaction a `db.transaction` span holding its statements'
-spans, children of whatever span is active (spec 013 FR-017), made through `platform-shared-tracing`. The only
-attribute is `db.system.name: postgresql`: no statement text, since bootstrap statements hold password literals. A
-failure sets `ERROR` and `error.type` to the SQLSTATE code (or the error's name), never the message. Without a
-registered tracer provider the spans are no-ops.
+spans, children of whatever span is active (spec 013 FR-017), made through `platform-shared-tracing`.
+
+The only attribute is `db.system.name: postgresql`: no statement text, since bootstrap statements hold password
+literals. A failure sets `ERROR` and `error.type` to the SQLSTATE code (or the error's name), never the message.
+Without a registered tracer provider the spans are no-ops.
+
+---
 
 ## Pools made on first use
 
@@ -142,10 +155,12 @@ const db = await database.get();
 
 - The first `get()` calls `configOf` and makes the pool; every later call, and calls made while the first is still
   waiting, share that one pool. So a service starts, and answers its health check, before its secrets are
-  reachable ([ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)).
+  reachable ([ADR 0089](../../../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md)).
 - A failed read, or a config `createDatabase` refuses (an empty password, say), is not kept: the next `get()` tries
   again.
 - `close()` closes the pool if one was made and does nothing otherwise; a `get()` after it makes a new pool.
+
+---
 
 ## Request context
 
@@ -163,12 +178,16 @@ await withSettings(db, { 'ctx.user_id': userId, 'ctx.trace_id': traceId }, async
   are parameters, never statement text.
 - `setSettings(tx, settings)` does the same inside a transaction you already hold; an empty object sends nothing.
 
+---
+
 ## Drizzle queries
 
 `run(tx, query, parse)` runs a query built with Drizzle's query builder. The library compiles it with Drizzle's
 `PgDialect`, so identifiers come from the schema module and every value is a `$n` parameter. It accepts a Drizzle
 `SQL` value or a select, insert, or update query; anything else (a string, a delete query) throws a `TypeError`.
 There is no delete query on purpose: stored data is never hard-deleted. Rows go through `parse`, as with `query`.
+
+---
 
 ## Tenant bootstrap
 
@@ -182,7 +201,7 @@ const { created } = await bootstrapTenant(
 ```
 
 Runs with an admin login and follows spec 011 `contracts/roles.md` "Bootstrap", with the names of
-[ADR 0070](../../../../docs/adr/0070-unit-of-work-orchestrator.md). In order:
+[ADR 0070](../../../../docs/adrs/records/data-governance-and-audit/0070-unit-of-work-orchestrator.md). In order:
 
 1. Creates the two platform groups, `db_mgrtr_grp` (`DB_MIGRATOR_GROUP`) and `audit_rdr_grp` (`AUDIT_READER`), and
    each of `groups`, as `NOLOGIN` roles, once per server (`createGroupRoles`): in name order, each in a savepoint, so
@@ -245,7 +264,7 @@ const { database, logins } = await dropTenant({ url: adminUrl, password: adminPa
 
 The inverse of `bootstrapTenant`, run by the same admin, for a tenant whose data may be lost (the migration job's
 `recreate`, #254), and refused for a live one
-([ADR 0095](../../../../docs/adr/0095-per-tenant-go-live-flag.md)):
+([ADR 0095](../../../../docs/adrs/records/data-governance-and-audit/0095-per-tenant-go-live-flag.md)):
 
 1. Refuses a live tenant (`refuseIfLive`). It connects to the tenant database as the admin and, in one transaction,
    switches to the tenant's migrator login (`SET LOCAL ROLE`) and reads its go-live record (`sys.go_live`), since the
@@ -298,6 +317,8 @@ caller declares. Run by the same admin, in one transaction:
   nothing.
 - All or none: it returns the names dropped, and a second run returns none.
 
+---
+
 ## Migrations
 
 The library holds the runner only; each domain library owns the folder for its own tables and passes it in.
@@ -321,7 +342,7 @@ const report = await migrate(createDatabase(migratorConfig), {
 - In the step that creates the table, `migrate` also grants `audit_rdr_grp` `USAGE` on `sys` and `SELECT` on
   `sys.schema_migrations`. The migrator owns `sys`, so the grant runs here: the admin that runs the bootstrap does not
   own `sys`, and `sys` belongs to no domain, so no domain's migration grants on it
-  ([ADR 0073](../../../../docs/adr/0073-dependent-domains-declare-their-reads.md)). Without a bootstrap, create
+  ([ADR 0073](../../../../docs/adrs/records/data-governance-and-audit/0073-dependent-domains-declare-their-reads.md)). Without a bootstrap, create
   `audit_rdr_grp` first.
 - In the same step, on its own check, `migrate` creates the go-live record table, `sys.go_live`, when it is missing,
   so a database migrated before the table existed gets it on its next run. It is a singleton table (a `boolean`
@@ -347,6 +368,8 @@ const report = await migrate(createDatabase(migratorConfig), {
   already applied.
 - Statements PostgreSQL refuses inside a transaction (for example `CREATE INDEX CONCURRENTLY`) are not supported.
 
+---
+
 ## Going live
 
 ```ts
@@ -362,7 +385,7 @@ const marked = await markTenantLive(createDatabase(migratorConfig), {
 ```
 
 A tenant goes live once, and from then on `dropTenant` refuses it
-([ADR 0095](../../../../docs/adr/0095-per-tenant-go-live-flag.md)):
+([ADR 0095](../../../../docs/adrs/records/data-governance-and-audit/0095-per-tenant-go-live-flag.md)):
 
 - Run it as the tenant's migrator login, after `migrate` has created `sys.go_live`. Without the table it refuses with
   `sys.go_live does not exist: run install or migrate first`.
@@ -375,6 +398,8 @@ A tenant goes live once, and from then on `dropTenant` refuses it
 - A guard against our own tooling's accidents, not a security control: whoever owns the database, or a superuser,
   can still drop it ("Protect live tenant databases from deliberate drops", #367).
 
+---
+
 ## Tests
 
 ```bash
@@ -383,22 +408,35 @@ pnpm nx run platform-shared-postgres:functional   # needs Docker Desktop running
 ```
 
 The functional run starts one PostgreSQL container through `tools-test-isolated`, gives each test file its own
-empty database, and removes the container at the end. `connection.test.ts` includes a `readOnly` pool that reads but
-has a write refused with `25006`, inside a transaction too. `migrations.test.ts` covers the go-live record table
-(created empty with the audit group's read, added to a database migrated before it, `UPDATE`, `DELETE` and `TRUNCATE`
-refused) and `markTenantLive` (one record with the identity, a repeat and two calls at once reporting it, a missing
-table refused); `bootstrap.test.ts` has `dropTenant`, as an RDS-like admin, refuse a live tenant and one without the
-table and leave both whole, and `dropUndeclaredGroupRoles`, as an RDS-like admin, drop two undeclared roles it created
-and keep the declared groups, an `rds_t_` role and a role the superuser made (a second call drops none), and refuse an
-undeclared role that has a member, is a member or still holds `CONNECT` on a database, dropping none (#256); its every
-login connects through a verifier the library computed, a password holding a quote and a backslash included. The
-unit tests check the verifier against RFC 7677's example exchange, as a server checks it
-(`scram-sha256-verifier.unit.ts`), that every `CREATE ROLE ... LOGIN` carries a verifier and no password and that a
-non-ASCII password is refused (`bootstrap.unit.ts`), the password setting
-(`config.unit.ts`: percent-encoded into the URL, an empty one and a URL already holding one refused, neither named
-in the message) and `lazyDatabase` (`lazy-database.unit.ts`: the config read once and the pool shared, a failed
-read or refused config tried again, a new pool after `close`), on generated values. In CI, JUnit reports are written to
-`dist/reports/libs/platform/shared/postgres/{unit,functional}/`; local runs print results to the terminal.
+empty database, and removes the container at the end:
+
+- `connection.test.ts` includes a `readOnly` pool that reads but has a write refused with `25006`, inside a
+  transaction too.
+- `migrations.test.ts` covers the go-live record table (created empty with the audit group's read, added to a
+  database migrated before it, `UPDATE`, `DELETE` and `TRUNCATE` refused) and `markTenantLive` (one record with the
+  identity, a repeat and two calls at once reporting it, a missing table refused).
+- `bootstrap.test.ts` has `dropTenant`, as an RDS-like admin, refuse a live tenant and one without the table and leave
+  both whole, and `dropUndeclaredGroupRoles`, as an RDS-like admin, drop two undeclared roles it created and keep the
+  declared groups, an `rds_t_` role and a role the superuser made (a second call drops none), and refuse an undeclared
+  role that has a member, is a member or still holds `CONNECT` on a database, dropping none (#256); its every login
+  connects through a verifier the library computed, a password holding a quote and a backslash included. Every tenant
+  it makes has an orchestrator, so each test covers the orchestrator too: its login starts as itself, and holds its
+  group, and the group each member, switch-only, with no rights until it switches (ADR 0070).
+
+The unit tests check:
+
+- the verifier against RFC 7677's example exchange, as a server checks it (`scram-sha256-verifier.unit.ts`);
+- that every `CREATE ROLE ... LOGIN` carries a verifier and no password and that a non-ASCII password is refused
+  (`bootstrap.unit.ts`);
+- the password setting (`config.unit.ts`: percent-encoded into the URL, an empty one and a URL already holding one
+  refused, neither named in the message);
+- `lazyDatabase` (`lazy-database.unit.ts`: the config read once and the pool shared, a failed read or refused config
+  tried again, a new pool after `close`), on generated values.
+
+In CI, JUnit reports are written to `dist/reports/libs/platform/shared/postgres/{unit,functional}/`; local runs print
+results to the terminal.
+
+---
 
 ## What it does not do
 
@@ -406,100 +444,79 @@ read or refused config tried again, a new pool after `close`), on generated valu
 - No secret reading: the calling app reads each password through its secret source and passes it in.
 - No app wiring, connection URL source, or local development database: the first platform app adds those.
 
+---
+
 ## Competencies
 
-Rows in [docs/competencies.md](../../../../docs/competencies.md); diagrams: the one above and the overview in that
-file; decisions: [ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md) (secrets off the file
-system, superseding [ADR 0043](../../../../docs/adr/0043-secrets-injected-as-files.md) for files),
-[ADR 0062](../../../../docs/adr/0062-aws-demo-hosting.md) (AWS demo hosting),
-[ADR 0063](../../../../docs/adr/0063-tracing-manual-spans-and-browser-relay.md) (spans),
-[ADR 0073](../../../../docs/adr/0073-dependent-domains-declare-their-reads.md) (the platform groups),
-[ADR 0095](../../../../docs/adr/0095-per-tenant-go-live-flag.md) (the go-live record).
+What this project does for items of the [competency register](../../../../docs/competencies.md), which alone holds
+each item's status and target. Diagrams: the one above and the overview in that file.
 
-- Implemented:
-  - Roles and row-level security per user; migration runner with run history. Diagram: the one above
-    (`bootstrapTenant`, `migrate`, `sys.schema_migrations`). Rows: "Roles and row-level security per user" and
-    "Migration job with run history" in [4. Data](../../../../docs/competencies.md#4-data) (both Built).
-  - The platform groups (`db_mgrtr_grp`, `audit_rdr_grp`) defined here and created by every bootstrap, and the audit
+- **Decisions:** [ADR 0089](../../../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md) (secrets off the file
+  system, superseding [ADR 0043](../../../../docs/adrs/records/security-and-auth/0043-secrets-injected-as-files.md) for files) ·
+  [ADR 0062](../../../../docs/adrs/records/cloud-and-delivery/0062-aws-demo-hosting.md) (AWS demo hosting) ·
+  [ADR 0063](../../../../docs/adrs/records/observability/0063-tracing-manual-spans-and-browser-relay.md) (spans) ·
+  [ADR 0073](../../../../docs/adrs/records/data-governance-and-audit/0073-dependent-domains-declare-their-reads.md) (the platform groups) ·
+  [ADR 0095](../../../../docs/adrs/records/data-governance-and-audit/0095-per-tenant-go-live-flag.md) (the go-live record)
+
+### Implemented
+
+- **[Roles and row-level security per user](../../../../docs/competencies.md#roles-and-row-level-security-per-user):**
+  - roles and row-level security per user, through the tenant bootstrap. Diagram: the one above (`bootstrapTenant`).
+  - the platform groups (`db_mgrtr_grp`, `audit_rdr_grp`) defined here and created by every bootstrap, and the audit
     group's reads of the migration history granted by `migrate()` (#231). Diagram: the one above (`bootstrapTenant`,
-    `migrate`). Row: "Roles and row-level security per user" in [4. Data](../../../../docs/competencies.md#4-data)
-    (Built).
-  - Tenant bootstrap without a superuser (the RDS master user), TLS settings from the URL, and its inverse,
-    `dropTenant`, which drops a tenant's database and logins as the same admin (#254), and refuses a live one
-    (ADR 0095). Diagram: the one above
-    (`checkConfig`, `bootstrapTenant`, `dropTenant`). Row: "Tenant bootstrap and install without a superuser (the RDS master user);
-    TLS settings from the URL" in [4. Data](../../../../docs/competencies.md#4-data) (Built).
-  - The group roles nothing declares dropped as the same admin, `dropUndeclaredGroupRoles`: only the plain roles it
-    manages, all or none, refused while one has a member or is a member (#256, on the Batch E branch, #198).
-    Diagram: the one above (`dropUndeclaredGroupRoles`). Row: "Tenant bootstrap and install without a superuser (the
-    RDS master user); TLS settings from the URL" in [4. Data](../../../../docs/competencies.md#4-data) (Built).
-  - A live tenant is never dropped by our tooling: the go-live record (`sys.go_live`, created by `migrate()`,
-    append-only, one row at most), `markTenantLive`, which writes it once, and `dropTenant`'s guard, which reads it as
-    the migrator through the admin's switch-only membership and fails closed (#366, ADR 0095, on the Batch E branch,
-    #198). Diagram: the one above (`markTenantLive`, `dropTenant`, `sys.go_live`). Row: "A live tenant is never dropped
-    by our tooling" in [4. Data](../../../../docs/competencies.md#4-data) (Built).
-  - Each orchestrator's group, switch-only memberships and login, created by the bootstrap (#231, ADR 0070).
-    Diagram: the one above (`bootstrapTenant`). Row: "Atomic writes across domains, each under its own domain's
-    writer group (unit of work)" in [4. Data](../../../../docs/competencies.md#4-data) (Built).
-  - The password handed in by the caller, never read from a file (`password`), and pools made on first use
-    (`lazyDatabase`), so a service starts before its secrets are reachable (#272 commit 4, ADR 0089). Diagram: the
-    one above (`checkConfig`). Rows: "Secrets never committed and never in a file" (Built) and
-    "Secrets read through one injected secret source" (12-1) in
-    [8. Security](../../../../docs/competencies.md#8-security).
-  - Database login passwords sent only as SCRAM-SHA-256 verifiers: computed by `scramSha256Verifier`, printable
-    ASCII only (#146, on the Batch E branch, #198). Diagram: the one above (`bootstrapTenant`). Row: "Database login
-    passwords sent only as SCRAM-SHA-256 verifiers" in [8. Security](../../../../docs/competencies.md#8-security)
-    (Built).
-  - A client span per statement and transaction. Row: "Manual OpenTelemetry spans (HTTP server, SQL, model) and a
-    SigV4-signed OTLP exporter for X-Ray, no collector" in
-    [7. Observability](../../../../docs/competencies.md#7-observability) (Built).
-  - PostgreSQL on Amazon RDS for the demo, migrated by the job inside AWS: installed and seeded through the migration
-    Lambda in T030 (2026-11-13). Diagram: the overview in
-    [docs/competencies.md](../../../../docs/competencies.md#architecture-overview-c4-container-level-draft) (RDS
-    PostgreSQL). Row: "PostgreSQL on Amazon RDS for the demo, migrated by the job inside AWS" in
-    [4. Data](../../../../docs/competencies.md#4-data) (Built).
-  - Read-only pools (`readOnly`), a second control for the MCP data service (spec 012 Phase 3, #216). Diagram:
+    `migrate`).
+  - read-only pools (`readOnly`), a second control for the MCP data service (spec 012, #216). Diagram:
     `platform-data-mcp-app`'s
     [How it fits together](../../../../apps/platform/data-mcp/app/README.md#how-it-fits-together) (the
-    `fin_rdr_lgn` pool). Row: "Roles and row-level security per user" in
-    [4. Data](../../../../docs/competencies.md#4-data) (Built).
-  - One login per pool from one URL (`tenantLoginUrl`) (spec 012 Phase 4, #217): the chat service reaches
-    `chat_wrtr_lgn`, the orchestrator's `chat_fin_orc_lgn` (#222) and a read-only `fin_rdr_lgn`, and the data service
-    its read-only `fin_rdr_lgn`, each from one `DATABASE_URL`. Row: "Roles and row-level security per user" in
-    [4. Data](../../../../docs/competencies.md#4-data) (Built).
-- Planned:
-  - Backup and restore, a connection pooler: Later, #92. Row: "Backup and restore, connection pooler" in
-    [4. Data](../../../../docs/competencies.md#4-data) (Later).
+    `fin_rdr_lgn` pool).
+  - one login per pool from one URL (`tenantLoginUrl`) (spec 012, #217): the chat service reaches `chat_wrtr_lgn`,
+    the orchestrator's `chat_fin_orc_lgn` (#222) and a read-only `fin_rdr_lgn`, and the data service its read-only
+    `fin_rdr_lgn`, each from one `DATABASE_URL`.
+- **[Migration job with run history](../../../../docs/competencies.md#migration-job-with-run-history):** the migration
+  runner with run history. Diagram: the one above (`migrate`, `sys.schema_migrations`).
+- **[Tenant bootstrap and install without a superuser; TLS from the URL](../../../../docs/competencies.md#tenant-bootstrap-and-install-without-a-superuser-tls-from-the-url):**
+  - tenant bootstrap without a superuser (the RDS master user), TLS settings from the URL, and its inverse,
+    `dropTenant`, which drops a tenant's database and logins as the same admin (#254), and refuses a live one
+    (ADR 0095). Diagram: the one above (`checkConfig`, `bootstrapTenant`, `dropTenant`).
+  - the group roles nothing declares dropped as the same admin, `dropUndeclaredGroupRoles`: only the plain roles it
+    manages, all or none, refused while one has a member or is a member (#256, #198). Diagram: the one above
+    (`dropUndeclaredGroupRoles`).
+- **[A live tenant is never dropped by our tooling](../../../../docs/competencies.md#a-live-tenant-is-never-dropped-by-our-tooling):**
+  the go-live record (`sys.go_live`, created by `migrate()`, append-only, one row at most), `markTenantLive`, which
+  writes it once, and `dropTenant`'s guard, which reads it as the migrator through the admin's switch-only
+  membership and fails closed (#366, ADR 0095, #198). Diagram: the one above (`markTenantLive`, `dropTenant`,
+  `sys.go_live`).
+- **[Atomic writes across domains (unit of work)](../../../../docs/competencies.md#atomic-writes-across-domains-unit-of-work):**
+  each orchestrator's group, switch-only memberships and login, created by the bootstrap (#231, ADR 0070). Diagram:
+  the one above (`bootstrapTenant`).
+- **[Secrets never committed and never in a file](../../../../docs/competencies.md#secrets-never-committed-and-never-in-a-file)**
+  and **[Secrets read through one injected secret source](../../../../docs/competencies.md#secrets-read-through-one-injected-secret-source):**
+  the password handed in by the caller, never read from a file (`password`), and pools made on first use
+  (`lazyDatabase`), so a service starts before its secrets are reachable (#272, ADR 0089). Diagram: the one above
+  (`checkConfig`).
+- **[Database login passwords sent only as SCRAM-SHA-256 verifiers](../../../../docs/competencies.md#database-login-passwords-sent-only-as-scram-sha-256-verifiers):**
+  computed by `scramSha256Verifier`, printable ASCII only (#146, #198). Diagram: the one above (`bootstrapTenant`).
+- **[Manual OpenTelemetry spans and a SigV4-signed OTLP exporter for X-Ray](../../../../docs/competencies.md#manual-opentelemetry-spans-and-a-sigv4-signed-otlp-exporter-for-x-ray):**
+  a client span per statement and transaction.
+- **[PostgreSQL on Amazon RDS for the demo, migrated by the job inside AWS](../../../../docs/competencies.md#postgresql-on-amazon-rds-for-the-demo-migrated-by-the-job-inside-aws):**
+  installed and seeded through the migration Lambda. Diagram: the overview in
+  [docs/competencies.md](../../../../docs/competencies.md#architecture-overview-c4-container-level) (RDS PostgreSQL).
+
+### Planned
+
+- **[Backup and restore, connection pooler](../../../../docs/competencies.md#backup-and-restore-connection-pooler):**
+  backup and restore, a connection pooler, #92.
+- **[Agnostic layers outside the Form path](../../../../docs/competencies.md#agnostic-layers-outside-the-form-path):**
+  this library's unit and functional tests on generated domain names in place of the real `fin`, `chat` and
+  `audit` (#241).
+
+---
 
 ## Terms
 
-- **SQLSTATE:** PostgreSQL's five-character error code (e.g. `22012`, division by zero; `25006`, a write in a
-  read-only transaction).
-- **Read-only pool:** a pool whose every transaction starts read only (`default_transaction_read_only`).
-- **Savepoint:** see the [glossary](../../../../docs/glossary.md).
-- **Deadlock:** two transactions each waiting for something the other holds; PostgreSQL aborts one of them.
-- **Tenant login, group role, login, role base, login default role, orchestrator, platform group:** see the glossary.
-- **`USAGE` (on a schema):** the privilege to look up the objects in a schema; a table grant is useless without it.
-- **`WITH INHERIT FALSE, SET TRUE` (a membership):** the member does not get the role's rights by itself, but may
-  switch to the role with `SET ROLE` and then has them.
-- **MCP, ADR:** see the glossary.
-- **Lambda, rds_superuser, span, RLS, migration, migration job:** see
-  [docs/glossary.md](../../../../docs/glossary.md).
-- **Secret source:** the one injected interface every secret is read through; see the glossary.
-- **OpenTelemetry, OTLP, SigV4, X-Ray, RDS:** see the glossary.
-- **Collector (OpenTelemetry):** a separate process that receives spans and forwards them; these spans go without one.
-- **TLS:** encryption of the connection to the database, set by the URL's `sslmode`.
-- **Superuser:** a PostgreSQL role that passes every permission check.
-- **CONNECT grant, go-live:** see the glossary; `dropTenant` finds a tenant's logins by their CONNECT grant.
-- **Go-live record, singleton table, `SET LOCAL ROLE`, fail closed, append-only table:** see the glossary; the record
-  is a tenant's one `sys.go_live` row, and failing closed means a check that cannot tell refuses.
-- **ISO 8601:** the standard text form of a date and time, such as `2026-12-01T10:00:00.000Z`.
-- **`WITH (FORCE)` (on `DROP DATABASE`):** ends every other session on the database first, then drops it.
-- **SCRAM-SHA-256 verifier, SASLprep:** see the glossary.
-- **Printable ASCII:** the characters from space to `~` (U+0020 to U+007E), with no control characters.
-- **RFC 7677:** the standard for SCRAM-SHA-256; its section 3 gives an example exchange with known values.
-- **Declared group, undeclared group role:** see the glossary.
-- **`NOLOGIN`, `CREATEROLE`, `ADMIN OPTION`, `pg_auth_members`:** a `NOLOGIN` role cannot sign in; `CREATEROLE` is
-  the attribute that lets a role create roles; `ADMIN OPTION` on a role lets its holder grant the role to others and,
-  with `CREATEROLE`, drop it; `pg_auth_members` is PostgreSQL's table of role memberships, one row per member, with
-  whether it holds `ADMIN OPTION`.
+- **Read-only pool:** a connection pool whose transactions default to `default_transaction_read_only` for query paths.
+- **Switch-only membership:** PostgreSQL role membership granted `WITH INHERIT FALSE, SET TRUE`, requiring an explicit
+  `SET LOCAL ROLE` inside a transaction.
+
+Shared repository terms are defined in the [glossary](../../../../docs/glossary.md) and
+[secrets architecture](../../../../docs/architecture/secrets.md#terms).

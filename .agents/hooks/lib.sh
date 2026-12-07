@@ -4,6 +4,9 @@
 #   Antigravity:  JSON on stdin with conversationId, toolCall {name, args}; reply is JSON on stdout
 #                 ({"decision": "allow" | "deny", "reason"} before a tool, {} after it).
 
+# The governance root helpers (spec 015): definitions only, so nothing runs before the input checks below.
+. "$(dirname "${BASH_SOURCE[0]}")/gov.sh"
+
 payload=$(cat)
 
 # Fail closed: a guard that cannot read its input refuses the call instead of letting it through. The refusal is

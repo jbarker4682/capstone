@@ -6,6 +6,7 @@ import type { LabeledFinding, LabeledPosition, LabeledResponse, RoundRecord, Sea
 import { consultPrompt, type ConsultQuestion } from './consult-prompt.ts';
 import { CONSULT_SCHEMA, parseConsultAnswer, schemaProblem, type ConsultAnswer } from './consult-schema.ts';
 import { CONSULT_SEATS, type Seat, type SeatAnswer } from './consult-seats.ts';
+import { consultFolder, git } from './governance-root.ts';
 import type { Prompt, PromptFile } from './prompt.ts';
 import { checkAnswer, manifestOf, type Manifest } from './quote-check.ts';
 import { debateItems, openDisagreement, renderSynthesis } from './synthesize.ts';
@@ -53,20 +54,28 @@ export function labelledSeats(folderName: string): { label: string; seat: Seat }
   });
 }
 
-async function git(io: Io, args: string[], cwd: string): Promise<string> {
-  const result = await io.run('git', args, { cwd, env: io.env });
-  if (result.code !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr.trim()}`);
-  return result.stdout.trim();
+// The paths preflight checks are committed, in the repository that owns them: consult.json and brief.md in the
+// governance root, the scope files in capstone.
+type PathGroup = { cwd: string; paths: string[] };
+
+// One repository's paths: each file by its path there and, for a link, the file it points to. git status on a link
+// reports the link, not that file, which can be changed or uncommitted.
+function pathGroup(cwd: string, realRoot: string, sources: readonly { name: string; full: string }[]): PathGroup {
+  const targets = sources
+    .map((source) => ({ name: source.name, real: relative(realRoot, realpathSync(source.full)) }))
+    .filter((source) => source.real !== source.name)
+    .map((source) => source.real);
+  return { cwd, paths: [...new Set([...sources.map((source) => source.name), ...targets])] };
 }
 
-// `targets` are the repository paths of the files a bundle link points to, which preflight checks are committed too.
-type Loaded = { ok: true; consult: ConsultFile; files: PromptFile[]; targets: string[] } | { ok: false; problems: string[] };
+type Loaded = { ok: true; consult: ConsultFile; files: PromptFile[]; checks: PathGroup[] } | { ok: false; problems: string[] };
 
-// The consult folder's question and the bundle: brief.md first, then every scope file, by repository path.
-function load(dir: string, root: string): Loaded {
+// The consult folder's question and the bundle: brief.md first, by its path in the governance root, then every scope
+// file, by its path in capstone.
+function load(dir: string, governanceRoot: string, capstoneRoot: string): Loaded {
   const consultFile = join(dir, 'consult.json');
   const briefFile = join(dir, 'brief.md');
-  const missing = [consultFile, briefFile].filter((file) => !existsSync(file)).map((file) => `${relative(root, file)} is missing`);
+  const missing = [consultFile, briefFile].filter((file) => !existsSync(file)).map((file) => `${relative(governanceRoot, file)} is missing`);
   if (missing.length > 0) return { ok: false, problems: missing };
   let value: unknown;
   try {
@@ -79,44 +88,42 @@ function load(dir: string, root: string): Loaded {
   const ids = value.questions.map((question) => question.id);
   if (ids.length === 0) problems.push('consult.json has no questions');
   ids.filter((id, index) => ids.indexOf(id) !== index).forEach((id) => problems.push(`question id ${id} appears more than once`));
-  const realRoot = realpathSync(root);
+  const realCapstoneRoot = realpathSync(capstoneRoot);
   const listed = new Set<string>();
   for (const path of value.scope) {
-    const full = resolve(root, path);
-    const inside = relative(root, full);
+    const full = resolve(capstoneRoot, path);
+    const inside = relative(capstoneRoot, full);
     if (isAbsolute(path) || !within(inside)) problems.push(`scope path ${path} is outside the repository`);
     else if (!existsSync(full) || !statSync(full).isFile()) problems.push(`scope path ${path} is not a file`);
     else if (listed.has(inside)) problems.push(`scope path ${path} is listed more than once`);
     // A symlink inside the repository can point at a file outside it (failure seam 33).
-    else if (!within(relative(realRoot, realpathSync(full)))) problems.push(`scope path ${path} links outside the repository`);
+    else if (!within(relative(realCapstoneRoot, realpathSync(full)))) problems.push(`scope path ${path} links outside the repository`);
     listed.add(inside);
   }
   // brief.md and the questions in consult.json go to the seats as well, so a link from either is held to the same
-  // rule (ADR 0053 Decision 3; PR #139).
+  // rule in the governance root (ADR 0053 Decision 3; PR #139).
+  const realGovernanceRoot = realpathSync(governanceRoot);
   for (const file of [briefFile, consultFile]) {
-    if (!within(relative(realRoot, realpathSync(file)))) problems.push(`${relative(root, file)} links outside the repository`);
+    if (!within(relative(realGovernanceRoot, realpathSync(file)))) problems.push(`${relative(governanceRoot, file)} links outside the governance root`);
   }
   if (problems.length > 0) return { ok: false, problems };
-  const briefName = relative(root, briefFile);
-  const sources = [
-    { name: briefName, full: briefFile, shown: briefName },
-    ...value.scope.map((path) => ({ name: relative(root, resolve(root, path)), full: resolve(root, path), shown: `scope path ${path}` })).filter((source) => source.name !== briefName),
-  ];
+  const briefName = relative(governanceRoot, briefFile);
+  const brief = { name: briefName, full: briefFile, shown: briefName };
+  const scope = value.scope.map((path) => ({ name: relative(capstoneRoot, resolve(capstoneRoot, path)), full: resolve(capstoneRoot, path), shown: `scope path ${path}` }));
   const files: PromptFile[] = [];
-  for (const source of sources) {
+  for (const source of [brief, ...scope]) {
     const read = bundleText(source.full, source.shown);
     if (read.ok) files.push({ name: source.name, text: read.text });
     else problems.push(read.problem);
   }
-  // git status on a link reports the link, not the file it points to, which can be changed or uncommitted.
-  const targets = [{ name: relative(root, consultFile), full: consultFile }, ...sources]
-    .map((source) => ({ name: source.name, real: relative(realRoot, realpathSync(source.full)) }))
-    .filter((source) => source.real !== source.name)
-    .map((source) => source.real);
-  return problems.length > 0 ? { ok: false, problems } : { ok: true, consult: value, files, targets };
+  const checks = [
+    pathGroup(governanceRoot, realGovernanceRoot, [{ name: relative(governanceRoot, consultFile), full: consultFile }, brief]),
+    pathGroup(capstoneRoot, realCapstoneRoot, scope),
+  ];
+  return problems.length > 0 ? { ok: false, problems } : { ok: true, consult: value, files, checks };
 }
 
-// A path relative to the repository root that stays inside it.
+// A path relative to a repository root that stays inside it.
 function within(inside: string): boolean {
   return !inside.startsWith('..') && !isAbsolute(inside);
 }
@@ -141,11 +148,13 @@ type Checked = { ok: true; claudeVersion: string | undefined } | { ok: false; pr
 // Before the lock, the run folder or any call (#134, failure seams 4, 19, 31): every file the record names by its
 // commit is committed, every asked API seat's key can be read, and the claude the Claude seat would run starts. A
 // seat not asked (a calibration's) is not checked.
-async function preflight(io: Io, root: string, paths: readonly string[], seats: readonly Seat[]): Promise<Checked> {
+async function preflight(io: Io, checks: readonly PathGroup[], seats: readonly Seat[]): Promise<Checked> {
   const problems: string[] = [];
-  for (const path of paths) {
-    // --ignored, so an ignored file, which no commit holds, is refused too.
-    if ((await git(io, ['status', '--porcelain', '--ignored', '--', path], root)) !== '') problems.push(`commit the bundle first: ${path}`);
+  for (const { cwd, paths } of checks) {
+    for (const path of paths) {
+      // --ignored, so an ignored file, which no commit holds, is refused too.
+      if ((await git(io, ['status', '--porcelain', '--ignored', '--', path], cwd)) !== '') problems.push(`commit the bundle first: ${path}`);
+    }
   }
   let claudeVersion: string | undefined;
   for (const seat of seats) {
@@ -233,16 +242,22 @@ function roundRecord(input: { title: string; mode: Mode; round: number; commit: 
 // the record goes under dist/reports, so the consult folder's own record is never touched. Round 1 is blind, so
 // each seat gets the exact request a full run sends it.
 export async function consultRun(dirArg: string, io: Io, options: { maxRounds: number; seats?: readonly string[] | undefined }): Promise<number> {
-  const dir = resolve(io.cwd, dirArg);
-  const root = await git(io, ['rev-parse', '--show-toplevel'], dir);
-  const loaded = load(dir, root);
+  const folder = await consultFolder(io, dirArg);
+  if (!folder.ok) {
+    io.err(folder.problem);
+    return 1;
+  }
+  const { capstoneRoot, governanceRoot, dir } = folder;
+  const loaded = load(dir, governanceRoot, capstoneRoot);
   if (!loaded.ok) {
     loaded.problems.forEach((line) => io.err(line));
     return 1;
   }
   const chosen = options.seats;
-  const out = chosen === undefined ? dir : join(root, REPORTS, basename(dir), io.now().toISOString().replace(/[:.]/g, '-'));
-  const shown = chosen === undefined ? dirArg : relative(root, out);
+  const out = chosen === undefined ? dir : join(capstoneRoot, REPORTS, basename(dir), io.now().toISOString().replace(/[:.]/g, '-'));
+  const shown = chosen === undefined ? dirArg : relative(capstoneRoot, out);
+  // Attempt folders are named from the checkout that holds them: the governance root, or capstone for a calibration.
+  const outRoot = chosen === undefined ? governanceRoot : capstoneRoot;
   const maxRounds = chosen === undefined ? options.maxRounds : 1;
   // run.json without round-1.json is a run that was killed in round 1: its data stays, and a new run starts in a new
   // folder (failure seam 35). A calibration writes to a new folder of its own.
@@ -252,15 +267,15 @@ export async function consultRun(dirArg: string, io: Io, options: { maxRounds: n
     return earlier !== undefined;
   };
   if (usedFolder()) return 1;
-  const { consult, files, targets } = loaded;
+  const { consult, files, checks } = loaded;
   const seats = labelledSeats(basename(dir)).filter(({ seat }) => chosen === undefined || chosen.includes(seat.name.toLowerCase()));
-  const paths = [...new Set([relative(root, join(dir, 'consult.json')), ...files.map((file) => file.name), ...targets])];
-  const checked = await preflight(io, root, paths, seats.map(({ seat }) => seat));
+  const checked = await preflight(io, checks, seats.map(({ seat }) => seat));
   if (!checked.ok) {
     checked.problems.forEach((line) => io.err(line));
     return 1;
   }
-  const commit = await git(io, ['rev-parse', 'HEAD'], dir);
+  // The commit the record names is capstone's, where the scope files are; the governance repository's is not read.
+  const commit = await git(io, ['rev-parse', 'HEAD'], capstoneRoot);
   const mode: Mode = chosen === undefined ? 'consult' : 'calibration';
   const runRecord = {
     command: 'consult-run',
@@ -275,7 +290,7 @@ export async function consultRun(dirArg: string, io: Io, options: { maxRounds: n
   // Checked again with no await before withRunFolder takes the lock: another run of this folder can end during the
   // preflight above, release the lock and leave its record, which this run would then overwrite (PR #139).
   if (usedFolder()) return 1;
-  return withRunFolder(io, { root, folder: out, lock: join(dir, 'consult.lock'), name: 'consult', shown: dirArg, record: runRecord }, async (run) => {
+  return withRunFolder(io, { root: governanceRoot, folder: out, lock: join(dir, 'consult.lock'), name: 'consult', shown: dirArg, record: runRecord }, async (run) => {
     const manifest = manifestOf(files);
     const fileHashes = Object.fromEntries(files.map((file) => [file.name, sha256(file.text)]));
     // Cross-examination needs two answers; a calibration of one seat needs its one.
@@ -290,7 +305,7 @@ export async function consultRun(dirArg: string, io: Io, options: { maxRounds: n
       const debate = debateItems(rounds);
       const raw = join(out, 'raw', `round-${round}`);
       const asked = await Promise.all(
-        seats.map(({ label, seat }) => ask(run.io, root, label, seat, consultPrompt(files, consult.questions, round === 1 ? undefined : { round, label, ...debate }), join(raw, seat.name.toLowerCase()), sha256(`${out}:${seat.name}`))),
+        seats.map(({ label, seat }) => ask(run.io, outRoot, label, seat, consultPrompt(files, consult.questions, round === 1 ? undefined : { round, label, ...debate }), join(raw, seat.name.toLowerCase()), sha256(`${out}:${seat.name}`))),
       );
       const record = roundRecord({ title: consult.title, mode, round, commit, started: started.toISOString(), finished: run.io.now().toISOString(), files: fileHashes, manifest, questions: consult.questions, asked, earlier: rounds });
       rounds.push(record);

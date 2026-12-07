@@ -129,6 +129,12 @@ describe('ci.yml step order', () => {
     expect(ids(checks).indexOf('knip')).toBeGreaterThan(ids(checks).indexOf('affected-retry'));
   });
 
+  it('runs the tools-lint unit tests on every pull request, after the lint-to-functional steps, so an ADR-only change still gets the topic layout check (spec 015)', () => {
+    expect(stepOf(checks, 'adr-topics').run).toBe('pnpm nx run tools-lint:unit');
+    expect(stepOf(checks, 'adr-topics').if).toBeUndefined();
+    expect(ids(checks).indexOf('adr-topics')).toBeGreaterThan(ids(checks).indexOf('affected-retry'));
+  });
+
   it('uploads the checks reports as the last step of checks, whatever happened, for sonar to start on', () => {
     const upload = checks.steps.at(-1);
     expect(upload?.uses).toMatch(/^actions\/upload-artifact@/);

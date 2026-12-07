@@ -3,6 +3,8 @@
 # Usage: bash .agents/hooks/tests/run.sh   (commands are only strings, never run; the gate cases use throwaway git
 # repositories under a temporary folder)
 set -u
+# A developer's own governance root must not reach the fixtures; the cases that need one set it themselves.
+unset CAPSTONE_GOVERNANCE_DIR
 H=$(cd "$(dirname "$0")/.." && pwd)
 REPO=$(cd "$H/../.." && pwd)
 export TMPDIR
@@ -55,9 +57,10 @@ check() { # check <agent> <expect> <label> <script and args...> (payload on stdi
   fi
 }
 
-# A throwaway repo with one critique-runs folder, for no-raw-runs.sh's relative paths.
+# A throwaway repo with one critique-runs folder, and one more under its governance root, for no-raw-runs.sh's
+# relative paths.
 rr=$TMPDIR/rr
-mkdir -p "$rr/specs/012-x/critique-runs" "$rr/libs"
+mkdir -p "$rr/specs/012-x/critique-runs" "$rr/libs" "$rr/.governance/specs/012-x/critique-runs"
 git -C "$rr" init -q
 
 for agent in claude agy; do
@@ -169,7 +172,7 @@ deny|search|
 deny|search|tools/review/src
 allow|read|/repo/docs/glossary.md
 allow|read|/repo/specs/013-ci-deploy/plan.md
-allow|search|docs/adr
+allow|search|docs/adrs
 allow|shell|git status
 allow|shell|graphify query "who calls x"
 CASES
@@ -205,6 +208,13 @@ allow|shell|sed -n 1p specs/012-x/critique-runs/round-1.json
 allow|read|specs/012-x/critique-runs/round-1.json
 allow|search|
 allow|search|specs
+deny|shell|grep -rn x .governance
+deny|shell|grep -rn x .governance/specs
+deny|shell|grep -rn x .governance/specs/012-x
+deny|shell|cat .governance/specs/012-x/critique-runs/*
+allow|shell|grep -rn x --exclude-dir=critique-runs .governance
+allow|shell|ls .governance/specs
+allow|shell|sed -n 1p .governance/specs/012-x/critique-runs/round-1.json
 CASES
 done
 
@@ -261,23 +271,53 @@ rm -rf "$nojq"
 # needs-owner, agreed, owner-approved (the newest turn of exchange reviews/t), staged-src, staged-spec, staged-other
 # (a staged file), approved (the owner's record for a plan listing src/*, spec.md and plan.md), plan-changed and
 # committed (after approved), issue-folder and issue-turn (issue 9-x's folder; an exchange there waiting on a turn).
+# The gov states build the repo's governance root (spec 015): gov (a repository of its own, with no commit yet, at
+# .governance or where CAPSTONE_GOVERNANCE_DIR names it), gov-lock, gov-open, gov-your-turn and gov-agreed (the same
+# records, kept there), gov-approved (the owner's record for a plan listing src/* and three gov: paths),
+# approved-wide (a plan listing only *), gov-staged, gov-staged-turn and gov-staged-other (a file staged there),
+# gov-committed (a commit there).
 fx=$TMPDIR/fx
+gx="" # the fixture's governance root, set by fixture
 fixture() {
-  local s branch=$1 key=${1//\//-}
-  rm -rf "$fx"
-  mkdir -p "$fx/specs/013-demo/reviews/t" "$fx/src" "$fx/.agents/hooks"
+  local s branch=$1 key=${1//\//-} nogov=0
+  rm -rf "$fx" "$TMPDIR/gov-ext" "$TMPDIR/gov-rel"
+  mkdir -p "$fx/specs/013-demo" "$fx/src" "$fx/.agents/hooks"
   git -C "$fx" init -q -b "$branch"
   git -C "$fx" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
-  # The approval check applies in a checkout that carries the approval hook (ADR 0072).
-  cp "$H"/approval.sh "$fx/.agents/hooks/"
+  # The approval check applies in a checkout that carries the approval hook (ADR 0072). A write inside the governance
+  # root is checked for the checkout that holds the hook being run, so fixture cases run this copy of the hooks.
+  cp "$H"/approval.sh "$H"/gate-open.sh "$H"/lib.sh "$H"/gov.sh "$fx/.agents/hooks/"
+  gx=${CAPSTONE_GOVERNANCE_DIR:-.governance}
+  case "$gx" in /*) ;; *) gx=$(realpath -m -- "$fx/$gx") ;; esac
   shift
   for s in "$@"; do
+    [ "$s" = no-gov ] && nogov=1
+  done
+  case "$gx" in */gov-none) nogov=1 ;; esac
+  if [ "$nogov" = 0 ]; then
+    mkdir -p "$gx/specs/013-demo/reviews/t"
+    git -C "$gx" init -q -b main
+  fi
+  for s in "$@"; do
     case $s in
-      lock) : > "$fx/specs/013-demo/critique.md.lock" ;;
-      open) printf '# Critique: demo\n\n- **Status**: open\n' > "$fx/specs/013-demo/critique.md" ;;
-      your-turn | needs-owner | agreed) printf 'Turn: 01\nFrom: claude\nTo: gemini\n\nStatus: %s\n' "$s" > "$fx/specs/013-demo/reviews/t/01-claude.md" ;;
-      owner-approved) printf 'Turn: 01\nFrom: claude\nTo: gemini\n\nStatus: agreed\n' > "$fx/specs/013-demo/reviews/t/01-claude.md"
-        printf 'Turn: 02\nFrom: owner\nTo: claude\n\napproved\n\nStatus: your-turn\n' > "$fx/specs/013-demo/reviews/t/02-owner.md" ;;
+      gov | no-gov) ;;
+      gov-lock | lock) : > "$gx/specs/013-demo/critique.md.lock" ;;
+      gov-open | open) printf '# Critique: demo\n\n- **Status**: open\n' > "$gx/specs/013-demo/critique.md" ;;
+      gov-your-turn | your-turn | needs-owner | agreed)
+        printf 'Turn: 01\nFrom: claude\nTo: gemini\n\nStatus: %s\n' "${s#gov-}" > "$gx/specs/013-demo/reviews/t/01-claude.md" ;;
+      gov-agreed) printf 'Turn: 01\nFrom: claude\nTo: gemini\n\nStatus: agreed\n' > "$gx/specs/013-demo/reviews/t/01-claude.md" ;;
+      gov-approved) mkdir -p "$fx/.agents/plans/$key"
+        printf '# g\n\n```files\nsrc/*\ngov:specs/013-demo/handoff.md\ngov:specs/013-demo/critique.md\ngov:specs/013-demo/reviews/round-1-contentions-grok.md\n```\n' > "$fx/.agents/plans/$key/g.md"
+        (cd "$fx" && "$H"/approval.sh approve "$("$H"/approval.sh code "$fx/.agents/plans/$key/g.md")") > /dev/null ;;
+      approved-wide) mkdir -p "$fx/.agents/plans/$key"
+        printf '# w\n\n```files\n*\n```\n' > "$fx/.agents/plans/$key/w.md"
+        (cd "$fx" && "$H"/approval.sh approve "$("$H"/approval.sh code "$fx/.agents/plans/$key/w.md")") > /dev/null ;;
+      gov-staged) echo x > "$gx/specs/013-demo/handoff.md"; git -C "$gx" add specs/013-demo/handoff.md ;;
+      gov-staged-turn) echo x > "$gx/specs/013-demo/reviews/t/02-gemini.md"; git -C "$gx" add specs/013-demo/reviews/t/02-gemini.md ;;
+      gov-staged-other) mkdir -p "$gx/docs"; echo x > "$gx/docs/b.md"; git -C "$gx" add docs/b.md ;;
+      gov-committed) git -C "$gx" -c user.email=t@t -c user.name=t commit -q --allow-empty -m records ;;
+      owner-approved) printf 'Turn: 01\nFrom: claude\nTo: gemini\n\nStatus: agreed\n' > "$gx/specs/013-demo/reviews/t/01-claude.md"
+        printf 'Turn: 02\nFrom: owner\nTo: claude\n\napproved\n\nStatus: your-turn\n' > "$gx/specs/013-demo/reviews/t/02-owner.md" ;;
       staged-src) echo x > "$fx/src/a.ts"; git -C "$fx" add src/a.ts ;;
       staged-spec) echo x > "$fx/specs/013-demo/spec.md"; git -C "$fx" add specs/013-demo/spec.md ;;
       staged-other) mkdir -p "$fx/docs"; echo x > "$fx/docs/b.md"; git -C "$fx" add docs/b.md ;;
@@ -286,17 +326,17 @@ fixture() {
         (cd "$fx" && "$H"/approval.sh approve "$("$H"/approval.sh code "$fx/.agents/plans/$key/p.md")") > /dev/null ;;
       plan-changed) echo x >> "$fx/.agents/plans/$key/p.md" ;;
       committed) git -C "$fx" -c user.email=t@t -c user.name=t commit -q --allow-empty -m next ;;
-      issue-folder) mkdir -p "$fx/specs/013-demo/issues/9-x" ;;
-      issue-turn) mkdir -p "$fx/specs/013-demo/issues/9-x/reviews/u"
-        printf 'Turn: 01\nFrom: claude\nTo: gemini\n\nStatus: your-turn\n' > "$fx/specs/013-demo/issues/9-x/reviews/u/01-claude.md" ;;
+      issue-folder) mkdir -p "$gx/specs/013-demo/issues/9-x" ;;
+      issue-turn) mkdir -p "$gx/specs/013-demo/issues/9-x/reviews/u"
+        printf 'Turn: 01\nFrom: claude\nTo: gemini\n\nStatus: your-turn\n' > "$gx/specs/013-demo/issues/9-x/reviews/u/01-claude.md" ;;
     esac
   done
 }
 check_gate() { # check_gate <expect> <branch> <states, comma-separated> <kind> <value; @ is the repo folder>
-  local agent value=${5//@/$fx}   # GATE_CWD: the agent's working directory, the repo folder by default
+  local agent hooks=$fx/.agents/hooks value=${5//@/$fx}   # GATE_CWD: the agent's working directory, the repo folder by default
   for agent in claude agy; do
     fixture "$2" ${3//,/ }
-    check "$agent" "$1" "gate-open [$3] $4: ${5%%$'\n'*}" gate-open.sh < <(PCWD=${GATE_CWD:-$fx} payload "$agent" "$4" "$value")
+    H=$hooks check "$agent" "$1" "gate-open [$3] $4: ${5%%$'\n'*}" gate-open.sh < <(PCWD=${GATE_CWD:-$fx} payload "$agent" "$4" "$value")
   done
 }
 while IFS='|' read -r expect branch states kind value; do
@@ -318,7 +358,17 @@ deny|013-demo|approved|write|@/docs/b.md
 deny|013-demo|approved,plan-changed|write|@/src/a.ts
 deny|013-demo|approved,committed|write|@/src/a.ts
 allow|013-demo||write|@/.agents/plans/013-demo/q.md
-allow|013-demo||write|@/specs/013-demo/reviews/t/02-claude.md
+deny|013-demo|approved-wide|write|@/specs/013-demo/reviews/t/02-claude.md
+deny|013-demo|approved-wide|write|@/specs/013-demo/handoff.md
+deny|013-demo|approved-wide|write|@/specs/013-demo/critique.md
+deny|013-demo|approved-wide|write|@/specs/013-demo/resolution.md
+deny|013-demo|approved-wide|write|@/specs/013-demo/critique-runs/r1/out.json
+deny|013-demo|approved-wide|write|@/specs/013-demo/consults/c1/brief.md
+deny|013-demo|approved-wide|write|@/consults/c1/brief.md
+deny|013-demo|approved-wide|write|@/specs/013-demo/checklists/c.md
+deny|013-demo|approved-wide|write|@/specs/013-demo/issues/9-x/handoff.md
+deny|013-demo|approved-wide|write|@/docs/issues/9-x/handoff.md
+deny|013-demo|no-gov,approved|write|@/src/a.ts
 deny|013-demo|approved|write|@/.agents/approvals/013-demo.json
 deny|013-demo|approved|shell|echo {} > .agents/approvals/013-demo.json
 deny|013-demo||shell|git commit -m x
@@ -329,8 +379,8 @@ deny|013-demo|approved,staged-other|shell|git commit -m code
 deny|013-demo|approved,staged-src,committed|shell|git commit -m code
 deny|013-demo|approved,lock|write|@/src/a.ts
 deny|013-demo|approved,lock|edit|@/specs/013-demo/plan.md
-allow|013-demo|lock|write|@/specs/013-demo/reviews/t/02-claude.md
-allow|013-demo|lock|shell|mv specs/013-demo/reviews/t/.02-claude.md.tmp specs/013-demo/reviews/t/02-claude.md
+allow|013-demo|lock|write|@/.governance/specs/013-demo/reviews/t/02-claude.md
+allow|013-demo|lock|shell|mv .governance/specs/013-demo/reviews/t/.02-claude.md.tmp .governance/specs/013-demo/reviews/t/02-claude.md
 allow|013-demo|lock|shell|pnpm nx affected -t lint > /tmp/x.log 2>&1; echo "exit $?"
 allow|013-demo|lock|write|/tmp/scratch/notes.md
 allow|013-demo|lock|shell|git status
@@ -349,14 +399,57 @@ deny|013-demo|approved,open,staged-src|shell|git commit -m code
 allow|issue/9-x|approved,open|write|@/src/a.ts
 deny|013-demo|approved,your-turn|write|@/src/a.ts
 deny|013-demo|approved,needs-owner|shell|echo x > src/a.ts
-allow|013-demo|your-turn|write|@/specs/013-demo/reviews/t/02-gemini.md
+allow|013-demo|your-turn|write|@/.governance/specs/013-demo/reviews/t/02-gemini.md
 deny|013-demo|approved,your-turn|shell|git commit -m turn
 allow|013-demo|approved,agreed|write|@/src/a.ts
 allow|013-demo|approved,owner-approved|write|@/src/a.ts
 deny|issue/9-x|approved,issue-turn|write|@/src/a.ts
 deny|issue/9-x|approved,issue-folder,your-turn|write|@/src/a.ts
 allow|issue/9-x|approved,issue-folder,agreed|write|@/src/a.ts
-allow|issue/9-x|issue-turn|write|@/specs/013-demo/issues/9-x/reviews/u/02-gemini.md
+allow|issue/9-x|issue-turn|write|@/.governance/specs/013-demo/issues/9-x/reviews/u/02-gemini.md
+allow|013-demo|gov|write|@/.governance/specs/013-demo/reviews/t/02-claude.md
+allow|013-demo|gov|write|@/.governance/specs/013-demo/reviews/t/.02-claude.md.tmp
+allow|013-demo|gov|shell|mv .governance/specs/013-demo/reviews/t/.02-claude.md.tmp .governance/specs/013-demo/reviews/t/02-claude.md
+deny|013-demo|gov|write|@/.governance/specs/013-demo/reviews/t/notes.md
+deny|013-demo|gov|write|@/.governance/specs/013-demo/reviews/t/01-a/evil.md
+deny|013-demo|gov|write|@/.governance/specs/013-demo/handoff.md
+deny|013-demo|gov|write|@/.governance/specs/013-demo/critique.md
+deny|013-demo|gov|write|@/.governance/specs/013-demo/reviews/round-1-contentions-grok.md
+deny|013-demo|gov|shell|echo x > .governance/specs/013-demo/handoff.md
+allow|013-demo|gov,gov-approved|write|@/.governance/specs/013-demo/handoff.md
+allow|013-demo|gov,gov-approved|write|@/.governance/specs/013-demo/critique.md
+allow|013-demo|gov,gov-approved|write|@/.governance/specs/013-demo/reviews/round-1-contentions-grok.md
+allow|013-demo|gov,gov-approved|write|@/src/a.ts
+deny|013-demo|gov,gov-approved|write|@/.governance/docs/b.md
+deny|013-demo|gov,approved-wide|write|@/.governance/specs/013-demo/handoff.md
+allow|013-demo|gov,approved-wide|write|@/src/a.ts
+allow|013-demo|gov,gov-your-turn|write|@/.governance/specs/013-demo/reviews/t/02-gemini.md
+allow|013-demo|gov,gov-your-turn|write|@/.governance/specs/013-demo/reviews/t/.02-gemini.md.tmp
+deny|013-demo|gov,gov-approved,gov-your-turn|write|@/.governance/specs/013-demo/handoff.md
+deny|013-demo|gov,gov-approved,gov-your-turn|write|@/src/a.ts
+allow|013-demo|gov,gov-approved,gov-agreed|write|@/src/a.ts
+deny|013-demo|gov,gov-approved,gov-lock|write|@/src/a.ts
+deny|013-demo|gov,gov-approved,gov-lock|write|@/.governance/specs/013-demo/handoff.md
+allow|013-demo|gov,gov-lock|write|@/.governance/specs/013-demo/reviews/t/02-claude.md
+deny|013-demo|gov,gov-approved,gov-open|write|@/src/a.ts
+allow|013-demo|gov,gov-approved,gov-open|write|@/.governance/specs/013-demo/critique.md
+deny|013-demo|gov|shell|git -C .governance commit -m records
+deny|013-demo|gov|shell|cd .governance && git commit -m records
+allow|013-demo|gov,gov-approved,gov-staged|shell|git -C .governance commit -m records
+allow|013-demo|gov,gov-approved,gov-staged-turn|shell|git -C .governance commit -m records
+deny|013-demo|gov,gov-approved,gov-staged-other|shell|git -C .governance commit -m records
+deny|013-demo|gov,gov-approved,gov-committed|shell|git -C .governance commit -m more
+deny|013-demo|gov,gov-approved,gov-committed|write|@/src/a.ts
+deny|013-demo|gov,gov-approved,gov-committed|write|@/.governance/specs/013-demo/handoff.md
+deny|013-demo|gov,gov-approved,gov-your-turn|shell|git -C .governance commit -m turn
+deny|013-demo|gov|shell|GOV_DIR=.governance; git -C "$GOV_DIR" commit -m records
+allow|013-demo|gov,gov-approved,gov-staged|shell|GOV_DIR=.governance; git -C "$GOV_DIR" commit -m records
+deny|013-demo|gov,gov-approved,gov-staged-other|shell|GOV_DIR=.governance; git -C "$GOV_DIR" commit -m records
+deny|013-demo|gov,gov-approved,gov-your-turn|shell|GOV_DIR=.governance; git -C "$GOV_DIR" commit -m turn
+deny|013-demo|gov|shell|GOV_DIR=.governance; cd "$GOV_DIR" && git commit -m records
+allow|013-demo|gov,gov-approved,gov-staged|shell|GOV_DIR=.governance; cd "$GOV_DIR" && git commit -m records
+deny|013-demo|gov,gov-approved,gov-staged|shell|git -C "$GOV_DIR" commit -m records
+deny|013-demo|gov,gov-approved,gov-staged|shell|cd "$GOV_DIR" && git commit -m records
 CASES
 # A commit is checked in the checkout git -C names, and with the files named on its command line (PR #177).
 GATE_CWD=$TMPDIR check_gate deny 013-demo approved,open,staged-src shell 'git -C @ commit -m code'
@@ -374,7 +467,22 @@ check_gate allow 013-demo approved shell $'python3 - <<\'EOF\'\nprint(1)\nEOF'
 check_gate allow 013-demo approved shell "sed -i 's/a {b}/c/' src/a.ts"
 check_gate deny 013-demo approved shell "sed -i 's/a {b}/c/' docs/b.md"
 check_gate allow 013-demo approved shell "sed -i -e 's/a b/c/' src/a.ts > /tmp/x.log 2>&1"
-check_gate allow 013-demo lock shell $'cat > specs/013-demo/reviews/t/.02-claude.md.tmp <<\'EOF\'\nA --> B; echo x > src/a.ts\nEOF'
+check_gate allow 013-demo lock shell $'cat > .governance/specs/013-demo/reviews/t/.02-claude.md.tmp <<\'EOF\'\nA --> B; echo x > src/a.ts\nEOF'
+# A governance root outside the checkout, named by CAPSTONE_GOVERNANCE_DIR (absolute, then relative to the checkout):
+# the same gates and approvals apply there.
+CAPSTONE_GOVERNANCE_DIR=$TMPDIR/gov-ext check_gate allow 013-demo gov,gov-your-turn write "$TMPDIR/gov-ext/specs/013-demo/reviews/t/02-gemini.md"
+CAPSTONE_GOVERNANCE_DIR=$TMPDIR/gov-ext check_gate deny 013-demo gov,gov-approved,gov-your-turn write '@/src/a.ts'
+CAPSTONE_GOVERNANCE_DIR=$TMPDIR/gov-ext check_gate deny 013-demo gov write "$TMPDIR/gov-ext/specs/013-demo/handoff.md"
+CAPSTONE_GOVERNANCE_DIR=$TMPDIR/gov-ext check_gate allow 013-demo gov,gov-approved write "$TMPDIR/gov-ext/specs/013-demo/handoff.md"
+CAPSTONE_GOVERNANCE_DIR=$TMPDIR/gov-ext check_gate deny 013-demo gov shell "git -C $TMPDIR/gov-ext commit -m records"
+CAPSTONE_GOVERNANCE_DIR=$TMPDIR/gov-ext check_gate allow 013-demo gov,gov-approved,gov-staged shell "git -C $TMPDIR/gov-ext commit -m records"
+CAPSTONE_GOVERNANCE_DIR=../gov-rel check_gate deny 013-demo gov write "$TMPDIR/gov-rel/specs/013-demo/handoff.md"
+CAPSTONE_GOVERNANCE_DIR=../gov-rel check_gate allow 013-demo gov,gov-approved write "$TMPDIR/gov-rel/specs/013-demo/handoff.md"
+# A governance root the owner named that is not there: every write to a checkout is refused; a scratch file is not.
+CAPSTONE_GOVERNANCE_DIR=$TMPDIR/gov-none check_gate deny 013-demo approved write '@/src/a.ts'
+CAPSTONE_GOVERNANCE_DIR=$TMPDIR/gov-none check_gate deny 013-demo '' write '@/specs/013-demo/reviews/t/02-claude.md'
+CAPSTONE_GOVERNANCE_DIR=$TMPDIR/gov-none check_gate deny 013-demo approved,staged-src shell 'git commit -m code'
+CAPSTONE_GOVERNANCE_DIR=$TMPDIR/gov-none check_gate allow 013-demo approved write /tmp/scratch/notes.md
 fixture 013-demo open your-turn
 listed=$("$H"/gate-open.sh list "$fx")
 total=$((total + 1))
@@ -509,6 +617,176 @@ for agent in claude agy; do
 done
 total=$((total + 1))
 if printf 'not json' | "$H"/approval.sh record > /dev/null 2>&1; then echo "ok    claude approval record: unreadable input passes"; else echo "FAIL  claude approval record: unreadable input blocked the message"; fails=$((fails + 1)); fi
+
+# The governance root (spec 015). One approval covers one commit in either repository: the record also holds the
+# governance repository's HEAD (govHead, empty while it has no commit), and the queue moves on when either moves forward.
+g_commit() { git -C "$gx" -c user.email=t@t -c user.name=t commit -q --allow-empty -m records; }
+g_fixture() { # like q_fixture, with a governance root; p lists src/*, q a gov: path
+  fixture 013-demo gov "$@"
+  mkdir -p "$fx/.agents/plans/013-demo"
+  printf '# p\n\n```files\nsrc/*\n```\n' > "$fx/.agents/plans/013-demo/p.md"
+  printf '# q\n\n```files\ngov:specs/013-demo/*\n```\n' > "$fx/.agents/plans/013-demo/q.md"
+  P=$("$H"/approval.sh code "$fx/.agents/plans/013-demo/p.md")
+  Q=$("$H"/approval.sh code "$fx/.agents/plans/013-demo/q.md")
+}
+g_check() { "$H"/approval.sh check "$fx" "$1" > /dev/null 2>&1 && echo yes || echo no; }
+g_rec=$fx/.agents/approvals/013-demo.json
+for agent in claude agy; do
+  g_fixture
+  q_send "$agent" "approve $P"$'\n'"approve $Q"
+  q_expect "$agent" 'gov: a record holds govHead, empty before a first commit' '""' "$(jq -c .govHead "$g_rec")"
+  q_commit
+  q_expect "$agent" 'gov: after a repo commit the queued gov plan covers its path' yes "$(g_check gov:specs/013-demo/handoff.md)"
+  q_expect "$agent" 'gov: and it was promoted' 'q.md|-' "$(q_state)"
+  q_expect "$agent" 'gov: a gov commit is allowed' yes "$(g_check --commit)"
+  g_commit
+  q_expect "$agent" 'gov: a second gov commit is refused' no "$(g_check --commit)"
+  q_expect "$agent" 'gov: and so is a repo commit' no "$(g_check --commit)"
+
+  g_fixture
+  q_send "$agent" "approve $Q"$'\n'"approve $P"
+  g_commit
+  q_expect "$agent" 'gov: the first gov commit promotes the queued plan' yes "$(g_check src/a.ts)"
+  q_expect "$agent" 'gov: promoted after the first gov commit' 'p.md|-' "$(q_state)"
+  q_expect "$agent" 'gov: the promoted record is for the gov HEAD' "$(git -C "$gx" rev-parse HEAD)" "$(jq -r .govHead "$g_rec")"
+
+  g_fixture
+  q_send "$agent" "approve $Q"
+  q_expect "$agent" 'gov: an empty govHead allows the first gov commit' yes "$(g_check --commit)"
+  g_commit
+  q_expect "$agent" 'gov: an empty govHead still refuses the second' no "$(g_check --commit)"
+
+  # A record written before govHead existed: checked on HEAD alone, moved on by a repo commit only
+  g_fixture
+  q_send "$agent" "approve $P"$'\n'"approve $Q"
+  jq 'del(.govHead)' "$g_rec" > "$g_rec.old" && mv "$g_rec.old" "$g_rec"
+  g_commit
+  q_expect "$agent" 'gov: a record without govHead passes after a gov commit' yes "$(g_check src/a.ts)"
+  q_expect "$agent" 'gov: and is not promoted by it' 'p.md|q.md' "$(q_state)"
+  q_commit
+  "$H"/approval.sh check "$fx" src/a.ts > /dev/null
+  q_expect "$agent" 'gov: a repo commit promotes it' 'q.md|-' "$(q_state)"
+  q_expect "$agent" 'gov: the promoted record holds govHead' true "$(jq 'has("govHead")' "$g_rec")"
+
+  g_fixture gov-committed gov-committed
+  q_send "$agent" "approve $P"$'\n'"approve $Q"
+  git -C "$gx" reset -q --soft HEAD~1
+  "$H"/approval.sh check "$fx" src/a.ts > /dev/null
+  q_expect "$agent" 'gov: a backward gov move never promotes' 'p.md|q.md' "$(q_state)"
+done
+
+# A plan file under the governance root: its code, its record (named gov:<path>), and a files block naming an absolute
+# gov: path. approval.sh code finds the checkout from its own location, so the fixture's copy runs.
+g_plan() { # g_plan <label> <governance root; empty: .governance>
+  local turn code got
+  if [ -n "$2" ]; then export CAPSTONE_GOVERNANCE_DIR=$2; fi
+  fixture 013-demo gov
+  turn=$gx/specs/013-demo/reviews/t/03-claude.md
+  printf 'Turn: 03\n\n```files\nsrc/*\n```\n\nStatus: agreed\n' > "$turn"
+  code=$("$fx"/.agents/hooks/approval.sh code "$turn" 2>&1)
+  total=$((total + 1))
+  if [[ $code =~ ^[0-9a-f]{8}$ ]]; then echo "ok    approval code: a turn file under $1"; else echo "FAIL  approval code under $1: $code"; fails=$((fails + 1)); fi
+  (cd "$fx" && "$H"/approval.sh approve "$code") > /dev/null 2>&1
+  got=$(jq -r .plan "$g_rec" 2>/dev/null)
+  total=$((total + 1))
+  if [ "$got" = gov:specs/013-demo/reviews/t/03-claude.md ]; then echo "ok    approval record: a plan under $1 is named $got"; else echo "FAIL  approval record under $1: plan $got"; fails=$((fails + 1)); fi
+  total=$((total + 1))
+  if [ "$(g_check src/a.ts)" = yes ]; then echo "ok    approval check: the plan under $1 covers its path"; else echo "FAIL  approval check: the plan under $1 does not cover src/a.ts"; fails=$((fails + 1)); fi
+  echo changed >> "$turn"
+  total=$((total + 1))
+  if [ "$(g_check src/a.ts)" = no ]; then echo "ok    approval check: a changed plan under $1 is refused"; else echo "FAIL  approval check: a changed plan under $1 still passes"; fails=$((fails + 1)); fi
+  unset CAPSTONE_GOVERNANCE_DIR
+}
+g_plan 'the governance root' ''
+g_plan 'a governance root outside the checkout' "$TMPDIR/gov-ext"
+fixture 013-demo gov
+mkdir -p "$fx/.agents/plans/013-demo"
+printf '# a\n\n```files\ngov:/etc/x\n```\n' > "$fx/.agents/plans/013-demo/a.md"
+out=$(cd "$fx" && "$H"/approval.sh approve "$(sha256sum "$fx/.agents/plans/013-demo/a.md" | cut -c 1-8)" 2>&1)
+total=$((total + 1))
+case "$out" in *'lists gov:/etc/x'*) echo "ok    approval: an absolute gov: path is refused" ;; *) echo "FAIL  approval: gov:/etc/x was not refused: $out"; fails=$((fails + 1)) ;; esac
+# A governance root the owner named that is not there: a code that matches no plan says so.
+fixture 013-demo no-gov
+out=$(cd "$fx" && CAPSTONE_GOVERNANCE_DIR=$TMPDIR/gov-none "$H"/approval.sh approve deadbeef 2>&1)
+total=$((total + 1))
+case "$out" in *"CAPSTONE_GOVERNANCE_DIR names $TMPDIR/gov-none"*) echo "ok    approval: a missing governance root is named" ;; *) echo "FAIL  approval: missing governance root not named: $out"; fails=$((fails + 1)) ;; esac
+# Missing default .governance/ while local approval records exist (owner checkout, T024a): approval.sh names it.
+fixture 013-demo no-gov approved
+out=$(cd "$fx" && "$H"/approval.sh approve deadbeef 2>&1)
+total=$((total + 1))
+case "$out" in *"the governance root $fx/.governance is missing"*) echo "ok    approval: missing default .governance with owner approvals is named" ;; *) echo "FAIL  approval: missing default .governance not named: $out"; fails=$((fails + 1)) ;; esac
+
+# session-handoff.sh and the governance root: the hand-off kept there, its Capstone-Commit line, clean external-clone
+# degradation when .governance/ is absent with no approvals, and loud warnings when an owner checkout misses it.
+card() { # card <agent>: the session card for the fixture checkout
+  if [ "$1" = claude ]; then
+    CLAUDE_PROJECT_DIR=$fx "$H"/session-handoff.sh <<< '{"session_id": "t", "source": "startup"}'
+  else
+    jq -cn --arg r "$fx" '{conversationId: "t", workspacePaths: [$r]}' | "$H"/session-handoff.sh | jq -r '.injectSteps[0].systemMessage.systemMessage'
+  fi
+}
+c_expect() { # c_expect <agent> <label> <yes|no> <text the card must (not) hold> <card>
+  local got=no
+  case "$5" in *"$4"*) got=yes ;; esac
+  total=$((total + 1))
+  if [ "$got" = "$3" ]; then printf 'ok    %-6s %s\n' "$1" "session-handoff: $2"; else printf 'FAIL  %-6s session-handoff: %s; the card: %s\n' "$1" "$2" "$5"; fails=$((fails + 1)); fi
+}
+for agent in claude agy; do
+  fixture 013-demo gov
+  printf '# Hand-off: spec 013, demo\nCapstone-Commit: %s\n' "$(git -C "$fx" rev-parse HEAD)" > "$gx/specs/013-demo/handoff.md"
+  q_commit
+  out=$(card "$agent")
+  c_expect "$agent" 'the hand-off under the governance root' yes '.governance/specs/013-demo/handoff.md (written against commit' "$out"
+  c_expect "$agent" 'the commits since its Capstone-Commit line' yes ' next' "$out"
+
+  fixture 013-demo gov
+  printf '# Hand-off: spec 013, demo\n' > "$gx/specs/013-demo/handoff.md"
+  out=$(card "$agent")
+  c_expect "$agent" 'a hand-off without the line is named' yes '.governance/specs/013-demo/handoff.md. A session' "$out"
+  c_expect "$agent" 'and no commits are claimed for it' no 'commits since' "$out"
+
+  fixture 013-demo gov
+  printf '# Hand-off: spec 013, demo\nCapstone-Commit: %s\n' 0123456789abcdef0123456789abcdef01234567 > "$gx/specs/013-demo/handoff.md"
+  out=$(card "$agent")
+  c_expect "$agent" 'a line naming a commit the checkout lacks claims none' no 'commits since' "$out"
+
+  # External public clone (no .governance/, no CAPSTONE_GOVERNANCE_DIR, no .agents/approvals/*.json): even if a stale
+  # handoff.md or critique.md sits in the checkout, T024a ignores capstone governance paths and prints no warning.
+  fixture 013-demo no-gov
+  echo '# Hand-off' > "$fx/specs/013-demo/handoff.md"
+  printf '# Critique: demo\n\n- **Status**: open\n' > "$fx/specs/013-demo/critique.md"
+  git -C "$fx" add specs/013-demo/handoff.md specs/013-demo/critique.md
+  q_commit
+  out=$(card "$agent")
+  c_expect "$agent" 'external clone ignores stale hand-off in capstone' no 'specs/013-demo/handoff.md' "$out"
+  c_expect "$agent" 'external clone prints no warning' no 'Warning:' "$out"
+  c_expect "$agent" 'external clone reports no open gates' yes 'Open gates: none' "$out"
+
+  # Owner checkout missing .governance/ (local .agents/approvals/*.json present): warns loudly.
+  fixture 013-demo no-gov approved
+  out=$(card "$agent")
+  c_expect "$agent" 'owner checkout missing default .governance warns loudly' yes "Warning: the governance root $fx/.governance is missing" "$out"
+
+  out=$(CAPSTONE_GOVERNANCE_DIR=$TMPDIR/gov-none card "$agent")
+  c_expect "$agent" 'a warning for a governance root that is not there' yes "Warning: CAPSTONE_GOVERNANCE_DIR names $TMPDIR/gov-none" "$out"
+  c_expect "$agent" 'and the rules card after it' yes 'Rules card' "$out"
+done
+# .githooks/pre-commit refuses staged governance archive paths inside capstone (spec 015, T024a).
+for gov_rel in specs/013-demo/handoff.md specs/013-demo/critique.md specs/013-demo/reviews/t/01-claude.md docs/issues/9-x/handoff.md consults/c1/brief.md; do
+  fixture 013-demo
+  mkdir -p "$fx/$(dirname "$gov_rel")"
+  echo x > "$fx/$gov_rel"
+  git -C "$fx" add "$gov_rel"
+  out=$(cd "$fx" && sh "$REPO/.githooks/pre-commit" 2>&1)
+  rc=$?
+  total=$((total + 1))
+  if [ "$rc" -ne 0 ] && [[ "$out" == *"$gov_rel"* ]] && [[ "$out" == *".governance"* ]]; then
+    echo "ok    pre-commit: refuses staged $gov_rel"
+  else
+    echo "FAIL  pre-commit: expected refusal for $gov_rel (rc=$rc): $out"
+    fails=$((fails + 1))
+  fi
+done
 # The card lists the same gates when the hook is started the way Antigravity starts it: relative to .agents/.
 fixture 013-demo open your-turn
 total=$((total + 1))

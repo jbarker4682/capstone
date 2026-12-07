@@ -9,8 +9,12 @@ const e2e = jobOf(workflow, 'e2e');
 const sonar = jobOf(workflow, 'sonar');
 const deploy = jobOf(workflow, 'deploy');
 const allSteps = [...workflow.jobs.values()].flatMap((job) => job.steps);
-const ROLE = 'arn:aws:iam::<aws-account-id>:role/capstone-demo-github-deploy';
+const ROLE = 'arn:aws:iam::${{ secrets.AWS_DEMO_ACCOUNT_ID }}:role/capstone-demo-github-deploy';
 const NORMAL_PATH = "env.ROLLBACK_REGISTRY == ''";
+// The demo's account, zone and domain (spec 015 contracts/infra-env-coordinates.md): never written in the workflow
+const COORDINATES = ['AWS_DEMO_ACCOUNT_ID', 'AWS_DEMO_ZONE_ID', 'AWS_DEMO_ZONE_NAME'];
+// The hosts a URL in deploy.yml may name. It names none today; a public host a later change needs is added here
+const PUBLIC_HOSTS: readonly string[] = [];
 
 function named(job: WorkflowJob, name: string): WorkflowStep {
   const found = job.steps.find((step) => step.name === name);
@@ -82,8 +86,12 @@ describe('deploy.yml jobs and permissions (P2, ADR 0084)', () => {
       "always() && ( inputs.rollback_registry != '' || needs.verified.outputs.verified == 'true' || (needs.checks.result == 'success' && needs.e2e.result == 'success' && (needs.sonar.result == 'success' || inputs.sonar_skip_reason != '')) )",
     );
     expect(deploy.permissions).toEqual({ contents: 'read', 'id-token': 'write', attestations: 'write' });
-    expect(deploy.environment).toEqual({ name: 'demo', url: '${{ steps.stack-outputs.outputs.cloudfront_url }}' });
+    expect(deploy.environment).toBe('demo');
     expect(deploy.timeoutMinutes).toBe(60);
+  });
+
+  it('gives the deploy job no outputs for other jobs: a masked value cannot be one', () => {
+    expect(deploy.outputs).toBeUndefined();
   });
 
   it('uses the read-write Nx Cloud token from the demo environment in the jobs that run nx', () => {
@@ -108,6 +116,22 @@ describe('deploy.yml expressions and secrets (P3, C7)', () => {
   it('holds no static AWS keys and never writes secrets', () => {
     const values = stringValues(workflow.document);
     expect(values.filter((value) => /AWS_ACCESS_KEY_ID|AWS_SECRET_ACCESS_KEY|init-secrets/.test(value))).toEqual([]);
+  });
+
+  it('gives the deploy job the demo coordinates as demo environment secrets, never as plain variables', () => {
+    for (const name of COORDINATES) expect(deploy.env[name]).toBe(`\${{ secrets.${name} }}`);
+    expect(stringValues(workflow.document).filter((value) => value.includes('vars.AWS_DEMO_'))).toEqual([]);
+  });
+
+  // By shape, so the test never holds the live values: an account ID is 12 digits standing alone (inside an ARN, a
+  // bucket name or an aws:// address), which the hex of a pinned commit SHA never is; a URL may name only a listed
+  // public host; and the demo host is `demo.` under a domain
+  it('names no AWS account, no host outside the public list and no demo domain in any value', () => {
+    const values = stringValues(workflow.document);
+    expect(values.filter((value) => /(?<![0-9A-Za-z])\d{12}(?![0-9A-Za-z])/.test(value))).toEqual([]);
+    const hosts = values.flatMap((value) => [...value.matchAll(/https?:\/\/([^\s/:?#"']+)/g)].flatMap((match) => match[1] ?? []));
+    expect(hosts.filter((host) => !PUBLIC_HOSTS.includes(host))).toEqual([]);
+    expect(values.filter((value) => /\bdemo\.[a-z0-9-]+\.[a-z]{2,}\b/i.test(value))).toEqual([]);
   });
 });
 
@@ -204,9 +228,17 @@ describe('deploy.yml deploy job', () => {
       'pnpm/action-setup',
       'actions/setup-node',
       'pnpm install --frozen-lockfile',
+      'pnpm nx run tools-infra:check-env',
       'pnpm nx run tools-test-common:install-browsers',
       'echo "SHORT_SHA=${GITHUB_SHA::7}" >> "$GITHUB_ENV"',
     ]);
+  });
+
+  it('validates the demo coordinates on both paths, before it signs in to AWS', () => {
+    const validate = named(deploy, 'Validate AWS demo coordinates');
+    expect(validate.if).toBeUndefined();
+    expect(validate.run).toBe('pnpm nx run tools-infra:check-env');
+    expect(indexOf(deploy, 'Validate AWS demo coordinates')).toBeLessThan(signIn);
   });
 
   it("records the owner's Sonar skip in the summary whenever it let the deploy go ahead", () => {
@@ -256,6 +288,23 @@ describe('deploy.yml deploy job', () => {
     }
   });
 
+  it('masks each stack output in the log before it writes it as a step output', () => {
+    // The outputs the later steps read, from their own expressions
+    const read = new Set(
+      stringValues(workflow.document).flatMap((value) => [...value.matchAll(/steps\.stack-outputs\.outputs\.(\w+)/g)].flatMap((match) => match[1] ?? [])),
+    );
+    expect(read.size).toBeGreaterThan(0);
+    const lines = (named(deploy, 'Read the stack outputs').run ?? '').split('\n').map((line) => line.trim());
+    const written = lines.indexOf('} >> "$GITHUB_OUTPUT"');
+    for (const name of read) {
+      const masked = lines.indexOf(`echo "::add-mask::$${name}"`);
+      const output = lines.indexOf(`echo "${name}=$${name}"`);
+      expect(masked).toBeGreaterThanOrEqual(0);
+      expect(output).toBeGreaterThan(masked);
+      expect(written).toBeGreaterThan(output);
+    }
+  });
+
   it('publishes and releases on the normal path, and only repoints the registry on the rollback path', () => {
     expect(named(deploy, 'Publish the web apps').if).toBe(NORMAL_PATH);
     expect(named(deploy, 'Release the web apps').if).toBe(NORMAL_PATH);
@@ -289,5 +338,12 @@ describe('deploy.yml deploy job', () => {
     );
     expect(restore.run).toContain('--restore dist/tools/deploy/previous');
     expect(indexOf(deploy, 'Restore the pre-release snapshot')).toBeGreaterThan(deploy.steps.findIndex((step) => step.id === 'smoke'));
+  });
+
+  // Masking covers the log only: the smoke test's reports, which hold the live URL, must not leave the runner
+  it('uploads one artifact, the SBOM file alone', () => {
+    const uploads = deploy.steps.filter((step) => step.uses?.startsWith('actions/upload-artifact@'));
+    expect(uploads).toEqual([named(deploy, 'Upload the SBOM')]);
+    expect(uploads[0]?.with['path']).toBe('dist/reports/sbom.cdx.json');
   });
 });

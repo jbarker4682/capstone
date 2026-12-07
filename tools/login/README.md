@@ -1,17 +1,21 @@
 # tools-login
 
-The login check ([ADR 0086](../../docs/adr/0086-login-check-before-commands.md), #288). Before a command that
-needs an account runs, it checks that the account is signed in, and refuses the command with the fix when it is not.
-It runs two ways:
+The login check, for the owner and both agents: before a command that needs an account runs, it checks that the
+account is signed in, and refuses the command with the fix when it is not.
 
-- The owner runs `login-check`.
-- Both agents run it from an agent hook before every shell call.
+- **Decision:** [ADR 0086](../../docs/adrs/records/security-and-auth/0086-login-check-before-commands.md), #288.
+- **It runs two ways:**
+  - The owner runs `login-check`.
+  - Both agents run it from an agent hook before every shell call.
+- **Cache:** A passing result is cached per terminal session, so most shell calls cost one start of Node (about 0.1 s).
+- **Tooling only:** The tool is tooling only: nothing in it ships in an app, and it has no third-party dependencies; it
+  runs `bws` through [`tools-secrets`](../secrets/README.md).
 
-A passing result is cached per terminal session, so most shell calls cost one start of Node (about 0.1 s). The tool is
-tooling only: nothing in it ships in an app, and it has no third-party dependencies; it runs `bws` through
-[`tools-secrets`](../secrets/README.md).
+---
 
 ## How it fits together
+
+[View in Mermaid Chart](https://mermaid.ai/d/0ab3d82a-08dc-4764-9056-ebc1d21b97e0)
 
 ```mermaid
 flowchart TD
@@ -28,6 +32,8 @@ flowchart TD
   W -->|any invalid| R["exit 1: refuse with each problem and its fix (report.ts)"]
 ```
 
+---
+
 ## Running it
 
 ```sh
@@ -40,6 +46,8 @@ pnpm nx run tools-login:login-check                      # every account, throug
 - Exit 0: every login is valid, or the line needs no account.
 - Exit 1: a login is invalid; the output names each problem and its fix.
 - Exit 2: a usage or internal error, such as an unknown account name. The hook then refuses the call (fail closed).
+
+---
 
 ## Accounts
 
@@ -55,7 +63,7 @@ pnpm nx run tools-login:login-check                      # every account, throug
 | `ollama` | `GET ${OLLAMA_HOST}/api/tags` | HTTP 200 | checked every time |
 
 `bitwarden-tooling` stands for the Grok and Gemini review seats, whose keys are in the developer's Bitwarden tooling
-project ([ADR 0089](../../docs/adr/0089-secrets-off-the-file-system.md)). It checks that the project can be listed and
+project ([ADR 0089](../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md)). It checks that the project can be listed and
 keeps no value; it does not call the xAI or Gemini APIs to test the keys. Its fix: export the token and project id
 from the keychain and install `bws` ([developer-credentials.md](../../docs/tooling/developer-credentials.md)).
 
@@ -104,6 +112,8 @@ minutes, and only in the terminal that made it. The terminal key hashes three th
 
 A new terminal, a reboot or a reused process ID therefore checks again. A failure is checked again on the next call.
 
+---
+
 ## Adding an account
 
 1. A folder `src/accounts/<key>/` with `<key>.ts`, exporting one `Account` (`src/account.ts`): its title, fix,
@@ -114,39 +124,47 @@ A new terminal, a reboot or a reused process ID therefore checks again. A failur
 
 No generic file changes: the tokenizer, matcher, cache, skip rule, runner and report never name an account.
 
+---
+
 ## Tests
 
 `pnpm nx run tools-login:unit`. Generic code is tested on generated accounts, rules, clocks and `/proc` trees. Each
 account is tested on the reply shapes recorded on 2026-11-22. The hook's cases, in both agents' input formats, are in
 `.agents/hooks/tests/run.sh`.
 
+---
+
 ## Competencies
 
-Rows in [docs/competencies.md](../../docs/competencies.md); diagrams: the one above and the overview in that file;
-decision: [ADR 0086](../../docs/adr/0086-login-check-before-commands.md).
+What this project does for items of the [competency register](../../docs/competencies.md), which alone holds each
+item's status and target. Diagrams: the one above and the
+[architecture overview](../../docs/competencies.md#architecture-overview-c4-container-level).
 
-- Implemented:
-  - Logins checked before the commands that need them, with an expiry-aware cache per terminal, for both agents:
-    Built ([diagram](#how-it-fits-together); the row of the same name in
-    [12. Leadership and process](../../docs/competencies.md#12-leadership-and-process), Built).
-  - The review seats' keys checked through the Bitwarden tooling project (`bitwarden-tooling`), with no key file:
-    the row "Tooling keys read from Bitwarden inside the tool's process" in
-    [8. Security](../../docs/competencies.md#8-security), 12-1 (#272 commit 5, on its issue branch until the PR
-    merges).
-- Planned:
-  - Where the tool lives, and one source for the AWS sign-in probe it shares with `tools-infra`'s `aws-check`:
-    Backlog, #296.
+- **Decisions:** [ADR 0086](../../docs/adrs/records/security-and-auth/0086-login-check-before-commands.md) (the login
+  check before commands)
+
+### Implemented
+
+- **[Logins checked before the commands that need them, for both agents](../../docs/competencies.md#logins-checked-before-the-commands-that-need-them-for-both-agents):**
+  the login check, with an expiry-aware cache per terminal, for both agents. Diagram:
+  [How it fits together](#how-it-fits-together).
+- **[Tooling keys read from Bitwarden inside the tool's process](../../docs/competencies.md#tooling-keys-read-from-bitwarden-inside-the-tools-process):**
+  the review seats' keys checked through the Bitwarden tooling project (`bitwarden-tooling`), with no key file (#272).
+
+### Planned
+
+- **Where the tool lives:** revisited, with one source for the AWS sign-in probe it shares with `tools-infra`'s
+  `aws-check` (#296).
+
+---
 
 ## Terms
 
-- **Login check, login cache, account option, command rule, terminal key, session leader, boot ID, TTL:** see the
-  [glossary](../../docs/glossary.md) (Workspace and workflow).
-- **Agent hook, fail closed:** a script an agent runs before a tool call, which can refuse it; a guard that cannot run
-  refuses ([ADR 0058](../../docs/adr/0058-repo-agent-settings-tracked.md)).
-- **Probe:** the effects an account option may use (run a process, an HTTP GET, read a file, the environment), passed
-  in so tests replace them.
-- **Simple command:** one command of a shell line, between separators such as `;`, `&&`, `||` and `|`.
-- **Composition module, option registry:** see the [glossary](../../docs/glossary.md);
-  [ADR 0081](../../docs/adr/0081-pluggable-by-injection.md).
-- **Bitwarden / `bws`, machine account, access token, `state_opt_out`, capstone-tooling, tools-secrets, OS
-  keychain:** see the [glossary](../../docs/glossary.md) (Local tools).
+- **Login check & cache:** the pre-command gate that verifies required developer accounts (AWS, GitHub, Bitwarden) and
+  caches pass status per terminal session with a TTL.
+- **Probe:** the injected effect interface (exec, HTTP GET, file read, env) used by account options so unit tests stay
+  isolated.
+
+Shared repository terms are defined in the [glossary](../../docs/glossary.md),
+[AI-assisted workflow](../../docs/ai-workflow/README.md#terms), and
+[secrets architecture](../../docs/architecture/secrets.md#terms).

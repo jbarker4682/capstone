@@ -3,15 +3,19 @@
 The shapes the chat page and the chat service share, as zod schemas with inferred types (spec 011, reworked in spec
 012): A2UI v0.9.1 messages, chat's catalog registry (which components chat offers and what each shows), the
 presentation plan the model answers with, the HTTP API bodies, and the `POST /turns` stream events. Both sides
-validate with the same schema. It runs in the browser and in Node (`type:contracts`, `runtime:agnostic`); its
-dependencies are `zod` and `runtime-agnostic-shared-data-contracts` (column and action metadata, tool results,
-history events, message descriptors), whose field and rule checks it re-exports for the page. It names no domain:
-since #222 no schema here mentions a dataset, an action or a table by name. `platform-chat-app` and `chat-page` both
-depend on it.
+validate with the same schema.
+
+- **Runtime and dependencies:** It runs in the browser and in Node (`type:contracts`, `runtime:agnostic`); its
+  dependencies are `zod` and `runtime-agnostic-shared-data-contracts` (column and action metadata, tool results,
+  history events, message descriptors), whose field and rule checks it re-exports for the page.
+- **No domain:** It names no domain: since #222 no schema here mentions a dataset, an action or a table by name.
+- **Consumers:** `platform-chat-app` and `chat-page` both depend on it.
+
+---
 
 ## How it fits together
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/ffa512e8-402c-428a-a06d-b5115cf1525b/diagrams/25f0e50f-d02b-423e-b5ca-e5520f63475c/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/25f0e50f-d02b-423e-b5ca-e5520f63475c)
 
 ```mermaid
 flowchart LR
@@ -46,6 +50,8 @@ flowchart LR
   index --> page(["chat-page: view registry"])
 ```
 
+---
+
 ## Exports
 
 Each object or union schema `x` has its type `X` (e.g. `turnView` and `TurnView`; `jsonPointer` is `string` and `catalogComponents` is `CatalogComponent[]`).
@@ -56,10 +62,10 @@ Each object or union schema `x` has its type `X` (e.g. `turnView` and `TurnView`
 | `catalog.ts` | `chatCatalog`, `CatalogEntry`, `CatalogShows`, `CatalogName`, `CHAT_CATALOG_ID`, `ROOT_COMPONENT_ID`, `CURRENCY_PATH`, `catalogComponent`, `catalogComponents`, `catalogEntryParts`, `partsOf`, `isCatalogName`, `isShowing`, `childrenOf`, `bindingOf`, `stateBindingOf`, `actionOf`, `stateSchemaOf`, `planComponentName`, `planNeedOf`, `planComponentDescriptions`, `componentDataPath`, `stateDataPath`, `formState`, `catalogMessageKeys`, `catalogMessages`, `measureMessageKeys` | chat's catalog registry (`urn:jrb-capstone:a2ui:catalog:chat:v1`), see below; a component list is valid only with unique ids, exactly one `root`, and every child an entry's children part names defined; data paths `/components/<id>/<binding>` and `/currency` |
 | `presentation-plan.ts` | `presentationPlan`, `presentationPlanFormat`, `PlanComponent`, `PresentationPlan`, `PLAN_TITLE_MAX_LENGTH` (80), `PLAN_MAX_COMPONENTS` (4) | the model's answer in a turn's second phase (see below) |
 | `catalog-accepts.ts` | `checkPlanAccepts(plan, context)`, `PlanAcceptsContext` | what each component accepts, from what its entry shows (see below) |
-| `api.ts` | `conversationSummary`, `turnStatus`, `turnView`, `postTurnRequest`, `postTurnResponse`, `listConversationsResponse`, `getConversationResponse`, `refreshTurnResponse`, `rowHistoryResponse`, `postActionRequest`, `postActionResponse`, `meResponse`, `sessionRequest`, `errorBody`, `DEFAULT_PROMPT_MAX_LENGTH` | HTTP API bodies; `postTurnRequest`'s prompt is non-blank storable text (no NUL, no lone surrogate), so the chat service stores it as sent; `turnStatus` is `answered`, `failed`, `timed_out`, `refused`, or `aborted`; `turnView.stale` is true when the data changed after `asOf`; `rowHistoryResponse` is `GET /datasets/{historySource}/rows/{ref}/history`'s `{ events }`, each a `historyEvent` from `runtime-agnostic-shared-data-contracts`, oldest first; `postActionRequest` is `{ action: formAction }`; `meResponse` is `GET /me`'s signed-in user `{ userId, login, firstName, lastName, role, title }`, `role` a role key with access in `fin` as text, checked by the chat service, not a list of role names, since the roles are declared in the database schema, which this library cannot import ([ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md)); `sessionRequest` is `POST /session`'s `{ code, codeVerifier, redirectUri }`, the PKCE callback the chat service trades for the session cookie (spec 014); `errorBody.error` is `invalid_prompt`, `invalid_input`, `not_found`, `conflict` (the component's action was already taken, `409`), `rate_limit_exceeded`, `daily_limit_reached` (the user's model calls today reached the daily cap, `429`, #164), `internal`, `unauthorized` (no valid session, `401`), `forbidden` (an Auditor's finance write, `403`), or `unavailable` (the sign-in checks cannot run, `503`), with optional `fieldErrors`: each refused field's message descriptor |
+| `api.ts` | `conversationSummary`, `turnStatus`, `turnView`, `postTurnRequest`, `postTurnResponse`, `listConversationsResponse`, `getConversationResponse`, `refreshTurnResponse`, `rowHistoryResponse`, `postActionRequest`, `postActionResponse`, `meResponse`, `sessionRequest`, `errorBody`, `DEFAULT_PROMPT_MAX_LENGTH` | HTTP API bodies; `postTurnRequest`'s prompt is non-blank storable text (no NUL, no lone surrogate), so the chat service stores it as sent; `turnStatus` is `answered`, `failed`, `timed_out`, `refused`, or `aborted`; `turnView.stale` is true when the data changed after `asOf`; `rowHistoryResponse` is `GET /datasets/{historySource}/rows/{ref}/history`'s `{ events }`, each a `historyEvent` from `runtime-agnostic-shared-data-contracts`, oldest first; `postActionRequest` is `{ action: formAction }`; `meResponse` is `GET /me`'s signed-in user `{ userId, login, firstName, lastName, role, title }`, `role` a role key with access in `fin` as text, checked by the chat service, not a list of role names, since the roles are declared in the database schema, which this library cannot import ([ADR 0090](../../../../docs/adrs/records/data-governance-and-audit/0090-roles-declared-in-the-schema-dsl.md)); `sessionRequest` is `POST /session`'s `{ code, codeVerifier, redirectUri }`, the PKCE callback the chat service trades for the session cookie (spec 014); `errorBody.error` is `invalid_prompt`, `invalid_input`, `not_found`, `conflict` (the component's action was already taken, `409`), `rate_limit_exceeded`, `daily_limit_reached` (the user's model calls today reached the daily cap, `429`, #164), `internal`, `unauthorized` (no valid session, `401`), `forbidden` (an Auditor's finance write, `403`), or `unavailable` (the sign-in checks cannot run, `503`), with optional `fieldErrors`: each refused field's message descriptor |
 | `storable-text.ts` | `storableText(text)`, `storableValue(value)` | text as PostgreSQL can store it: each NUL and each lone surrogate becomes U+FFFD, anything else is kept; `storableValue` does it to every string in a JSON-like value, keys too. `postTurnRequest` refuses a prompt `storableText` would change, and the chat service stores a refused turn's model calls through both (ADR 0093, PR #341 review) |
 | `events.ts` | `progressEvent`, `answerEvent`, `errorEvent` | the `POST /turns` stream events: `progress` has only `phase` (`thinking`, `querying_data`, `validating_view`), no tool names or data; `answer` has the `conversation` and an `answered` turn; `error` has the `conversation` and a turn in any other status, since the turn is recorded either way |
-| `index.ts` (re-exported from `runtime-agnostic-shared-data-contracts`) | `checkActionRules`, `fieldSchema`, `fieldRefusal`, `formatDefault`, `messageDescriptor`, `todayIn`, `fieldMessageKeys`, `fieldMessages`, `ruleMessageKeys`, `ruleMessages`, and the types `ActionRule`, `FieldMetadata`, `MessageDescriptor`, `Messages`, `MessageValue` | the checks a Form runs before sending, the same the server runs ([ADR 0069](../../../../docs/adr/0069-action-driven-forms-and-turn-events.md)), and the messages of their refusals, so the browser takes them from here |
+| `index.ts` (re-exported from `runtime-agnostic-shared-data-contracts`) | `checkActionRules`, `fieldSchema`, `fieldRefusal`, `formatDefault`, `messageDescriptor`, `todayIn`, `fieldMessageKeys`, `fieldMessages`, `ruleMessageKeys`, `ruleMessages`, and the types `ActionRule`, `FieldMetadata`, `MessageDescriptor`, `Messages`, `MessageValue` | the checks a Form runs before sending, the same the server runs ([ADR 0069](../../../../docs/adrs/records/agent-chat-and-ai/0069-action-driven-forms-and-turn-events.md)), and the messages of their refusals, so the browser takes them from here |
 
 Spec 012 removed `expense.ts` (`addExpenseValues`, `expenseCategory`, `AMOUNT_PATTERN`, `DESCRIPTION_MAX_LENGTH`):
 the form's fields now come from column metadata. #222 removed `EXPENSES_CATALOG_ID`, `expenseHistoryResponse`,
@@ -70,8 +76,9 @@ the form's fields now come from column metadata. #222 removed `EXPENSES_CATALOG_
 `chatCatalog` has one entry per component chat offers. Each entry holds the component's A2UI properties (`schema`),
 what it shows (`shows`), the schema of its own state for a component that has one (`state`), and the line the plan
 prompt gives the model (`description`, model-facing English). The contracts, the service's builders and the page's
-views all read it; none checks a component name. This follows A2UI's renderer catalog, which pairs each component
-schema with its implementation.
+views all read it; none checks a component name.
+
+This follows A2UI's renderer catalog, which pairs each component schema with its implementation.
 
 | Entry | Shows | Properties |
 |---|---|---|
@@ -150,9 +157,13 @@ const plan = presentationPlan.parse(JSON.parse(reply));
 const issues = checkPlanAccepts(plan, { results, actions });
 ```
 
+---
+
 ## Settings
 
 None.
+
+---
 
 ## Tests
 
@@ -165,94 +176,82 @@ pnpm nx run runtime-agnostic-chat-contracts:unit
 
 Unit tests are in `src/tests/`. Since #222 they run on generated data: results, actions and components drawn from the
 contracts' own schemas by `tools-test-isolated/generate`, over a fixed list of seeds, each seed in its test's name, so
-the plan checks, the catalog parsing and the registry's parts hold for any data that fits, not for expenses. The A2UI
-tests also parse published v0.9.1 examples copied from the A2UI repository (`src/tests/fixtures/a2ui-v0.9.1/`, Apache
-2.0, test use only; source and commit in that folder's README); they are upstream examples, not domain data.
+the plan checks, the catalog parsing and the registry's parts hold for any data that fits, not for expenses.
+
+The A2UI tests also parse published v0.9.1 examples copied from the A2UI repository
+(`src/tests/fixtures/a2ui-v0.9.1/`, Apache 2.0, test use only; source and commit in that folder's README); they are
+upstream examples, not domain data.
 
 Contracts (written in spec 011, revised in spec 012):
 [`a2ui-catalog.md`](../../../../specs/012-agent-chat-mcp/contracts/a2ui-catalog.md),
 [`http-api.md`](../../../../specs/012-agent-chat-mcp/contracts/http-api.md); the plan:
 [`answer-plan.md`](../../../../specs/012-agent-chat-mcp/contracts/answer-plan.md).
 
+---
+
 ## Competencies
 
-Rows in [docs/competencies.md](../../../../docs/competencies.md); diagrams: the one above and the overview in that
-file; decisions: [ADR 0042](../../../../docs/adr/0042-generic-results-and-presentational-table.md) (accepts rules),
-[ADR 0069](../../../../docs/adr/0069-action-driven-forms-and-turn-events.md) (action-driven Forms).
+What this project does for items of the [competency register](../../../../docs/competencies.md), which alone holds each
+item's status and target. Diagrams: the one above and the
+[architecture overview](../../../../docs/competencies.md#architecture-overview-c4-container-level).
 
-- Implemented:
-  - Shared validated contracts (zod) across browser and server: Built. Diagram: the one above. Row: the same name in
-    [3. Backend and API](../../../../docs/competencies.md#3-backend-and-api).
-  - The presentation plan, the catalog's accepts rules, metadata-driven `DataTable` and `Form`, and the stream
-    events (spec 012 Phase 2, T008): the contracts part of "A2UI messages rendered in chat, streamed over SSE" (12-1).
-    Diagram: `presentation-plan.ts`, `catalog-accepts.ts` and `events.ts` above. Row: the same in
-    [2. Frontend](../../../../docs/competencies.md#2-frontend).
-  - The row history body and the conversation and Refresh bodies the page and the service both check: the contracts
-    part of "Conversation history" (Built, spec 012 Phase 5, #218); since #222 the history body is
-    `rowHistoryResponse`, for any dataset that keeps a history. Diagram: `api.ts` above. Row: "Conversation history:
-    reopen a conversation from its URL, ..." in [11. AI systems](../../../../docs/competencies.md#11-ai-systems).
-  - The chat catalog registry (`chatCatalog`, `catalogEntryParts`, and everything derived from it): Built (#222).
-    Diagram: `catalog.ts` above. Row: "Chat catalog registry" in
-    [2. Frontend](../../../../docs/competencies.md#2-frontend).
-  - The Form's contract: an action entry for published `create` actions, `formState`, `formAction`, the action rules
-    and time zone on the component, `conflict` and descriptor `fieldErrors`: Built (#222). Diagram: `catalog.ts` and
-    `a2ui.ts` above. Rows: "Generic metadata-driven Form" in [2. Frontend](../../../../docs/competencies.md#2-frontend);
-    "Published actions" in [4. Data](../../../../docs/competencies.md#4-data).
-  - Labels and refusals as message descriptors, and the shared checks re-exported for the page: Built (#222).
-    Diagram: `index.ts` above (the re-exports). Row: "User-facing text as message descriptors" in
-    [2. Frontend](../../../../docs/competencies.md#2-frontend).
-  - Measure labels as one message per aggregate, naming the column's own label as a nested descriptor
-    (`measureMessageKeys`, `catalogMessages`): Built (#328 part 1). Diagram: `catalog.ts` above. Row: "Column labels
-    from domain message files" in [2. Frontend](../../../../docs/competencies.md#2-frontend).
-  - A sent Form's amounts in the surface currency: the Form's fields carry the column's `measure`, optional so saved
-    Forms still read: the contracts part is Built (#243). Diagram: `catalog.ts` above. Row: "Generic metadata-driven
-    Form" in [2. Frontend](../../../../docs/competencies.md#2-frontend).
-  - Tests on generated data, and no schema that names a domain: Built (#222). Diagram: the one above (no domain
-    module in it). Rows: "Generated test data from a contract's own schema" in
-    [10. Testing](../../../../docs/competencies.md#10-testing); "Domain metadata handed in at one composition point"
-    in [1. System design and architecture](../../../../docs/competencies.md#1-system-design-and-architecture).
-  - The sign-in bodies (`meResponse`, `sessionRequest`, and the `unauthorized`, `forbidden` and `unavailable` codes):
-    the contracts part of "Login as a predefined demo user (Amazon Cognito)", spec 014 Phase 1 (#270); since Phase 2
-    (#271) `meResponse` has `firstName` and `lastName` in place of `displayName`, and `role` is text, not a closed
-    list of role names. The login itself is 12-1. Diagram: `api.ts` above. Row: the same name in
-    [8. Security](../../../../docs/competencies.md#8-security).
-  - The `daily_limit_reached` code, the chat service's refusal at the daily model-call cap: Built (#164); since the
-    PR #341 review a prompt must be storable text, and `storableText` and `storableValue` let the chat service keep a
-    refused turn's model calls, so every call counts. Diagram: `api.ts` and `storable-text.ts` above. Row: "Model cost
-    cap for the public demo" in
-    [9. Performance and cost](../../../../docs/competencies.md#9-performance-and-cost).
-- Planned:
-  - Locales and formatjs over the descriptors: Later, #239 and #352. Diagram: `index.ts` above. Row:
-    "Internationalization" in [2. Frontend](../../../../docs/competencies.md#2-frontend).
+- **Decisions:**
+  [ADR 0042](../../../../docs/adrs/records/frontend-and-federation/0042-generic-results-and-presentational-table.md)
+  (accepts rules) ·
+  [ADR 0069](../../../../docs/adrs/records/agent-chat-and-ai/0069-action-driven-forms-and-turn-events.md)
+  (action-driven Forms)
+
+### Implemented
+
+- **[Shared validated contracts (zod) across browser and server](../../../../docs/competencies.md#shared-validated-contracts-zod-across-browser-and-server):**
+  the zod schemas the chat page and the chat service share. Diagram: the one above.
+- **[A2UI messages rendered in chat, streamed over SSE](../../../../docs/competencies.md#a2ui-messages-rendered-in-chat-streamed-over-sse):** its
+  contracts: the presentation plan, the catalog's accepts rules, metadata-driven `DataTable` and `Form`, and the
+  stream events (spec 012). Diagram: `presentation-plan.ts`, `catalog-accepts.ts` and `events.ts` above.
+- **[Conversation history: reopen, refresh stale data, delete, row history](../../../../docs/competencies.md#conversation-history-reopen-refresh-stale-data-delete-row-history):**
+  the row history body and the conversation and Refresh bodies the page and the service both check (spec 012, #218);
+  since #222 the history body is `rowHistoryResponse`, for any dataset that keeps a history. Diagram: `api.ts` above.
+- **[Chat catalog registry](../../../../docs/competencies.md#chat-catalog-registry):** `chatCatalog`, `catalogEntryParts`, and everything derived
+  from it (#222). Diagram: `catalog.ts` above.
+- **[Generic metadata-driven Form](../../../../docs/competencies.md#generic-metadata-driven-form):**
+  - the Form's contract, which also serves [Published actions](../../../../docs/competencies.md#published-actions): an action entry for
+    published `create` actions, `formState`, `formAction`, the action rules and time zone on the component,
+    `conflict` and descriptor `fieldErrors` (#222). Diagram: `catalog.ts` and `a2ui.ts` above.
+  - a sent Form's amounts in the surface currency: the Form's fields carry the column's `measure`, optional so saved
+    Forms still read (#243). Diagram: `catalog.ts` above.
+- **[User-facing text as message descriptors](../../../../docs/competencies.md#user-facing-text-as-message-descriptors):** labels and refusals as
+  message descriptors, and the shared checks re-exported for the page (#222). Diagram: `index.ts` above (the
+  re-exports).
+- **[Column labels from domain message files](../../../../docs/competencies.md#column-labels-from-domain-message-files):** measure labels as one
+  message per aggregate, naming the column's own label as a nested descriptor (`measureMessageKeys`,
+  `catalogMessages`, #328). Diagram: `catalog.ts` above.
+- **[Generated test data from a contract's own schema](../../../../docs/competencies.md#generated-test-data-from-a-contracts-own-schema)** and
+  **[Domain metadata handed in at one composition point](../../../../docs/competencies.md#domain-metadata-handed-in-at-one-composition-point):**
+  tests on generated data, and no schema that names a domain (#222). Diagram: the one above (no domain module in it).
+- **[Login as a predefined demo user (Amazon Cognito)](../../../../docs/competencies.md#login-as-a-predefined-demo-user-amazon-cognito):** the
+  sign-in bodies (`meResponse`, `sessionRequest`, and the `unauthorized`, `forbidden` and `unavailable` codes), spec
+  014 (#270); since #271 `meResponse` has `firstName` and `lastName` in place of `displayName`, and `role` is text,
+  not a closed list of role names. Diagram: `api.ts` above.
+- **[Model cost cap for the live demo](../../../../docs/competencies.md#model-cost-cap-for-the-live-demo):** the `daily_limit_reached` code, the
+  chat service's refusal at the daily model-call cap (#164); since the PR #341 review a prompt must be storable text,
+  and `storableText` and `storableValue` let the chat service keep a refused turn's model calls, so every call counts.
+  Diagram: `api.ts` and `storable-text.ts` above.
+
+### Planned
+
+- **[Internationalization](../../../../docs/competencies.md#internationalization):** locales and formatjs over the descriptors (#239, #352).
+  Diagram: `index.ts` above.
+
+---
 
 ## Terms
 
-- **zod:** the TypeScript library the schemas are written in; each schema also gives its type.
-- **A2UI:** the format in which the model describes UI for the chat page to render. **Surface:** one area of the page
-  a turn's messages fill. **Catalog:** the list of components a surface may use.
-- **JSON Pointer:** a path into a JSON document, such as `/components/table/rows`.
-- **JSON Schema:** a standard JSON description of what a JSON value may hold.
-- **Presentation plan:** the model's description of which components show the answer, checked before any UI is
-  built.
-- **Structured output:** a model provider's mode that makes the reply follow a given JSON Schema.
-- **Column metadata:** the description of a dataset's column (type, role, constraints) that the data tools return.
-- **SSE (server-sent events):** the server streams a reply in pieces over one response.
-- **URN:** a name in `urn:` form that is not a web address.
-- **Stale (answer), Refresh, change event:** see [docs/glossary.md](../../../../docs/glossary.md); a history event is
-  one change event of a record.
-- **Catalog registry, schema identity:** the registry is the lookup from each catalog component's name to its entry;
-  schema identity means finding a property by the very schema object it uses (`dataBinding`), not by its name.
-- **Binding, state binding:** a property whose value is `{ path }`, a JSON Pointer into the surface's data model; a
-  state binding points at the component's own state, which the user changes and the server records.
-- **Published action, action metadata, action rule, form state, message descriptor, generated fixture:** see
-  [docs/glossary.md](../../../../docs/glossary.md).
-- **Layout component:** a component that shows other components (`Column`), through its children.
-- **Cognito, PKCE (code verifier), redirect URI:** see [docs/glossary.md](../../../../docs/glossary.md); the session
-  cookie is the one the chat service sets after it trades the sign-in code.
-- **Role key, role access:** see [docs/glossary.md](../../../../docs/glossary.md) (Data).
-- **NUL, lone surrogate, storable text:** see [docs/glossary.md](../../../../docs/glossary.md); in short, the two
-  characters PostgreSQL cannot store, and text without them.
-- **Message key, nested descriptor:** a message key is the stable id of one user-facing text
-  (`components.chat.a2ui.measure.sum`); a nested descriptor is a descriptor given as another's value, formatted first,
-  as the column in "Total {column}".
-- **Aggregate:** the function a measure applies to a column: sum, average, minimum, maximum or count.
+- **Catalog registry & schema identity:** the registry mapping each A2UI catalog component name to its entry, and
+  identifying data-bound properties by their exact schema object (`dataBinding`) rather than by property name.
+- **Binding & state binding:** a `{ path }` JSON Pointer referencing the surface's data model; a state binding points
+  at mutable component state recorded as a turn event.
+- **Nested descriptor:** a message descriptor passed as a parameter value inside another descriptor (such as a column
+  label inside "Total {column}") and formatted recursively.
+
+Shared repository terms are defined in the [glossary](../../../../docs/glossary.md) and
+[agent chat architecture](../../../../docs/architecture/agent-chat.md#terms).

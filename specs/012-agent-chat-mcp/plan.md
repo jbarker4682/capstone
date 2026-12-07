@@ -105,7 +105,7 @@ libs/runtime-agnostic/chat/contracts/    # Updated: SSE events, action-driven pr
 tools/infra/                             # Updated: data-mcp AWS_IAM Function URL, Bedrock IAM, SSM secret, CHAT_FIN_ORCHESTRATOR_PASSWORD_FILE
 tools/test/e2e/                          # Updated: fake-ollama toolCalls (approval required); T014's config needs no change here
 tools/test/isolated/                     # Updated: createTestTenant orchestrator login support (#231)
-docs/adr/                                # Accept 0041, 0042; add Spec 012 ADRs (SSE, Bedrock, signed context, threat model/evals, browser OTel, ADR 0069, ADR 0070)
+docs/adrs/                               # Accept 0041, 0042; add Spec 012 ADRs (SSE, Bedrock, signed context, threat model/evals, browser OTel, ADR 0069, ADR 0070)
 docs/competencies.md                     # Updated: Spec 012 rows Built
 docs/architecture/                       # Updated: container/module diagrams
 docs/glossary.md                         # Updated: new Spec 012 terms

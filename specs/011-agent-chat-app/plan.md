@@ -136,7 +136,7 @@ tools/test/isolated/                      # changed: createTestTenant
 apps/platform/chat/app/                   # changed: migrations/ and migrate command removed
 apps/platform/chat/e2e/                   # changed: migrate check removed
 apps/platform/db-migrate/app/compose.yaml, dev/, .local/secrets/ # new: local database, sample data, generated secrets (gitignored)
-docs/adr/0035…0057-*.md, docs/architecture/{agent-chat,audit-standard,micro-frontends,secrets}.md
+docs/adrs/records/*/0035…0057-*.md, docs/architecture/{agent-chat,audit-standard,micro-frontends,secrets}.md
 ```
 
 **Structure Decision**: the schema helpers live in `platform-shared-iam-data`, the foundational domain every other

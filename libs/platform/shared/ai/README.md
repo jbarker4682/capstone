@@ -1,12 +1,18 @@
 # platform-shared-ai
 
-The AI library ([ADR 0088](../../../../docs/adr/0088-ai-library-providers-and-models.md)): the plumbing that picks a
+The AI library ([ADR 0088](../../../../docs/adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md)): the plumbing that picks a
 model provider by `AI_PROVIDER`, then one of the models that provider lists by `AI_MODEL`, and builds that provider's
 `ModelClient`. It names no provider or model: the process that starts it hands in the provider registry
-(`platform-shared-ai-providers`) and a secret source (`platform-shared-secrets`). It is an application library
-(`scope:shared`, `type:application`, `runtime:node`), so it depends only on contracts and the settings reader.
+(`platform-shared-ai-providers`) and a secret source (`platform-shared-secrets`).
+
+- **Layer:** It is an application library (`scope:shared`, `type:application`, `runtime:node`), so it depends only
+  on contracts and the settings reader.
+
+---
 
 ## How it fits together
+
+[View in Mermaid Chart](https://mermaid.ai/d/b2af2407-640b-4cb9-b8a8-0496f77ba194)
 
 ```mermaid
 flowchart LR
@@ -25,6 +31,8 @@ flowchart LR
   key reads it through the secret source on each request, so a rotated key is used without a restart.
 - Each model call's one `gen_ai` span is made inside the provider adapter, which reads its provider's reply (token
   usage, finish reason); this library adds none (ADR 0088 item 4).
+
+---
 
 ## Exports
 
@@ -49,6 +57,8 @@ if ('choice' in selected && 'source' in secrets) {
 }
 ```
 
+---
+
 ## Settings
 
 | Setting | Default | Valid values |
@@ -58,6 +68,8 @@ if ('choice' in selected && 'source' in secrets) {
 
 Each provider reads its own settings as well; they are listed in
 [platform-shared-ai-providers](../ai-providers/README.md).
+
+---
 
 ## Tests
 
@@ -72,27 +84,29 @@ pnpm nx run platform-shared-ai:unit
 works for any registry that fits `ProviderAdapter`: the chosen client and context, an unknown provider, a model the
 provider does not list together with the provider's own settings errors, and both settings required.
 
+---
+
 ## Competencies
 
-Rows in [docs/competencies.md](../../../../docs/competencies.md). Diagram: "How it fits together" above; decision:
-[ADR 0088](../../../../docs/adr/0088-ai-library-providers-and-models.md).
+What this project does for items of the [competency register](../../../../docs/competencies.md), which alone holds
+each item's status and target. Diagram: "How it fits together" above.
 
-- Implemented:
-  - Provider-then-model selection with every settings error at once, and the client built with the injected secret
-    source (#272 commit 3): 12-1. Diagram: "How it fits together" above. Row: "One AI library: provider adapters
-    declare their models, chosen provider first; the Claude API as the demo's provider" in
-    [11. AI systems](../../../../docs/competencies.md#11-ai-systems).
-- Planned:
-  - The chat Lambda on the Claude API, its key in AWS Secrets Manager: 12-1, #272 commit 6. Diagram: "How it fits
-    together" above. Row: "One AI library: provider adapters declare their models, chosen provider first; the Claude
-    API as the demo's provider" in [11. AI systems](../../../../docs/competencies.md#11-ai-systems).
+- **Decisions:** [ADR 0088](../../../../docs/adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md)
+
+### Implemented
+
+- **[One AI library: providers declare their models; Claude API on the demo](../../../../docs/competencies.md#one-ai-library-providers-declare-their-models-claude-api-on-the-demo):**
+  - provider-then-model selection with every settings error at once, and the client built with the injected secret
+    source (#272). Diagram: "How it fits together" above.
+  - the chat Lambda on the Claude API, its key in AWS Secrets Manager (#272). Diagram: "How it fits together" above.
+
+### Planned
+
+Nothing open for this project.
+
+---
 
 ## Terms
 
-- **AI library, provider adapter, model module, secret source, composition module, option registry, selection key:**
-  see [docs/glossary.md](../../../../docs/glossary.md) (Workspace and workflow).
-- **`ModelClient`, span, `gen_ai` attributes:** see [docs/glossary.md](../../../../docs/glossary.md).
-- **Provider:** the outside service a model is reached through (Ollama, Amazon Bedrock, the Claude API).
-- **Application library:** a project with the rules of a layer and no outside service of its own; it takes its
-  adapters handed in.
-- **ADR (architecture decision record):** see [docs/glossary.md](../../../../docs/glossary.md).
+Shared repository terms are defined in the [glossary](../../../../docs/glossary.md) and
+[agent chat architecture](../../../../docs/architecture/agent-chat.md#terms).

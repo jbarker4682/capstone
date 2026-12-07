@@ -1,10 +1,14 @@
 # tools-schema
 
-Keeps a domain library's migrations, `migrations/tables.json`, and `erd.md` in step with its schema. Contract:
-[specs/011-agent-chat-app/contracts/schema-dsl.md](../../specs/011-agent-chat-app/contracts/schema-dsl.md); decisions:
-[ADR 0046](../../docs/adr/0046-schema-sync-names-migrations.md),
-[ADR 0055](../../docs/adr/0055-helper-objects-keyed-and-fingerprinted.md),
-[ADR 0097](../../docs/adr/0097-lookup-value-upgrade-migrations.md).
+Keeps a domain library's migrations, `migrations/tables.json`, and `erd.md` in step with its schema, for the domain
+libraries that devDepend on it.
+
+- **Contract:** [specs/011-agent-chat-app/contracts/schema-dsl.md](../../specs/011-agent-chat-app/contracts/schema-dsl.md).
+- **Decisions:** [ADR 0046](../../docs/adrs/records/data-platform-and-schema/0046-schema-sync-names-migrations.md),
+  [ADR 0055](../../docs/adrs/records/data-platform-and-schema/0055-helper-objects-keyed-and-fingerprinted.md),
+  [ADR 0097](../../docs/adrs/records/data-platform-and-schema/0097-lookup-value-upgrade-migrations.md).
+
+---
 
 ## Use
 
@@ -24,11 +28,12 @@ into targets:
 `schema add-sql` refuses statements that create, alter, rename, or drop tables, columns, indexes, policies, or schemas;
 `DO` blocks (their bodies cannot be checked); and triggers, functions, and grants on the domain's generated tables
 and schemas. A function, or a table in a trigger or grant, named without its schema is refused too (it resolves
-through `search_path`), and so is a grant or revoke on all tables in one of the domain's schemas. The SQL is read from PostgreSQL's own parse tree
-(`libpg-query`), never from the text. The apply runs the library's own
-`tests/functional/migration-candidate.test.ts` with `SCHEMA_CANDIDATE_MIGRATIONS` naming a temporary folder that holds
-the migrations plus the candidate; the test bootstraps a throwaway tenant and migrates it, so tools-schema imports no
-platform library.
+through `search_path`), and so is a grant or revoke on all tables in one of the domain's schemas.
+
+The SQL is read from PostgreSQL's own parse tree (`libpg-query`), never from the text. The apply runs the library's
+own `tests/functional/migration-candidate.test.ts` with `SCHEMA_CANDIDATE_MIGRATIONS` naming a temporary folder that
+holds the migrations plus the candidate; the test bootstraps a throwaway tenant and migrates it, so tools-schema
+imports no platform library.
 
 **Never create or edit a migration file by hand.** Every file under `migrations/` is written by `schema sync` or
 `schema add-sql`, and `tables.json` records each one's sha256; both commands refuse a file that is unrecorded or
@@ -40,7 +45,10 @@ Functional tests that apply a fixture schema without a migrations folder import 
 lookup rows, as sync writes them. It refuses a missing required table the same way.
 
 `schema-sync` writes into the source tree, so the library marks the target uncached. Run it after a schema change and
-commit what it writes; a pre-commit hook that runs it is planned (#108) and not built yet.
+commit what it writes; the pre-commit hook (`.githooks/pre-commit`, #108) also runs it for the libraries a commit
+changes, and refuses the commit while a generated migration or `erd.md` is unstaged.
+
+---
 
 ## Library convention
 
@@ -57,16 +65,23 @@ No `drizzle.config.ts`: the tool passes drizzle-kit `--dialect postgresql --sche
 and runs it without a terminal. tools-schema imports `src/schema/index.ts` by path at run time, so it has no project
 dependency on the libraries that call it.
 
+---
+
 ## Helper objects
 
 The schema helpers describe what drizzle-kit cannot write as a list of objects, each keyed by its PostgreSQL identity:
 functions and triggers (separate objects, written with `CREATE OR REPLACE`), `FORCE` row-level security, table
-grants, column grants (one per role, privilege, and column), and the domain's schema usage. Sync compares each
-object's sha256 with the recorded one and writes, in this order: functions, triggers, dropped triggers, dropped
-functions, revokes and `NO FORCE`, re-grants of column grants a table revoke removed, grants and `FORCE`. A removed
-object is written from its recorded key; one that drizzle-kit drops with its table or column is not written again.
+grants, column grants (one per role, privilege, and column), and the domain's schema usage.
+
+Sync compares each object's sha256 with the recorded one and writes, in this order: functions, triggers, dropped
+triggers, dropped functions, revokes and `NO FORCE`, re-grants of column grants a table revoke removed, grants and
+`FORCE`. A removed object is written from its recorded key; one that drizzle-kit drops with its table or column is not
+written again.
+
 A domain never revokes `USAGE` on the shared `sys` schema. The matcher's trigram index is one of the table's own
 indexes, so drizzle-kit writes it; `migrate()` installs the matcher's extension on every run.
+
+---
 
 ## Migration names
 
@@ -83,18 +98,20 @@ indexes, so drizzle-kit writes it; `migrate()` installs the matcher's extension 
 | several | joined with `_and_`; over 80 characters → `update_fin_<tables>_tables`, then `update_fin_<n>_tables` |
 
 A text column added with `searchable: true` also gets its trigram index
-([ADR 0099](../../docs/adr/0099-opt-in-fuzzy-search-indexes.md)), so it reads as a column add and a table change:
+([ADR 0099](../../docs/adrs/records/data-platform-and-schema/0099-opt-in-fuzzy-search-indexes.md)), so it reads as a column add and a table change:
 `add_topic_column_to_fxt_notes_table_and_alter_fxt_notes_table`; without the mark it is a column add only
 (`add_topic_column_to_fxt_notes_table`).
 
+---
+
 ## Flows
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/019e3fa3-491a-446d-95a4-a2e6bb9aab67/diagrams/a5940f4a-6190-45f8-a292-5e9713e8a4c0/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/a5940f4a-6190-45f8-a292-5e9713e8a4c0)
 
 ```mermaid
 flowchart TD
   edit(["Developer edits a table file<br/>libs/platform/shared/fin-data/src/schema/expenses.ts"])
-  sync["pnpm nx run platform-shared-fin-data:schema-sync<br/>runs: schema sync (tools-schema bin), by hand<br/>(a pre-commit hook is planned, #108)"]
+  sync["pnpm nx run platform-shared-fin-data:schema-sync<br/>runs: schema sync (tools-schema bin), by hand<br/>or from the pre-commit hook, which refuses the commit<br/>while a generated file is unstaged (#108)"]
   out["Written into libs/platform/shared/fin-data/<br/>migrations/0002_add_note_column_to_fin_expenses_table.sql<br/>migrations/meta/ (drizzle-kit journal + snapshots)<br/>migrations/tables.json<br/>erd.md"]
   commit["git commit<br/>the generated files with the schema change"]
   build["pnpm nx run platform-db-migrate-app:build<br/>copies each domain's migrations/ to dist .../migrations/fin"]
@@ -104,7 +121,7 @@ flowchart TD
   job -- "migrate() installs the required extensions, then applies only files not yet in sys.schema_migrations, iam then fin" --> db
 ```
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/019e3fa3-491a-446d-95a4-a2e6bb9aab67/diagrams/beadd92b-7b10-4989-bd01-b6e6946a20eb/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/beadd92b-7b10-4989-bd01-b6e6946a20eb)
 
 ```mermaid
 flowchart LR
@@ -140,7 +157,7 @@ flowchart LR
   schema --> erdw --> erd
 ```
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/019e3fa3-491a-446d-95a4-a2e6bb9aab67/diagrams/c125d2be-142f-4147-bef8-893c84133fdb/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/c125d2be-142f-4147-bef8-893c84133fdb)
 
 ```mermaid
 flowchart TD
@@ -191,7 +208,7 @@ flowchart TD
   write --> erd --> done
 ```
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/019e3fa3-491a-446d-95a4-a2e6bb9aab67/diagrams/caa0948c-64ef-47cf-a244-d0b5765b7a31/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/caa0948c-64ef-47cf-a244-d0b5765b7a31)
 
 ```mermaid
 flowchart TD
@@ -220,42 +237,42 @@ flowchart TD
   applied -- yes --> dk --> write --> done
 ```
 
+---
+
 ## Competencies
 
-- Implemented:
-  - Schema as code with generated, fingerprinted migrations: migrations named after the change, helper objects
-    keyed and fingerprinted, every migration file recorded, and `schema add-sql` checked by PostgreSQL's own parser
-    ([ADR 0046](../../docs/adr/0046-schema-sync-names-migrations.md),
-    [ADR 0055](../../docs/adr/0055-helper-objects-keyed-and-fingerprinted.md)). Diagrams: the four under "Flows"
-    above. Row: "Schema as code, generated and fingerprinted migrations" in
-    [4. Data](../../docs/competencies.md#4-data) (Built).
-  - Upgrade migrations after go-live: changed helper objects replaced by fingerprint, and an existing lookup's added,
-    changed and retired rows compared by key and written as audited statements, with retired rows recorded
-    ([ADR 0097](../../docs/adr/0097-lookup-value-upgrade-migrations.md), #120, Unit 7 of Batch E, #198). Diagram:
-    the `schema sync` decision flow under "Flows" above. Row: "Upgrade migrations after go-live (helper function
-    replacement and lookup value diffs)" in [4. Data](../../docs/competencies.md#4-data) (Built).
-- Planned:
-  - A pre-commit hook that runs `schema-sync`: Later, #108. Diagram: the first flow under "Flows" above (by hand
-    today). Row: "Schema as code, generated and fingerprinted migrations" in
-    [4. Data](../../docs/competencies.md#4-data) (Built).
-  - Backfills on user-data tables, an audited path under forced row-level security: Backlog, #372, designed when the
-    first one is needed. Row: "Upgrade migrations after go-live (helper function replacement and lookup value diffs)"
-    in [4. Data](../../docs/competencies.md#4-data) (Built; the deferral is in its evidence).
+What this project does for items of the [competency register](../../docs/competencies.md), which alone holds each
+item's status and target. Diagrams: the four under ["Flows"](#flows) above.
+
+### Implemented
+
+- **[Schema as code, generated and fingerprinted migrations](../../docs/competencies.md#schema-as-code-generated-and-fingerprinted-migrations):**
+  - migrations named after the change, helper objects keyed and fingerprinted, every migration file recorded, and
+    `schema add-sql` checked by PostgreSQL's own parser
+    ([ADR 0046](../../docs/adrs/records/data-platform-and-schema/0046-schema-sync-names-migrations.md),
+    [ADR 0055](../../docs/adrs/records/data-platform-and-schema/0055-helper-objects-keyed-and-fingerprinted.md)).
+    Diagrams: the four under "Flows" above.
+  - a pre-commit hook that runs `schema-sync` (#108). Diagram: the first flow under "Flows" above.
+- **[Upgrade migrations after go-live: helper functions and lookup values](../../docs/competencies.md#upgrade-migrations-after-go-live-helper-functions-and-lookup-values):**
+  changed helper objects replaced by fingerprint, and an existing lookup's added, changed and retired rows compared by
+  key and written as audited statements, with retired rows recorded
+  ([ADR 0097](../../docs/adrs/records/data-platform-and-schema/0097-lookup-value-upgrade-migrations.md), #120, #198).
+  Diagram: the `schema sync` decision flow under "Flows" above.
+
+### Planned
+
+- **[Upgrade migrations after go-live: helper functions and lookup values](../../docs/competencies.md#upgrade-migrations-after-go-live-helper-functions-and-lookup-values):**
+  backfills on user-data tables, an audited path under forced row-level security, designed when the first one is
+  needed (#372).
+
+---
 
 ## Terms
 
-- **Migration, lookup, soft delete, change table, ERD (entity-relationship diagram), Mermaid:** see the
-  [glossary](../../docs/glossary.md).
-- **Lookup value diff (`LookupDiff`), retired lookup row:** see the [glossary](../../docs/glossary.md); what changed in
-  a lookup's declared rows since its last migration, and a row a migration retired by a soft delete.
-- **Helper objects, fingerprint:** what the schema builder cannot express (functions, triggers, `FORCE` row-level
-  security, grants, schema usage), each keyed by its PostgreSQL identity, and the sha256 of its SQL that a later sync
-  compares.
-- **drizzle-kit, journal, snapshot, custom migration:** the Drizzle tool that writes table changes as SQL; its
-  `meta/_journal.json`, which numbers the migrations, and `meta/` snapshots of the tables; and the empty file
-  `drizzle-kit generate --custom` adds for SQL it does not write itself.
-- **`libpg-query`:** a library that parses SQL with PostgreSQL's own parser.
-- **Go-live:** the point after which a tenant's migrations are never regenerated, only added to.
-- **Backfill:** a migration that updates existing rows after a schema change. **Forced row-level security:** row-level
-  security that applies to a table's owner too.
-- **Pre-commit hook:** a script git runs before each commit, which can refuse it.
+- **Helper objects & fingerprint:** PostgreSQL triggers, grants, and `FORCE ROW LEVEL SECURITY` policies that Drizzle
+  cannot express, tracked by identity and SQL SHA-256 fingerprint across `schema-sync` runs.
+- **Lookup value diff (`LookupDiff`):** the diff between declared lookup rows and the last migration, emitting soft
+  deletes for retired lookup rows.
+
+Shared repository terms are defined in the [glossary](../../docs/glossary.md) and the
+[audit standard](../../docs/architecture/audit-standard.md#terms).

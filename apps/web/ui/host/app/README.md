@@ -1,8 +1,11 @@
 # host-app
 
 The site shell at `/capstone`. It loads the registry, shows one tab per entry, and mounts the
-micro-frontend that owns the current URL, loaded at runtime with Module Federation. It is built once;
-micro-frontends are released without rebuilding it.
+micro-frontend that owns the current URL, loaded at runtime with Module Federation.
+
+- **Releases:** It is built once; micro-frontends are released without rebuilding it.
+
+---
 
 ## How it works
 
@@ -29,9 +32,9 @@ micro-frontends are released without rebuilding it.
 
 The host has no API of its own, so its Web Vitals depend on the chat service: they go to the fixed same-origin path
 `/api/chat/traces`, and when that service is down or refuses them (`429`) they are dropped without showing anything.
-The decision is recorded in [ADR 0079](../../../../../docs/adr/0079-browser-web-vitals-and-gen-ai-spans.md).
+The decision is recorded in [ADR 0079](../../../../../docs/adrs/records/observability/0079-browser-web-vitals-and-gen-ai-spans.md).
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/12477b8d-7bf0-4e96-ab83-ebecb76e0444/diagrams/c8ae8e47-ed27-42ee-a5bc-033908575691/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/c8ae8e47-ed27-42ee-a5bc-033908575691)
 
 ```mermaid
 flowchart TD
@@ -54,6 +57,8 @@ flowchart TD
 Failures stay inside the main area: an unreachable bundle, a wrong module shape, a throwing `mount`,
 or `onError` show an error view naming the app, with "Try again". A broken or missing registry shows
 a site error. A throwing `unmount` is logged and never blocks leaving.
+
+---
 
 ## Sign-in
 
@@ -100,11 +105,11 @@ The `cognito` option, step by step:
    next sign-in asks for the password again. A second call while one runs joins it, since React StrictMode can
    deliver one `401` twice. If the `DELETE` fails, it still leaves for `/logout`.
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/e2e18107-db9e-4528-aeab-20b68ea8975f/diagrams/54ada535-7a4c-47e9-a754-7f562ff7ce3d/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/54ada535-7a4c-47e9-a754-7f562ff7ce3d)
 
 ```mermaid
 ---
-title: "[Web - Host] Sign-in, session check and sign-out · spec-014"
+title: "[Frontend - Host] Sign-in, session check and sign-out · spec-014"
 ---
 sequenceDiagram
   autonumber
@@ -151,19 +156,23 @@ replaces the registry's `auth` with the demo stack's `HostAuth`:
    sends `DELETE /api/chat/session`, then reloads, back to the chat service's `OWNER_ID`; a second call while one runs
    joins it, and the page reloads even when the `DELETE` fails. Sign in reloads the page.
 
+---
+
 ## Design system and layout
 
 The design system's picker, `DesignSystemPicker`, is a `Select` with one item per design-system option in the design
 system's registry (`designSystems`), so no page names any of them. The picker and the stored choice belong to the
 design-system library, and since #325 the Design system page shows the picker, not the host's header.
+
 Picking one keeps it in `localStorage` under `capstone.design-system` (per browser, not per person) and sets the page
 design-system attribute, `data-ds-system` on `<html>`, which every micro-frontend's root follows without a remount.
-`main.tsx` applies the stored choice before the first render (the library's `applyStoredDesignSystem`), so the page never shows
-the default first; a stored value that names no option gives the default. The failed sign-in prompt and the sign-in
-unavailable notice stay on the default design system (`DesignSystemRoot system`), since they show before sign-in. How
-the choice reaches every micro-frontend, and why it is an attribute and not a mount setting:
-[Design-system choice](../../../../../docs/architecture/micro-frontends.md#design-system-choice)
-([ADR 0092](../../../../../docs/adr/0092-design-system-options-chosen-at-run-time.md)).
+`main.tsx` applies the stored choice before the first render (the library's `applyStoredDesignSystem`), so the page
+never shows the default first; a stored value that names no option gives the default.
+
+The failed sign-in prompt and the sign-in unavailable notice stay on the default design system
+(`DesignSystemRoot system`), since they show before sign-in. How the choice reaches every micro-frontend, and why it
+is an attribute and not a mount setting: [Design-system choice](../../../../../docs/architecture/micro-frontends.md#design-system-choice)
+([ADR 0092](../../../../../docs/adrs/records/frontend-and-federation/0092-design-system-options-chosen-at-run-time.md)).
 
 The app shell (`src/views/frame.tsx`), inside `DesignSystemRoot page` (it fills the viewport and removes the body's
 margin):
@@ -183,13 +192,16 @@ margin):
 
 Full-height layout (#325): on a window at least 40rem wide and 30rem tall the root is exactly the window's height, a
 column. The header keeps its height (`flex: none`) and `main` takes the rest (`flex: 1; min-height: 0`), scrolls when
-its content is taller (`overflow-y: auto`), and is itself a column. `Slot`'s container fills `main` the same way, so
-a micro-frontend whose root sets `fill` (the chat app) fills the area and scrolls its own parts, and one that does not
-(the Design system page) grows and scrolls inside `main` under a header that stays put. `main` needs no media query
-of its own: below that window size the root is not a fixed-height column, so `main` just grows and the whole page
-scrolls.
+its content is taller (`overflow-y: auto`), and is itself a column.
+
+`Slot`'s container fills `main` the same way, so a micro-frontend whose root sets `fill` (the chat app) fills the area
+and scrolls its own parts, and one that does not (the Design system page) grows and scrolls inside `main` under a
+header that stays put. `main` needs no media query of its own: below that window size the root is not a fixed-height
+column, so `main` just grows and the whole page scrolls.
 
 The header wraps onto new lines on a narrow screen (WCAG 1.4.10, reflow).
+
+---
 
 ## Registry
 
@@ -201,12 +213,16 @@ with the demo stack's, and the e2e registries have none, so they use `none`. Mak
 `config` holds text settings for one app, such as an API path, passed to its `mount` as `config`. The registry is
 public, so it never holds a secret. Rules: [`libs/federation/core/README.md`](../../../../../libs/federation/core/README.md#registry-config).
 
+---
+
 ## Developer overrides
 
 `/capstone/<path>?mfe-override=<id>=<location>` (repeatable) loads one entry from another location,
 e.g. an unreleased version. Overrides are kept for the browser tab (`sessionStorage`) until cleared;
 a banner lists each one ("Override active: <id> → <location>") with a "Clear" button.
 An override replaces only the `location`; the entry keeps its `config`.
+
+---
 
 ## Run locally
 
@@ -223,6 +239,8 @@ Open `http://127.0.0.1:4300/capstone`. Versions are immutable: bump an app's `pa
 against the local stack](../../../../../docs/walkthrough/developer-setup.md#the-chat-tab-against-the-local-stack).
 Without it, open `http://127.0.0.1:4300/capstone/design-system`; the header then has no name menu, since the `local`
 option finds no chat service. With it, the name menu switches the persona.
+
+---
 
 ## Tests
 
@@ -244,111 +262,85 @@ option finds no chat service. With it, the name menu switches the persona.
   Its accessibility checks include WCAG 2.2 target size: the tabs and the name menu are 44px high, and the home
   page's list of micro-frontends is padded to 24px or more.
 
+---
+
 ## Competencies
 
-Rows in [docs/competencies.md](../../../../../docs/competencies.md); diagrams: "How it works" above, the
-browser-to-SQL trace in the [web-shared-telemetry README](../../../../../libs/web/shared/telemetry/README.md#how-it-fits-together),
-and the architecture overview in docs/competencies.md.
+What this project does for items of the [competency register](../../../../../docs/competencies.md), which alone holds
+each item's status and target. Diagrams: "How it works" above, the browser-to-SQL trace in the
+[web-shared-telemetry README](../../../../../libs/web/shared/telemetry/README.md#how-it-fits-together), and the
+architecture overview in docs/competencies.md.
 
-- Implemented:
-  - Micro-frontends with module federation, one contract: Built. Diagram: "How it works" above. Row: the same name
-    in [1. System design and architecture](../../../../../docs/competencies.md#1-system-design-and-architecture).
-  - Immutable releases behind a registry pointer: Built. Diagram: "How it works" above (the registry). Row: the same
-    name in [1. System design and architecture](../../../../../docs/competencies.md#1-system-design-and-architecture).
-  - React host with TanStack Router, failure and loading states: Built. Diagram: "How it works" above. Row: the same
-    name in [2. Frontend](../../../../../docs/competencies.md#2-frontend).
-  - Health endpoint; host survives failing remotes: Built. Diagram: "How it works" above (`Loader.load`, `Slot`).
-    Row: the same name in [6. Reliability (SRE)](../../../../../docs/competencies.md#6-reliability-sre).
-  - Lighthouse CI lab gate (accessibility 1.0, layout shift) on the host and chat pages: Built. Diagram: the
-    architecture overview in docs/competencies.md. Row: the same name in
-    [9. Performance and cost](../../../../../docs/competencies.md#9-performance-and-cost).
-  - Publish web host and remotes to CloudFront + S3, same-origin API routing: Built; two versions released and
-    smoke-tested live in T030 (2026-11-13) ([ADR 0062](../../../../../docs/adr/0062-aws-demo-hosting.md)). Diagram:
-    the architecture overview in docs/competencies.md. Row: the same name in
-    [5. Cloud, CI and CD](../../../../../docs/competencies.md#5-cloud-ci-and-cd).
-  - Core Web Vitals field data through OTel: recorded once per page load and relayed to `/api/chat/traces`: 12-1,
-    spec 012 Phase 7 (#221), on the spec branch (the lab data is the Lighthouse CI gate above). Diagrams: "How it
-    works" above and the browser-to-SQL trace. Row: "Core Web Vitals: field data through OTel, lab data from
-    Lighthouse CI in the PR gate" in [9. Performance and cost](../../../../../docs/competencies.md#9-performance-and-cost).
-  - `web-shared-telemetry` shared as a singleton with micro-frontends: 12-1, spec 012 Phase 7 (#221), on the spec
-    branch. Diagram: "How it works" above (the dashed link). Row: "Core Web Vitals: field data through OTel, lab data
-    from Lighthouse CI in the PR gate" in [9. Performance and cost](../../../../../docs/competencies.md#9-performance-and-cost).
-  - The browser telemetry decision, the host's dependence on the chat service's relay included:
-    [ADR 0079](../../../../../docs/adr/0079-browser-web-vitals-and-gen-ai-spans.md) (spec 012 T035). Diagram: "How it
-    works" above. Row: "Decisions recorded as ADRs" in
-    [1. System design and architecture](../../../../../docs/competencies.md#1-system-design-and-architecture).
-  - Login as a predefined demo user (Amazon Cognito), the host's part: sign-in options picked by the registry
-    (`none`, `cognito`), Managed Login with PKCE, the session check gating the workspace, the header's identity and
-    Sign out, and sign-out on a micro-frontend's `401`: Built, spec 014 Phase 4 (#310), on the spec branch; the first
-    live sign-in follows the spec's merge and deploy. Diagram: [Sign-in](#sign-in) above. Row: the same name in
-    [8. Security](../../../../../docs/competencies.md#8-security).
-  - Design-system picker and app shell: the header's picker over the design system's options, the stored choice
-    applied before the first render, the sign-in failure screens pinned to the default, and the header, navigation
-    and `Page` layout: Built, #309 (spec 014), on its issue branch until the PR merges
-    ([ADR 0092](../../../../../docs/adr/0092-design-system-options-chosen-at-run-time.md)). Diagram: the
-    [design-system choice flow](../../../../../docs/architecture/micro-frontends.md#design-system-choice). Row:
-    "Design-system options with a run-time picker and build-time contrast checks" in
-    [2. Frontend](../../../../../docs/competencies.md#2-frontend).
-  - The demo layout's header: workspace tabs from the registry, the name menu with Sign out, `/capstone` opening the
-    first tab, and each page owning its `h1` and width; then the full-height layout, `main` and `Slot`'s container
-    giving the page the whole height under the header, each page owning its padding; then the header's spacing rule,
-    equal space around the name menu's avatar, name and caret with its focus ring drawn inside: Built on this branch,
-    #325 (Batch 0, #262). Diagram: "How it works" above (`Slot`). Row: "Demo layout" in
-    [2. Frontend](../../../../../docs/competencies.md#2-frontend).
-  - Local persona switching: the `local` sign-in option in `registry/local.json`, whose name menu lists the chat
+### Implemented
+
+- **[Micro-frontends with module federation, one contract](../../../../../docs/competencies.md#micro-frontends-with-module-federation-one-contract):**
+  the host that loads each micro-frontend at run time with Module Federation and mounts it through the contract.
+  Diagram: "How it works" above.
+- **[Immutable releases behind a registry pointer](../../../../../docs/competencies.md#immutable-releases-behind-a-registry-pointer):**
+  built once; a micro-frontend's version goes live through its registry entry's `location`, with no host rebuild.
+  Diagram: "How it works" above (the registry).
+- **[React host with TanStack Router, failure and loading states](../../../../../docs/competencies.md#react-host-with-tanstack-router-failure-and-loading-states):**
+  TanStack Router resolves each path to home, an entry or not found, and loading and failures show in the main area.
+  Diagram: "How it works" above.
+- **[Health endpoint; host survives failing remotes](../../../../../docs/competencies.md#health-endpoint-host-survives-failing-remotes):**
+  a failing micro-frontend shows an error view naming the app, with "Try again", inside the main area. Diagram: "How
+  it works" above (`Loader.load`, `Slot`).
+- **[Lighthouse CI lab gate on the host and chat pages](../../../../../docs/competencies.md#lighthouse-ci-lab-gate-on-the-host-and-chat-pages):**
+  the lab gate (accessibility 1.0, layout shift) on the host and chat pages. Diagram: the architecture overview in
+  docs/competencies.md.
+- **[Publish host and remotes to CloudFront + S3, same-origin API routing](../../../../../docs/competencies.md#publish-host-and-remotes-to-cloudfront--s3-same-origin-api-routing):**
+  the web host published with the remotes; two versions released and smoke-tested live
+  ([ADR 0062](../../../../../docs/adrs/records/cloud-and-delivery/0062-aws-demo-hosting.md)). Diagram: the
+  architecture overview in docs/competencies.md.
+- **[Core Web Vitals: field data through OTel, lab data from Lighthouse CI](../../../../../docs/competencies.md#core-web-vitals-field-data-through-otel-lab-data-from-lighthouse-ci):**
+  - the field data recorded once per page load and relayed to `/api/chat/traces` (spec 012, #221); the lab data is
+    the Lighthouse CI gate above. Diagrams: "How it works" above and the browser-to-SQL trace.
+  - `web-shared-telemetry` shared as a singleton with micro-frontends (spec 012, #221). Diagram: "How it works"
+    above (the dashed link).
+  - the Web Vitals spans exported through the chat service's relay to CloudWatch Transaction Search. Diagram: the
+    browser-to-SQL trace.
+- **[Decisions recorded as ADRs](../../../../../docs/competencies.md#decisions-recorded-as-adrs):** the browser
+  telemetry decision, the host's dependence on the chat service's relay included:
+  [ADR 0079](../../../../../docs/adrs/records/observability/0079-browser-web-vitals-and-gen-ai-spans.md) (spec 012).
+  Diagram: "How it works" above.
+- **[Login as a predefined demo user (Amazon Cognito)](../../../../../docs/competencies.md#login-as-a-predefined-demo-user-amazon-cognito):**
+  - the host's part: sign-in options picked by the registry (`none`, `cognito`), Managed Login with PKCE, the session
+    check gating the workspace, the header's identity and Sign out, and sign-out on a micro-frontend's `401` (spec
+    014, #310). Diagram: [Sign-in](#sign-in) above.
+  - local persona switching: the `local` sign-in option in `registry/local.json`, whose name menu lists the chat
     service's active personas with the current one checked and switches the person every request acts as; the
-    account menu given by each sign-in option, so the frame names no option's items: built on the Batch 0 branch
-    (#335, #262), 12-1 until it merges. Diagram: [Sign-in](#sign-in) above (the `cognito` sequence; the `local`
-    steps follow it). Row: "Login as a predefined demo user (Amazon Cognito)" in
-    [8. Security](../../../../../docs/competencies.md#8-security).
-- Planned:
-  - Web Vitals spans seen in CloudWatch Transaction Search: 12-1, after the merge deploys spec 012 Phase 7. Diagram:
-    the browser-to-SQL trace. Row: "Core Web Vitals: field data through OTel, lab data from Lighthouse CI in the PR
-    gate" in [9. Performance and cost](../../../../../docs/competencies.md#9-performance-and-cost).
-  - Login as a predefined demo user, end to end: the browser e2e suite against a local token stub (spec 014 T018,
-    Phase 6) and the live check (T021): 12-1, #122. Diagram: [Sign-in](#sign-in) above. Row: the same name in
-    [8. Security](../../../../../docs/competencies.md#8-security).
-  - Content Security Policy: Later, #115. Diagram: the architecture overview in docs/competencies.md. Row: the same
-    name in [2. Frontend](../../../../../docs/competencies.md#2-frontend).
+    account menu given by each sign-in option, so the frame names no option's items (#335, #262). Diagram:
+    [Sign-in](#sign-in) above (the `cognito` sequence; the `local` steps follow it).
+- **[Design-system options: run-time picker, build-time contrast checks](../../../../../docs/competencies.md#design-system-options-run-time-picker-build-time-contrast-checks):**
+  the stored choice applied before the first render, the sign-in failure screens pinned to the default, and the
+  header, navigation and `Page` layout; the picker over the design system's options sat in the header until #325
+  moved it to the Design system page (#309, spec 014,
+  [ADR 0092](../../../../../docs/adrs/records/frontend-and-federation/0092-design-system-options-chosen-at-run-time.md)).
+  Diagram: the [design-system choice flow](../../../../../docs/architecture/micro-frontends.md#design-system-choice).
+- **[Demo layout: workspace tabs, name menu, full-height chat, showcase](../../../../../docs/competencies.md#demo-layout-workspace-tabs-name-menu-full-height-chat-showcase):**
+  the header: workspace tabs from the registry, the name menu with Sign out, `/capstone` opening the first tab, and
+  each page owning its `h1` and width; then the full-height layout, `main` and `Slot`'s container giving the page the
+  whole height under the header, each page owning its padding; then the header's spacing rule, equal space around
+  the name menu's avatar, name and caret with its focus ring drawn inside (#325, #262). Diagram: "How it works" above
+  (`Slot`).
+
+### Planned
+
+- **[Login as a predefined demo user (Amazon Cognito)](../../../../../docs/competencies.md#login-as-a-predefined-demo-user-amazon-cognito):**
+  the browser e2e suite against a local token stub (spec 014, #122, #318). Diagram: [Sign-in](#sign-in) above.
+- **[Content Security Policy](../../../../../docs/competencies.md#content-security-policy):** a Content Security
+  Policy for the host's pages (#115). Diagram: the architecture overview in docs/competencies.md.
+
+---
 
 ## Terms
 
-- **Module Federation, micro-frontend, registry, host app:** see [docs/glossary.md](../../../../../docs/glossary.md).
-- **TanStack Router:** the React routing library the host uses to map URLs to home, an entry, or not found.
-- **Shared singleton:** a library the host loads once and hands to every micro-frontend, so none downloads its own copy.
-- **Manifest (`mf-manifest.json`):** the file a Module Federation build writes, naming the modules it exposes.
-- **Target size (WCAG 2.5.8):** see [docs/glossary.md](../../../../../docs/glossary.md).
-- **OpenTelemetry (OTel), CloudFront, S3:** see [docs/glossary.md](../../../../../docs/glossary.md).
-- **CDN (content delivery network):** servers that hold copies of static files near users; locally, `serve-cdn`
-  plays that part.
-- **Amazon Cognito:** AWS's managed login service.
-- **Host sign-in option, Sign-in prompt, sign-in return, redirect loop guard, Managed Login, PKCE, code verifier, code challenge, `state`, session cookie
-  (`HttpOnly`), `x-amz-content-sha256`, `HostAuth`:** see [docs/glossary.md](../../../../../docs/glossary.md).
-- **Design-system option, page design-system attribute, reflow (WCAG 1.4.10), client-side navigation, full-height
-  layout:** see [docs/glossary.md](../../../../../docs/glossary.md).
-- **`flex`, `min-height: 0`, `overflow-y: auto`:** CSS for a flex column's parts: `flex: 1` takes the space left,
-  `flex: none` keeps its own size, `min-height: 0` lets a part be shorter than its content so it can scroll, and
-  `overflow-y: auto` shows a vertical scroll bar only when the content is taller. **Media query:** a CSS rule that
-  applies only at some window sizes. **rem:** a CSS length in multiples of the reader's root font size.
-- **`localStorage`:** the browser's per-site storage that lasts across visits, unlike `sessionStorage`, which lasts
-  for one tab.
-- **`DesignSystemRoot`, `Page`, `NavList`, `Select`, `MenuButton`:** the design system's root component, page
-  container, navigation list, select field and menu button; see the
-  [design-system README](../../../../../libs/design-system/README.md).
-- **Menu button, account menu, persona:** see [docs/glossary.md](../../../../../docs/glossary.md).
-- **Focus ring, design token (`space.3`):** see [docs/glossary.md](../../../../../docs/glossary.md). **Avatar,
-  caret:** the circle with the person's initials and the small arrow that shows the button opens a menu.
-- **Person cookie:** the chat service's `capstone_local_person` cookie, naming the persona a local run acts as; the
-  host never reads it (it is `HttpOnly`), it only asks the chat service to set or clear it.
-- **Scope tag (`scope:host`, `scope:chat`):** see [docs/glossary.md](../../../../../docs/glossary.md).
-- **`aria-current`:** the attribute that tells a screen reader which link is the page being shown.
-- **`beforeLoad` redirect:** TanStack Router's step that runs before a route loads; throwing its `redirect` sends the
-  browser to another path, here with `replace`, so Back does not return to `/capstone` and bounce forward again.
-- **React StrictMode:** React's development check that runs each effect twice, so one `401` can reach the host
-  twice.
-- **CSP (Content Security Policy):** a response header telling the browser which sources a page may load code from.
-- **CWV (Core Web Vitals), span, peer dependency:** see [docs/glossary.md](../../../../../docs/glossary.md).
-- **ADR (architecture decision record), Lighthouse CI, Transaction Search (CloudWatch's trace search):** see
-  [docs/glossary.md](../../../../../docs/glossary.md).
-- **Web Vitals event, `session.id`, relay, `keepalive`:** see the
-  [web-shared-telemetry README](../../../../../libs/web/shared/telemetry/README.md#terms).
+- **Person cookie (`capstone_local_person`):** the `HttpOnly` cookie set by the chat service's `local` sign-in option to
+  track the active demo persona; the host never reads it directly.
+- **Shared singleton:** a dependency (`react`, `react-dom`, `web-shared-telemetry`) loaded once by the host via Module
+  Federation and shared with every micro-frontend.
+
+Shared repository terms are defined in the [glossary](../../../../../docs/glossary.md),
+[micro-frontends architecture](../../../../../docs/architecture/micro-frontends.md#terms),
+[demo sign-in architecture](../../../../../docs/architecture/demo-sign-in.md#terms), and the
+[web-shared-telemetry README](../../../../../libs/web/shared/telemetry/README.md#terms).

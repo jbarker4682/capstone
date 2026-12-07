@@ -105,7 +105,7 @@ package typechecks against the built output (`^build` runs first).
 
 ## 7. Records (US6)
 
-Read `docs/adr/README.md` (0025, 0026, 0027 listed; 0024 partly superseded), constitution Principle I (2.0.0), and
+Read `docs/adrs/README.md` (0025, 0026, 0027 listed; 0024 partly superseded), constitution Principle I (2.0.0), and
 `AGENTS.md` §1 and §4.
 
 ## Definition of done

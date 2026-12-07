@@ -719,7 +719,7 @@ writes nothing, and the new migration applies with rows kept.
 
 - [X] T062 ADRs 0035–0040 and 0043 against the build
   - **Purpose**: the decision records match what was built (FR-037).
-  - Steps: compare each of `docs/adr/0035`–`0040` and `0043` with the code; where T030's spike or the build changed a decision
+  - Steps: compare each of `docs/adrs/records/*/0035`–`0040` and `0043` with the code; where T030's spike or the build changed a decision
     (for example how forced row-level security and triggers are produced), add a superseding ADR rather than rewriting
     one; update `docs/architecture/agent-chat.md` if a diagram changed, and its Mermaid Chart copy. The superseding and
     added ADRs are 0046, 0048, 0049, 0050, 0055, 0056, and 0057.

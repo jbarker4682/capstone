@@ -43,12 +43,12 @@ an ask-first item (`AGENTS.md` §4), listed in the plan's approval items.
 - **Decision**: `libs/runtime-agnostic/chat/contracts` (`runtime-agnostic-chat-contracts`, tags `scope:chat
   type:contracts runtime:agnostic`), generated with `create-library contracts --family runtime-agnostic --group chat
   --layer contracts`. It holds zod schemas and types for: the A2UI v0.9.1 messages we use, the catalog (component
-  types and properties), the action, and the HTTP API bodies ([contracts/http-api.md](./contracts/http-api.md)).
+  types and properties), the action, and the HTTP API bodies (`contracts/http-api.md`).
   Catalog id: `urn:jrb-capstone:a2ui:catalog:expenses:v1` (a URI that does not pretend to be a web address we
   own; A2UI only requires a string, conventionally a URI).
 - **Catalog**: `Column` (layout: `children`), `Card` (title, count, total), `DataTable` (title, columns, rows
   bound to a data path, total row count), `Form` (title, fields, submit action). Details in
-  [contracts/a2ui-catalog.md](./contracts/a2ui-catalog.md).
+  `contracts/a2ui-catalog.md`.
 - **Rationale**: one definition for both runtimes (FR-022); `scope:chat` keeps it private to the chat apps;
   `zod` matches `federation-core`, which already uses it in a runtime-agnostic library.
 - **Alternatives**: types only, no runtime schemas (the page could not validate what it receives); putting the
@@ -61,7 +61,7 @@ an ask-first item (`AGENTS.md` §4), listed in the plan's approval items.
 - **Decision**: the model fills an **answer plan** (clarification 2), defined in the platform app with `zod` and
   sent to Ollama as JSON Schema through `z.toJSONSchema` (constrained output). The plan is small and closed: a
   title, and 1 to 4 components, each a catalog type with one named data operation and its parameters
-  ([contracts/answer-plan.md](./contracts/answer-plan.md)). The app validates it, runs the operations, and builds the
+  (`contracts/answer-plan.md`). The app validates it, runs the operations, and builds the
   A2UI messages itself. On an invalid plan it retries once, adding the validation errors as a message (FR-014).
 - **Up-front mitigations** (clarification 2): constrained output from the schema; closed enums for component types,
   operations and categories; ISO dates; today's date and the category list in the system prompt; one worked
@@ -78,7 +78,7 @@ an ask-first item (`AGENTS.md` §4), listed in the plan's approval items.
 - **Decision**: keep the official `ollama` client, 0.6.4, moved into the pnpm catalog (ADR 0007; today it is a
   `^0.6.4` range in `libs/ollama/package.json`), wrapped by our own `createModelClient({ host, model, timeoutMs })`
   with one method, `chat({ messages, format, signal? })`, returning the reply text
-  ([contracts/ollama-lib.md](./contracts/ollama-lib.md)). No `ollama` type appears in the interface. Remove
+  (`contracts/ollama-lib.md`). No `ollama` type appears in the interface. Remove
   `src/smoke.ts` (its catalog and prompt move to the platform app, as R3); keep the library at `libs/ollama` until
   #13.
 - **What and why**: FR-024 asks for a thin adapter with no prompt, catalog, or A2UI logic. The adapter uses one
@@ -123,7 +123,7 @@ an ask-first item (`AGENTS.md` §4), listed in the plan's approval items.
   same, with no code change. The platform app has no CORS. The page learns the API base from **micro-frontend
   configuration in the registry**: a registry entry gains an optional `config` object of strings, and the host
   passes it to `mount` as `MountProps.config` (`{ "apiUrl": "/api/chat" }`)
-  ([contracts/federation-config.md](./contracts/federation-config.md)).
+  (`contracts/federation-config.md`).
 - **Rationale**: the usual enterprise shape: services are not exposed to the browser directly, and login (the next
   spec) can use HttpOnly, SameSite session cookies on one origin without credentialed CORS or extra CSRF
   measures. The registry is already per environment (`registry/local.json`, the e2e CDN's registry), so the same
@@ -220,7 +220,7 @@ an ask-first item (`AGENTS.md` §4), listed in the plan's approval items.
 
 > Partly superseded by R18: the request id is the W3C trace id; the HTTP API itself is spec 012's.
 
-- **Decision**: JSON over HTTP ([contracts/http-api.md](./contracts/http-api.md)): `GET/DELETE
+- **Decision**: JSON over HTTP (`contracts/http-api.md`): `GET/DELETE
   /conversations[/{id}]`, `POST /turns` (creates the conversation on its first prompt), `POST /actions`, `POST
   /turns/{id}/refresh`, plus the generated `GET /health`. One answer is one JSON response holding the ordered A2UI
   messages (FR-017). The generated server routes exact paths only; the app adds a small method-and-pattern router in

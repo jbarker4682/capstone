@@ -1,7 +1,7 @@
-// The demo environment's fixed coordinates (spec 013 contract AWS 1.1): one account, one Region, named resources
-// the deploy role's policy and the deploy tools refer to by name.
+// The demo environment's names (spec 013 contract AWS 1.1): one Region and the named resources the deploy role's
+// policy and the deploy tools refer to by name. The account, the Route 53 zone and the demo domain are not in source:
+// each command reads them from the environment (spec 015 contracts/infra-env-coordinates.md).
 
-export const ACCOUNT = '<aws-account-id>';
 export const REGION = 'us-east-1';
 /** Two named zones, so synth needs no availability-zone lookup or credentials (Phase 4 plan P10). */
 export const AVAILABILITY_ZONES: readonly string[] = ['us-east-1a', 'us-east-1b'];
@@ -9,7 +9,10 @@ export const AVAILABILITY_ZONES: readonly string[] = ['us-east-1a', 'us-east-1b'
 export const OIDC_STACK_NAME = 'CapstoneGithubOidcStack';
 export const DEMO_STACK_NAME = 'CapstoneDemoStack';
 
-export const CDN_BUCKET_NAME = `capstone-demo-cdn-${ACCOUNT}-${REGION}`;
+/** The web bucket's name: the account and Region keep it unique across AWS. */
+export function cdnBucketName(account: string, region: string = REGION): string {
+  return `capstone-demo-cdn-${account}-${region}`;
+}
 /** The routine migration function: the nightly reset and the deploy call it; it holds no admin secret (ADR 0098). */
 export const MIGRATE_FUNCTION_NAME = 'capstone-demo-db-migrate';
 /** The break-glass admin function: the commands that connect as the admin, run only by the owner (ADR 0098). */
@@ -20,13 +23,100 @@ export const CHAT_FUNCTION_NAME = 'capstone-demo-chat-api';
 export const DATA_MCP_FUNCTION_NAME = 'capstone-demo-data-mcp';
 export const PRE_TOKEN_FUNCTION_NAME = 'capstone-demo-cognito-pre-token';
 export const COGNITO_PROBE_FUNCTION_NAME = 'capstone-demo-cognito-probe';
-// The Route 53 zone was made by hand on 2026-11-24, outside CDK, so it outlives the stack; the stack only looks it up
-// by these two values, which needs no AWS call at synth
-export const DEMO_ZONE_ID = '<hosted-zone-id>';
-export const DEMO_ZONE_NAME = '<demo-root-domain>';
 /** The demo's public name, served by the CloudFront distribution with its own ACM certificate (ADR 0091). */
-export const DEMO_HOST_NAME = `demo.${DEMO_ZONE_NAME}`;
-export const DEMO_URL = `https://${DEMO_HOST_NAME}`;
+export function demoHostName(zoneName: string): string {
+  return `demo.${zoneName}`;
+}
+export function demoUrl(zoneName: string): string {
+  return `https://${demoHostName(zoneName)}`;
+}
+
+/**
+ * Where a deployment goes, read from the environment so no source file names it, and the names built from that.
+ * The Route 53 zone was made by hand on 2026-11-24, outside CDK, so it outlives the stack; the stack only looks it up
+ * by its id and name, which needs no AWS call at synth.
+ */
+export interface DemoCoordinates {
+  /** The AWS account, 12 digits (`AWS_DEMO_ACCOUNT_ID`). */
+  readonly account: string;
+  /** The Route 53 hosted zone's id (`AWS_DEMO_ZONE_ID`). */
+  readonly zoneId: string;
+  /** The zone's domain name, lowercase (`AWS_DEMO_ZONE_NAME`). */
+  readonly zoneName: string;
+  readonly hostName: string;
+  readonly demoUrl: string;
+  readonly cdnBucketName: string;
+}
+
+// One environment setting: its name, how its raw value is normalized, and what a valid value looks like, as a pattern
+// and in words for the error
+interface CoordinateSetting {
+  readonly name: string;
+  readonly normalize: (raw: string) => string;
+  readonly pattern: RegExp;
+  readonly expected: string;
+}
+
+const trimmed = (raw: string): string => raw.trim();
+
+const ACCOUNT_ID: CoordinateSetting = { name: 'AWS_DEMO_ACCOUNT_ID', normalize: trimmed, pattern: /^\d{12}$/, expected: '12 digits' };
+const ZONE_ID: CoordinateSetting = {
+  name: 'AWS_DEMO_ZONE_ID',
+  normalize: trimmed,
+  pattern: /^Z[A-Z0-9]+$/,
+  expected: 'Z followed by capital letters and digits',
+};
+// Lowercased: the stack builds the demo URL from it, and GitHub masks that URL in logs only when the stored value
+// matches the printed one
+const ZONE_NAME: CoordinateSetting = {
+  name: 'AWS_DEMO_ZONE_NAME',
+  normalize: (raw) => raw.trim().toLowerCase(),
+  pattern: /^[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)+$/,
+  expected: 'a domain name such as example.test',
+};
+
+interface CheckedSetting {
+  readonly value: string;
+  /** What is wrong, naming the setting and its format; never the value, which has to stay out of every log. */
+  readonly problem: string | undefined;
+}
+
+function checkSetting(setting: CoordinateSetting, env: NodeJS.ProcessEnv): CheckedSetting {
+  const value = setting.normalize(env[setting.name] ?? '');
+  if (value === '') return { value, problem: `${setting.name} is not set (expected ${setting.expected})` };
+  if (!setting.pattern.test(value)) return { value, problem: `${setting.name} is not valid (expected ${setting.expected})` };
+  return { value, problem: undefined };
+}
+
+// Every problem in one error, so one run names all the settings to fix
+function failOnProblems(checked: readonly CheckedSetting[]): void {
+  const problems = checked.flatMap((entry) => (entry.problem === undefined ? [] : [entry.problem]));
+  if (problems.length > 0) throw new Error(problems.join('\n'));
+}
+
+/** The account alone, for the commands that need nothing else (`aws-check`, `verify-guardrails`, `bootstrap`). */
+export function readAccountId(env: NodeJS.ProcessEnv = process.env): string {
+  const account = checkSetting(ACCOUNT_ID, env);
+  failOnProblems([account]);
+  return account.value;
+}
+
+/** All three settings, for the CDK app and `check-env`. */
+export function readDemoCoordinates(env: NodeJS.ProcessEnv = process.env): DemoCoordinates {
+  const account = checkSetting(ACCOUNT_ID, env);
+  const zoneId = checkSetting(ZONE_ID, env);
+  const zoneName = checkSetting(ZONE_NAME, env);
+  failOnProblems([account, zoneId, zoneName]);
+  return {
+    account: account.value,
+    zoneId: zoneId.value,
+    zoneName: zoneName.value,
+    hostName: demoHostName(zoneName.value),
+    demoUrl: demoUrl(zoneName.value),
+    cdnBucketName: cdnBucketName(account.value),
+  };
+}
+
 /** Managed Login's prefix domain: `<prefix>.auth.us-east-1.amazoncognito.com` (ADR 0091). */
 export const COGNITO_DOMAIN_PREFIX = 'capstone-demo-users';
 /**

@@ -81,7 +81,7 @@ const COMMANDS = new Map<string, Handler>([
   ],
   [
     'critique-verify <spec-dir> [--update-status]',
-    async (args, io) => {
+    (args, io) => {
       const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { 'update-status': { type: 'boolean' } } });
       return critiqueVerify(oneFolder(positionals), values['update-status'] ?? false, io);
     },

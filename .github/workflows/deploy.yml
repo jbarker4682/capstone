@@ -275,9 +275,9 @@ jobs:
       )
     runs-on: ubuntu-latest
     timeout-minutes: 60
-    environment:
-      name: demo
-      url: ${{ steps.stack-outputs.outputs.cloudfront_url }}
+    # No url: and no job outputs: (spec 015 contracts/infra-env-coordinates.md section 4): a url would publish the
+    # demo's address on the public Deployments page, and a masked value cannot be a job output
+    environment: demo
     permissions:
       contents: read
       id-token: write
@@ -287,6 +287,11 @@ jobs:
       NX_CLOUD_ACCESS_TOKEN: ${{ secrets.NX_CLOUD_ACCESS_TOKEN_READ_WRITE }}
       NX_NO_CLOUD: ${{ inputs.skip_nx_cloud && 'true' || 'false' }}
       AWS_REGION: us-east-1
+      # The demo's AWS account, Route 53 zone and domain, which tools-infra reads: demo environment secrets, so GitHub
+      # masks them in this job's log
+      AWS_DEMO_ACCOUNT_ID: ${{ secrets.AWS_DEMO_ACCOUNT_ID }}
+      AWS_DEMO_ZONE_ID: ${{ secrets.AWS_DEMO_ZONE_ID }}
+      AWS_DEMO_ZONE_NAME: ${{ secrets.AWS_DEMO_ZONE_NAME }}
       # Inputs reach scripts only through env:, never as ${{ }} inside run: (critique R1-C37)
       ROLLBACK_REGISTRY: ${{ inputs.rollback_registry }}
       SONAR_SKIP_REASON: ${{ inputs.sonar_skip_reason }}
@@ -307,6 +312,10 @@ jobs:
 
       - name: Install workspace dependencies
         run: pnpm install --frozen-lockfile
+
+      # On both paths, before AWS sign-in: a missing or malformed setting stops the job here, named but never printed
+      - name: Validate AWS demo coordinates
+        run: pnpm nx run tools-infra:check-env
 
       - name: Install the Playwright browser
         run: pnpm nx run tools-test-common:install-browsers
@@ -337,7 +346,7 @@ jobs:
       - name: Sign in to AWS through OIDC
         uses: aws-actions/configure-aws-credentials@e1253824e5c10ff9df46874f81ed3ec929e19cfd # v6.3.0
         with:
-          role-to-assume: arn:aws:iam::<aws-account-id>:role/capstone-demo-github-deploy
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_DEMO_ACCOUNT_ID }}:role/capstone-demo-github-deploy
           aws-region: us-east-1
 
       - name: Confirm the budget and cost anomaly guardrails
@@ -360,20 +369,29 @@ jobs:
         run: pnpm nx run tools-infra:invoke-migrate -- --command seed --tenant demo
 
       # No if: it reads after cdk deploy on the normal path and before any write on the rollback path (critique
-      # R3-C1, R3-C30, R4-C3)
+      # R3-C1, R3-C30, R4-C3). Each value is read into a variable and masked on stdout before it is written, so it and
+      # anything built from it print as *** in every later step; a mask command inside the block below would go to the
+      # outputs file, not the log. A missing output's message goes to stderr, since stdout is captured, and its
+      # failed assignment stops the step
       - name: Read the stack outputs
         id: stack-outputs
         run: |
           output() {
             value=$(aws cloudformation describe-stacks --stack-name CapstoneDemoStack \
               --query "Stacks[0].Outputs[?OutputKey=='$1'].OutputValue" --output text)
-            test -n "$value" && test "$value" != None || { echo "CapstoneDemoStack has no output $1"; exit 1; }
+            test -n "$value" && test "$value" != None || { echo "CapstoneDemoStack has no output $1" >&2; exit 1; }
             echo "$value"
           }
+          bucket=$(output CdnBucketName)
+          distribution_id=$(output DistributionId)
+          cloudfront_url=$(output CloudFrontUrl)
+          echo "::add-mask::$bucket"
+          echo "::add-mask::$distribution_id"
+          echo "::add-mask::$cloudfront_url"
           {
-            echo "bucket=$(output CdnBucketName)"
-            echo "distribution_id=$(output DistributionId)"
-            echo "cloudfront_url=$(output CloudFrontUrl)"
+            echo "bucket=$bucket"
+            echo "distribution_id=$distribution_id"
+            echo "cloudfront_url=$cloudfront_url"
           } >> "$GITHUB_OUTPUT"
 
       # Immutable versioned folders only; never registry.json or /capstone/index.html (critique R2-C17)
@@ -429,10 +447,12 @@ jobs:
           pnpm nx run tools-deploy:release-s3 -- --restore dist/tools/deploy/previous
           --bucket "$BUCKET" --distribution-id "$DISTRIBUTION_ID" --cloudfront-url "$CLOUDFRONT_URL"
 
-      - name: Upload deploy reports and SBOM
+      # Only the SBOM: masking covers the log, not artifacts, and the smoke test's reports and traces hold the live
+      # URL, so they stay on the runner
+      - name: Upload the SBOM
         if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: deploy-reports-${{ github.run_id }}
-          path: dist/reports
+          path: dist/reports/sbom.cdx.json
           if-no-files-found: warn

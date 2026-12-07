@@ -1,0 +1,51 @@
+# Data Governance and Audit Decisions
+
+Decisions on how stored data is protected and traced: the audit standard, database roles and row-level security, and
+the identity and change history kept for every row. It also holds the rules that guard a live tenant's database.
+
+---
+
+## Current Decisions
+
+| Thread | Current Effective Rule | Original | Amendments / Supersessions |
+|---|---|---|---|
+| Audit standard | `docs/architecture/audit-standard.md` is the audit target: Level 1 is required of every project, and each Level 2 item needs its own spec. Business facts and AI interactions are kept in append-only PostgreSQL tables, operational logs go through OpenTelemetry to a log store that can join PostgreSQL by W3C trace id, and both are kept at least two years. | [0034](records/data-governance-and-audit/0034-audit-standard.md) | None |
+| Roles and row-level security | Privileges belong to group roles with no login, named `<base>_grp` (the platform groups `db_mgrtr_grp` and `audit_rdr_grp` are defined in `platform-shared-postgres`); each tenant has one login per service, `<tnt>_<base>_lgn`, a member of one group, the orchestrator login of a cross-domain set being the only exception. No application login is a superuser, has `BYPASSRLS`, or may delete or truncate; `UPDATE` is granted only on dimension and measure columns and on `deleted_at`; and every user-data table has row-level security enabled and forced, limited to the request context's user, with a read-all policy for the audit login. | [0038](records/data-governance-and-audit/0038-roles-and-row-level-security.md) | Partly superseded by [0056](records/data-governance-and-audit/0056-records-updated-in-place.md) (updates on dimension and measure columns); amended by [0070](records/data-governance-and-audit/0070-unit-of-work-orchestrator.md) (role names; orchestrator groups, the one exception to one group per login); amended by [0073](records/data-governance-and-audit/0073-dependent-domains-declare-their-reads.md) (the platform groups belong to platform-shared-postgres) |
+| Row identity and history | Every row records `created_at`, `created_by_user_id`, `created_by_app_id`, `created_by_app_version` and `created_by_db_role`, filled by the database from the request context and never by the caller, with the user columns as foreign keys to `iam.users`; removal is a soft delete, and nothing stored is trimmed or hard-deleted. Each record table has one append-only change table, `<record>_changes`, written by a trigger in the same transaction with the change kinds `created`, `updated` and `soft_deleted`, and each change row carries its event's `trace_id` and, when set, `span_id`. | [0039](records/data-governance-and-audit/0039-identity-history-and-log-links.md) | Amended in place 2026-11-01 (each change row carries its event's trace; the log-link tables are removed); refined by [0048](records/data-platform-and-schema/0048-column-roles-and-value-resolution.md) (identity user columns are foreign keys; display names in `iam.user_profiles`); amended by [0056](records/data-governance-and-audit/0056-records-updated-in-place.md) (updates and the `updated` change kind) |
+| Record updates | The `update` grant gives a group `UPDATE` only on a table's dimension and measure columns, and `soft-delete` only on `deleted_at`, both limited to the acting user's rows; changing a key, an identity column or a soft-deleted row is refused. Every record table has five `updated_*` columns filled by a trigger, and an update that changes a dimension or measure writes one `updated` change row holding the row before and after, with the event's trace and span ids. | [0056](records/data-governance-and-audit/0056-records-updated-in-place.md) | None |
+| Append-only tables | `table()` takes `appendOnly: true` on a user-data table, which then has the `created_*` columns, the owner column and a required `traceId` column, and no `updated_*` columns, update trigger or change table. Refusal triggers stop `UPDATE`, `DELETE` and `TRUNCATE` on it for every role, and `chat.turns`, `chat.agent_steps`, `chat.tool_calls` and `chat.turn_results` use the option. | [0067](records/data-governance-and-audit/0067-append-only-user-data-tables.md) | None |
+| Cross-domain writes | A write across domains runs as one transaction through `withUnitOfWork` (`platform-shared-iam-data`) on the one orchestrator login of that domain set, which holds no table privileges of its own and switches to each domain's write group with `SET LOCAL ROLE` for each operation. Groups are named `<base>_grp` and logins `<tnt>_<base>_lgn`, from abbreviations defined in one name builder in `platform-shared-postgres`, and `bootstrapTenant` guards the 63-byte identifier limit. | [0070](records/data-governance-and-audit/0070-unit-of-work-orchestrator.md) | None |
+| Cross-domain read grants | A domain that reads another domain's tables declares the columns in the `reads` of its own `domain()` call, so the grants land in the reading domain's migrations; the owning domain publishes the column lists and names no other domain's group, and a read of a table whose domain is not in `dependsOn` is refused. The platform groups `db_mgrtr_grp` and `audit_rdr_grp` are defined in `platform-shared-postgres`, and every bootstrap creates both. | [0073](records/data-governance-and-audit/0073-dependent-domains-declare-their-reads.md) | None |
+| Role declarations | `iam.roles`, a `lookup()` in `libs/platform/shared/iam-data/src/schema/roles.ts`, is the one list of roles, and each domain says what a role may do in the `access` option of its own `domain()` call, with the role keys inferred from that table. Everything else about roles is derived from those declarations, and no hand-written role registry exists. | [0090](records/data-governance-and-audit/0090-roles-declared-in-the-schema-dsl.md) | None |
+| Tenant go-live | A tenant is live when its own database holds the one row of the append-only table `sys.go_live`, written once by the migration job's `go-live` command, which only the owner invokes; `dropTenant`, and so `recreate`, refuses a live tenant and also refuses when it cannot read the record. The job's commands are the `JOB_COMMANDS` registry, one module each, and a command's `uses` names the connection URL it reads (`ADMIN_DATABASE_URL` or `DATABASE_URL`) and so which of the two migration functions runs it. | [0095](records/data-governance-and-audit/0095-per-tenant-go-live-flag.md) | Amended by [0098](records/data-governance-and-audit/0098-protect-live-tenant-databases.md) (each command's `uses` also decides which of two migration functions runs it; `DATABASE_URL` replaces `MIGRATOR_DATABASE_URL`); amended by [0100](records/data-platform-and-schema/0100-pre-live-baseline-migrations.md) (the baseline is per domain, iam's four files; the squash's deploy stops at its migrate step until the owner recreates the demo) |
+| Live database protection | The migration job runs as two Lambda functions from one build: `bootstrap`, `install`, `recreate` and `drop-undeclared-groups` run only on the break-glass `capstone-demo-db-admin`, and `migrate`, `seed`, `reset` and `go-live` on the routine `capstone-demo-db-migrate`, each handler refusing the other's commands. AWS Backup copies the database daily into the Compliance-mode locked vault `capstone-demo-rds-backups`, each copy kept 7 days, and pgAudit logs `ddl` statements to the `postgresql` log the instance exports to CloudWatch Logs. | [0098](records/data-governance-and-audit/0098-protect-live-tenant-databases.md) | None |
+
+---
+
+## Records in This Topic
+
+| ADR | Decision | Status | Date |
+|---|---|---|---|
+| [0034](records/data-governance-and-audit/0034-audit-standard.md) | Adopt an audit standard as a project-wide target | Accepted | 2026-10-30 |
+| [0038](records/data-governance-and-audit/0038-roles-and-row-level-security.md) | Least-privilege logins and row-level security | Accepted; partly superseded by 0056; amended by 0070 and 0073 | 2026-10-30 |
+| [0039](records/data-governance-and-audit/0039-identity-history-and-log-links.md) | Identity on every row, history, personal data, and log links | Accepted; amended 2026-11-01; refined by 0048; amended by 0056 | 2026-10-30 |
+| [0056](records/data-governance-and-audit/0056-records-updated-in-place.md) | Records are updated in place, and each update is recorded | Accepted | 2026-11-04 |
+| [0067](records/data-governance-and-audit/0067-append-only-user-data-tables.md) | Append-only user-data tables are a schema-helpers option, with no change table | Accepted | 2026-11-14 |
+| [0070](records/data-governance-and-audit/0070-unit-of-work-orchestrator.md) | Unit-of-work orchestrator for atomic cross-domain writes | Accepted | 2026-11-17 |
+| [0073](records/data-governance-and-audit/0073-dependent-domains-declare-their-reads.md) | Dependent domains declare their reads; the platform groups belong to platform-shared-postgres | Accepted | 2026-11-17 |
+| [0090](records/data-governance-and-audit/0090-roles-declared-in-the-schema-dsl.md) | Roles declared once in the schema DSL: `iam.roles` says which roles exist, each domain's `domain()` says what they may do | Accepted | 2026-11-24 |
+| [0095](records/data-governance-and-audit/0095-per-tenant-go-live-flag.md) | Per-tenant go-live flag | Accepted; amended by 0098 and 0100 | 2026-12-01 |
+| [0098](records/data-governance-and-audit/0098-protect-live-tenant-databases.md) | Protecting live tenant databases: a break-glass admin function, locked backups and a drop audit | Accepted | 2026-12-02 |
+
+---
+
+## Terms
+
+- **Audit standard (Level 1, Level 2):** [docs/architecture/audit-standard.md](../architecture/audit-standard.md),
+  defining required baseline controls (Level 1) and opt-in future controls (Level 2).
+- **Request context (`ctx.*`):** transaction-local PostgreSQL session settings carrying acting user, app ID, app
+  version, and trace ID for RLS and audit triggers.
+
+ADR-system terms are in the [ADR index](README.md#terms); shared repository terms are in the
+[glossary](../glossary.md). Historical records' `## Terms` sections predate the current terminology rule
+(`AGENTS.md` §5) and may point here or to `docs/glossary.md` for baseline terms that are no longer listed.

@@ -12,6 +12,11 @@ approved plan first (§0.1); a step that edits files or commits needs the owner'
 so write each such plan as a plan file ending in a `files` block (ADR 0072). A failing command means stop and report
 (§0.2).
 
+Governance records (phase plans and other exchange turns, hand-offs, `resolution.md`, `critique.md`, issue folders)
+live only under the governance root, `$GOV_DIR`, at the path they would have in this repo (`AGENTS.md` §4,
+Governance records). A `files` block lists them as `gov:<path>`, and a commit in `$GOV_DIR` takes its own
+`approve <code>`: one approval covers one commit, in either repository.
+
 Arguments: `$ARGUMENTS`
 
 ## Terms
@@ -19,6 +24,12 @@ Arguments: `$ARGUMENTS`
 - **Phase plan, micro-plan, housekeeping change:** see `docs/ai-workflow/process.md` (Terms).
 - **Exchange, turn file, standby, moved turn, critique, hand-off, milestone workflow, Greptile confidence score (5/5
   summary), release milestone:** see `docs/glossary.md`.
+- **Governance root (`$GOV_DIR`), governance record, `gov:` path:** see `AGENTS.md` (Terms; §4, Governance records).
+  `$GOV_DIR` is `.governance/` in this checkout unless `CAPSTONE_GOVERNANCE_DIR` names another path; it is its own
+  Git repository, on `main`.
+- **Records commit:** the commit in `$GOV_DIR` that holds a phase's or an issue's governance records.
+- **Records plan:** the plan file for a records commit, `.agents/plans/<branch key>/<name>-records.md`, whose `files`
+  block lists `gov:` paths.
 
 ## Conventions
 
@@ -26,8 +37,8 @@ Arguments: `$ARGUMENTS`
 - Phase 0 is the spec's authoring (specify, clarify, plan, tasks, critique): issue `<NNN> Phase 0: Authoring`.
   Phases 1 and up are the `## Phase <N>:` sections of `tasks.md` (implementation).
 - Phase plan (Phases 1 and up): written by Claude Code as turn 01 of an exchange with Gemini in
-  `<spec-dir>/reviews/phase-<N>-plan/` (`docs/ai-workflow/process.md`, `docs/ai-workflow/agent-exchange.md`),
-  committed with the phase.
+  `$GOV_DIR/<spec-dir>/reviews/phase-<N>-plan/` (`docs/ai-workflow/process.md`, `docs/ai-workflow/agent-exchange.md`),
+  committed in `$GOV_DIR` by the phase's records commit.
 - Issue title: `<NNN> Phase <N>: <phase title>` (phase title from the `## Phase <N>:` heading in `tasks.md`).
 - Issue body: `.github/ISSUE_TEMPLATE/phase.md`, with the phase's task IDs and titles as a checklist.
 - Branch: one per spec, named after the spec folder (`<NNN>-<name>`, e.g. `008-ai-review-agents`), created by
@@ -37,12 +48,17 @@ Arguments: `$ARGUMENTS`
 - Other issues (bugs, backlog items; git-tracked changes only): branch `issue/<N>-<slug>`, slug from the issue
   title (3–4 words), and one PR per issue. The branch starts from its parent, the current branch (a spec branch,
   an issue branch, or `main`), and its PR's base is the parent (ADR 0045, 0054). Its `handoff.md` and, at `finish`,
-  its `resolution.md` sit in its folder `issues/<N>-<slug>/` inside the parent's (`/handoff`, Hand-off path) and
-  stay after the merge.
+  its `resolution.md` sit in its folder `issues/<N>-<slug>/` inside the parent's, under `$GOV_DIR` (`/handoff`,
+  Hand-off path), and stay after the merge.
 - Future specs wait in the `Backlog` milestone (or a release milestone such as `Capstone v1`) as one `Spec: …` issue;
   their work items are its sub-issues.
 - Commit: conventional (`feat(<scope>): …`), body ends with `Refs #<issue>` and the Co-Authored-By line. One
   commit per phase (more only when a phase holds separate concerns, or a `/handoff` commits its work in progress).
+- Records commit: one per phase or issue, in `$GOV_DIR`, after this repo's commit:
+  `docs(governance): <NNN> phase <N> records` (an issue: `docs(governance): issue <N> records`); the body has
+  `Capstone-Commit: <sha>` naming this repo's commit, `Refs <owner>/capstone#<issue>` (the full form: a bare `#N`
+  there points at the governance repository's own issues) and the Co-Authored-By line. It is pushed from
+  `$GOV_DIR` (`git -C "$GOV_DIR" push`).
 - PR: body from `.github/pull_request_template.md` with one `Closes #<issue>` line per issue the branch carries (for a
   spec, its `Spec: …` issue; plus any issue the owner kept on the branch, ADR 0071) and
   the §9 report; for a spec, one line per phase linking its issue. The squash commit message is the PR body, so
@@ -56,7 +72,7 @@ Run `node tools/review/bin/review.js critique-verify <spec-dir>` and report it. 
 ## `start <spec-dir> <phase>`
 
 1. Read the phase section of `<spec-dir>/tasks.md` and the spec title (Phase 0: see below). If this is Phase 1,
-   the spec was written in an earlier chat, and `<spec-dir>/handoff.md` is missing, run `handoff` first.
+   the spec was written in an earlier chat, and `$GOV_DIR/<spec-dir>/handoff.md` is missing, run `handoff` first.
    For Phase 1 and up, then run `node tools/review/bin/review.js critique-verify <spec-dir>`; exit 1 → stop
    with its messages (no issue is created): a phase starts only on a complete, current critique.
 2. Look up existing state (read-only): `gh api repos/{owner}/{repo}/milestones --paginate`,
@@ -72,12 +88,16 @@ Run `node tools/review/bin/review.js critique-verify <spec-dir>` and report it. 
 5. Report the issue URL and branch.
 6. Run `/speckit-implement`'s checks scoped to this phase (prerequisites, checklists, extension hooks, context).
    Write the phase plan (per task: files, exact change, why, alternatives; owner questions last) as
-   `<spec-dir>/reviews/phase-<N>-plan/01-claude.md` in the turn-file format (`To: gemini`, `Status: your-turn`),
-   start the watcher for `02`, then hand Gemini over: a moved turn (`Next: <folder>`, `Status: moved`) in Gemini's
-   standby folder (the hand-off's `Gemini standby:` line, or the exchange this session last closed); with none
-   known, push the owner once to send Gemini "join the exchange in <folder>" (`docs/ai-workflow/agent-exchange.md`,
-   Starting an exchange). On `agreed`, start the standby watcher in that folder, push the owner and stop for
-   approval (`AGENTS.md` §0.1); then implement this phase only.
+   `$GOV_DIR/<spec-dir>/reviews/phase-<N>-plan/01-claude.md` in the turn-file format (`To: gemini`,
+   `Status: your-turn`), start the watcher for `02` on that folder, then hand Gemini over: a moved turn
+   (`Next: <folder>`, `Status: moved`) in Gemini's standby folder under `$GOV_DIR` (the hand-off's `Gemini standby:`
+   line, or the exchange this session last closed); with none known, push the owner once to send Gemini "join the
+   exchange in <folder>" (`docs/ai-workflow/agent-exchange.md`, Starting an exchange). On `agreed`, write the
+   phase's records plan (`.agents/plans/<branch key>/phase-<N>-records.md`: `gov:<spec-dir>/reviews/phase-<N>-plan/*`,
+   the moved turn, and any other record the phase writes), start the standby watcher in that folder, push the owner
+   and stop for approval (`AGENTS.md` §0.1) with both codes, the phase plan's first: the owner's two `approve <code>`
+   lines in one message approve the phase commit and, queued behind it, the records commit (ADR 0087). Then
+   implement this phase only.
 
 ## `start <spec-dir> 0`
 
@@ -104,12 +124,13 @@ session; add `Includes #<N>: <why>` to the current hand-off at its next write, c
 
 1. Read the issue (`gh issue view <N>`); look up `git status` and `git branch --list`.
 2. Post the plan: branch `issue/<N>-<slug>`, its parent (the current branch: a spec branch, an issue branch, or
-   `main`), the issue's folder, the line for the parent's hand-off (`Paused on #<N>: <why>`), and any uncommitted
-   work that will carry over. Stop and wait for approval.
-3. After approval: on a spec or issue branch, add the line to its hand-off (if it has one) and commit only that file
-   and push it (message as in `/handoff` step 3, state `paused on #<N>`), then `git switch -c issue/<N>-<slug>` and
-   `git push -u origin <branch>`. Otherwise the same git steps as `start <spec-dir> 0` (switch to `main`, pull,
-   create the branch, push it).
+   `main`), the issue's folder under `$GOV_DIR`, the line for the parent's hand-off (`Paused on #<N>: <why>`), and any
+   uncommitted work that will carry over. Stop and wait for approval.
+3. After approval: on a spec or issue branch, add the line to its hand-off under `$GOV_DIR` (if it has one), set that
+   hand-off's `Capstone-Commit:` line to this repo's `HEAD`, and commit only that file in `$GOV_DIR` and push it
+   (`git -C "$GOV_DIR" add`, `commit`, `push`; plan file listing its `gov:` path, message as in `/handoff` step 3,
+   state `paused on #<N>`), then `git switch -c issue/<N>-<slug>` and `git push -u origin <branch>`. Otherwise the
+   same git steps as `start <spec-dir> 0` (switch to `main`, pull, create the branch, push it).
 4. Run `/handoff`: the issue's first hand-off, with only what the issue needs. Then the owner types `/clear`, and the
    issue continues in a new session. `finish` opens its PR at once; `merge` works the same as for a spec.
 
@@ -124,28 +145,37 @@ session, before `/clear`, and before a new spec's first Spec Kit step (`/speckit
    Spec phase (Phase 0 included): run `node tools/review/bin/review.js critique-verify <spec-dir>` before
    staging; exit 1 → stop: a phase cannot ship artifact content (spec, plan, tasks, and design documents) no
    critique round reviewed.
-   Phases 1 and up: the last turn file in `<spec-dir>/reviews/phase-<N>-plan/` ends `Status: agreed` (or is an owner
-   turn approving it, or a moved turn right after one of those); otherwise stop. The folder is staged with the phase.
+   Phases 1 and up: the last turn file in `$GOV_DIR/<spec-dir>/reviews/phase-<N>-plan/` ends `Status: agreed` (or is
+   an owner turn approving it, or a moved turn right after one of those); otherwise stop. The folder goes into the
+   records commit (step 4).
 2. Run the §5 verification with `--skip-nx-cache` (and e2e if it applies, after asking).
    While #3 is open, when `affected` covers every project only because `pnpm-lock.yaml` changed, run the
    same targets with `run-many -p <projects the phase changed>` instead, and say so in the report.
 3. Show `git status --short`, the exact paths to stage, the commit message, and the phase issue's closing comment
    (the phase's §9 report); for Phases 1 and up, also the phase's task IDs to tick in `<spec-dir>/tasks.md`, which is
-   among the paths; for the spec's last phase or an `issue/…` branch, also the PR title and body. Stop and
+   among the paths; for the spec's last phase or an `issue/…` branch, also the PR title and body. Also show
+   `git -C "$GOV_DIR" status --short`, the records commit's paths and its message. Stop and
    wait for approval. On an `issue/…` branch, also show the draft `resolution.md` for its folder: what was
-   decided and changed, the branch's commits, and follow-ups. It is written and staged with the rest after
-   approval, and the PR body (`Closes #<N>`, the resolution, the §9 report) carries it.
+   decided and changed, the branch's commits, and follow-ups. It is written under `$GOV_DIR` after approval and goes
+   into the records commit, and the PR body (`Closes #<N>`, the resolution, the §9 report) carries it.
+   The records commit needs an approval of its own: the records plan's, queued at the plan's approval (`start`,
+   step 6). When a later `approve <code>` message replaced that queue, or the work had no records plan, write the
+   records plan now and ask the owner to type its `approve <code>` after this repo's commit has landed (typed
+   before, it would replace the approval that commit needs; a code counts once per branch, so a plan file whose code
+   was already recorded needs a changed line first).
 4. After approval: Phases 1 and up, tick the phase's tasks in `<spec-dir>/tasks.md` (`- [ ]` to `- [x]`) and run
    `node tools/review/bin/review.js critique-verify <spec-dir>` again (ticks leave its hash unchanged, ADR 0103); then
-   `git add <paths>`, `git commit -m …`, `git push`. Spec phase:
-   `gh issue close <phase issue> --comment "$(cat <scratch file>)"` (report plus the commit SHA).
+   `git add <paths>`, `git commit -m …`, `git push`. Then the records commit:
+   `git -C "$GOV_DIR" add <paths>`, `git -C "$GOV_DIR" commit -m …` (its body names the commit just made here),
+   `git -C "$GOV_DIR" push`. Spec phase:
+   `gh issue close <phase issue> --comment "$(cat <scratch file>)"` (report plus this repo's commit SHA).
    Last phase or `issue/…` branch: `gh pr create --base <base> --title … --body-file <scratch file> --milestone "<milestone>"`
    (an `issue/…` PR closes its issue on merge instead). An issue's base is its parent, named by where its folder
-   sits: `specs/<spec>/issues/…` → `<spec>`; `…/issues/<P>-<slug>/issues/<N>-…` → `issue/<P>-<slug>`;
+   sits under `$GOV_DIR`: `specs/<spec>/issues/…` → `<spec>`; `…/issues/<P>-<slug>/issues/<N>-…` → `issue/<P>-<slug>`;
    `docs/issues/…` → `main`.
    Then `graphify update .`, so code-level queries reflect the active branch (a failure is reported, not retried;
    automation: #16).
-5. Report the commit, the closed issue, the graph refresh, and the PR URL if one was opened. Do not merge.
+5. Report both commits, the closed issue, the graph refresh, and the PR URL if one was opened. Do not merge.
 
 ### Artifact changes during a phase
 
@@ -160,6 +190,9 @@ artifacts and `finish` needs a current round, so this is the one legal order.
 A housekeeping change (renumbered references, typos, links, or checkboxes outside `tasks.md`) needs no new round:
 after its `docs(spec)` commit the owner runs `! node tools/review/bin/review.js critique-skip <spec-dir> --reason "housekeeping: <what>"`.
 Ticking checkboxes in `tasks.md` does not change its critique hash, so it needs neither a new round nor a skip.
+A round and a skip both write `$GOV_DIR/<spec-dir>/critique.md`. `/review-critique` commits a round's record in
+`$GOV_DIR`; after a skip, commit the record there before the next `critique-verify` (a plan file listing
+`gov:<spec-dir>/critique.md`), because `critique-verify` refuses a `critique.md` with uncommitted changes.
 
 ## `verify <pr|branch>`
 
@@ -232,7 +265,8 @@ Either way, then `graphify update .`, so code-level queries reflect the branch t
 reported, not retried; automation: #16).
 Report the merge commit, the graph refresh, and "spec complete" (or "issue complete"). On a spec or issue base,
 the owner then types `/clear`; the new session reads the parent's hand-off and the commits since it (the
-SessionStart hook names both). The parent's next hand-off points to the issue's `resolution.md` without copying it.
+SessionStart hook names both). The parent's next hand-off points to the issue's `resolution.md` under `$GOV_DIR`
+without copying it.
 No `--admin`: the admin bypass would skip the required `verify` check too (ADR 0065). The `Protect Main` ruleset's
 review count is 0 and its last-push approval is off while the owner is the only contributor; once collaborators can
 review, both go back on together and the merge waits for an approval as well.

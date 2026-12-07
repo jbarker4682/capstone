@@ -13,6 +13,8 @@ command here comes from the repository's own scripts and READMEs; each section l
 - [7. AWS access for deploys](#7-aws-access-for-deploys)
 - [Terms](#terms)
 
+---
+
 ## 1. Prerequisites
 
 | Tool | Version | Why | Declared in |
@@ -21,10 +23,13 @@ command here comes from the repository's own scripts and READMEs; each section l
 | pnpm | 12.10.1 | the only package manager (no npm, no yarn) | `packageManager` in the root `package.json` |
 | Docker (Docker Desktop on Windows and macOS) | any current | functional and end-to-end tests start PostgreSQL in a container (Testcontainers); the local database runs in Docker Compose | [testing strategy](../testing/strategy.md), [platform-db-migrate-app](../../apps/platform/db-migrate/app/README.md#local-database) |
 | gitleaks | 8.30.1, on the `PATH` | the pre-commit hook scans each commit for secrets and refuses every commit without it ([install](https://github.com/gitleaks/gitleaks#installing)) | `.githooks/pre-commit`, `GITLEAKS_VERSION` in `.github/workflows/ci.yml` |
-| jq | any current | the agent hooks read their input with it ([ADR 0058](../adr/0058-repo-agent-settings-tracked.md)) | `.agents/hooks/` |
+| jq | any current | the agent hooks read their input with it ([ADR 0058](../adrs/records/ai-assisted-workflow/0058-repo-agent-settings-tracked.md)) | `.agents/hooks/` |
 | Bitwarden Secrets Manager CLI, `bws` | 2.1.0 exactly | your local secrets and the review tools' keys ([section 3](#3-developer-credentials-bitwarden)) | `BWS_VERSION` in `tools/secrets/src/bws.ts` |
 | Ollama | any current; optional | only for runs against a real local model (`chat-e2e:e2e-real`, the eval re-recording); the normal tests use a scripted stand-in, `fake-ollama` | [chat-e2e](../../apps/web/ui/chat/e2e/README.md), [platform-chat-app](../../apps/platform/chat/app/README.md#eval-set) |
 | AWS CLI and `uvx` | any current; only for AWS work | `pnpm aws:check` and the `aws-mcp` server ([section 7](#7-aws-access-for-deploys)) | [tools-infra](../../tools/infra/README.md#commands) |
+| Obsidian | any current; optional | browsing the docs, or the `graphify-out/` folder, locally as a graph | [tooling, Browsing the docs locally](../tooling/README.md#browsing-the-docs-locally-optional) |
+
+---
 
 ## 2. Clone and install
 
@@ -41,24 +46,32 @@ staged). If it was skipped, run `pnpm run prepare`.
 Run `pnpm install` again only after a change to a `package.json` or `pnpm-lock.yaml`. Shared versions live once in the
 catalog of `pnpm-workspace.yaml`; the root `package.json` holds only `nx` and `typescript`.
 
+---
+
 ## 3. Developer credentials (Bitwarden)
 
-No secret is in the repository or in a file it reads ([ADR 0089](../adr/0089-secrets-off-the-file-system.md)).
+No secret is in the repository or in a file it reads ([ADR 0089](../adrs/records/security-and-auth/0089-secrets-off-the-file-system.md)).
 Each developer keeps their own secrets in Bitwarden Secrets Manager and the two Bitwarden access tokens in the OS
-keychain. The tests need none of this: they generate their secrets in memory, so you can install, build and run the
+keychain.
+
+The tests need none of this: they generate their secrets in memory, so you can install, build and run the
 verification in [section 5](#5-verify-a-change) before doing any of it. Every credential a developer holds, and where
 it lives, is listed (without values) in [developer-credentials.md](../tooling/developer-credentials.md); this section
 is how to set them up.
 
 1. **Install `bws` 2.1.0**, Bitwarden's Secrets Manager CLI, the version this repo declares (`BWS_VERSION` in
-   `tools/secrets/src/bws.ts`). On Linux and macOS:
-   `curl -fsSL https://bws.bitwarden.com/install | BWS_VERSION=2.1.0 sh`. The script downloads that release and
-   checks its SHA-256 sum ([1]). On Windows, unzip the `bws-v2.1.0` release for your machine from the sdk-sm releases
-   page ([10]) onto your `PATH`. The login check fails when `bws --version` is another version. A bump changes
-   `BWS_VERSION` and this line in one commit.
+   `tools/secrets/src/bws.ts`).
+   - On Linux and macOS: `curl -fsSL https://bws.bitwarden.com/install | BWS_VERSION=2.1.0 sh`. The script downloads
+     that release and checks its SHA-256 sum ([1]).
+   - On Windows, unzip the `bws-v2.1.0` release for your machine from the sdk-sm releases page ([10]) onto your
+     `PATH`.
+
+   The login check fails when `bws --version` is another version. A bump changes `BWS_VERSION` and this step in one
+   commit.
 2. **Turn off its state files.** `bws` otherwise keeps a session file under `~/.config/bws/state`. In
    `~/.config/bws/config` (TOML ([2])), set `state_opt_out` to `"true"` or `"1"` ([1]) in the profile you use. bws
    2.1.0 reads it only as a quoted string, and refuses a bare `true` ("invalid type: boolean, expected a string").
+
    Once a profile exists, bws 2.1.0 also takes its server from it ([11]), and refuses a profile without one
    ("Profile has no `server_base` or `server_identity`"). So name the server too. These are the US cloud addresses,
    the ones bws uses when there is no config; on the EU cloud use `bitwarden.eu` in both:
@@ -80,10 +93,12 @@ is how to set them up.
    store command asks for the token, so it never goes on a command line.
 
    Linux, WSL included (`secret-tool` from libsecret ([4])). It needs a running Secret Service, such as
-   gnome-keyring. Where WSL runs systemd (`[boot] systemd=true` in `/etc/wsl.conf`), every terminal shares one user
-   session bus and gnome-keyring starts on demand, so unlock it once per WSL start with
-   `gnome-keyring-daemon --unlock`, which reads the keyring password from stdin ([5]); type the password, never
-   store it. Without systemd or a desktop session, run each shell under `dbus-run-session -- bash` and unlock there.
+   gnome-keyring.
+
+   Where WSL runs systemd (`[boot] systemd=true` in `/etc/wsl.conf`), every terminal shares one user session bus and
+   gnome-keyring starts on demand, so unlock it once per WSL start with `gnome-keyring-daemon --unlock`, which reads
+   the keyring password from stdin ([5]); type the password, never store it. Without systemd or a desktop session,
+   run each shell under `dbus-run-session -- bash` and unlock there.
 
    ```bash
    secret-tool store --label='capstone CAPSTONE_TOOLING_BWS_TOKEN' service capstone account CAPSTONE_TOOLING_BWS_TOKEN
@@ -144,11 +159,15 @@ is how to set them up.
    ```
 
    It creates each missing local database password and the local context key with a random value, never changes one
-   that exists, and prints key names only. Creating secrets needs "Can read, write" ([3]), so seed with a separate
-   machine account: give it "Can read, write" on `capstone-local` only, give its access token an expiry date, read the
-   token into `CAPSTONE_LOCAL_SEED_BWS_TOKEN` in that one terminal (`read -rs CAPSTONE_LOCAL_SEED_BWS_TOKEN && export
-   CAPSTONE_LOCAL_SEED_BWS_TOKEN`), run the command, then delete that machine account. It is never stored in the
-   keychain. The local token the services use keeps only "Can read" (owner, 2026-11-24).
+   that exists, and prints key names only.
+
+   Creating secrets needs "Can read, write" ([3]), so seed with a separate machine account:
+   - give it "Can read, write" on `capstone-local` only, and give its access token an expiry date;
+   - read the token into `CAPSTONE_LOCAL_SEED_BWS_TOKEN` in that one terminal
+     (`read -rs CAPSTONE_LOCAL_SEED_BWS_TOKEN && export CAPSTONE_LOCAL_SEED_BWS_TOKEN`);
+   - run the command, then delete that machine account.
+
+   It is never stored in the keychain. The local token the services use keeps only "Can read" (owner, 2026-11-24).
 7. **Type the Claude API key** as `ANTHROPIC_API_KEY` into `capstone-local` in the Bitwarden web app. The seed command
    reports it as missing until then.
 
@@ -180,6 +199,8 @@ Sources:
 - [11] Bitwarden's `bws` 2.1.0 source, `main.rs`: with a profile, the client's API and identity URLs come from it
   (`server_api`, `server_identity` or `server_base`).
 
+---
+
 ## 4. The local database and services
 
 These run in your own service terminal, through `capstone_run` (section 3, step 5), so the local passwords reach each
@@ -196,15 +217,20 @@ pnpm dev:up
 
 That checks Docker, starts the local database (the idempotent quickstart, every time), makes sure the local model is
 loaded, builds the three web apps and the two platform apps, and publishes a web app only when its build output
-changed. Each published copy uses a dev version (`0.0.2-dev.<hash>`) under `dist/cdn`. Those folders are not
-committed, and `package.json` is not changed. The registry the site loads is a gitignored copy,
-`.local/dev-up/registry.json`. The committed registry stays the one deploy releases. Every run rewrites
-`dist/cdn/capstone/index.html` so it loads the host version just selected, including when that version folder was
-already there.
+changed.
+
+- **Dev versions.** Each published copy uses a dev version (`0.0.2-dev.<hash>`) under `dist/cdn`. Those folders are
+  not committed, and `package.json` is not changed.
+- **Registry.** The registry the site loads is a gitignored copy, `.local/dev-up/registry.json`. The committed
+  registry stays the one deploy releases.
+- **Host page.** Every run rewrites `dist/cdn/capstone/index.html` so it loads the host version just selected,
+  including when that version folder was already there.
 
 The data service, the chat service, and the local CDN then open as tabs in the current Windows Terminal window, in
 that order, each waiting until the one before it answers. A tab that does not answer stays open so its log is
-visible. `serve-cdn` reads files from disk on each request, so a new publish does not restart it. The page is
+visible.
+
+`serve-cdn` reads files from disk on each request, so a new publish does not restart it. The page is
 `http://127.0.0.1:4300/capstone`. The registry the browser loads can stay cached for up to 60 seconds; reload after
 that if a remote looks stale.
 
@@ -254,8 +280,10 @@ instead, as in [The Chat tab against the local stack](#the-chat-tab-against-the-
 
 The site above with its chat API: the data and chat services run in your own service terminals through
 `capstone_run`, and the local CDN forwards `/api/chat` to the chat service, so the page calls it on its own origin
-(the service sends no CORS headers). Needs the local database (above) and `capstone-local` seeded (section 3,
-step 6); for the Claude API, `ANTHROPIC_API_KEY` typed in (step 7). The settings are chat-e2e's
+(the service sends no CORS headers).
+
+Needs the local database (above) and `capstone-local` seeded (section 3, step 6); for the Claude API,
+`ANTHROPIC_API_KEY` typed in (step 7). The settings are chat-e2e's
 ([service-settings.ts](../../apps/web/ui/chat/e2e/tests/e2e/service-settings.ts)).
 
 ```bash
@@ -286,16 +314,19 @@ default `OWNER_ID`) until you pick another persona.
 
 - Switch the persona from the name menu at the top right (`Local Developer · Developer`): it opens "Test as (local
   runs only)", one item per persona with the current one checked, and picking one reloads the page acting as that
-  person. Why: each persona sees only their own rows (the v1 access model, enforced by row-level security in the
-  database), so switching is how you check another person's view, such as Avery's expenses or Riley's empty one,
-  without restarting the chat service with another `OWNER_ID`. It needs the chat service running: the host's `local`
-  sign-in option (`registry/local.json`) asks it for the personas (`GET /api/chat/people`), and without it the header
-  has no name menu. The choice is a cookie that lasts the browser session, so a new browser session starts as
-  `local.developer` again. How it works: [host-app, Sign-in](../../apps/web/ui/host/app/README.md#sign-in) (the
-  `local` option) and [platform-chat-app, Sign-in and session](../../apps/platform/chat/app/README.md#sign-in-and-session)
-  (`GET /people`, `POST` and `DELETE /session`, the person cookie); the personas:
-  [using the demo, The persona users](using-the-demo.md#2-the-persona-users).
-
+  person.
+  - **Why:** each persona sees only their own rows (the v1 access model, enforced by row-level security in the
+    database), so switching is how you check another person's view, such as Avery's expenses or Riley's empty one,
+    without restarting the chat service with another `OWNER_ID`.
+  - **What it needs:** the chat service running. The host's `local` sign-in option (`registry/local.json`) asks it
+    for the personas (`GET /api/chat/people`), and without it the header has no name menu.
+  - **How long it lasts:** the choice is a cookie that lasts the browser session, so a new browser session starts as
+    `local.developer` again.
+  - **How it works:** [host-app, Sign-in](../../apps/web/ui/host/app/README.md#sign-in) (the `local` option) and
+    [platform-chat-app, Sign-in and session](../../apps/platform/chat/app/README.md#sign-in-and-session)
+    (`GET /people`, `POST` and `DELETE /session`, the person cookie).
+  - **The personas:** the three demo users are listed in
+    [demo sign-in, The user pool](../architecture/demo-sign-in.md#2-the-user-pool).
 - `DATABASE_URL` names only the host and the tenant database: each service connects as its own login
   (`local_fin_rdr_lgn`, `local_chat_wrtr_lgn`, `local_chat_fin_orc_lgn`), with the password `capstone_run` supplies
   under its default secret name, so no `*_SECRET` setting is passed.
@@ -303,22 +334,27 @@ default `OWNER_ID`) until you pick another persona.
   running suite first.
 - Open the page on `127.0.0.1` or `localhost`, not a network address: the page hashes each request body with
   `crypto.subtle`, which browsers offer only on a secure origin, and both count as one.
-- The two `serve-cdn` commands are one server. Without `--route` it answers every request from `dist/cdn`, so the
-  chat page loads but its calls to `/api/chat` (the registry's `config.apiUrl`) find no file. With
-  `--route /api/chat=http://127.0.0.1:4360` it also forwards `/api/chat` and everything under it to the chat
-  service with the prefix removed (`/api/chat/turns` → `/turns`), including the host's span relay
-  (`/api/chat/traces`). The page calls its own origin because the chat service sends no CORS headers, and because
-  CloudFront routes `/api/chat` the same way on AWS, so one `apiUrl` works in both. Every option and failure answer:
+- The two `serve-cdn` commands are one server.
+  - Without `--route` it answers every request from `dist/cdn`, so the chat page loads but its calls to `/api/chat`
+    (the registry's `config.apiUrl`) find no file.
+  - With `--route /api/chat=http://127.0.0.1:4360` it also forwards `/api/chat` and everything under it to the chat
+    service with the prefix removed (`/api/chat/turns` → `/turns`), including the host's span relay
+    (`/api/chat/traces`).
+
+  The page calls its own origin because the chat service sends no CORS headers, and because CloudFront routes
+  `/api/chat` the same way on AWS, so one `apiUrl` works in both. Every option and failure answer:
   [tools-deploy, `serve-cdn`](../../tools/deploy/README.md#serve-cdn---dir-cdn---port-n---route-prefixurl).
 
 ### The chat stack with a real model
 
 The chat service, the data service, the database and the host run together in the `chat-e2e` suite; its `e2e-real`
 target swaps the scripted model for a real one and is run by hand only, never in CI
-([chat-e2e](../../apps/web/ui/chat/e2e/README.md)). With a local Ollama, `pnpm ollama:hydrate` starts it and keeps
-the model warm (`qwen3.6:27b` by default; on WSL it starts the Windows Ollama app from `OLLAMA_DIR`) and
-`pnpm ollama:drain` stops it (`scripts/ollama-hydrate.sh`). On the Claude API, the key comes from `capstone-local`
-through `bws run`:
+([chat-e2e](../../apps/web/ui/chat/e2e/README.md)).
+
+- **With a local Ollama,** `pnpm ollama:hydrate` starts it and keeps the model warm (`qwen3.6:27b` by default; on WSL
+  it starts the Windows Ollama app from `OLLAMA_DIR`) and `pnpm ollama:drain` stops it
+  (`scripts/ollama-hydrate.sh`).
+- **On the Claude API,** the key comes from `capstone-local` through `bws run`.
 
 ```bash
 AI_PROVIDER=ollama AI_MODEL=qwen3.6:27b OLLAMA_HOST=http://127.0.0.1:11434 pnpm nx run chat-e2e:e2e-real
@@ -328,6 +364,8 @@ capstone_run env AI_PROVIDER=claude-api AI_MODEL=claude-haiku-5-5 pnpm nx run ch
 How to start the built chat service on its own, its settings, and the eval set:
 [platform-chat-app, Run and test](../../apps/platform/chat/app/README.md#run-and-test). The local audit export:
 [platform-audit-app](../../apps/platform/audit/app/README.md).
+
+---
 
 ## 5. Verify a change
 
@@ -349,6 +387,8 @@ pnpm nx affected -t typecheck-e2e e2e --skip-nx-cache
 the change. Zero lint warnings and zero type errors are part of done. The test levels and where tests live:
 [testing strategy](../testing/strategy.md).
 
+---
+
 ## 6. The AI workflow at a glance
 
 Most code here is written by AI coding agents (Claude Code and Gemini in Antigravity) under rules the repository
@@ -359,15 +399,21 @@ enforces. Read these before working with an agent:
   on any failing check.
 - **Plan files and approval codes.** Before any edit an agent writes a plan file (under
   `.agents/plans/<branch>/`, or an exchange turn file) ending in a `files` block that lists every path it may change,
-  and ends its message with the plan's approval code. The owner approves by sending the line `approve <code>`; a hook
-  records it, and the edit and commit are refused for any path the approved plan does not list
-  ([ADR 0072](../adr/0072-owner-approval-records.md), [ADR 0087](../adr/0087-approve-lines-and-approval-queue.md)).
-- **The hooks** in `.agents/hooks/`, shared by both agents ([ADR 0058](../adr/0058-repo-agent-settings-tracked.md)):
-  a deny list (`deny-commands.sh`), no filtered command output (`no-piped-filters.sh`), graphify before searching code
-  (`graphify-first.sh`), no raw critique runs (`no-raw-runs.sh`), open gates (`gate-open.sh`), the approval check
-  (`approval.sh`), the login check
-  (`login-check.sh`, [tools-login](../../tools/login/README.md)), and the session hand-off (`session-handoff.sh`).
-  `bash .agents/hooks/tests/run.sh` tests them.
+  and ends its message with the plan's approval code.
+
+  The owner approves by sending the line `approve <code>`; a hook records it, and the edit and commit are refused
+  for any path the approved plan does not list
+  ([ADR 0072](../adrs/records/ai-assisted-workflow/0072-owner-approval-records.md), [ADR 0087](../adrs/records/ai-assisted-workflow/0087-approve-lines-and-approval-queue.md)).
+- **The hooks** in `.agents/hooks/`, shared by both agents ([ADR 0058](../adrs/records/ai-assisted-workflow/0058-repo-agent-settings-tracked.md));
+  `bash .agents/hooks/tests/run.sh` tests them:
+  - a deny list (`deny-commands.sh`);
+  - no filtered command output (`no-piped-filters.sh`);
+  - graphify before searching code (`graphify-first.sh`);
+  - no raw critique runs (`no-raw-runs.sh`);
+  - open gates (`gate-open.sh`);
+  - the approval check (`approval.sh`);
+  - the login check (`login-check.sh`, [tools-login](../../tools/login/README.md));
+  - the session hand-off (`session-handoff.sh`).
 - **The milestone skill** (`.claude/skills/milestone/SKILL.md`): one GitHub issue and one commit per spec phase, one
   branch and one squash-merged pull request per spec, and one issue branch and pull request for any other change.
 - **Reviews**: Grok, Gemini and a blind Claude critique each spec before its phases start; Gemini reviews each phase
@@ -377,10 +423,13 @@ enforces. Read these before working with an agent:
 Who plans, who reviews and how work passes between agents and sessions: [process.md](../ai-workflow/process.md). The
 whole workflow and its tools: [docs/ai-workflow/README.md](../ai-workflow/README.md).
 
+---
+
 ## 7. AWS access for deploys
 
 You need AWS only to deploy or inspect the demo environment; building and testing never do. Deploys run from GitHub
 Actions (`deploy.yml`) on every push to `main`, through a short-lived OIDC role, so no AWS key is stored anywhere.
+
 A run that shows failed is not always a failed deploy: in run 45898782669 (the spec 014 merge) only the shortcut job
 for already-verified merges crashed, the full checks ran instead, and the deploy and smoke test passed. Read the
 `deploy` job's steps before concluding anything.
@@ -393,55 +442,15 @@ pnpm aws:check
 
 It checks, one line each, that the AWS CLI and `uvx` are installed, that the profile (default `capstone-demo`) is
 signed in to the demo account, and that the `aws-mcp` server answers through its read-only proxy; each failure names
-its fix (for example `aws login --profile capstone-demo`). The stacks, the owner-only steps (the CDK bootstrap, the
-OIDC stack, the Claude API key in Secrets Manager, the demo users, an on-demand data reset) and every other command:
-[tools-infra](../../tools/infra/README.md).
+its fix (for example `aws login --profile capstone-demo`).
+
+The stacks, the owner-only steps (the CDK bootstrap, the OIDC stack, the Claude API key in Secrets Manager, the demo
+users, an on-demand data reset) and every other command: [tools-infra](../../tools/infra/README.md).
+
+---
 
 ## Terms
 
-- **pnpm, catalog (pnpm), Nx, affected, Testcontainers, gitleaks, Git hook (pre-commit), E2e (end-to-end) test,
-  schema-sync, micro-frontend, host app, registry (`registry.json`), Ollama, fake-ollama, Claude API, eval set,
-  tenant, persona, account menu, RLS (row-level security), seed and reset (demo data), soft delete, migration, secret source, Bitwarden / `bws`, machine
-  account, access token (Bitwarden), OS keychain, `state_opt_out`, capstone-tooling / capstone-local, tools-secrets,
-  seed-local-secrets, login check, agent hook, plan file, approval code, approve line, approval record, gate,
-  dev version, dev:up / dev:down, launch record,
-  exchange, turn file, hand-off, milestone workflow, skill, Spec Kit, critique, SonarQube Cloud, quality gate, MCP
-  server, `uvx`, OIDC, CDK, Secrets Manager:** see the [glossary](../glossary.md).
-- **Node.js:** the JavaScript runtime every build, test and service runs on.
-- **Docker, Docker Compose:** Docker runs programs in isolated containers; Compose starts a set of containers from one
-  file (here `compose.yaml`, the local PostgreSQL).
-- **jq:** a command-line JSON processor.
-- **AWS CLI:** Amazon's command-line tool for AWS; `aws login` signs a profile in.
-- **Profile (AWS):** a named set of AWS sign-in settings on your machine; this repo's is `capstone-demo`.
-- **Service terminal:** a terminal you open to run local services or `db-*` targets yourself, never one an agent
-  session runs in.
-- **Secret Service, D-Bus:** the Linux standard for a keyring that programs ask for secrets, and the message bus
-  they ask over; gnome-keyring is one Secret Service.
-- **WSL:** Windows Subsystem for Linux, which runs Linux on Windows.
-- **systemd, user session bus:** the Linux service manager, which WSL can run; under it, one D-Bus bus per user
-  that every terminal shares, so one keyring unlock serves them all.
-- **`capstone_run`:** the shell function in section 3, step 5, that reads the local token from the keychain for one
-  `bws run` process, so no shell holds it.
-- **Deny list:** the commands the agents' hooks refuse to run (`.agents/hooks/deny-commands.sh`, and Claude Code's
-  `permissions.deny`).
-- **TOML:** a plain-text settings file format of `key = value` lines under `[section]` headings.
-- **Credential Locker:** the Windows store for saved credentials that `PasswordVault` reads and writes, part of
-  Windows' credential storage (Credential Manager); with a Microsoft account its entries roam to the user's other
-  devices.
-- **CDN (content delivery network):** servers that hand out static files; locally, `serve-cdn` serves a folder as one.
-- **Route (`serve-cdn --route`):** a path prefix the local CDN forwards to another server with the prefix removed,
-  standing in for the real gateway.
-- **CORS (cross-origin resource sharing):** the browser rule that a page may call another origin only if that server
-  allows it; the chat service allows none, so the browser reaches it through the CDN's own origin.
-- **Name menu:** the person's name at the top right of the header, a menu with the sign-in option's account menu;
-  locally, the personas to switch between.
-- **V1 access model:** in this first version every user can create records and can view, edit and delete only their
-  own; there are no per-user action permissions yet.
-- **Person cookie:** the chat service's `capstone_local_person` cookie naming the persona a local run acts as.
-- **Same origin:** the same scheme, host and port as the page; a browser lets a page call its own origin freely, and
-  another origin only when that server allows it (CORS).
-- **Pluggable by injection:** the repository's first design rule: each replaceable part is an interface, and the
-  chosen implementation is handed in ([ADR 0081](../adr/0081-pluggable-by-injection.md)).
-- **Antigravity:** Google's agent-based editor, in which Gemini works on this repository.
-- **graphify:** a tool that builds a searchable knowledge graph of the code; agents query it before reading files.
-- **Greptile:** an AI code reviewer that comments on each pull request through its GitHub app.
+Shared repository concepts are defined in the [glossary](../glossary.md), secret-management terms in
+[Secrets architecture](../architecture/secrets.md#terms), and workflow terms in
+[AI-assisted workflow](../ai-workflow/README.md#terms).

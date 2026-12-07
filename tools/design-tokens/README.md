@@ -1,8 +1,33 @@
 # tools-design-tokens
 
-Generates a library's design tokens with [Terrazzo](https://terrazzo.app) (JS API, in memory): one scoped CSS
-module per design-system option plus one shared typed variable map, written as TypeScript. No `.css` file is ever
-written. Each option is checked for WCAG 2.2 AA contrast in light and dark before anything is written.
+Generates a library's design tokens with [Terrazzo](https://terrazzo.app) (JS API, in memory), for each library with a
+`design-tokens` target: one scoped CSS module per design-system option plus one shared typed variable map, written as
+TypeScript.
+
+- **No CSS files:** No `.css` file is ever written.
+- **Contrast:** Each option is checked for WCAG 2.2 AA contrast in light and dark before anything is written.
+
+---
+
+## How it fits together
+
+[View in Mermaid Chart](https://mermaid.ai/d/d80140e9-c5a2-41ee-8543-d810c1478b6c)
+
+```mermaid
+flowchart TB
+  RUN["a library's design-tokens target<br/>bin design-tokens (tools-design-tokens)"]
+  RUN --> OPTS["each option folder under tokens/:<br/>tokens.resolver.json (DTCG resolver)"]
+  RUN --> PAIRS["tokens/contrast.json<br/>contrast pairs"]
+  OPTS --> PRE["checks before building, each theme applied:<br/>theme modifier with light and dark,<br/>no token missing from a theme, no broken alias"]
+  PRE --> CON["contrast, per option and theme:<br/>Terrazzo a11y/min-contrast through lintRunner,<br/>4.5:1 for text, 3:1 for large text and non-text"]
+  PAIRS --> CON
+  CON -- "every option passes" --> OUT1["src/generated/tokens.ts<br/>vars, TokenId (the shared tokens)"]
+  CON -- "every option passes" --> OUT2["src/generated/systems/, one file per option:<br/>key, label, tokensCss (scoped CSS as TypeScript)"]
+  PRE -- "a check fails" --> FAIL["message, exit 1,<br/>previous output kept"]
+  CON -- "a pair below its minimum" --> FAIL
+```
+
+---
 
 ## Usage
 
@@ -16,6 +41,8 @@ written. Each option is checked for WCAG 2.2 AA contrast in light and dark befor
 ```
 
 `pnpm nx run <library>:design-tokens` (cached; outputs `{projectRoot}/src/generated`).
+
+---
 
 ## Conventions
 
@@ -34,10 +61,13 @@ CSS, where its semantic tokens alias it, and is left out of `TokenId`. A compone
 ### Contrast
 
 Terrazzo's `a11y/min-contrast` rule reads only the default theme's values, so the tool runs it once per option and
-theme, on `resolver.apply({ theme })`, through Terrazzo's `lintRunner`, one pair at a time. The minimum is 4.5:1 for
-text (WCAG 1.4.3). `largeText: true` gives Terrazzo's 3:1, which is also the WCAG 1.4.11 minimum for component
-boundaries, focus rings and meaningful graphics; use it for those pairs. Disabled controls are exempt from both, so
-pairs that only disabled states use are left out.
+theme, on `resolver.apply({ theme })`, through Terrazzo's `lintRunner`, one pair at a time.
+
+The minimum is 4.5:1 for text (WCAG 1.4.3). `largeText: true` gives Terrazzo's 3:1, which is also the WCAG 1.4.11
+minimum for component boundaries, focus rings and meaningful graphics; use it for those pairs. Disabled controls are
+exempt from both, so pairs that only disabled states use are left out.
+
+---
 
 ## Checks before building
 
@@ -56,10 +86,32 @@ Terrazzo lets a token missing from one theme fall back silently, and its build e
 
 Success prints `design-tokens: <n> tokens, options <a>, <b>, themes light, dark` (`<n>`: the shared tokens).
 
+---
+
+## Competencies
+
+What this project does for items of the [competency register](../../docs/competencies.md), which alone holds each
+item's status and target. Diagrams: ["How it fits together"](#how-it-fits-together) above and the
+[architecture overview](../../docs/competencies.md#architecture-overview-c4-container-level).
+
+### Implemented
+
+- **[Design system with tokens (Terrazzo)](../../docs/competencies.md#design-system-with-tokens-terrazzo):** one
+  scoped CSS module per option and one typed variable map, generated. Diagram: "How it fits together".
+- **[Design-system options: run-time picker, build-time contrast checks](../../docs/competencies.md#design-system-options-run-time-picker-build-time-contrast-checks):**
+  build-time contrast checks, per option and theme (WCAG 2.2 AA). Diagram: "How it fits together" (the contrast step).
+
+### Planned
+
+Nothing open for this project.
+
+---
+
 ## Terms
 
-- **Design token, DTCG, Terrazzo, alias, resolver, modifier:** see [docs/glossary.md](../../docs/glossary.md).
-- **Design-system option, contrast pair:** see [docs/glossary.md](../../docs/glossary.md).
-- **Primitive token:** a raw value (`color.grey.50`); a **semantic token** (`theme.surface`) names a role and aliases
-  a primitive.
-- **WCAG 1.4.3, 1.4.11:** the text contrast (4.5:1) and non-text contrast (3:1) success criteria of WCAG 2.2.
+- **DTCG & Terrazzo:** the Design Tokens Community Group JSON format and the Terrazzo compiler that generates CSS and
+  TypeScript tokens from it.
+- **Primitive vs. semantic token:** a raw value token (`color.grey.50`) vs. a role-named token (`theme.surface`) that
+  aliases a primitive.
+
+Shared repository terms are defined in the [glossary](../../docs/glossary.md).

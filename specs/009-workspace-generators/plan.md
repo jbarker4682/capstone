@@ -169,7 +169,7 @@ every existing package.json             # tags in the new scheme (R5)
 nx.json, pnpm-workspace.yaml
 .specify/memory/constitution.md          # 2.1.2
 AGENTS.md                                # §1, §4
-docs/adr/{0025,0026,0027}-*.md, status lines of 0003, 0011, 0024, README.md index
+docs/adrs/records/workspace-and-boundaries/{0025,0026,0027}-*.md, status lines of 0003, 0011, 0024, README.md index
 docs/tooling/README.md                   # generators, boundaries, package tooling
 ```
 

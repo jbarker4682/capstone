@@ -5,7 +5,7 @@ Decisions and dependency/service synopses for [plan.md](./plan.md). Official doc
 Amazon VPC (Dual-Stack & Egress-Only Internet Gateways), AWS Systems Manager Parameter Store, AWS X-Ray, Amazon
 CloudWatch Transaction Search, Amazon Cognito, AWS CDK v2, Nx (`nrwl/nx-set-shas` and Nx Cloud), GitHub Actions,
 Gitleaks, OpenTelemetry JS, and Lighthouse CI. Contention proofs and outcomes (`C0`–`C8`, `D1`–`D6`) are recorded in
-[reviews/round-1-revision-contentions-gemini.md](./reviews/round-1-revision-contentions-gemini.md).
+`specs/013-ci-deploy/reviews/round-1-revision-contentions-gemini.md`.
 
 ## Terms
 
@@ -80,7 +80,7 @@ Document-specific terms:
   |---|---|---|---|
   | **1. AWS CloudFront + S3 + CloudFront Functions + OAC (`AWS_IAM` + viewer `x-amz-content-sha256`)** *(Chosen)* | **$0.00/mo** (CloudFront Always Free: 1 TB egress, 10M HTTP requests, 2M CloudFront Function invocations, 1,000 invalidation paths/mo) | Native AWS P0 signal; OAC keeps S3 bucket and Lambda Function URL completely private; unsigned direct calls rejected before billed invocation (`C1`, `C2`); zero secrets needed for origin auth | Browser `fetch` POSTs must compute and attach `x-amz-content-sha256` |
   | **2. CloudFront custom header `x-origin-verify` from SSM `SecureString`** *(Rejected — `C2`)* | N/A | None | CloudFormation does not support `{{resolve:ssm-secure:...}}` on `AWS::CloudFront::Distribution`, and `FunctionUrlAuthType.NONE` bills Lambda invocations on direct floods |
-  | **3. Cloudflare R2 + Cloudflare Worker** | **$0.00/mo** | Zero egress fees; fast edge worker | Outside AWS (misses the `S1` P0 AWS hiring signal); requires managing a second cloud provider |
+  | **3. Cloudflare R2 + Cloudflare Worker** | **$0.00/mo** | Zero egress fees; fast edge worker | Outside AWS (the spec's goal is a real workload on AWS); requires managing a second cloud provider |
   | **4. AWS Amplify Hosting** | **$0.00-$1.00/mo** | Managed SPA hosting | Treats deployments as atomic zip snapshots rather than independent per-micro-frontend version prefixes in S3 + `registry.json` pointer rollback |
 
 ---

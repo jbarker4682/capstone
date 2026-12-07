@@ -2,10 +2,15 @@
 
 One folder per model, each a `ModelSpec`: the rules that hold for that model on every provider that serves it, with
 no protocol, endpoint or provider id. Provider adapters import the models they serve and map each to their own id
-([ADR 0088](../../../../docs/adr/0088-ai-library-providers-and-models.md)). A contracts library (`scope:shared`,
-`type:contracts`, `runtime:agnostic`).
+([ADR 0088](../../../../docs/adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md)).
+
+- **Project type:** A contracts library (`scope:shared`, `type:contracts`, `runtime:agnostic`).
+
+---
 
 ## How it fits together
+
+[View in Mermaid Chart](https://mermaid.ai/d/692bf2d0-e091-4cba-9669-bde40578da91)
 
 ```mermaid
 flowchart LR
@@ -18,7 +23,10 @@ flowchart LR
   fake -->|"is a"| spec
 ```
 
-The provider adapters come in #272 commit 3; until then nothing imports these modules.
+The provider adapters import these modules: the `claude-api`, `bedrock` and `ollama` adapters of
+`platform-shared-ai-providers` (#272).
+
+---
 
 ## Exports
 
@@ -31,9 +39,13 @@ The provider adapters come in #272 commit 3; until then nothing imports these mo
 Thinking is off for every model because a replayed tool turn must carry its reasoning blocks unchanged, and
 `ChatMessage` cannot hold them.
 
+---
+
 ## Settings
 
 None.
+
+---
 
 ## How to run and test
 
@@ -44,23 +56,28 @@ pnpm nx run runtime-agnostic-shared-ai-models:typecheck
 
 It holds declarations only, so it has no unit tests; the provider adapters' tests use the modules.
 
+---
+
 ## Competencies
 
-Rows in [docs/competencies.md](../../../../docs/competencies.md). Diagram: "How it fits together" above; decision:
-[ADR 0088](../../../../docs/adr/0088-ai-library-providers-and-models.md).
+What this project does for items of the [competency register](../../../../docs/competencies.md), which alone holds each
+item's status and target. Diagram: "How it fits together" above.
 
-- Implemented:
-  - Model modules separate from providers (#272 commit 2): 12-1. Diagram: "How it fits together" above. Row: "One AI
-    library: provider adapters declare their models, chosen provider first" in
-    [11. AI systems](../../../../docs/competencies.md#11-ai-systems).
-- Planned:
-  - The Claude API, Bedrock and Ollama adapters serve them: 12-1, #272 commit 3. Diagram: "How it fits together"
-    above. Row: "One AI library: provider adapters declare their models, chosen provider first" in
-    [11. AI systems](../../../../docs/competencies.md#11-ai-systems).
+- **Decisions:** [ADR 0088](../../../../docs/adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md)
+
+### Implemented
+
+- **[One AI library: providers declare their models; Claude API on the demo](../../../../docs/competencies.md#one-ai-library-providers-declare-their-models-claude-api-on-the-demo):**
+  - model modules separate from providers (#272). Diagram: "How it fits together" above.
+  - the Claude API, Bedrock and Ollama adapters serve them (#272). Diagram: "How it fits together" above.
+
+### Planned
+
+Nothing open for this project.
+
+---
 
 ## Terms
 
-- **Model module, provider adapter:** see [docs/glossary.md](../../../../docs/glossary.md) (Workspace and workflow).
-- **Adaptive thinking:** see [docs/glossary.md](../../../../docs/glossary.md) (Chat agent).
-- **Contracts library:** a project that holds only shared types and declarations.
-- **ADR (architecture decision record):** see [docs/glossary.md](../../../../docs/glossary.md).
+Shared repository terms are defined in the [glossary](../../../../docs/glossary.md) and
+[agent chat architecture](../../../../docs/architecture/agent-chat.md#terms).

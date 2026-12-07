@@ -1,29 +1,16 @@
 # Developer credentials
 
-Every credential a developer holds for this repository: where it is stored, what reads it, and how it reaches that
-reader. No value is written here or anywhere in the repository ([ADR 0089](../adr/0089-secrets-off-the-file-system.md),
-item 9). Setup steps: the root [README](../../README.md#developer-credentials-bitwarden).
+Every credential a developer holds for this repository, listed for that developer: where it is stored, what reads
+it, and how it reaches that reader. No value is written here or anywhere in the repository.
 
-## Terms
+Decisions:
 
-- **Bitwarden / `bws`, machine account, access token, OS keychain, `state_opt_out`, tools-secrets,
-  seed-local-secrets, capstone-tooling / capstone-local:** see the [glossary](../glossary.md) (Local tools).
-- **Secret source, secret-name setting, login check, MCP server, Nx Cloud remote cache:** see the
-  [glossary](../glossary.md).
-- **Bitwarden project:** a named group of secrets in a developer's own Bitwarden organization; a machine account is
-  given read, or read and write, access to it.
-- **Project id:** the id the Bitwarden web app shows for a project. It is not a secret.
-- **Service terminal:** a terminal the developer opens to run local services or `db-*` targets themselves, never one an
-  agent session runs in.
-- **Process substitution (`<(...)`):** a shell feature that hands a command's output to another program as a file path
-  backed by a pipe, so nothing is written to disk.
-- **mermaid-mcp:** the Mermaid Chart MCP server some developers add to their own agent settings, to upload diagrams.
-- **`gh`:** GitHub's command-line tool.
-- **Credential:** anything that proves who you are to a service: a token, key, password or sign-in.
-- **`capstone_run`:** a shell function in the developer's own `~/.bashrc` (root README, step 5) that reads the local
-  token from the keychain into one `bws run` process's environment, so no shell holds it.
-- **Deny list:** the commands the agents' hooks refuse to run (`.agents/hooks/deny-commands.sh`, and Claude Code's
-  `permissions.deny`).
+- [ADR 0089](../adrs/records/security-and-auth/0089-secrets-off-the-file-system.md), item 9: secrets off the file
+  system.
+
+Setup steps: [developer setup, section 3](../walkthrough/developer-setup.md#3-developer-credentials-bitwarden).
+
+---
 
 ## Settings that are not secrets
 
@@ -31,6 +18,8 @@ item 9). Setup steps: the root [README](../../README.md#developer-credentials-bi
 |---|---|---|
 | `CAPSTONE_TOOLING_BWS_PROJECT_ID` | the `capstone-tooling` project's id | exported per session, agent sessions included |
 | `CAPSTONE_LOCAL_BWS_PROJECT_ID` | the `capstone-local` project's id | exported per session |
+
+---
 
 ## Credentials
 
@@ -54,6 +43,8 @@ item 9). Setup steps: the root [README](../../README.md#developer-credentials-bi
 | AWS sign-in (profile `capstone-demo`) | managed by the AWS CLI | the AWS CLI and the `aws-mcp` server; the login check's `aws-capstone-demo` account | `aws login`; short-lived credentials, no key in the repository |
 | Antigravity sign-in | managed by Antigravity | Antigravity | Antigravity's own sign-in |
 
+---
+
 ## Still files on disk
 
 - Managed by a vendor tool: `gh` (when it does not use the keychain), Nx Cloud's `nxcloud.ini`, and the `gemini-api`
@@ -61,6 +52,8 @@ item 9). Setup steps: the root [README](../../README.md#developer-credentials-bi
 - Not yet moved: the Mermaid MCP header and the Ollama Cloud key.
 
 No repository code reads any of these files except the `nx-cloud-api` skill's client, which reads `nxcloud.ini`.
+
+---
 
 ## Where each Bitwarden token may be
 
@@ -74,3 +67,8 @@ No repository code reads any of these files except the `nx-cloud-api` skill's cl
   ([Bitwarden: machine accounts](https://bitwarden.com/help/machine-accounts.md)), so it uses a separate machine
   account made for that one run and deleted after it; the services' local token keeps only "Can read" (owner,
   2026-11-24).
+
+---
+
+Shared repository concepts are defined in the [glossary](../glossary.md) and secret-management terms in
+[Secrets architecture](../architecture/secrets.md#terms).

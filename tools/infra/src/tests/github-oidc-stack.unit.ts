@@ -1,12 +1,15 @@
 import { App } from 'aws-cdk-lib';
 import { Match, Template } from 'aws-cdk-lib/assertions';
 import { CapstoneGithubOidcStack, DEPLOY_ROLE_NAME, GITHUB_OIDC_STACK_POLICY } from '../github-oidc-stack.ts';
-import { ACCOUNT, DEPLOY_SUBJECT, REGION } from '../names.ts';
+import { cdnBucketName, DEPLOY_SUBJECT, MIGRATE_FUNCTION_NAME, REGION } from '../names.ts';
 
-// The deploy role's trust and permissions (spec 013 contract AWS 1.1, T019), read from the synthesized template
+// The deploy role's trust and permissions (spec 013 contract AWS 1.1, T019), read from the synthesized template. The
+// account is a placeholder, given to the stack as the app gives it the real one
+const ACCOUNT = '123456789012';
 const app = new App();
 const stack = new CapstoneGithubOidcStack(app, 'CapstoneGithubOidcStack', {
   env: { account: ACCOUNT, region: REGION },
+  account: ACCOUNT,
   deploySubject: DEPLOY_SUBJECT,
 });
 const template = Template.fromStack(stack);
@@ -96,14 +99,12 @@ describe('CapstoneGithubOidcStack', () => {
     const resourcesOf = (action: string) => deployStatements().find((statement) => actionsOf(statement).includes(action))?.Resource;
     expect(resourcesOf('sts:AssumeRole')).toEqual(
       ['deploy', 'file-publishing', 'image-publishing', 'lookup'].map(
-        (role) => `arn:aws:iam::<aws-account-id>:role/cdk-hnb659fds-${role}-role-<aws-account-id>-us-east-1`,
+        (role) => `arn:aws:iam::${ACCOUNT}:role/cdk-hnb659fds-${role}-role-${ACCOUNT}-${REGION}`,
       ),
     );
-    expect(resourcesOf('lambda:InvokeFunction')).toBe('arn:aws:lambda:us-east-1:<aws-account-id>:function:capstone-demo-db-migrate');
-    expect(resourcesOf('s3:PutObject')).toEqual([
-      'arn:aws:s3:::capstone-demo-cdn-<aws-account-id>-us-east-1',
-      'arn:aws:s3:::capstone-demo-cdn-<aws-account-id>-us-east-1/*',
-    ]);
+    expect(resourcesOf('lambda:InvokeFunction')).toBe(`arn:aws:lambda:${REGION}:${ACCOUNT}:function:${MIGRATE_FUNCTION_NAME}`);
+    const bucket = `arn:aws:s3:::${cdnBucketName(ACCOUNT)}`;
+    expect(resourcesOf('s3:PutObject')).toEqual([bucket, `${bucket}/*`]);
   });
 
   it('exports the stack policy that denies every update', () => {

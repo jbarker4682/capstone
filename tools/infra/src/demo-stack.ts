@@ -58,7 +58,6 @@ import { CfnSecret, Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import type { Construct } from 'constructs';
 import { COGNITO_PROBE_HANDLER } from './cognito-probe-handler.ts';
 import {
-  ACCOUNT,
   ADMIN_MIGRATE_FUNCTION_NAME,
   ADMIN_PASSWORD_SECRET_NAME,
   ANTHROPIC_API_KEY_SECRET_NAME,
@@ -67,7 +66,7 @@ import {
   BEDROCK_FOUNDATION_MODEL_ID,
   BEDROCK_MODEL_ID,
   BEDROCK_PROFILE_REGIONS,
-  CDN_BUCKET_NAME,
+  cdnBucketName,
   CHAT_AI_MODEL,
   CHAT_AI_PROVIDER,
   CHAT_FUNCTION_NAME,
@@ -76,11 +75,10 @@ import {
   CONTEXT_SECRET_CURRENT,
   CONTEXT_SECRET_PREVIOUS,
   DATA_MCP_FUNCTION_NAME,
-  DEMO_HOST_NAME,
   DEMO_TENANT,
-  DEMO_URL,
-  DEMO_ZONE_ID,
-  DEMO_ZONE_NAME,
+  type DemoCoordinates,
+  demoHostName,
+  demoUrl,
   loginPasswordSecretName,
   MIGRATE_FUNCTION_NAME,
   PRE_TOKEN_FUNCTION_NAME,
@@ -96,7 +94,8 @@ export const CHAT_API_PATH = '/api/chat';
 
 /**
  * The CDK context flag that grants the chat service Bedrock (`cdk synth -c bedrockEnabled=true`); off by default, so a
- * deploy does not open paid model turns to anyone before the spend cap (#164) and login (#93) land (Phase 7 plan Q12).
+ * deploy opens no paid Bedrock turns. The spend cap (#164) and login (#93) it first waited on are built; Bedrock on the
+ * demo waits on AWS's verification of the account, and the demo runs on the Claude API (#272) (Phase 7 plan Q12).
  */
 export const BEDROCK_ENABLED_CONTEXT = 'bedrockEnabled';
 
@@ -127,7 +126,9 @@ export const HOST_PAGE_PATH = '/capstone';
  * generated name, so the user pool client never depends on the distribution, which depends on the chat function, which
  * reads the client: no CloudFormation cycle (ADR 0091).
  */
-export const SIGN_IN_RETURN_URL = `${DEMO_URL}${HOST_PAGE_PATH}`;
+export function signInReturnUrl(zoneName: string): string {
+  return `${demoUrl(zoneName)}${HOST_PAGE_PATH}`;
+}
 
 /** The access and ID tokens' lifetime (spec 014 T012); one constant Phase 3 may change. */
 export const ACCESS_TOKEN_MINUTES = 60;
@@ -192,7 +193,11 @@ export const DATA_MCP_SECRETS: Readonly<Record<string, string>> = {
  */
 const GENERATED_VALUE = { passwordLength: 32, excludePunctuation: true };
 
-export interface CapstoneDemoStackProps extends StackProps {
+/**
+ * The demo stack's settings. The account, the zone and its domain come from the app, never from inside the stack, so
+ * the stack is built in tests without touching the environment.
+ */
+export interface CapstoneDemoStackProps extends StackProps, Pick<DemoCoordinates, 'account' | 'zoneId' | 'zoneName'> {
   /** The migration job's build output (`main.js`, `lambda-handler.js`, `migrations/`). */
   readonly migrateCodeDir: string;
   /** The chat API's build output (`main.js`, `run.sh`). */
@@ -231,9 +236,9 @@ function errorAlarm(scope: Construct, id: string, fn: LambdaFunction): Alarm {
  * The demo walking skeleton (spec 013 contract AWS 1.1; spec 012 Phase 7 plan P5): an IPv6-egress VPC with RDS
  * PostgreSQL 17, interface endpoints for Bedrock and X-Ray, the migration Lambda, the chat API Lambda behind
  * CloudFront, and the data MCP Lambda behind an AWS_IAM Function URL only chat may call, all three inside it; the web
- * bucket, served on the demo domain (<demo-domain>) with its own certificate; and Cognito sign-in for the demo
- * personas: Managed Login v2, password only, with a pre-token trigger that removes the self-service scope (spec 014,
- * ADR 0091).
+ * bucket, served on the demo host name under the `AWS_DEMO_ZONE_NAME` zone with its own certificate; and Cognito
+ * sign-in for the demo personas: Managed Login v2, password only, with a pre-token trigger that removes the
+ * self-service scope (spec 014, ADR 0091).
  */
 export class CapstoneDemoStack extends Stack {
   /**
@@ -508,6 +513,7 @@ export class CapstoneDemoStack extends Stack {
       logGroup: functionLogGroup(this, 'PreTokenLogGroup', PRE_TOKEN_FUNCTION_NAME),
     });
     userPool.addTrigger(UserPoolOperation.PRE_TOKEN_GENERATION_CONFIG, preToken, LambdaVersion.V2_0);
+    const returnUrl = signInReturnUrl(props.zoneName);
     // Choice-based sign-in (ALLOW_USER_AUTH) and refresh; the code flow with PKCE, scope openid only, back to the host page
     const userPoolClient = userPool.addClient('WebClient', {
       userPoolClientName: 'capstone-demo-web-client',
@@ -516,8 +522,8 @@ export class CapstoneDemoStack extends Stack {
       oAuth: {
         flows: { authorizationCodeGrant: true },
         scopes: [OAuthScope.OPENID],
-        callbackUrls: [SIGN_IN_RETURN_URL],
-        logoutUrls: [SIGN_IN_RETURN_URL],
+        callbackUrls: [returnUrl],
+        logoutUrls: [returnUrl],
       },
       preventUserExistenceErrors: true,
       accessTokenValidity: Duration.minutes(ACCESS_TOKEN_MINUTES),
@@ -576,7 +582,7 @@ export class CapstoneDemoStack extends Stack {
         COGNITO_CLIENT_ID: userPoolClient.userPoolClientId,
         COGNITO_REGION: REGION,
         COGNITO_DOMAIN: domain.baseUrl(),
-        COGNITO_REDIRECT_URI: SIGN_IN_RETURN_URL,
+        COGNITO_REDIRECT_URI: returnUrl,
       },
     });
     readSecrets(chat, CHAT_SECRETS);
@@ -621,7 +627,7 @@ export class CapstoneDemoStack extends Stack {
     dataMcpUrl.grantInvokeUrl(chat);
     // Its own live settings only: in a parameter's ARN, the path's leading slash follows `parameter` directly
     chat.addToRolePolicy(
-      new PolicyStatement({ actions: ['ssm:GetParameter'], resources: [`arn:aws:ssm:${REGION}:${ACCOUNT}:parameter${CHAT_PARAMETER_PREFIX}*`] }),
+      new PolicyStatement({ actions: ['ssm:GetParameter'], resources: [`arn:aws:ssm:${REGION}:${props.account}:parameter${CHAT_PARAMETER_PREFIX}*`] }),
     );
     // Off until the spend cap and login land (Q12): without the grant the service still starts, and a turn fails at
     // its first model call
@@ -631,7 +637,7 @@ export class CapstoneDemoStack extends Stack {
         new PolicyStatement({
           actions: ['bedrock:InvokeModel'],
           resources: [
-            `arn:aws:bedrock:${REGION}:${ACCOUNT}:inference-profile/${BEDROCK_MODEL_ID}`,
+            `arn:aws:bedrock:${REGION}:${props.account}:inference-profile/${BEDROCK_MODEL_ID}`,
             ...BEDROCK_PROFILE_REGIONS.map((region) => `arn:aws:bedrock:${region}::foundation-model/${BEDROCK_FOUNDATION_MODEL_ID}`),
           ],
         }),
@@ -665,7 +671,7 @@ export class CapstoneDemoStack extends Stack {
     });
 
     const bucket = new Bucket(this, 'CdnBucket', {
-      bucketName: CDN_BUCKET_NAME,
+      bucketName: cdnBucketName(props.account),
       blockPublicAccess: BlockPublicAccess.BLOCK_ALL,
       encryption: BucketEncryption.S3_MANAGED,
       enforceSSL: true,
@@ -676,14 +682,15 @@ export class CapstoneDemoStack extends Stack {
       runtime: FunctionRuntime.JS_2_0,
       comment: 'capstone host page for client-side routes',
     });
-    // The zone is looked up by its id and name, never created or looked up through AWS (names.ts); the certificate is
-    // in us-east-1, where CloudFront needs it, and validated by a record CloudFormation adds to that zone
-    const zone = HostedZone.fromHostedZoneAttributes(this, 'DemoZone', { hostedZoneId: DEMO_ZONE_ID, zoneName: DEMO_ZONE_NAME });
-    const certificate = new Certificate(this, 'DemoCertificate', { domainName: DEMO_HOST_NAME, validation: CertificateValidation.fromDns(zone) });
+    // The zone is looked up by its id and name, never created or looked up through AWS; the certificate is in
+    // us-east-1, where CloudFront needs it, and validated by a record CloudFormation adds to that zone
+    const zone = HostedZone.fromHostedZoneAttributes(this, 'DemoZone', { hostedZoneId: props.zoneId, zoneName: props.zoneName });
+    const hostName = demoHostName(props.zoneName);
+    const certificate = new Certificate(this, 'DemoCertificate', { domainName: hostName, validation: CertificateValidation.fromDns(zone) });
     const distribution = new Distribution(this, 'Distribution', {
       comment: 'capstone demo web apps and chat API',
       // SNI, the default: no dedicated-IP charge
-      domainNames: [DEMO_HOST_NAME],
+      domainNames: [hostName],
       certificate,
       defaultBehavior: {
         origin: s3Origin,
@@ -708,11 +715,11 @@ export class CapstoneDemoStack extends Stack {
     });
     // The demo name, IPv4 and IPv6, aliased to the distribution (no charge for alias queries to CloudFront)
     const aliasTarget = RecordTarget.fromAlias(new CloudFrontTarget(distribution));
-    new ARecord(this, 'DemoAliasRecord', { zone, recordName: DEMO_HOST_NAME, target: aliasTarget });
-    new AaaaRecord(this, 'DemoAliasRecordIpv6', { zone, recordName: DEMO_HOST_NAME, target: aliasTarget });
+    new ARecord(this, 'DemoAliasRecord', { zone, recordName: hostName, target: aliasTarget });
+    new AaaaRecord(this, 'DemoAliasRecordIpv6', { zone, recordName: hostName, target: aliasTarget });
 
     // The public address: deploy.yml's release and smoke steps and tools-deploy read it
-    new CfnOutput(this, 'CloudFrontUrl', { value: DEMO_URL });
+    new CfnOutput(this, 'CloudFrontUrl', { value: demoUrl(props.zoneName) });
     new CfnOutput(this, 'DistributionId', { value: distribution.distributionId });
     new CfnOutput(this, 'CdnBucketName', { value: bucket.bucketName });
     new CfnOutput(this, 'MigrateFunctionName', { value: migrate.functionName });
@@ -731,8 +738,8 @@ export class CapstoneDemoStack extends Stack {
         settings: {
           domain: domain.baseUrl(),
           clientId: userPoolClient.userPoolClientId,
-          redirectUri: SIGN_IN_RETURN_URL,
-          logoutUri: SIGN_IN_RETURN_URL,
+          redirectUri: returnUrl,
+          logoutUri: returnUrl,
         },
       }),
     });

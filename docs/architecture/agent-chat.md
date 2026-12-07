@@ -1,18 +1,32 @@
 # Agent chat architecture
 
-Amended 2026-10-30 (#90). Spec 011, [Data foundations for the agent](../../specs/011-agent-chat-app/spec.md), builds
-the data layer; spec 012, [Agent chat on MCP](../../specs/012-agent-chat-mcp/spec.md), builds the chat page, the agent
-host, and the model's tools on it. Decisions: ADRs [0035](../adr/0035-schema-as-code.md) to
-[0042](../adr/0042-generic-results-and-presentational-table.md), [0043](../adr/0043-secrets-injected-as-files.md)
-(superseded by [0089](../adr/0089-secrets-off-the-file-system.md)),
-[0046](../adr/0046-schema-sync-names-migrations.md), [0048](../adr/0048-column-roles-and-value-resolution.md),
-[0049](../adr/0049-swappable-fuzzy-matcher.md), [0055](../adr/0055-helper-objects-keyed-and-fingerprinted.md),
-[0056](../adr/0056-records-updated-in-place.md), and [0057](../adr/0057-migration-job-history-and-secrets-layout.md);
-audit rules: the [audit standard](audit-standard.md).
+How the agent chat reaches the data: the two paths a request takes, the tables in a tenant database, and how the
+projects depend on each other. For developers and reviewers who want the design behind the chat page.
+
+Decisions:
+
+- **Specs:** spec 011, [Data foundations for the agent](../../specs/011-agent-chat-app/spec.md), builds the data
+  layer; spec 012, [Agent chat on MCP](../../specs/012-agent-chat-mcp/spec.md), builds the chat page, the agent host,
+  and the model's tools on it.
+- **Amended 2026-10-30 (#90):** the design here replaced spec 011's baseline, kept under
+  [Superseded design](#superseded-design).
+- **ADRs:** [0035](../adrs/records/data-platform-and-schema/0035-schema-as-code.md) to
+  [0042](../adrs/records/frontend-and-federation/0042-generic-results-and-presentational-table.md),
+  [0043](../adrs/records/security-and-auth/0043-secrets-injected-as-files.md) (superseded by
+  [0089](../adrs/records/security-and-auth/0089-secrets-off-the-file-system.md)),
+  [0046](../adrs/records/data-platform-and-schema/0046-schema-sync-names-migrations.md),
+  [0048](../adrs/records/data-platform-and-schema/0048-column-roles-and-value-resolution.md),
+  [0049](../adrs/records/data-platform-and-schema/0049-swappable-fuzzy-matcher.md),
+  [0055](../adrs/records/data-platform-and-schema/0055-helper-objects-keyed-and-fingerprinted.md),
+  [0056](../adrs/records/data-governance-and-audit/0056-records-updated-in-place.md), and
+  [0057](../adrs/records/data-platform-and-schema/0057-migration-job-history-and-secrets-layout.md).
+- **Audit rules:** the [audit standard](audit-standard.md).
+
+---
 
 ## Request flow: two paths to one data library
 
-[Mermaid Chart copy](https://mermaid.ai/app/projects/00763775-6f08-46b7-957a-ab91f8617feb/diagrams/40819442-d238-414b-a523-0451bedde41a/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/40819442-d238-414b-a523-0451bedde41a)
 
 ```mermaid
 flowchart LR
@@ -48,39 +62,48 @@ flowchart LR
 ```
 
 - **Model path** (read only): the agent host offers the model the tools that `platform-data-mcp-app` generates from
-  the schema metadata. The model chooses tools and arguments; the MCP server validates them against the metadata and
-  runs them through the `fin` library with a read-only login. The model reads each result's shape only (its id,
-  kind, columns and row count), never a row value; the host renders the rows from the full result (#222). Then one
-  final call, with no tools, returns the presentation plan (which components show which result ids, and which
-  published action a `Form` offers).
-- **User path** (writes): a Form's submit goes from the page to `platform-chat-app`, which runs the published action
-  and a turn event recording it in one unit of work on the chat and fin orchestrator's login, each write under its
-  own domain's writer group ([0070](../adr/0070-unit-of-work-orchestrator.md),
-  [0069](../adr/0069-action-driven-forms-and-turn-events.md)). A cancel records the turn event alone. The model has
-  no route to a write.
+  the schema metadata.
+  - The model chooses tools and arguments; the MCP server validates them against the metadata and runs them through
+    the `fin` library with a read-only login.
+  - The model reads each result's shape only (its id, kind, columns and row count), never a row value; the host
+    renders the rows from the full result (#222).
+  - Then one final call, with no tools, returns the presentation plan (which components show which result ids, and
+    which published action a `Form` offers).
+- **User path** (writes): a Form's submit goes from the page to `platform-chat-app`.
+  - The app runs the published action and a turn event recording it in one unit of work on the chat and fin
+    orchestrator's login, each write under its own domain's writer group
+    ([0070](../adrs/records/data-governance-and-audit/0070-unit-of-work-orchestrator.md),
+    [0069](../adrs/records/agent-chat-and-ai/0069-action-driven-forms-and-turn-events.md)).
+  - A cancel records the turn event alone. The model has no route to a write.
 - Both paths open a request context first (`withDataContext`: user, app, app version, trace), so the database
   fills identity columns, applies row-level security, and writes change records with the trace.
 - **Model:** the agent loop calls the model through `ModelClient` (`runtime-agnostic-shared-model-contracts`).
-  `platform-shared-ai` picks the provider by `AI_PROVIDER`, then one of the models it lists by `AI_MODEL`, from the
-  registry in `platform-shared-ai-providers` ([0088](../adr/0088-ai-library-providers-and-models.md)): `ollama` for
-  local runs and the e2e suites (`AI_MODEL=fake-model` is `tools-test-e2e`'s fake-ollama), `claude-api` for the demo,
-  its key read through the secret source (locally from the developer's `capstone-local` Bitwarden project, under
-  `bws run`; on AWS from the Secrets Manager secret `capstone/demo/anthropic-api-key`, which the owner fills in;
-  [0089](../adr/0089-secrets-off-the-file-system.md)), and `bedrock`. The demo stack runs the chat Lambda with
-  `AI_PROVIDER=claude-api` and `AI_MODEL=claude-haiku-5-5` (synthesized, not yet deployed), and grants Bedrock only
-  when `bedrockEnabled` is set, so a Bedrock turn on AWS needs that flag and `AI_PROVIDER=bedrock`
-  ([0068](../adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md),
-  [0076](../adr/0076-one-model-client-with-ollama-and-bedrock-adapters.md)). Its database passwords and context key
-  also come from Secrets Manager, by name, on AWS.
+  - **Selection:** `platform-shared-ai` picks the provider by `AI_PROVIDER`, then one of the models it lists by
+    `AI_MODEL`, from the registry in `platform-shared-ai-providers`
+    ([0088](../adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md)).
+  - **`ollama`:** local runs and the e2e suites (`AI_MODEL=fake-model` is `tools-test-e2e`'s fake-ollama).
+  - **`claude-api`:** the demo. Its key is read through the secret source: locally from the developer's
+    `capstone-local` Bitwarden project, under `bws run`; on AWS from the Secrets Manager secret
+    `capstone/demo/anthropic-api-key`, which the owner fills in
+    ([0089](../adrs/records/security-and-auth/0089-secrets-off-the-file-system.md)).
+  - **`bedrock`:** Amazon Bedrock, through the Converse API; on AWS it needs the grant below.
+  - **On AWS:** the demo stack runs the chat Lambda with `AI_PROVIDER=claude-api` and `AI_MODEL=claude-haiku-5-5`,
+    and grants Bedrock only when `bedrockEnabled` is set, so a Bedrock turn on AWS needs that flag and
+    `AI_PROVIDER=bedrock`
+    ([0068](../adrs/records/cloud-and-delivery/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md),
+    [0076](../adrs/records/agent-chat-and-ai/0076-one-model-client-with-ollama-and-bedrock-adapters.md)). Its
+    database passwords and context key also come from Secrets Manager, by name, on AWS.
+
+---
 
 ## Tables in a tenant database
 
-One database per tenant ([0036](../adr/0036-database-per-tenant.md)), one schema per domain
-([0037](../adr/0037-domain-schemas.md)). The ERD each domain library generates (`erd.md`, from its schema module) is
+One database per tenant ([0036](../adrs/records/data-platform-and-schema/0036-database-per-tenant.md)), one schema per domain
+([0037](../adrs/records/data-platform-and-schema/0037-domain-schemas.md)). The ERD each domain library generates (`erd.md`, from its schema module) is
 the exact one; this view joins them and leaves out repeated identity columns, shown in full on `fin.expenses` only.
 Dotted lines are plain values with no foreign key.
 
-[Mermaid Chart copy](https://mermaid.ai/app/projects/019e3fa3-491a-446d-95a4-a2e6bb9aab67/diagrams/98b1e39d-8fb1-46d1-977e-3bfb210c655e/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/98b1e39d-8fb1-46d1-977e-3bfb210c655e)
 
 ```mermaid
 erDiagram
@@ -176,7 +199,7 @@ erDiagram
     uuid id PK
     uuid turn_id FK
     integer step_number
-    text provider "ollama, bedrock or fake"
+    text provider "the AI_PROVIDER key, free text"
     text model
     jsonb messages_sent
     text raw_reply "pii possible"
@@ -228,23 +251,27 @@ erDiagram
 ```
 
 - Business tables hold only opaque user ids. A user's display name lives in `iam.user_profiles`, marked personal in
-  the metadata ([0048](../adr/0048-column-roles-and-value-resolution.md)).
+  the metadata ([0048](../adrs/records/data-platform-and-schema/0048-column-roles-and-value-resolution.md)).
 - Not drawn: every table except change, `sys` and append-only tables also has a generated `<record>_changes` table
-  (here only `fin.expense_changes` is shown; `chat.conversations` has `chat.conversation_changes`); each change row
-  carries its event's `trace_id` and `span_id`, the link to the log
-  store, and `sys.schema_migrations` rows carry the run's `trace_id`
-  ([0039](../adr/0039-identity-history-and-log-links.md)).
+  (here only `fin.expense_changes` is shown; `chat.conversations` has `chat.conversation_changes`).
+  - Each change row carries its event's `trace_id` and `span_id`, the link to the log store, and
+    `sys.schema_migrations` rows carry the run's `trace_id`
+    ([0039](../adrs/records/data-governance-and-audit/0039-identity-history-and-log-links.md)).
 - Nothing is trimmed or hard-deleted: removal is a soft delete, and change tables are append-only, written only by
-  triggers in the same transaction ([0039](../adr/0039-identity-history-and-log-links.md)).
+  triggers in the same transaction ([0039](../adrs/records/data-governance-and-audit/0039-identity-history-and-log-links.md)).
 - The `chat` schema (spec 012, `platform-shared-chat-data`) refers only to `iam`, never to `fin`. Every chat table
   also has `owner_user_id` and `created_by_user_id`, foreign keys to `iam.users`, drawn here for conversations only.
-  The turn tables are append-only ([0067](../adr/0067-append-only-user-data-tables.md)): a turn is inserted once at
-  its final status with its steps, tool calls and results in one transaction, and a turn event later, when the user
-  submits or cancels its Form ([0069](../adr/0069-action-driven-forms-and-turn-events.md)).
+  - The turn tables are append-only
+    ([0067](../adrs/records/data-governance-and-audit/0067-append-only-user-data-tables.md)): a turn is inserted once
+    at its final status with its steps, tool calls and results in one transaction, and a turn event later, when the
+    user submits or cancels its Form
+    ([0069](../adrs/records/agent-chat-and-ai/0069-action-driven-forms-and-turn-events.md)).
+
+---
 
 ## Project dependencies
 
-[Mermaid Chart copy](https://mermaid.ai/app/projects/00763775-6f08-46b7-957a-ab91f8617feb/diagrams/2cf979be-5c58-47e1-9e72-849fdc9293dc/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/2cf979be-5c58-47e1-9e72-849fdc9293dc)
 
 ```mermaid
 flowchart TD
@@ -306,11 +333,19 @@ telemetry contracts, the settings reader, the secret contracts and the tools pro
 left out. The provider adapters in `platform-shared-ai-providers` implement `ModelClient` from
 `runtime-agnostic-shared-model-contracts`, each for the model modules in `runtime-agnostic-shared-ai-models` it serves.
 
-Each service holds only the logins it needs: the migration job the migrator ([0040](../adr/0040-migration-job.md)),
-the audit app the audit reader ([0038](../adr/0038-roles-and-row-level-security.md)), and, from spec 012, the chat app
-the `chat` writer, the `fin` reader (read-only) and the chat and fin orchestrator, through which alone it writes
-`fin` rows (#222, [0070](../adr/0070-unit-of-work-orchestrator.md)), and the MCP server the `fin` reader.
+Each service holds only the logins it needs:
+
+- **The migration job:** the migrator ([0040](../adrs/records/data-platform-and-schema/0040-migration-job.md)).
+- **The audit app:** the audit reader
+  ([0038](../adrs/records/data-governance-and-audit/0038-roles-and-row-level-security.md)).
+- **The chat app** (from spec 012): the `chat` writer, the `fin` reader (read-only) and the chat and fin
+  orchestrator, through which alone it writes `fin` rows
+  (#222, [0070](../adrs/records/data-governance-and-audit/0070-unit-of-work-orchestrator.md)).
+- **The MCP server:** the `fin` reader.
+
 `tools-schema` is tooling: it runs from the domain libraries' scripts and is never imported by them.
+
+---
 
 ## Superseded design
 
@@ -320,7 +355,7 @@ above (#90).
 
 ### Request flow (baseline)
 
-[Mermaid Chart copy](https://mermaid.ai/app/projects/b85ca2d7-57c8-4966-b784-1c807233647e/diagrams/f1db8426-7010-4365-9b9b-496009ae40fe/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/f1db8426-7010-4365-9b9b-496009ae40fe)
 
 ```mermaid
 sequenceDiagram
@@ -344,7 +379,7 @@ allows, and the app runs them.
 
 ### Tables (baseline)
 
-[Mermaid Chart copy](https://mermaid.ai/app/projects/b85ca2d7-57c8-4966-b784-1c807233647e/diagrams/c9df6334-2723-43c0-a4a1-bc0997331e17/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/c9df6334-2723-43c0-a4a1-bc0997331e17)
 
 ```mermaid
 erDiagram
@@ -409,33 +444,20 @@ erDiagram
 - `expense_changes` has no foreign keys, so its records outlive any later removal; a trigger refuses updates and
   deletes.
 
+---
+
 ## Terms
 
-- **Agent loop, MCP (Model Context Protocol), A2UI, presentation plan, tool call, signed internal context, tenant,
-  login, group role, change table and change event, soft delete, RLS, migration, migration job,
-  schema-sync, trace, trace ID, span, ADR, unit of work, orchestrator, published action, turn event, shape-only
-  reply, `ModelClient`, Converse API, Amazon Bedrock, fake-ollama, append-only table, AI library, provider adapter,
-  model module, secret source, Bitwarden / `bws`, capstone-tooling / capstone-local, AWS Secrets Manager:** see
-  [docs/glossary.md](../glossary.md).
-- **`AI_PROVIDER`, `AI_MODEL`:** the chat service settings that pick the provider (`ollama`, `bedrock`,
-  `claude-api`) and then one of the models it lists; see [ADR 0088](../adr/0088-ai-library-providers-and-models.md).
-- **Claude Haiku 5.5:** the Anthropic model the chat service calls on the Claude API, and on Bedrock once its quotas
-  allow.
-- **Claude API:** Anthropic's own Messages API, the demo's model provider, on AWS too.
-- **`bedrockEnabled`:** the CDK context flag (`-c bedrockEnabled=true`) that grants the chat function Bedrock; off by
-  default. It does not change the provider: the chat function still runs `AI_PROVIDER=claude-api`.
-- **Agent host:** the service that runs the agent loop and offers the model its tools (`platform-chat-app`).
-- **Model path, user path:** the two ways a request reaches the data: the model's read-only tool calls, and the
-  user's own commands, the only writes.
-- **Request context (`withDataContext`):** who acts, from which app and version, and under which trace, set for one
-  transaction so the database records it on every row it writes.
-- **Ollama, Qwen:** a program that runs AI models locally, and the model it runs here.
-- **Drizzle query object:** a query built with the Drizzle library's TypeScript builder instead of SQL text, so every
-  value is sent as a parameter.
-- **ERD (entity relationship diagram):** a drawing of the tables, their columns, and the links between them.
-- **Identity columns:** the `created_*`, `updated_*` and `deleted_*` columns recording who made a change, from which
-  app and version, and as which database role.
-- **PK, FK:** primary key (the column that names a row) and foreign key (a column that must match another table's
-  key).
-- **Third normal form:** a table design where each fact is stored once, in the table it describes.
-- **W3C:** the web standards body; its Trace Context standard sets the 32-hex trace id and 16-hex span id.
+- **Column metadata:** per-column schema declarations (`type`, `role`, value set, and constraints) returned by data tools
+  so validation and generic UI forms need no hardcoded domain knowledge.
+- **Message descriptor:** an i18n text descriptor (`id`, values, and—for schema-derived labels only—`defaultMessage`)
+  passed to the chat UI instead of raw English sentences
+  ([ADR 0074](../adrs/records/agent-chat-and-ai/0074-chat-catalog-registry-and-message-descriptors.md)).
+- **Model read path / user write path:** the strict split between read-only MCP tool calls chosen by the model and
+  state-changing writes submitted directly by the user through a published action form.
+- **Result placeholder (`<result:N>`):** an opaque reference in a presentation plan that binds a catalog component to
+  one stored tool result from the current turn without letting the model rewrite numbers.
+- **Two-phase agent turn (tool phase and plan phase):** phase one lets the model call read-only MCP data tools; phase
+  two produces a validated presentation plan that the service compiles into A2UI messages and **turn events**.
+
+Shared repository concepts are defined in the [glossary](../glossary.md).

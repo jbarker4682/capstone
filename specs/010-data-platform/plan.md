@@ -113,8 +113,8 @@ tools/test/isolated/                      # changed: tools-test-isolated
         ├── test-database.ts              # createTestDatabase
         └── tests/*.unit.ts
 
-docs/adr/0031-postgresql.md, 0032-data-access-and-migrations.md, 0033-test-database-testcontainers.md
-docs/adr/README.md                        # index rows
+docs/adrs/records/data-platform-and-schema/0031-postgresql.md, 0032-data-access-and-migrations.md, docs/adrs/records/testing-and-quality/0033-test-database-testcontainers.md
+docs/adrs/README.md                        # index rows
 pnpm-workspace.yaml                       # catalog: pg, @types/pg, @testcontainers/postgresql
 pnpm-lock.yaml                            # via pnpm install only
 ```

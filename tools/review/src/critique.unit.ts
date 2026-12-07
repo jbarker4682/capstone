@@ -87,12 +87,17 @@ const CLAUDE_VALID = claudeReply(answer([finding('Z', 'tasks.md')], 'Claude summ
 
 function setup(spec = '008-sample') {
   const root = mkdtempSync(join(tmpdir(), 'review-repo-'));
+  // The governance root: the checkout of the governance repository inside capstone, where critique records live.
+  const governance = join(root, '.governance');
+  mkdirSync(governance);
   mkdirSync(join(root, '.specify/memory'), { recursive: true });
   writeFileSync(join(root, '.specify/memory/constitution.md'), '# Constitution\n\n**Version**: 1.7.0 | **Ratified**: x\n');
   // The reviewers' keys in the developer's Bitwarden tooling project, read through a fake bws (ADR 0089)
   const vault = fakeVault({ XAI_API_KEY: KEYS.Grok, GEMINI_API_KEY: KEYS.Gemini });
   const dirArg = `specs/${spec}`;
   const dir = join(root, dirArg);
+  // The spec's record folder under the governance root; a spec's first critique-run or critique-skip makes it.
+  const recordDir = join(governance, dirArg);
   mkdirSync(dir, { recursive: true });
   writeFileSync(join(dir, 'spec.md'), '# Feature Specification: Sample\n');
   writeFileSync(join(dir, 'plan.md'), '# Plan\n');
@@ -103,7 +108,10 @@ function setup(spec = '008-sample') {
   const claudeCalls: { args: readonly string[]; input: string }[] = [];
   const state = {
     head: 'a'.repeat(40),
+    // Files with uncommitted changes: an artifact by its name in the spec folder, a record by its full path.
     dirty: new Set<string>(),
+    // Whether the governance folder is a Git repository of its own; when it is not, git finds capstone's around it.
+    governanceRepository: true,
     tracked: new Set<string>(),
     committed: new Set<string>(),
     // The reply each API seat gives on its nth attempt (from 1).
@@ -141,12 +149,17 @@ function setup(spec = '008-sample') {
         return result;
       }
       if (command !== 'git') throw new Error(`unexpected ${command}`);
-      if (args[1] === '--show-toplevel') return { code: 0, stdout: `${root}\n`, stderr: '' };
+      // Git answers for the repository the folder is in: capstone, or the governance repository inside it.
+      const inGovernance = options.cwd.startsWith(governance);
+      if (args[1] === '--show-toplevel') return { code: 0, stdout: `${inGovernance && state.governanceRepository ? governance : root}\n`, stderr: '' };
+      // The governance repository has no commit yet, as a new clone of it: HEAD names nothing there.
+      if (args[0] === 'rev-parse' && inGovernance) return { code: 128, stdout: '', stderr: "fatal: ambiguous argument 'HEAD': unknown revision or path not in the working tree.\n" };
       if (args[0] === 'rev-parse') return { code: 0, stdout: `${state.head}\n`, stderr: '' };
       if (args[0] === 'ls-files') return { code: 0, stdout: [...state.tracked].map((name) => `${name}\0`).join(''), stderr: '' };
       if (args[0] === 'ls-tree') return { code: 0, stdout: [...state.committed].map((name) => `${name}\0`).join(''), stderr: '' };
       const name = args[args.length - 1] ?? '';
-      return { code: 0, stdout: state.dirty.has(name) ? ` M ${name}\n` : '', stderr: '' };
+      const dirty = state.dirty.has(name) || state.dirty.has(join(options.cwd, name));
+      return { code: 0, stdout: dirty ? ` M ${name}\n` : '', stderr: '' };
     },
     post: async (url, request) => {
       requests.push({ url, ...request });
@@ -159,8 +172,16 @@ function setup(spec = '008-sample') {
     },
   };
 
-  const record = () => readFileSync(join(dir, 'critique.md'), 'utf8');
-  const writeRecord = (text: string) => writeFileSync(join(dir, 'critique.md'), text);
+  const record = () => readFileSync(join(recordDir, 'critique.md'), 'utf8');
+  const writeRecord = (text: string) => {
+    mkdirSync(recordDir, { recursive: true });
+    writeFileSync(join(recordDir, 'critique.md'), text);
+  };
+  // The lock a run of this spec holds, beside the record.
+  const writeLock = (text: string) => {
+    mkdirSync(recordDir, { recursive: true });
+    writeFileSync(join(recordDir, 'critique.md.lock'), text);
+  };
   const writeSpecFile = (name: string, text: string) => {
     mkdirSync(dirname(join(dir, name)), { recursive: true });
     writeFileSync(join(dir, name), text);
@@ -189,7 +210,7 @@ function setup(spec = '008-sample') {
     const at = args.indexOf(flag);
     return at < 0 ? undefined : args[at + 1];
   };
-  return { root, dir, dirArg, vault, state, requests, out, err, slept, io, record, writeRecord, writeSpecFile, sentTo, body, grokMessage, userMessage, claudeArg };
+  return { root, governance, dir, recordDir, dirArg, vault, state, requests, out, err, slept, io, record, writeRecord, writeLock, writeSpecFile, sentTo, body, grokMessage, userMessage, claudeArg };
 }
 
 // Design documents, and files in the spec folder a critique does not cover.
@@ -203,8 +224,9 @@ function addDesignDocuments(t: ReturnType<typeof setup>): void {
 
 const DESIGN_FILES = ['data-model.md', 'contracts/a.md', 'contracts/b.md'];
 
-// The run folder of a run that starts at the tests' clock, and one seat's attempt folder in it.
-const RUN = 'specs/008-sample/critique-runs/2026-10-22T12-00-00-000Z';
+// The run folder of a run that starts at the tests' clock, and one seat's attempt folder in it, from the root of the
+// checkout that holds the record.
+const RUN ='specs/008-sample/critique-runs/2026-10-22T12-00-00-000Z';
 
 function attemptFolder(reviewer: string, attempt: number): string {
   return `${RUN}/raw/${reviewer}/attempt-${attempt}`;
@@ -291,7 +313,7 @@ describe('critique-run', () => {
         '=== constitution.md (3 lines) ===\n1→# Constitution\n2→\n3→**Version**: 1.7.0 | **Ratified**: x',
       ].join('\n\n') + '\n',
     );
-    expect(existsSync(join(t.dir, 'critique.md.lock'))).toBe(false);
+    expect(existsSync(join(t.recordDir, 'critique.md.lock'))).toBe(false);
 
     const record = parseRecord(t.record());
     expect(field(record, 'Reviewer')).toBe('Grok (xAI API), Gemini (Google Interactions API), Claude (claude -p, subscription), via tools-review');
@@ -383,17 +405,17 @@ describe('critique-run', () => {
 
   it('refuses while another run holds the lock, naming its process', async () => {
     const t = setup();
-    writeFileSync(join(t.dir, 'critique.md.lock'), JSON.stringify({ pid: process.pid, started: '2026-10-22T11:59:00.000Z' }));
+    t.writeLock(JSON.stringify({ pid: process.pid, started: '2026-10-22T11:59:00.000Z' }));
     expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
     expect(t.err).toEqual([`a critique run is already in progress for ${t.dirArg} (process ${process.pid}, started 2026-10-22T11:59:00.000Z)`]);
-    expect(existsSync(join(t.dir, 'critique.md.lock'))).toBe(true);
+    expect(existsSync(join(t.recordDir, 'critique.md.lock'))).toBe(true);
     expect(t.requests).toEqual([]);
     expect(t.state.claudeCalls).toEqual([]);
   });
 
   it('refuses a lock that names no process, and says it may be left over', async () => {
     const t = setup();
-    writeFileSync(join(t.dir, 'critique.md.lock'), '');
+    t.writeLock('');
     expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
     expect(t.err).toEqual([`a critique run is already in progress for ${t.dirArg}, or an older run left ${t.dirArg}/critique.md.lock: delete it if no run is in progress`]);
   });
@@ -402,10 +424,10 @@ describe('critique-run', () => {
     const t = setup();
     expect(await run(['critique-run', t.dirArg], t.io)).toBe(0);
     const grok = t.sentTo(GROK_URL)[0];
-    expect(readFileSync(join(t.root, attemptFolder('grok', 1), 'request.json'), 'utf8')).toBe(grok?.body);
-    expect(readFileSync(join(t.root, attemptFolder('grok', 1), 'reply.sse'), 'utf8')).toBe(VALID['Grok']?.body);
-    expect(readFileSync(join(t.root, attemptFolder('claude', 1), 'stdout.jsonl'), 'utf8')).toBe(CLAUDE_VALID.stdout);
-    const runRecord: unknown = JSON.parse(readFileSync(join(t.root, RUN, 'run.json'), 'utf8'));
+    expect(readFileSync(join(t.governance, attemptFolder('grok', 1), 'request.json'), 'utf8')).toBe(grok?.body);
+    expect(readFileSync(join(t.governance, attemptFolder('grok', 1), 'reply.sse'), 'utf8')).toBe(VALID['Grok']?.body);
+    expect(readFileSync(join(t.governance, attemptFolder('claude', 1), 'stdout.jsonl'), 'utf8')).toBe(CLAUDE_VALID.stdout);
+    const runRecord: unknown = JSON.parse(readFileSync(join(t.governance, RUN, 'run.json'), 'utf8'));
     expect(runRecord).toMatchObject({
       command: 'critique-run',
       mode: 'critique',
@@ -419,7 +441,7 @@ describe('critique-run', () => {
         { seat: 'Claude', model: 'claude-opus-5-5', effort: 'high' },
       ],
     });
-    expect(readFileSync(join(t.root, RUN, 'run.log'), 'utf8')).toContain(` out ${ROUND_LINE}\n`);
+    expect(readFileSync(join(t.governance, RUN, 'run.log'), 'utf8')).toContain(` out ${ROUND_LINE}\n`);
   });
 
   it('asks a seat again after a failure that can pass', async () => {
@@ -431,7 +453,7 @@ describe('critique-run', () => {
     expect(t.sentTo(GEMINI_URL)).toHaveLength(1);
     expect(t.slept).toEqual([1000]);
     expect(t.err).toEqual([`Grok attempt 1 of 5 failed: the API answered 500; data in ${attemptFolder('grok', 1)}`]);
-    expect(readFileSync(join(t.root, attemptFolder('grok', 1), 'reply.sse'), 'utf8')).toBe('{"error":"busy"}');
+    expect(readFileSync(join(t.governance, attemptFolder('grok', 1), 'reply.sse'), 'utf8')).toBe('{"error":"busy"}');
     const record = parseRecord(t.record());
     expect(field(record, 'Model')).toBe('Grok: grok-4.7 (effort high), 2 attempts; Gemini: gemini-4-argon (effort high), 1 attempt; Claude: claude-opus-5-5 (effort high), 1 attempt');
     expect(record.rounds[0]?.findings.map((f) => f.reviewer)).toEqual(['Grok', 'Gemini', 'Claude']);
@@ -451,8 +473,8 @@ describe('critique-run', () => {
     expect(t.sentTo(GROK_URL)).toHaveLength(5);
     expect(t.slept).toEqual([1000, 2000, 4000, 8000]);
     expect(t.err).toEqual([...[1, 2, 3, 4, 5].map((n) => `Grok attempt ${n} of 5 failed: ${problem}; data in ${attemptFolder('grok', n)}`), FAILED_GROK]);
-    expect(existsSync(join(t.dir, 'critique.md'))).toBe(false);
-    expect([1, 2, 3, 4, 5].every((n) => existsSync(join(t.root, attemptFolder('grok', n), 'request.json')))).toBe(true);
+    expect(existsSync(join(t.recordDir, 'critique.md'))).toBe(false);
+    expect([1, 2, 3, 4, 5].every((n) => existsSync(join(t.governance, attemptFolder('grok', n), 'request.json')))).toBe(true);
   });
 
   it.each([
@@ -474,7 +496,7 @@ describe('critique-run', () => {
     expect(t.sentTo(GROK_URL)).toHaveLength(1);
     expect(t.slept).toEqual([]);
     expect(t.err).toEqual([`Grok attempt 1 of 5 failed: ${problem}; data in ${attemptFolder('grok', 1)}`, FAILED_GROK]);
-    expect(existsSync(join(t.dir, 'critique.md'))).toBe(false);
+    expect(existsSync(join(t.recordDir, 'critique.md'))).toBe(false);
   });
 
   it('refuses before any call, the lock or the run folder when a seat cannot run, naming every problem', async () => {
@@ -490,9 +512,9 @@ describe('critique-run', () => {
       'Gemini: API key not readable: the secret GEMINI_API_KEY in the Bitwarden project in CAPSTONE_TOOLING_BWS_PROJECT_ID is empty',
       'Claude: claude --version exited 1: not logged in',
     ]);
-    expect(existsSync(join(t.dir, 'critique.md'))).toBe(false);
-    expect(existsSync(join(t.dir, 'critique.md.lock'))).toBe(false);
-    expect(existsSync(join(t.root, RUN))).toBe(false);
+    expect(existsSync(join(t.recordDir, 'critique.md'))).toBe(false);
+    expect(existsSync(join(t.recordDir, 'critique.md.lock'))).toBe(false);
+    expect(existsSync(join(t.governance, RUN))).toBe(false);
   });
 
   it('refuses before any call when the tooling token is not set, and runs no bws', async () => {
@@ -502,7 +524,7 @@ describe('critique-run', () => {
     expect(t.requests).toEqual([]);
     expect(t.vault.calls).toEqual([]);
     expect(t.err).toEqual(['Grok', 'Gemini'].map((name) => expect.stringContaining(`${name}: API key not readable: CAPSTONE_TOOLING_BWS_TOKEN is not set`)));
-    expect(existsSync(join(t.root, RUN))).toBe(false);
+    expect(existsSync(join(t.governance, RUN))).toBe(false);
   });
 
   it('reads the keys from the tooling project, handing bws the token only in its own environment', async () => {
@@ -520,7 +542,7 @@ describe('critique-run', () => {
     const t = setup();
     t.state.reply = () => ({ status: 500, body: '{"error":"no"}' });
     expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
-    const files = filesUnder(join(t.root, RUN));
+    const files = filesUnder(join(t.governance, RUN));
     expect(files.filter((file) => file.endsWith('reply.sse'))).toHaveLength(10);
     const saved = files.map((file) => readFileSync(file, 'utf8'));
     const everything = [...t.out, ...t.err, ...saved].join('\n');
@@ -595,7 +617,7 @@ describe('critique-run', () => {
       'Grok finding "Unknown file" rejected: cites missing.md, which is not in the bundle',
       'Grok finding "Past the end" rejected: cites plan.md:3-4, but the file has 1 lines',
     ]);
-    const rejected: unknown = JSON.parse(readFileSync(join(t.root, RUN, 'rejected.json'), 'utf8'));
+    const rejected: unknown = JSON.parse(readFileSync(join(t.governance, RUN, 'rejected.json'), 'utf8'));
     expect(rejected).toEqual([
       { reviewer: 'Grok', title: 'Unknown file', reason: 'cites missing.md, which is not in the bundle', finding: grokFindings[1] },
       { reviewer: 'Grok', title: 'Past the end', reason: 'cites plan.md:3-4, but the file has 1 lines', finding: grokFindings[2] },
@@ -614,7 +636,7 @@ describe('critique-run', () => {
     }
     expect(system).not.toContain('edge cases');
     expect(t.state.claudeCalls[0]?.input).not.toContain(PRIOR_ROUNDS_HEADING);
-    const runRecord: unknown = JSON.parse(readFileSync(join(t.root, RUN, 'run.json'), 'utf8'));
+    const runRecord: unknown = JSON.parse(readFileSync(join(t.governance, RUN, 'run.json'), 'utf8'));
     expect(runRecord).not.toHaveProperty('prior_rounds');
   });
 
@@ -639,7 +661,7 @@ describe('critique-run', () => {
     const record = parseRecord(t.record());
     expect(field(record, 'Inputs')).toBe('spec.md, plan.md, tasks.md (full text inline), prior resolutions (rounds 1), constitution 1.7.0');
     expect(Object.keys(record.hashes)).toEqual(['spec.md', 'plan.md', 'tasks.md']);
-    const runRecord: unknown = JSON.parse(readFileSync(join(t.root, RUN, 'run.json'), 'utf8'));
+    const runRecord: unknown = JSON.parse(readFileSync(join(t.governance, RUN, 'run.json'), 'utf8'));
     expect(runRecord).toMatchObject({ prior_rounds: [1] });
 
     // critique-verify still reads the reviewed constitution version from the end of the Inputs line.
@@ -683,7 +705,7 @@ describe('critique-run', () => {
       ['Claude', 'Z'],
     ]);
     expect(t.err).toEqual(over.map((f) => `Grok finding "${String(f['title'])}" rejected: ${reason}`));
-    const rejected: unknown = JSON.parse(readFileSync(join(t.root, RUN, 'rejected.json'), 'utf8'));
+    const rejected: unknown = JSON.parse(readFileSync(join(t.governance, RUN, 'rejected.json'), 'utf8'));
     expect(rejected).toEqual(over.map((f) => ({ reviewer: 'Grok', title: f['title'], reason, finding: f })));
   });
 
@@ -740,7 +762,36 @@ describe('critique-run', () => {
     };
     expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
     expect(t.err).toEqual(['HEAD changed during the run; no round recorded', 'plan.md changed during the run; no round recorded']);
-    expect(existsSync(join(t.dir, 'critique.md'))).toBe(false);
+    expect(existsSync(join(t.recordDir, 'critique.md'))).toBe(false);
+  });
+
+  it('keeps the record and the run under the governance root, and reads the artifacts and HEAD in capstone', async () => {
+    const t = setup();
+    const before = readdirSync(t.dir).sort();
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(0);
+    expect(readdirSync(t.dir).sort()).toEqual(before);
+    expect(existsSync(join(t.governance, RUN, 'run.json'))).toBe(true);
+    expect(field(parseRecord(t.record()), 'Reviewed commit')).toBe(t.state.head);
+  });
+
+  it('ignores a stale record in the spec folder and starts round 1 under the governance root', async () => {
+    const t = setup();
+    const legacy = join(t.dir, 'critique.md');
+    writeFileSync(legacy, recordText(t.dir, { rounds: [round(1, ['changed'])] }));
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(0);
+    expect(parseRecord(t.record()).rounds.map((one) => one.number)).toEqual([1]);
+    expect(existsSync(join(t.governance, RUN, 'run.json'))).toBe(true);
+    expect(parseRecord(readFileSync(legacy, 'utf8')).rounds.map((one) => one.number)).toEqual([1]);
+  });
+
+  it('refuses a record with uncommitted changes in its own repository, before any call', async () => {
+    const t = setup();
+    t.writeRecord(recordText(t.dir, { rounds: [round(1, ['changed'])] }));
+    t.state.dirty.add(join(t.recordDir, 'critique.md'));
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual([`commit the critique record first: ${t.dirArg}/critique.md has uncommitted changes in ${t.governance}`]);
+    expect(t.requests).toEqual([]);
+    expect(t.state.claudeCalls).toEqual([]);
   });
 
   it('needs a spec folder', async () => {
@@ -917,6 +968,41 @@ describe('critique-verify', () => {
     expect(await run(['critique-verify', t.dirArg, '--update-status'], t.io)).toBe(0);
     expect(field(parseRecord(t.record()), 'Status')).toBe('complete');
   });
+
+  it('refuses a record with uncommitted changes in its own repository', async () => {
+    const t = setup();
+    t.writeRecord(recordText(t.dir, { rounds: [round(1, ['kept'])] }));
+    t.state.dirty.add(join(t.recordDir, 'critique.md'));
+    expect(await run(['critique-verify', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual([`commit the critique record first: ${t.dirArg}/critique.md has uncommitted changes in ${t.governance}`]);
+  });
+
+  it('writes the status of a record with uncommitted changes, for the commit that follows --update-status', async () => {
+    const t = setup();
+    t.writeRecord(recordText(t.dir, { rounds: [round(1, ['kept'])] }));
+    t.state.dirty.add(join(t.recordDir, 'critique.md'));
+    expect(await run(['critique-verify', t.dirArg, '--update-status'], t.io)).toBe(0);
+    expect(field(parseRecord(t.record()), 'Status')).toBe('complete');
+  });
+
+  it('refuses --update-status when the governance root is not a Git repository of its own, and writes no status', async () => {
+    const t = setup();
+    t.writeRecord(recordText(t.dir, { rounds: [round(1, ['kept'])] }));
+    t.state.governanceRepository = false;
+    expect(await run(['critique-verify', t.dirArg, '--update-status'], t.io)).toBe(1);
+    expect(t.err).toEqual([`${t.governance} is not a Git repository of its own: the critique record is committed there`]);
+    expect(field(parseRecord(t.record()), 'Status')).toBe('open');
+  });
+
+  it('ignores a stale record in the spec folder and requires a record under the governance root', async () => {
+    const t = setup();
+    const legacy = join(t.dir, 'critique.md');
+    writeFileSync(legacy, recordText(t.dir, { rounds: [round(1, ['kept'])] }));
+    expect(await run(['critique-verify', t.dirArg, '--update-status'], t.io)).toBe(1);
+    expect(t.err).toEqual([`No critique for ${t.dirArg}; run /review-critique ${t.dirArg} first`]);
+    expect(field(parseRecord(readFileSync(legacy, 'utf8')), 'Status')).toBe('open');
+    expect(existsSync(t.recordDir)).toBe(false);
+  });
 });
 
 describe('critique-skip', () => {
@@ -935,8 +1021,56 @@ describe('critique-skip', () => {
     expect(t.err).toEqual(['commit the artifacts first: spec.md']);
   });
 
+  it('writes its record under the governance root, not in the spec folder', async () => {
+    const t = setup();
+    expect(await run(['critique-skip', t.dirArg, '--reason', 'reviewer down'], t.io)).toBe(0);
+    expect(existsSync(join(t.recordDir, 'critique.md'))).toBe(true);
+    expect(existsSync(join(t.dir, 'critique.md'))).toBe(false);
+  });
+
+  it('ignores a stale record in the spec folder and writes the skip under the governance root', async () => {
+    const t = setup();
+    const legacy = join(t.dir, 'critique.md');
+    writeFileSync(legacy, recordText(t.dir, { rounds: [round(1, ['kept'])] }));
+    expect(await run(['critique-skip', t.dirArg, '--reason', 'reviewer down'], t.io)).toBe(0);
+    const record = parseRecord(t.record());
+    expect(field(record, 'Status')).toBe('skipped');
+    expect(field(record, 'Reason')).toBe('reviewer down');
+    expect(field(parseRecord(readFileSync(legacy, 'utf8')), 'Status')).toBe('open');
+  });
+
+  it('does not need the record to be committed', async () => {
+    const t = setup();
+    t.writeRecord(recordText(t.dir, { rounds: [round(1, ['kept'])] }));
+    t.state.dirty.add(join(t.recordDir, 'critique.md'));
+    expect(await run(['critique-skip', t.dirArg, '--reason', 'reviewer down'], t.io)).toBe(0);
+    expect(field(parseRecord(t.record()), 'Status')).toBe('skipped');
+  });
+
   it('needs a reason', async () => {
     const t = setup();
     expect(await run(['critique-skip', t.dirArg], t.io)).toBe(2);
+  });
+});
+
+describe('without a governance root', () => {
+  const commands: [string, string, string[]][] = [
+    ['critique-run', 'critique-run', []],
+    ['critique-verify', 'critique-verify', []],
+    ['critique-verify --update-status', 'critique-verify', ['--update-status']],
+    ['critique-skip', 'critique-skip', ['--reason', 'reviewer down']],
+  ];
+
+  it.each(commands)('%s fails fast, even when the spec folder still holds the record', async (_case, command, flags) => {
+    const t = setup();
+    const legacy = join(t.dir, 'critique.md');
+    const text = recordText(t.dir, { rounds: [round(1, ['kept'])] });
+    writeFileSync(legacy, text);
+    rmSync(t.governance, { recursive: true });
+    expect(await run([command, t.dirArg, ...flags], t.io)).toBe(1);
+    expect(t.err).toEqual([expect.stringContaining(`the governance root ${t.governance} is not a folder`)]);
+    expect(t.err[0]).toContain('CAPSTONE_GOVERNANCE_DIR');
+    expect(readFileSync(legacy, 'utf8')).toBe(text);
+    expect(t.requests).toEqual([]);
   });
 });

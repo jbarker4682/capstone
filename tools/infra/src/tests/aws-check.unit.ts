@@ -1,8 +1,9 @@
 import { checkAws, type AwsProbes, type IdentityProbe, type McpProbe, type ProbeOutcome } from '../aws-check.ts';
-import { ACCOUNT } from '../names.ts';
 
 // One command tells an agent or the owner whether AWS access works, with a fix per failure (spec 012 Phase 7 P0)
 const PROFILE = 'test-profile';
+// A placeholder for the account the profile must sign in to; the command reads the real one from the environment
+const ACCOUNT = '123456789012';
 const ARN = `arn:aws:sts::${ACCOUNT}:assumed-role/test/session`;
 
 const SERVER = 'test-server';
@@ -43,7 +44,7 @@ function probes(overrides: Partial<Found> = {}) {
 describe('checkAws', () => {
   it('passes when all four checks pass, asking each probe for the given profile', async () => {
     const { injected, asked } = probes();
-    const result = await checkAws(injected, PROFILE);
+    const result = await checkAws(injected, PROFILE, ACCOUNT);
     expect(result.ok).toBe(true);
     expect(result.lines).toHaveLength(4);
     expect(result.lines[0]).toContain(passing.aws.detail);
@@ -56,7 +57,7 @@ describe('checkAws', () => {
 
   it('tells the user to sign in again when the profile is not signed in', async () => {
     const detail = 'Your session has expired.';
-    const result = await checkAws(probes({ identity: { ok: false, detail } }).injected, PROFILE);
+    const result = await checkAws(probes({ identity: { ok: false, detail } }).injected, PROFILE, ACCOUNT);
     expect(result.ok).toBe(false);
     expect(result.lines[2]).toContain(`aws login --profile ${PROFILE}`);
     expect(result.lines[2]).toContain(detail);
@@ -64,7 +65,7 @@ describe('checkAws', () => {
 
   it('names the expected account when the profile signs in to another one', async () => {
     const other = '000000000000';
-    const result = await checkAws(probes({ identity: { ok: true, detail: ARN, account: other } }).injected, PROFILE);
+    const result = await checkAws(probes({ identity: { ok: true, detail: ARN, account: other } }).injected, PROFILE, ACCOUNT);
     expect(result.ok).toBe(false);
     expect(result.lines[2]).toContain(other);
     expect(result.lines[2]).toContain(ACCOUNT);
@@ -72,7 +73,7 @@ describe('checkAws', () => {
 
   it('reports a failed aws-mcp handshake with its error and wait', async () => {
     const mcp = { ok: false, detail: 'proxy exited: credentials not found', waitedMs: 1234 };
-    const result = await checkAws(probes({ mcp }).injected, PROFILE);
+    const result = await checkAws(probes({ mcp }).injected, PROFILE, ACCOUNT);
     expect(result.ok).toBe(false);
     expect(result.lines[3]).toContain(mcp.detail);
     expect(result.lines[3]).toContain(String(mcp.waitedMs));
@@ -80,7 +81,7 @@ describe('checkAws', () => {
 
   it('skips the checks whose tool is missing, without calling their probes', async () => {
     const { injected, asked } = probes({ aws: { ok: false, detail: 'aws: not found' }, uvx: { ok: false, detail: 'uvx: not found' } });
-    const result = await checkAws(injected, PROFILE);
+    const result = await checkAws(injected, PROFILE, ACCOUNT);
     expect(result.ok).toBe(false);
     expect(result.lines[2]).toContain('skipped');
     expect(result.lines[3]).toContain('skipped');

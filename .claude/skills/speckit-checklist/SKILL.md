@@ -41,6 +41,15 @@ disable-model-invocation: false
 - An agent may assist with evaluating items only when explicitly asked by the reviewer.
 - `checklists/requirements.md` is a separate built-in spec-quality checklist maintained by `/speckit-specify` and `/speckit-clarify`; do not treat that exception as applying to custom checklists generated here.
 
+> **Capstone change (spec 015, T005a; differs from spec-kit's copy):** `checklists/` is a governance record. It
+> lives under the governance root, `$GOV_DIR` (`.governance/` in this checkout unless `CAPSTONE_GOVERNANCE_DIR` names
+> another path), at `$GOV_DIR/<feature folder relative to the repository root>/checklists/` (for example
+> `$GOV_DIR/specs/015-docs-by-audience/checklists/`), never in the feature folder in this repo (`AGENTS.md` section 4,
+> Governance records). `GOV_FEATURE_DIR` below is that folder: `$GOV_DIR/` followed by `FEATURE_DIR`'s path relative
+> to the repository root. Commit a new or changed checklist in `$GOV_DIR` (`git -C "$GOV_DIR"`), under a plan file
+> that lists it as a `gov:` path; it never goes into a `docs(spec)` commit here. A spec-kit upgrade that restores
+> the original paths needs this change applied again.
+
 ## User Input
 
 ```text
@@ -143,7 +152,7 @@ You **MUST** consider the user input before proceeding (if not empty).
    - If source docs are large, generate interim summary items instead of embedding raw text
 
 6. **Generate checklist** - Use TEMPLATE_CONTENT as the structural template and create "Unit Tests for Requirements":
-   - Create `FEATURE_DIR/checklists/` directory if it doesn't exist
+   - Create `GOV_FEATURE_DIR/checklists/` directory if it doesn't exist
    - Generate unique checklist filename:
      - Use short, descriptive name based on domain (e.g., `ux.md`, `api.md`, `security.md`)
      - Format: `[domain].md`

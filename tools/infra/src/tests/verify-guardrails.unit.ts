@@ -6,8 +6,10 @@ import { BUDGET_CEILING_USD, verifyGuardrails } from '../verify-guardrails.ts';
 const CEILING = `${BUDGET_CEILING_USD}.0`;
 const OVER = String(BUDGET_CEILING_USD + 5);
 
-// The hand-made guardrails are found or named as missing; nothing is created (contract AWS 1.2, R3-C12, R4-C8)
-const MONITOR_ARN = 'arn:aws:ce::<aws-account-id>:anomalymonitor/abc';
+// The hand-made guardrails are found or named as missing; nothing is created (contract AWS 1.2, R3-C12, R4-C8). The
+// monitors are in a placeholder account
+const MONITOR_ARN = 'arn:aws:ce::123456789012:anomalymonitor/abc';
+const OTHER_MONITOR_ARN = 'arn:aws:ce::123456789012:anomalymonitor/other';
 
 const budget = (amount: string, overrides: Partial<Budget> = {}): Budget => ({
   BudgetName: 'capstone-monthly',
@@ -72,7 +74,7 @@ describe('verifyGuardrails', () => {
     ['no monitor', [], [subscription('5')]],
     ['no subscription', [monitor], []],
     ['an alert above $5', [monitor], [subscription('10')]],
-    ['an alert on another monitor', [monitor], [subscription('5', { MonitorArnList: ['arn:aws:ce::<aws-account-id>:anomalymonitor/other'] })]],
+    ['an alert on another monitor', [monitor], [subscription('5', { MonitorArnList: [OTHER_MONITOR_ARN] })]],
     ['only a percentage alert', [monitor], [subscription('5', { ThresholdExpression: { Dimensions: { Key: 'ANOMALY_TOTAL_IMPACT_PERCENTAGE', Values: ['5'] } } })]],
   ])('names the anomaly alert as missing with %s', async (_case, monitors, subscriptions) => {
     const result = await verifyGuardrails(reads([budget(CEILING)], monitors, subscriptions));

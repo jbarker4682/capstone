@@ -21,10 +21,9 @@ import {
   MIGRATE_ROUTINE_SECRETS,
   PARAMETER_SOURCE_KEY,
   SECRET_SOURCE_KEY,
-  SIGN_IN_RETURN_URL,
+  signInReturnUrl,
 } from '../demo-stack.ts';
 import {
-  ACCOUNT,
   ADMIN_MIGRATE_FUNCTION_NAME,
   ADMIN_PASSWORD_SECRET_NAME,
   ANTHROPIC_API_KEY_SECRET_NAME,
@@ -32,16 +31,16 @@ import {
   BEDROCK_FOUNDATION_MODEL_ID,
   BEDROCK_MODEL_ID,
   BEDROCK_PROFILE_REGIONS,
+  cdnBucketName,
   CHAT_AI_MODEL,
   CHAT_AI_PROVIDER,
   CHAT_FUNCTION_NAME,
   COGNITO_DOMAIN_PREFIX,
   COGNITO_PROBE_FUNCTION_NAME,
   DATA_MCP_FUNCTION_NAME,
-  DEMO_HOST_NAME,
   DEMO_TENANT,
-  DEMO_URL,
-  DEMO_ZONE_ID,
+  demoHostName,
+  demoUrl,
   MIGRATE_FUNCTION_NAME,
   PRE_TOKEN_FUNCTION_NAME,
   REGION,
@@ -50,7 +49,15 @@ import { PRE_TOKEN_HANDLER } from '../pre-token-handler.ts';
 
 // The demo stack's security, cost and wiring properties (spec 013 contract AWS 1.1 with Phase 4 plan P4, P5, P9,
 // P10; T019; spec 012 Phase 7 plan P5), read from the synthesized template; nothing is deployed and no app build is
-// needed. Expected values come from names.ts and the stack's own constants
+// needed. Expected values come from names.ts and the stack's own constants. The account, the zone and its domain are
+// placeholders, given to the stack as the app gives it the real ones, and the names built from them are computed
+const ACCOUNT = '123456789012';
+const DEMO_ZONE_ID = 'Z00000000000000000000';
+const DEMO_ZONE_NAME = 'example.test';
+const DEMO_HOST_NAME = demoHostName(DEMO_ZONE_NAME);
+const DEMO_URL = demoUrl(DEMO_ZONE_NAME);
+const SIGN_IN_RETURN_URL = signInReturnUrl(DEMO_ZONE_NAME);
+
 let codeDir: string;
 let stack: CapstoneDemoStack;
 let template: Template;
@@ -59,6 +66,9 @@ let withBedrock: Template;
 function synth(app: App): CapstoneDemoStack {
   return new CapstoneDemoStack(app, 'CapstoneDemoStack', {
     env: { account: ACCOUNT, region: REGION },
+    account: ACCOUNT,
+    zoneId: DEMO_ZONE_ID,
+    zoneName: DEMO_ZONE_NAME,
     migrateCodeDir: codeDir,
     chatCodeDir: codeDir,
     dataMcpCodeDir: codeDir,
@@ -662,7 +672,7 @@ describe('logs and alarms', () => {
 describe('web delivery', () => {
   it('keeps the bucket private and encrypted', () => {
     template.hasResourceProperties('AWS::S3::Bucket', {
-      BucketName: 'capstone-demo-cdn-<aws-account-id>-us-east-1',
+      BucketName: cdnBucketName(ACCOUNT),
       PublicAccessBlockConfiguration: {
         BlockPublicAcls: true,
         BlockPublicPolicy: true,

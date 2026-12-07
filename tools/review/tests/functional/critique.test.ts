@@ -1,0 +1,102 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { critiqueSkip, critiqueVerify } from '../../src/critique.ts';
+import { addRound, ARTIFACTS, artifactHash, field, parseRecord, renderRecord, type Hashes } from '../../src/record.ts';
+import { CONSTITUTION_VERSION, createRepositories, testIo } from './git-fixtures.ts';
+
+// What real Git adds to the unit tests: the artifacts are checked in capstone and the record in the governance
+// repository nested in it, each by its own repository's status.
+
+const SPEC = 'specs/900-sample';
+const RECORD = `${SPEC}/critique.md`;
+
+function setup() {
+  const repositories = createRepositories();
+  for (const name of ARTIFACTS) repositories.write(repositories.capstone, `${SPEC}/${name}`, `# ${name}\n`);
+  repositories.commit(repositories.capstone);
+  const specDir = join(repositories.capstone, SPEC);
+  // The artifacts' hashes as a record holds them, from the files as they are now.
+  const hashes = (): Hashes => Object.fromEntries(ARTIFACTS.map((name) => [name, artifactHash(name, readFileSync(join(specDir, name), 'utf8'))]));
+  // A record of one finished round with no findings, which critique-verify passes: rendered by the tool itself.
+  const finishedRound = (): string =>
+    renderRecord(
+      addRound(undefined, 'Sample', {
+        reviewer: 'A test seat, via tools-review',
+        model: 'none',
+        date: '2026-12-05',
+        reviewedCommit: repositories.git(repositories.capstone, 'rev-parse', 'HEAD'),
+        inputs: `${ARTIFACTS.join(', ')} (full text inline), constitution ${CONSTITUTION_VERSION}`,
+        hashes: hashes(),
+        verdict: 'approve',
+        summary: 'Nothing found.',
+        findings: [],
+      }),
+    );
+  return { ...repositories, ...testIo(repositories), hashes, finishedRound };
+}
+
+type Setup = ReturnType<typeof setup>;
+
+describe('the critique commands across the capstone and governance repositories', () => {
+  it('critique-skip writes its record in the governance repository, from artifacts committed in capstone', async () => {
+    const t = setup();
+    expect(await critiqueSkip(SPEC, 'reviewer down', t.io)).toBe(0);
+    const record = parseRecord(readFileSync(join(t.governance, RECORD), 'utf8'));
+    expect(field(record, 'Reason')).toBe('reviewer down');
+    expect(record.hashes).toEqual(t.hashes());
+    expect(existsSync(join(t.capstone, RECORD))).toBe(false);
+    // The record is in the checkout capstone ignores, so capstone has nothing to commit.
+    expect(t.git(t.capstone, 'status', '--porcelain')).toBe('');
+    expect(t.err).toEqual([]);
+  });
+
+  it('critique-verify passes a record committed in the governance repository, read against the artifacts in capstone', async () => {
+    const t = setup();
+    t.write(t.governance, RECORD, t.finishedRound());
+    t.commit(t.governance);
+    expect(await critiqueVerify(SPEC, false, t.io)).toBe(0);
+    expect(t.out).toEqual([`critique complete for ${SPEC} (round 1)`]);
+
+    t.write(t.capstone, `${SPEC}/plan.md`, '# plan.md, edited\n');
+    expect(await critiqueVerify(SPEC, false, t.io)).toBe(1);
+    expect(t.err).toEqual(['plan.md changed since the critique; run a new round']);
+  });
+
+  const uncommittedRecords: [string, (t: Setup) => void][] = [
+    ['never committed', (t) => t.write(t.governance, RECORD, t.finishedRound())],
+    [
+      'changed since its commit',
+      (t) => {
+        t.write(t.governance, RECORD, t.finishedRound());
+        t.commit(t.governance);
+        t.write(t.governance, RECORD, `${t.finishedRound()}\nAn edit no commit holds.\n`);
+      },
+    ],
+  ];
+
+  it.each(uncommittedRecords)('critique-verify refuses a record %s in the governance repository', async (_case, change) => {
+    const t = setup();
+    change(t);
+    expect(await critiqueVerify(SPEC, false, t.io)).toBe(1);
+    expect(t.err).toEqual([`commit the critique record first: ${RECORD} has uncommitted changes in ${t.governance}`]);
+    expect(t.out).toEqual([]);
+  });
+
+  it('critique-verify ignores a stale record only in capstone and requires a record in the governance repository', async () => {
+    const t = setup();
+    t.write(t.capstone, RECORD, t.finishedRound());
+    t.commit(t.capstone);
+    expect(await critiqueVerify(SPEC, false, t.io)).toBe(1);
+    expect(t.err).toEqual([`No critique for ${SPEC}; run /review-critique ${SPEC} first`]);
+    expect(t.out).toEqual([]);
+    expect(existsSync(join(t.governance, SPEC))).toBe(false);
+  });
+
+  it('critique-verify --update-status writes the status in a governance repository that has no commit yet', async () => {
+    const t = setup();
+    t.write(t.governance, RECORD, t.finishedRound());
+    expect(await critiqueVerify(SPEC, true, t.io)).toBe(0);
+    expect(field(parseRecord(readFileSync(join(t.governance, RECORD), 'utf8')), 'Status')).toBe('complete');
+    expect(t.err).toEqual([]);
+  });
+});

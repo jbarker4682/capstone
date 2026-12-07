@@ -79,7 +79,7 @@ review per PR head commit; single owner, no collaborators yet
 **Post-design re-check (after Phase 1)**: unchanged by the contracts; the only code is the `review`
 tool, covered by Principles I–IV above.
 
-**Re-check after critique rounds 1–4** ([critique.md](./critique.md)): rounds 1–3 tightened the
+**Re-check after critique rounds 1–4** (`specs/008-ai-review-agents/critique.md`): rounds 1–3 tightened the
 Principle V and secrets rows around the Grok plugin (working-copy reads, the delegate write path,
 the inherited environment) and moved the checks into the tested `review` tool (Principle III
 waiver removed). Round 4 showed the plugin cannot guarantee what reaches Grok or keep secrets out;

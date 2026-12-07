@@ -42,6 +42,6 @@
     "SessionStart": [{ "type": "command", "command": "./hooks/session-handoff.sh", "timeout": 10 }]
   },
   "approval": {
-    "PreInvocation": [{ "type": "command", "command": "./hooks/approval.sh record", "timeout": 5 }]
+    "PreInvocation": [{ "type": "command", "command": "./hooks/approval.sh record", "timeout": 30 }]
   }
 }

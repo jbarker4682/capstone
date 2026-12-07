@@ -11,6 +11,9 @@ RUNS=critique-runs
 CWD=$(field '.cwd // ""')
 base=${CWD:-${REPO:-$PWD}}
 top=$(git -C "$base" rev-parse --show-toplevel 2> /dev/null) || top=${REPO:-$base}
+# The governance root (gov.sh; spec 015) holds critique-runs folders too, at the same paths under it.
+gov_dir "$top"
+GOV_REL=${GOV_DIR#"$top"/}
 
 refuse() {
   deny "Blocked: $1 reaches a $RUNS folder (raw review logs, tens of MB of one-line JSON). Leave it out (git grep ... -- ':!**/$RUNS/**', grep -r --exclude-dir=$RUNS, rg -g '!**/$RUNS/**') or name one file."
@@ -26,15 +29,16 @@ one_file() {
   case "$1" in *"$RUNS" | *"$RUNS"/) return 1 ;; esac
   [ ! -d "$(abs_of "$1")" ]
 }
-# A recursive search of the path reaches a runs folder: the repo, specs/, a spec folder holding one, or a glob over specs
+# A recursive search of the path reaches a runs folder: the repo, specs/, a spec folder holding one, or a glob over
+# specs; and the same under the governance root
 covers() {
   local a
   if has_glob "$1"; then
-    case "$1" in '*' | specs* | ./specs* | "$top"/specs*) return 0 ;; esac
+    case "$1" in '*' | specs* | ./specs* | "$top"/specs* | "$GOV_REL"* | ./"$GOV_REL"* | "$GOV_DIR"*) return 0 ;; esac
     return 1
   fi
   a=$(abs_of "$1")
-  [ "$a" = "$top" ] || [ "$a" = "$top/specs" ] || [ -d "$a/$RUNS" ]
+  [ "$a" = "$top" ] || [ "$a" = "$top/specs" ] || [ "$a" = "$GOV_DIR" ] || [ "$a" = "$GOV_DIR/specs" ] || [ -d "$a/$RUNS" ]
 }
 # A word that leaves the folder out: a git exclude pathspec, an rg negated glob, grep's --exclude-dir
 excludes() {

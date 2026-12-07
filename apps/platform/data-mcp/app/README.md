@@ -2,23 +2,27 @@
 
 The read-only data service the chat agent calls through MCP (Model Context Protocol, the standard way a model calls
 tools; spec 012 research R2). It offers three tools over one stateless `POST /mcp` endpoint: describe the datasets,
-query a dataset, and summarize one. It reads `fin` with the read-only `fin_rdr_lgn` login on a pool whose every
-transaction is read only, and only for the user named in a signed internal context it checks on every request. It is a
-platform app (`scope:data-mcp`, `type:app`, `runtime:node`).
+query a dataset, and summarize one.
 
-Spec 012 Phase 1 (T002) scaffolded it with `create-platform-app`; Phase 3 (T012, #216) added the MCP endpoint and the
-tools. T027 added its failed-data-command logging (Phase 6, #219). Phase 7 (#221) adds what it needs on AWS: T032a
-builds the `capstone-demo-data-mcp` Lambda behind an `AWS_IAM` Function URL only the chat service may call, its
-secrets read by name (since #272 through the secret source, never from files,
-[ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)), and a second context key for rotation; T031
-adds its trace test. The Lambda is
-built and unit-tested in `tools-infra`, not deployed.
+- **Reads:** it reads `fin` with the read-only `fin_rdr_lgn` login on a pool whose every transaction is read only, and
+  only for the user named in a signed internal context it checks on every request.
+- **Project type:** a platform app (`scope:data-mcp`, `type:app`, `runtime:node`).
+- **History:** spec 012 Phase 1 (T002) scaffolded it with `create-platform-app`; Phase 3 (T012, #216) added the MCP
+  endpoint and the tools. T027 added its failed-data-command logging (Phase 6, #219).
+- **On AWS:** Phase 7 (#221) added what it needs on AWS: T032a built the `capstone-demo-data-mcp` Lambda behind an
+  `AWS_IAM` Function URL only the chat service may call, its secrets read by name (since #272 through the secret
+  source, never from files,
+  [ADR 0089](../../../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md)), and a second
+  context key for rotation; T031 added its trace test. The Lambda is built and unit-tested in `tools-infra`, and
+  `deploy.yml` deploys it with the demo stack.
+
+---
 
 ## How it fits together
 
 One tool request, from the chat service's signed call to the reply:
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/ffa512e8-402c-428a-a06d-b5115cf1525b/diagrams/87d5871a-2dfe-4d2c-8a70-6b80b7df25c7/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/87d5871a-2dfe-4d2c-8a70-6b80b7df25c7)
 
 ```mermaid
 sequenceDiagram
@@ -66,11 +70,14 @@ sequenceDiagram
 - `src/mcp-route.ts` checks the signed internal context before any MCP or database work, then the signed role
   against `roleAccess`, which `main.ts` hands in as `platform-shared-fin-data`'s `roleAccessOf` (derived from `fin`'s
   declared role access, so the route names no role); then it gives each request its own `McpServer` and a stateless
-  Streamable HTTP transport (no session id) that replies with JSON. Until spec 014 Phase 5 every role with access
-  reads through the same `fin_rdr_lgn` pool, under row-level security.
+  Streamable HTTP transport (no session id) that replies with JSON. Every role with access reads through the same
+  `fin_rdr_lgn` pool, under row-level security; the pool chosen by the signed role (spec 014 Phase 5) is under
+  Planned in [Competencies](#competencies).
 - `src/data-tools.ts` registers the three tools. Each call reads in its own transaction through `withDataContext`,
   as the signed user and as the app `platform-data-mcp-app` (seeded by iam migration 0002). The user id never comes
   from a tool argument.
+
+---
 
 ## Interface
 
@@ -82,7 +89,7 @@ sequenceDiagram
 | `POST /mcp` over 64 KiB | `413 { "error": "payload too large" }` |
 | missing header, or a bad signature | `401 { "error": "<reason>" }`: `missing_header`, `bad_signature` |
 | a malformed (a missing role included), expired (outside 60 s), mismatched (method, path or body) or replayed context | `403 { "error": "<reason>" }`: `malformed_context`, `expired`, `request_mismatch`, `replayed`, `replay_cache_full` |
-| a verified context whose signed role has no access in `fin` (`system`, or any key `fin`'s `domain()` does not declare) | `403 { "error": "unknown_role" }`, before any tool or database use, logged at warn with the reason and the signed trace id, never the role (spec 014, [ADR 0090](../../../../docs/adr/0090-roles-declared-in-the-schema-dsl.md)) |
+| a verified context whose signed role has no access in `fin` (`system`, or any key `fin`'s `domain()` does not declare) | `403 { "error": "unknown_role" }`, before any tool or database use, logged at warn with the reason and the signed trace id, never the role (spec 014, [ADR 0090](../../../../docs/adrs/records/data-governance-and-audit/0090-roles-declared-in-the-schema-dsl.md)) |
 | a signed body that is not JSON | `400 { "error": "invalid_input" }` |
 | a path no route has | `404 { "error": "not found" }` |
 
@@ -116,6 +123,8 @@ server span (`<METHOD> <path>`); a verified `/mcp` call runs inside an `mcp.requ
 - No tool writes. The pool is `readOnly: true` (`default_transaction_read_only = on`) and `fin_rdr_grp` holds only
   `SELECT` grants, so a write would fail twice over.
 
+---
+
 ## Settings
 
 All missing or invalid settings are reported at once, and the service exits 1 before listening.
@@ -133,16 +142,20 @@ All missing or invalid settings are reported at once, and the service exits 1 be
 | `TABLE_ROW_LIMIT` | 200 | integer, 1 or more: the most rows one `query_dataset` call returns |
 
 The settings are read with the shared settings reader (`runtime-agnostic-shared-config`). No secret is a setting's
-value or a file ([ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)): each `*_SECRET` setting
+value or a file ([ADR 0089](../../../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md)): each `*_SECRET` setting
 names a secret, read through the secret source `SECRET_SOURCE` picks (the process environment locally, AWS Secrets
-Manager on AWS). The defaults are the names the local Bitwarden project and the e2e runs use. At start only the
-settings are checked; a failed secret read is not kept, so the next request tries the secret source again.
+Manager on AWS).
+
+The defaults are the names the local Bitwarden project and the e2e runs use. At start only the settings are checked;
+a failed secret read is not kept, so the next request tries the secret source again.
 `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` and `AWS_REGION` turn on sending spans, as in `platform-chat-app`.
+
+---
 
 ## On AWS Lambda
 
-Built and unit-tested in `tools/infra/src/demo-stack.ts` (spec 012 T032a), not deployed; `deploy.yml` deploys it after
-the spec merges ([ADR 0068](../../../../docs/adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) item 3).
+Built and unit-tested in `tools/infra/src/demo-stack.ts` (spec 012 T032a), and deployed by `deploy.yml` with the demo
+stack ([ADR 0068](../../../../docs/adrs/records/cloud-and-delivery/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) item 3).
 
 - **The function:** `capstone-demo-data-mcp`, Node 22 on arm64, 30 s timeout (one MCP request is one read). The
   Lambda Web Adapter layer starts the server through `run.sh` (`#!/bin/sh` then `exec node main.js`, mode 755), which
@@ -160,13 +173,16 @@ the spec merges ([ADR 0068](../../../../docs/adr/0068-chat-in-the-vpc-with-bedro
   role may read exactly those three secrets (`secretsmanager:GetSecretValue`); the secrets are listed in tools-infra's
   [Secrets in AWS Secrets Manager](../../../../tools/infra/README.md#secrets-in-aws-secrets-manager).
 - **Traces:** `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` is X-Ray's `/v1/traces`, so its spans join the chat turn's trace in
-  X-Ray; whether that path works through the endpoint is checked live after the deploy.
+  X-Ray; whether that has been seen live is the register's to say, under
+  [OpenTelemetry traces from browser to chat API to model and SQL](../../../../docs/competencies.md#opentelemetry-traces-from-browser-to-chat-api-to-model-and-sql).
 - **Rotating the context key:** put the new key into `previous`, update this service's configuration, swap the slots,
   then update chat's (the steps are in tools-infra's README,
   [Rotating the context secret](../../../../tools/infra/README.md#rotating-the-context-secret)).
 
 The whole AWS layout, chat and this service together, is the diagram in tools-infra's README,
 [Chat in the VPC](../../../../tools/infra/README.md#chat-in-the-vpc).
+
+---
 
 ## How to run and test
 
@@ -211,113 +227,85 @@ database, with the passwords and signing key `with-postgres` generates into envi
 signed requests (spec 012
 T034, Phase 8, #246).
 
+---
+
 ## Competencies
 
-Rows in [docs/competencies.md](../../../../docs/competencies.md); diagrams: the one above and the overview in that
-file; decisions: [ADR 0041](../../../../docs/adr/0041-mcp-tools-through-an-agent-host.md) (MCP tools through an agent
-host), [ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md) (secrets off the file system, through
-the secret source; it supersedes [ADR 0043](../../../../docs/adr/0043-secrets-injected-as-files.md) for files),
-[ADR 0068](../../../../docs/adr/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) (this service on Lambda
-behind an `AWS_IAM` URL, secrets by name, two context keys). Each item below names its row and that row's section.
+What this project does for items of the [competency register](../../../../docs/competencies.md), which alone holds
+each item's status and target. Diagrams: the one above and the
+[architecture overview](../../../../docs/competencies.md#architecture-overview-c4-container-level).
 
-- Implemented:
-  - The tool side of the agent host: three read-only tools over stateless Streamable HTTP, a read-only pool, the row
-    cap (spec 012 Phase 3, #216). Diagram: "How it fits together" above. Row: "Agent host with MCP tools over
-    deterministic operations" in
-    [1. System design and architecture](../../../../docs/competencies.md#1-system-design-and-architecture) (12-1).
-  - The tools run `platform-shared-fin-data`'s metadata-checked reads; the model only picks the tool and its
-    arguments (spec 012 Phase 3, #216). Diagram: "How it fits together" above (`listDataset`, `summarizeDataset`).
-    Row: "Model decides, deterministic operations run through MCP tools" in
-    [11. AI systems](../../../../docs/competencies.md#11-ai-systems) (Built).
-  - Every `/mcp` request's signed internal context is checked, and only the signed user is read (spec 012 Phase 3,
-    #216); since spec 014 Phase 2 (#271) a signed role with no access in `fin` is refused 403 `unknown_role` before
-    any database use (`mcp-route.unit.ts`, `red-team.test.ts`). Diagram: "How it fits together" above
-    (`verifyInternalContext`). Row: "Signed internal context;
-    prompt-injection threat model" in [8. Security](../../../../docs/competencies.md#8-security) (12-1).
-  - Refusals and failures logged by their failure fields (spec 012 Phase 6, #219, on the spec branch). Diagram: "How
-    it fits together" above (`isError` with the refusal). Row: "Failed data commands logged with the request's trace,
-    never values" in [3. Backend and API](../../../../docs/competencies.md#3-backend-and-api) (Built).
-  - The MCP side of the prompt-injection red-team suite: injected writes, cross-owner probes, SQL-injection strings
-    and unsigned, tampered or expired calls (spec 012 Phase 6, #219, on the spec branch). Diagram: "How it fits
-    together" above (the 401 and 403 refusals). Row: "Small AI eval set and prompt-injection red-team suite" in
-    [10. Testing](../../../../docs/competencies.md#10-testing) (Built).
-  - Traces from browser to chat API to this service to SQL, checked per hop: this service's hop is
-    `trace-correlation.test.ts`, its spans and log lines under the signed trace (spec 012 T031, Phase 7 #221, on the
-    spec branch). Diagram: "How it fits together" above (`mcp.request` under the signed `traceparent`). Row: "OpenTelemetry
-    traces from browser to chat API to model and SQL" in
-    [7. Observability](../../../../docs/competencies.md#7-observability) (12-1).
-  - Two context keys, so the key rotates without downtime: `INTERNAL_CONTEXT_PREVIOUS_SECRET` (spec 012 T032a,
-    Phase 7 #221, on the spec branch; a secret name since #272 commit 4). Diagram: "How it fits together" above (`verifyInternalContext`). Row: "Signed
-    internal context; prompt-injection threat model" in [8. Security](../../../../docs/competencies.md#8-security)
-    (12-1).
-  - Shape-only tool replies: each read's text is its `resultShape`, never a row value (spec 012 Phase 4a, #222).
-    Diagram: "How it fits together" above (the tools' reply). Row: "Shape-only tool replies" in
-    [11. AI systems](../../../../docs/competencies.md#11-ai-systems) (Built).
-  - Published actions: `describe_datasets` lists each dataset's actions and whether it keeps a history (#222).
-    Diagram: "How it fits together" above (the data tools). Row: "Published actions" in
-    [4. Data](../../../../docs/competencies.md#4-data) (Built).
-  - E2e checks of the built service from outside: stateless Streamable HTTP, exactly the three read tools, unsigned,
-    forged and replayed calls refused, SQL text in a filter read as a value (spec 012 T034, Phase 8, #246, on the spec
-    branch), in [platform-data-mcp-e2e](../e2e/README.md). Diagram: "How the stack is built" in
-    [apps/web/ui/chat/e2e/README.md](../../../web/ui/chat/e2e/README.md#how-the-stack-is-built). Rows: "Agent host
-    with MCP tools over deterministic operations" in
-    [1. System design and architecture](../../../../docs/competencies.md#1-system-design-and-architecture) and
-    "Signed internal context; prompt-injection threat model" in
-    [8. Security](../../../../docs/competencies.md#8-security) (12-1).
-  - The password and context keys named by `*_SECRET` settings and read through the secret source, the pool made on
-    first use, and the shared settings reader (#272 commit 4). Diagram: "How it fits together" above (the
-    `fin_rdr_lgn` pool, `verifyInternalContext`). Rows: "Secrets never committed and never in a file" (Built) and
-    "Secrets read through one injected secret source" (12-1) in
-    [8. Security](../../../../docs/competencies.md#8-security).
-- Planned:
-  - The pool chosen by the signed role: one read pool per login base, built in `main.ts` in a loop over `fin`'s
-    `ROLE_KEYS` (`audit_rdr_lgn` for an Auditor, `fin_rdr_lgn` for a member), with no branch on a role name (spec 014
-    Phase 5, T016): 12-1. Diagram: `platform-shared-iam-data`'s
-    [Roles, titles and personas](../../../../libs/platform/shared/iam-data/README.md#roles-titles-and-personas)
-    (Phase 5). Row: "Login as a predefined demo user (Amazon Cognito)" in
-    [8. Security](../../../../docs/competencies.md#8-security) (12-1).
-  - The tools take their datasets and readers as parameters, handed in by `main.ts`, so only `main.ts` names `fin`;
-    the data-service tests on generated data: Later, #241. Row: "Agnostic layers outside the Form path" in
-    [1. System design and architecture](../../../../docs/competencies.md#1-system-design-and-architecture).
-  - Deployed on Lambda (`capstone-demo-data-mcp`) behind a `BUFFERED` `AWS_IAM` Function URL only chat may call, its
-    secrets read by name, its spans to X-Ray: built and unit-tested in `tools-infra` (spec 012 T032a; since #272
-    commit 6, the secret source's AWS Secrets Manager names), not deployed; 12-1, deploys after the spec merges.
-    Diagram: tools-infra's
-    [Chat in the VPC](../../../../tools/infra/README.md#chat-in-the-vpc). Rows: "Chat in the VPC with Bedrock and X-Ray
-    interface endpoints, a data-mcp Lambda only chat may call, secrets by name and a rotatable context key" in
-    [5. Cloud, CI and CD](../../../../docs/competencies.md#5-cloud-ci-and-cd) (12-1) and "Secrets read by name on AWS,
-    so each service's role names exactly its own secrets" in
-    [8. Security](../../../../docs/competencies.md#8-security) (12-1).
-  - One trace from the browser through this service seen in CloudWatch Transaction Search: 12-1, after that deploy.
-    Row: "OpenTelemetry traces from browser to chat API to model and SQL, in X-Ray/CloudWatch" in
-    [7. Observability](../../../../docs/competencies.md#7-observability) (12-1).
-  - One shared copy of the tool table for this service and the chat eval set's tools: Later, #241 (its item 5). Row:
-    "Agnostic layers outside the Form path" in
-    [1. System design and architecture](../../../../docs/competencies.md#1-system-design-and-architecture) (Later).
+- **Decisions:** [ADR 0041](../../../../docs/adrs/records/agent-chat-and-ai/0041-mcp-tools-through-an-agent-host.md) (MCP
+  tools through an agent host) ·
+  [ADR 0089](../../../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md) (secrets off the file
+  system, through the secret source; it supersedes
+  [ADR 0043](../../../../docs/adrs/records/security-and-auth/0043-secrets-injected-as-files.md) for files) ·
+  [ADR 0068](../../../../docs/adrs/records/cloud-and-delivery/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md)
+  (this service on Lambda behind an `AWS_IAM` URL, secrets by name, two context keys)
+
+### Implemented
+
+- **[Agent host with MCP tools over deterministic operations](../../../../docs/competencies.md#agent-host-with-mcp-tools-over-deterministic-operations):**
+  - the tool side of the agent host: three read-only tools over stateless Streamable HTTP, a read-only pool, the row
+    cap (spec 012, #216). Diagram: "How it fits together" above.
+  - e2e checks of the built service from outside, in [platform-data-mcp-e2e](../e2e/README.md): stateless Streamable
+    HTTP, exactly the three read tools, unsigned, forged and replayed calls refused (these also serve
+    [Signed internal context; prompt-injection threat model](../../../../docs/competencies.md#signed-internal-context-prompt-injection-threat-model)),
+    SQL text in a filter read as a value (spec 012, #246). Diagram: "How the stack is built" in
+    [apps/web/ui/chat/e2e/README.md](../../../web/ui/chat/e2e/README.md#how-the-stack-is-built).
+- **[Model decides, deterministic operations run through MCP tools](../../../../docs/competencies.md#model-decides-deterministic-operations-run-through-mcp-tools):**
+  the tools run `platform-shared-fin-data`'s metadata-checked reads; the model only picks the tool and its arguments
+  (spec 012, #216). Diagram: "How it fits together" above (`listDataset`, `summarizeDataset`).
+- **[Signed internal context; prompt-injection threat model](../../../../docs/competencies.md#signed-internal-context-prompt-injection-threat-model):**
+  - every `/mcp` request's signed internal context is checked, and only the signed user is read (spec 012, #216); a
+    signed role with no access in `fin` is refused 403 `unknown_role` before any database use (spec 014, #271;
+    `mcp-route.unit.ts`, `red-team.test.ts`). Diagram: "How it fits together" above (`verifyInternalContext`).
+  - two context keys, so the key rotates without downtime: `INTERNAL_CONTEXT_PREVIOUS_SECRET` (spec 012, #221; a
+    secret name, #272). Diagram: "How it fits together" above (`verifyInternalContext`).
+- **[Failed data commands logged with the request's trace, never values](../../../../docs/competencies.md#failed-data-commands-logged-with-the-requests-trace-never-values):**
+  refusals and failures logged by their failure fields (spec 012, #219). Diagram: "How it fits together" above
+  (`isError` with the refusal).
+- **[Small AI eval set and prompt-injection red-team suite](../../../../docs/competencies.md#small-ai-eval-set-and-prompt-injection-red-team-suite):**
+  the MCP side of the prompt-injection red-team suite: injected writes, cross-owner probes, SQL-injection strings and
+  unsigned, tampered or expired calls (spec 012, #219). Diagram: "How it fits together" above (the 401 and 403
+  refusals).
+- **[OpenTelemetry traces from browser to chat API to model and SQL](../../../../docs/competencies.md#opentelemetry-traces-from-browser-to-chat-api-to-model-and-sql):**
+  traces from browser to chat API to this service to SQL, checked per hop: this service's hop is
+  `trace-correlation.test.ts`, its spans and log lines under the signed trace (spec 012, #221). Diagram: "How it fits
+  together" above (`mcp.request` under the signed `traceparent`).
+- **[Shape-only tool replies](../../../../docs/competencies.md#shape-only-tool-replies):** each read's text is its
+  `resultShape`, never a row value (spec 012, #222). Diagram: "How it fits together" above (the tools' reply).
+- **[Published actions](../../../../docs/competencies.md#published-actions):** `describe_datasets` lists each
+  dataset's actions and whether it keeps a history (#222). Diagram: "How it fits together" above (the data tools).
+- **[Chat in the VPC with Bedrock and X-Ray interface endpoints](../../../../docs/competencies.md#chat-in-the-vpc-with-bedrock-and-x-ray-interface-endpoints)**
+  and **[Secrets read by name on AWS, each service's role limited to its own](../../../../docs/competencies.md#secrets-read-by-name-on-aws-each-services-role-limited-to-its-own):**
+  on Lambda (`capstone-demo-data-mcp`) behind a `BUFFERED` `AWS_IAM` Function URL only chat may call, its secrets read
+  by name, its spans to X-Ray: built and unit-tested in `tools-infra` (spec 012; the secret source's AWS Secrets
+  Manager names, #272). Diagram: tools-infra's [Chat in the VPC](../../../../tools/infra/README.md#chat-in-the-vpc).
+- **[Secrets never committed and never in a file](../../../../docs/competencies.md#secrets-never-committed-and-never-in-a-file)**
+  and **[Secrets read through one injected secret source](../../../../docs/competencies.md#secrets-read-through-one-injected-secret-source):**
+  the password and context keys named by `*_SECRET` settings and read through the secret source, the pool made on
+  first use, and the shared settings reader (#272). Diagram: "How it fits together" above (the `fin_rdr_lgn` pool,
+  `verifyInternalContext`).
+
+### Planned
+
+- **[Login as a predefined demo user (Amazon Cognito)](../../../../docs/competencies.md#login-as-a-predefined-demo-user-amazon-cognito):**
+  the pool chosen by the signed role: one read pool per login base, built in `main.ts` in a loop over `fin`'s
+  `ROLE_KEYS` (`audit_rdr_lgn` for an Auditor, `fin_rdr_lgn` for a member), with no branch on a role name (spec 014).
+  Diagram: `platform-shared-iam-data`'s
+  [Roles, titles and personas](../../../../libs/platform/shared/iam-data/README.md#roles-titles-and-personas).
+- **[Agnostic layers outside the Form path](../../../../docs/competencies.md#agnostic-layers-outside-the-form-path):**
+  - the tools take their datasets and readers as parameters, handed in by `main.ts`, so only `main.ts` names `fin`;
+    the data-service tests on generated data (#241).
+  - one shared copy of the tool table for this service and the chat eval set's tools (#241, its item 5).
+
+---
 
 ## Terms
 
-- **MCP (Model Context Protocol), MCP server, Streamable HTTP, tool call, signed internal context:** see
-  [docs/glossary.md](../../../../docs/glossary.md).
-- **Stateless:** the server keeps no session between requests, so each `POST /mcp` stands alone.
-- **E2e (end-to-end) test:** a test that drives a built app the way a caller does, from outside.
-- **`with-postgres`:** the `tools-test-e2e` bin that runs a command against a throwaway database, with generated
-  secrets in environment variables.
-- **Migration job, tenant:** see the glossary.
-- **Secret source, secret-name setting, Bitwarden, AWS Secrets Manager:** see the glossary.
-- **JSON-RPC:** the request-and-reply message format MCP uses: a method name, its parameters, and an id.
-- **`structuredContent`:** an MCP tool result's data as a JSON object, beside its text.
-- **Row cap (`TABLE_ROW_LIMIT`):** the most rows one query returns; `totalRows` still counts every match.
-- **`traceparent`, span, RLS, group role, login, read-only pool, ADR:** see the glossary.
-- **Failure fields, red-team suite, indirect prompt injection:** see the glossary.
-- **Shape-only reply, published action:** see the glossary.
-- **Role key, role access, login base (role base):** see the glossary (Data); a role with access is one `fin`'s
-  `domain()` call declares.
-- **Function URL:** an HTTPS address for one AWS Lambda function (glossary: "Lambda Function URL"). **IAM-authenticated
-  (`AWS_IAM`):** only callers with AWS credentials allowed by a policy can reach it; each call must be SigV4-signed.
-- **Lambda, Lambda Web Adapter (LWA), VPC, interface VPC endpoint, dual-stack, SecureString, SigV4, X-Ray,
-  Transaction Search, cold start:** see the glossary.
-- **`BUFFERED` (Function URL):** the whole reply is sent at once, not streamed as it is written.
-- **Key rotation:** replacing a key without downtime, while the old key is still accepted for a while.
-- **Security group:** an AWS firewall attached to a resource, naming which sources may connect on which ports.
-- **Egress subnet:** a VPC subnet whose resources can reach out but cannot be reached from outside.
+- **Row cap (`TABLE_ROW_LIMIT`):** the maximum number of rows returned per query; `totalRows` still reports the full
+  matched count.
+
+Shared repository terms are defined in the [glossary](../../../../docs/glossary.md) and
+[agent chat architecture](../../../../docs/architecture/agent-chat.md#terms).

@@ -32,6 +32,8 @@ export interface WorkflowJob {
   readonly environment: unknown;
   readonly permissions: YamlMap | undefined;
   readonly timeoutMinutes: unknown;
+  /** `outputs:`: the values the job passes to other jobs, as written; undefined when it has none. */
+  readonly outputs: unknown;
   readonly env: YamlMap;
   readonly steps: readonly WorkflowStep[];
 }
@@ -91,6 +93,7 @@ function parseJob(raw: unknown, file: string): WorkflowJob {
     environment: raw['environment'],
     permissions: optionalMap(raw, 'permissions', file),
     timeoutMinutes: raw['timeout-minutes'],
+    outputs: raw['outputs'],
     env: optionalMap(raw, 'env', file) ?? {},
     steps: steps.map((step: unknown) => parseStep(step, file)),
   };

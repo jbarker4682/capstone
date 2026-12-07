@@ -1,13 +1,19 @@
 # tools-observability
 
-Test tools for logging and tracing (spec 013 phase 2 plan, 04-claude.md A2): capture the spans the code under test
-made, hand it an in-memory exporter, and read back JSON log lines. Libraries and apps take it as a devDependency;
-none of its code ships in an app. It imports no runtime code of the repo: it registers OpenTelemetry through the API
-itself, with its own dependencies on `@opentelemetry/api`, `sdk-trace`, `context-async-hooks` and `core`.
+Test tools for logging and tracing, for the unit and functional tests of libraries and apps: capture the spans the code
+under test made, hand it an in-memory exporter, and read back JSON log lines.
+
+- **Design:** spec 013 phase 2 plan, item A2: `specs/013-ci-deploy/reviews/phase-2-plan/04-claude.md` (private
+  `capstone-governance-logs` archive).
+- **Test code only:** Libraries and apps take it as a devDependency; none of its code ships in an app.
+- **Own OpenTelemetry setup:** It imports no runtime code of the repo: it registers OpenTelemetry through the API
+  itself, with its own dependencies on `@opentelemetry/api`, `sdk-trace`, `context-async-hooks` and `core`.
+
+---
 
 ## How it fits together
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/95ec5ebc-42b1-41ee-9a8d-039ccdc18578/diagrams/2d20d2db-2150-4e94-8123-fa8227cf7207/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/2d20d2db-2150-4e94-8123-fa8227cf7207)
 
 ```mermaid
 flowchart LR
@@ -21,6 +27,8 @@ flowchart LR
   exporter -->|"passed to startTracing({ exporter })"| telemetry["platform-shared-telemetry"]
   lines -->|"stream for createLogger / runJob"| logger["platform-shared-logging"]
 ```
+
+---
 
 ## Exports
 
@@ -43,25 +51,39 @@ afterEach(() => capture.stop());
 expect(capture.spans().map((span) => span.name)).toEqual(['db.query']);
 ```
 
+---
+
 ## Tests
 
 ```bash
 pnpm nx run tools-observability:unit
 ```
 
+---
+
 ## Competencies
 
-Rows in [docs/competencies.md](../../docs/competencies.md); diagrams: the one above and the overview in that file;
-tracing decision: [ADR 0063](../../docs/adr/0063-tracing-manual-spans-and-browser-relay.md).
+What this project does for items of the [competency register](../../docs/competencies.md), which alone holds each
+item's status and target. Diagrams: the one above and the
+[architecture overview](../../docs/competencies.md#architecture-overview-c4-container-level).
 
-- Implemented:
-  - Logging and tracing test tools in a tools project, so no library or app imports the test SDK: Built.
-- Planned:
-  - The older log-capture copies (`platform-db-migrate-app` `job-logging.test.ts`, `platform-shared-fin-data`
-    `logging.test.ts`, `platform-chat-app` `server.unit.ts`) move to `captureLogLines`: Later, a follow-up issue.
+- **Decisions:** [ADR 0063](../../docs/adrs/records/observability/0063-tracing-manual-spans-and-browser-relay.md)
+  (tracing)
+
+### Implemented
+
+- **[Logging and tracing test tools and an RDS-like admin in tools projects](../../docs/competencies.md#logging-and-tracing-test-tools-and-an-rds-like-admin-in-tools-projects)**
+  and **[Frameworks behind entry-point libraries; tooling in tools projects](../../docs/competencies.md#frameworks-behind-entry-point-libraries-tooling-in-tools-projects):**
+  logging and tracing test tools in a tools project, so no library or app imports the test SDK. Diagram: the one above.
+
+### Planned
+
+- **Older log-capture copies:** the older log-capture copies (`platform-db-migrate-app` `job-logging.test.ts`,
+  `platform-shared-fin-data` `logging.test.ts`, `platform-chat-app` `server.unit.ts`) move to `captureLogLines`, in a
+  follow-up issue (#199).
+
+---
 
 ## Terms
 
-- **In-memory exporter:** an exporter that keeps finished spans in a list instead of sending them, for tests.
-- **Tools project, span, exporter, tracer provider, context manager:** see
-  [docs/glossary.md](../../docs/glossary.md).
+Shared repository terms are defined in the [glossary](../../docs/glossary.md).

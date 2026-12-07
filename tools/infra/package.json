@@ -13,6 +13,8 @@
   },
   "bin": {
     "aws-check": "./bin/aws-check.js",
+    "bootstrap": "./bin/bootstrap.js",
+    "check-env": "./bin/check-env.js",
     "ci-base": "./bin/ci-base.js",
     "invoke-migrate": "./bin/invoke-migrate.js",
     "provision-demo-users": "./bin/provision-demo-users.js",
@@ -25,10 +27,13 @@
     "typecheck": "tsc -p tsconfig.json --pretty false && eslint-typed",
     "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
     "unit": "vitest run --passWithNoTests",
+    "typecheck-functional": "tsc -p tsconfig.functional.json --pretty false",
+    "functional": "vitest run --config vitest.functional.config.ts",
     "synth": "cdk synth --quiet --no-version-reporting --no-notices",
     "deploy": "cdk deploy CapstoneDemoStack --require-approval never --no-version-reporting --no-notices --outputs-file ../../dist/tools/infra/cdk-outputs.json",
     "deploy-oidc": "cdk deploy CapstoneGithubOidcStack --no-version-reporting --no-notices && aws cloudformation set-stack-policy --region us-east-1 --stack-name CapstoneGithubOidcStack --stack-policy-body \"$(node bin/stack-policy.js)\"",
-    "bootstrap": "cdk bootstrap aws://<aws-account-id>/us-east-1 --no-version-reporting --no-notices",
+    "bootstrap": "node bin/bootstrap.js",
+    "check-env": "node bin/check-env.js",
     "verify-guardrails": "node bin/verify-guardrails.js",
     "invoke-migrate": "node bin/invoke-migrate.js",
     "provision-demo-users": "node bin/provision-demo-users.js",
@@ -91,6 +96,15 @@
           {
             "dependentTasksOutputFiles": "**/*",
             "transitive": false
+          },
+          {
+            "env": "AWS_DEMO_ACCOUNT_ID"
+          },
+          {
+            "env": "AWS_DEMO_ZONE_ID"
+          },
+          {
+            "env": "AWS_DEMO_ZONE_NAME"
           }
         ],
         "outputs": [
@@ -114,6 +128,9 @@
         "cache": false
       },
       "bootstrap": {
+        "cache": false
+      },
+      "check-env": {
         "cache": false
       },
       "verify-guardrails": {

@@ -2,21 +2,24 @@
 
 The `chat` domain library: the tables that record conversations, turns, agent steps, tool calls, saved results and
 what the user did with each Form (turn events) under the audit standard, plus the operations `platform-chat-app` uses
-on them (spec 012 data-model.md). The schema
-is written with the schema helpers from `platform-shared-iam-data/schema`, as `fin`'s is. Every function takes the
-transaction `withDataContext` gives (`Queryable`) and never opens its own, so the request context, row-level
-security and triggers decide what a call sees and who it is recorded as. It is an adapter (`scope:shared`,
-`type:adapters`, `runtime:node`): browsers never import it.
+on them (spec 012 data-model.md).
+
+- **Schema:** The schema is written with the schema helpers from `platform-shared-iam-data/schema`, as `fin`'s is.
+- **Transactions:** Every function takes the transaction `withDataContext` gives (`Queryable`) and never opens its
+  own, so the request context, row-level security and triggers decide what a call sees and who it is recorded as.
+- **Layer:** It is an adapter (`scope:shared`, `type:adapters`, `runtime:node`): browsers never import it.
 
 Built in spec 012 Phase 2 (T005, T006). `platform-chat-app` writes turns with it since T014, and since T021 (Phase 5)
 lists, reopens, soft-deletes and refreshes conversations with it; since #222 it records a turn event for each Form
 submit or cancel. `platform-db-migrate-app` installs the schema, and `platform-audit-app` exports it.
 
+---
+
 ## Diagrams
 
 The module flow: the schema modules, the operations, and the apps that call them.
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/019e3fa3-491a-446d-95a4-a2e6bb9aab67/diagrams/1fe0d7a5-03a7-4470-a2e4-e087ddfbc909/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/1fe0d7a5-03a7-4470-a2e4-e087ddfbc909)
 
 ```mermaid
 flowchart TD
@@ -64,8 +67,10 @@ flowchart TD
 
 The generated ERD, [erd.md](erd.md), shows the seven tables and their links. Schema sync writes it from
 `src/schema/`; never edit it by hand. Its copy in Mermaid Chart:
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/019e3fa3-491a-446d-95a4-a2e6bb9aab67/diagrams/a2540933-592f-4ec9-a37d-cd2e4ac0d021/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/a2540933-592f-4ec9-a37d-cd2e4ac0d021)
 (uploaded from erd.md as generated; upload it again when schema sync changes it).
+
+---
 
 ## Interface
 
@@ -80,7 +85,7 @@ The generated ERD, [erd.md](erd.md), shows the seven tables and their links. Sch
 | `listConversations(tx)` | the acting user's live conversations, newest activity first: `ConversationRow[]` |
 | `getConversation(tx, id)` | one conversation and its turns, oldest first, each with its result snapshots and its turn events: `{ conversation, turns: TurnRow[] }` |
 | `turnSource(tx, turnId)`, `TurnSource` | an answered turn of the acting user's in a live conversation: its `prompt`, `createdAt` (ISO with an offset), stored plan, messages, the tool calls that produced results (`toolName`, `arguments`, `resultId`), in the order they ran, and its turn events; `undefined` for any other turn, so a caller cannot tell why. Used to replay a turn's reads (`POST /actions`, `POST /turns/:id/refresh`); Refresh answers with the turn's prompt and creation time |
-| `modelCallsToday(tx, { now, timeZone })`, `ModelCallsTodayOptions` | the acting user's model calls (`chat.agent_steps` rows, whatever their outcome) since midnight of `now`'s day in `timeZone`; the chat service's daily model-call cap counts with it (#164, [ADR 0093](../../../../docs/adr/0093-daily-model-call-cap.md)); `now` is a parameter, so a test never depends on the hour |
+| `modelCallsToday(tx, { now, timeZone })`, `ModelCallsTodayOptions` | the acting user's model calls (`chat.agent_steps` rows, whatever their outcome) since midnight of `now`'s day in `timeZone`; the chat service's daily model-call cap counts with it (#164, [ADR 0093](../../../../docs/adrs/records/agent-chat-and-ai/0093-daily-model-call-cap.md)); `now` is a parameter, so a test never depends on the hour |
 | `softDeleteConversation(tx, id)` | sets `deleted_at` on a live conversation of the acting user; the change table records it |
 | `ConversationRow`, `TurnRow` | `{ id, title, createdAt, lastActivityAt }`; a turn's columns plus `results` (`resultId`, `toolResult`, `fingerprint`, `asOf`) and `events` (`componentId`, `kind`, `actionName`, `payload`, `createdAt`), oldest first |
 | `ConversationNotFoundError` | a conversation that is unknown, another user's, or soft-deleted; one error for all three, and it never names the id |
@@ -89,6 +94,8 @@ The generated ERD, [erd.md](erd.md), shows the seven tables and their links. Sch
 | `conversations`, `conversationChanges`, `turns`, `agentSteps`, `toolCalls`, `turnResults`, `turnEvents` | the Drizzle tables |
 
 Last activity is a conversation's newest turn, else its creation. Timestamps come back as ISO text with an offset.
+
+---
 
 ## Schema
 
@@ -99,53 +106,67 @@ No role may delete a row.
 `chat_wrtr_grp` also reads `iam`'s `CONTEXT_READS` (`iam.users` `id`, `kind`, `deleted_at`; `iam.apps` `id`,
 `deleted_at`), the columns `withDataContext` checks: `chat`'s `domain()` (`src/schema/domain.ts`) declares them in
 its `reads`, so their column grants and `USAGE` on `iam` are in `chat`'s own `0000` migration, and `iam` names no
-`chat` group ([ADR 0073](../../../../docs/adr/0073-dependent-domains-declare-their-reads.md)).
+`chat` group ([ADR 0073](../../../../docs/adrs/records/data-governance-and-audit/0073-dependent-domains-declare-their-reads.md)).
 
 - `chat.conversations`: soft delete, and a change table, `chat.conversation_changes`, that records the create and
   the soft delete in the same transaction. Columns `id` (uuid), `title` (1 to 80 characters after trimming,
   `pii: 'possible'`), `title_source` (`agent` or `prompt`). `chat_wrtr_grp` may also soft-delete.
-- Five append-only tables (`appendOnly: true`, [ADR 0067](../../../../docs/adr/0067-append-only-user-data-tables.md)):
+- Five append-only tables (`appendOnly: true`, [ADR 0067](../../../../docs/adrs/records/data-governance-and-audit/0067-append-only-user-data-tables.md)):
   rows are inserted once and never changed, so they have no `updated_*` columns and no change table. Triggers refuse
   `UPDATE`, `DELETE` and `TRUNCATE` for every role, the migrator included. Each row carries its own `trace_id`.
   - `chat.turns`: one prompt and its outcome, inserted once at its terminal `status` (`answered`, `refused`, `failed`,
     `timed_out`, `aborted`), with `reason`, `section_title`, `presentation_plan` and `messages`. Its id is also the
     A2UI surface id.
-  - `chat.agent_steps`: one model call of a turn: `step_number` (1 or more), `provider` (`ollama`, `bedrock`, `fake`),
-    `model`, `messages_sent`, `raw_reply` (null when the call failed before a reply), `tool_calls_requested`,
+  - `chat.agent_steps`: one model call of a turn: `step_number` (1 or more), `provider` (free text, never empty: the
+    `AI_PROVIDER` key that made the call, so a new provider needs no migration,
+    [ADR 0088](../../../../docs/adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md)), `model`,
+    `messages_sent`, `raw_reply` (null when the call failed before a reply), `tool_calls_requested`,
     `validation_outcome`, `validation_errors`, `duration_ms`, `span_id`.
   - `chat.tool_calls`: one tool call a step asked for: `tool_name`, `arguments`, `outcome` (`ok`, `refused`, `error`),
     `result_id`, `error_code` (a safe code only), `duration_ms`, `span_id`.
   - `chat.turn_results`: a turn's first answer snapshot per result: `result_id` (unique within the turn, the unique
     key `turn_results_turn_id_result_id_key`), `reason` (`answer`), `tool_result`, `fingerprint` (64 hex),
     `as_of`, `span_id`.
-  - `chat.turn_events` (#222, [ADR 0069](../../../../docs/adr/0069-action-driven-forms-and-turn-events.md)): what the
+  - `chat.turn_events` (#222, [ADR 0069](../../../../docs/adrs/records/agent-chat-and-ai/0069-action-driven-forms-and-turn-events.md)): what the
     user did with one Form of a turn: `turn_id`, `component_id`, `kind` (`submitted` or `cancelled`), `action_name`,
     `payload` (the values as sent on a submit, null on a cancel, `pii: 'possible'`), `span_id`. One per Form: the
     unique key `(turn_id, component_id)` refuses a second event (`23505`), which the chat service answers with `409`.
     It is indexed by `trace_id`, as `turn_results` is. The table declares the action `recordTurnEvent`
     (`system-create`), which the chat service runs in the same unit of work as the Form's own action, as
-    `chat_wrtr_grp` ([ADR 0070](../../../../docs/adr/0070-unit-of-work-orchestrator.md)).
+    `chat_wrtr_grp` ([ADR 0070](../../../../docs/adrs/records/data-governance-and-audit/0070-unit-of-work-orchestrator.md)).
 - `trace_id` is 32 lowercase hex and `span_id` 16; the CHECK constraints refuse anything else.
+
+---
 
 ## Writing a turn
 
 `recordTurn` checks the whole bundle with `turnBundle` before any SQL: every child names this turn, every tool call
 names one of its steps, result ids do not repeat, and a new conversation's id is the turn's. Issues name the field,
-never a value. It then inserts the new conversation (when the turn starts one), the turn, its steps, tool calls and
-results, parents first, in the caller's one transaction, so a failing row rolls the whole turn back. The database
-fills the owner and identity columns from the request context.
+never a value.
+
+It then inserts the new conversation (when the turn starts one), the turn, its steps, tool calls and results, parents
+first, in the caller's one transaction, so a failing row rolls the whole turn back. The database fills the owner and
+identity columns from the request context.
+
+---
 
 ## Audit trail
 
 `auditChat` reads through `auditDomain` from `platform-shared-iam-data/schema`, as `auditFin` does. Change rows give
 `created` and `soft_deleted` events; each append-only row is one `created` event with its own trace and span ids
-(`turns` has no `span_id`, so its span id is null). For `{ conversationId }` it reads the conversation's owner, takes
-that owner's trail, and keeps only the conversation's events and its turns' records (steps, tool calls, results and
-turn events): every chat row is written in its owner's request context. An unknown conversation gives an empty list.
+(`turns` has no `span_id`, so its span id is null).
+
+For `{ conversationId }` it reads the conversation's owner, takes that owner's trail, and keeps only the
+conversation's events and its turns' records (steps, tool calls, results and turn events): every chat row is written
+in its owner's request context. An unknown conversation gives an empty list.
+
+---
 
 ## Settings
 
 None. The library reads no environment variables; the caller supplies the transaction.
+
+---
 
 ## How to run and test
 
@@ -160,89 +181,84 @@ pnpm nx run platform-shared-chat-data:schema-sync            # uncached; brings 
 ```
 
 `migrations/` holds chat's pre-live baseline, one file written by schema sync from the current schema before go-live
-([ADR 0100](../../../../docs/adr/0100-pre-live-baseline-migrations.md)): `0000_update_chat_6_tables.sql`, with the
-tables (`chat.turn_events` among them, #222), their helper objects (the triggers record the group a write ran as,
-[ADR 0070](../../../../docs/adr/0070-unit-of-work-orchestrator.md)), no trigram index and no `USAGE` on `sys` for
-`chat_wrtr_grp`: chat marks no column searchable
-([ADR 0099](../../../../docs/adr/0099-opt-in-fuzzy-search-indexes.md)). Never edit it by hand; from go-live on,
-migrations are only appended.
+([ADR 0100](../../../../docs/adrs/records/data-platform-and-schema/0100-pre-live-baseline-migrations.md)): `0000_update_chat_6_tables.sql`, with:
 
-Unit tests cover the domain descriptor, the turn bundle and the title. Functional tests share `tests/functional/chat-test-tenant.ts`, which
-migrates `iam` then `chat` into a throwaway tenant, adds a second user, and opens a database per login
-(`db_mgrtr_lgn`, `chat_wrtr_lgn`, `audit_rdr_lgn`). The files cover writing a turn, append-only refusals (turn events
-included), the conversation change table, isolation between users (including a row inserted for another owner,
-refused by `WITH CHECK`), the audit reader, the turn source, and `turn-events.test.ts`: the history read returns each
-turn's events with the values as sent, and a second event for the same Form is refused by the unique key; and
-`model-calls-today.test.ts`: each user counts only their own model calls of the day, and none from a later day's
-start.
+- the tables (`chat.turn_events` among them, #222);
+- their helper objects (the triggers record the group a write ran as,
+  [ADR 0070](../../../../docs/adrs/records/data-governance-and-audit/0070-unit-of-work-orchestrator.md));
+- no trigram index and no `USAGE` on `sys` for `chat_wrtr_grp`: chat marks no column searchable
+  ([ADR 0099](../../../../docs/adrs/records/data-platform-and-schema/0099-opt-in-fuzzy-search-indexes.md)).
+
+Never edit it by hand; from go-live on, migrations are only appended.
+
+Unit tests cover the domain descriptor, the turn bundle and the title.
+
+Functional tests share `tests/functional/chat-test-tenant.ts`, which migrates `iam` then `chat` into a throwaway
+tenant, adds a second user, and opens a database per login (`db_mgrtr_lgn`, `chat_wrtr_lgn`, `audit_rdr_lgn`). The
+files cover:
+
+- writing a turn, append-only refusals (turn events included), the conversation change table, isolation between users
+  (including a row inserted for another owner, refused by `WITH CHECK`), the audit reader, the turn source;
+- `turn-events.test.ts`: the history read returns each turn's events with the values as sent, and a second event for
+  the same Form is refused by the unique key;
+- `model-calls-today.test.ts`: each user counts only their own model calls of the day, and none from a later day's
+  start.
+
+---
 
 ## Competencies
 
-Rows in [docs/competencies.md](../../../../docs/competencies.md). Diagrams: the module flow in [Diagrams](#diagrams),
-[erd.md](erd.md) and the overview in that file; decisions:
-[ADR 0067](../../../../docs/adr/0067-append-only-user-data-tables.md),
-[ADR 0073](../../../../docs/adr/0073-dependent-domains-declare-their-reads.md) (read declarations).
+What this project does for items of the [competency register](../../../../docs/competencies.md), which alone holds
+each item's status and target. Diagrams: the module flow in [Diagrams](#diagrams), [erd.md](erd.md) and the overview
+in that file.
 
-- Implemented (spec 012 Phase 2, T005, T006, unless another phase is named):
-  - The `chat` tables, their operations and `auditChat`, the data part of the register's audit row. Diagrams: the
-    module flow and [erd.md](erd.md). Row: "Generated replies versioned under the audit standard" in
-    [11. AI systems](../../../../docs/competencies.md#11-ai-systems) (Built).
-  - `chat_wrtr_grp`'s reads of `iam` declared in `chat`'s own `domain()` (#231). Diagram: the module flow
-    (`src/schema/domain.ts`). Row: "Database per tenant, one schema per domain, dependencies point to iam" in
-    [1. System design and architecture](../../../../docs/competencies.md#1-system-design-and-architecture) (Built).
-  - `turnSource`, the read that replays a turn's tool calls for a user action (spec 012 Phase 4, #217), and for
-    Refresh with the turn's `prompt` and `createdAt` (spec 012 Phase 5, #218). Diagram: the module flow (`turnSource()`
-    and its callers). Row: "Conversation history" in [11. AI systems](../../../../docs/competencies.md#11-ai-systems)
-    (Built).
-  - Generated replies versioned under the audit standard, end to end: the chat service writes turns (Phase 3, #216),
-    and lists, reopens and soft-deletes conversations through these operations (Phase 5, #218, on the spec branch).
-    Diagram: the module flow (the chat service's routes). Rows: "Generated replies versioned under the audit
-    standard" and "Conversation history" in [11. AI systems](../../../../docs/competencies.md#11-ai-systems) (Built).
-  - `chat.turn_events` and its `recordTurnEvent` action, read with each turn (`getConversation`, `turnSource`) and in
-    the audit trail (spec 012 Phase 4a, #222, T040). Diagrams: [erd.md](erd.md) and the module flow (the action run
-    through `withUnitOfWork`). Rows: "Turn events: an append-only record of what the user did with each Form" and,
-    for the write, "Atomic writes across domains, each under its own domain's writer group (unit of work)" in
-    [4. Data](../../../../docs/competencies.md#4-data) (Built).
-  - `modelCallsToday`, the count behind the chat service's daily model-call cap (#164). Diagram: the module flow
-    (`modelCallsToday()` and `POST /turns`). Row: "Model cost cap for the public demo" in
-    [9. Performance and cost](../../../../docs/competencies.md#9-performance-and-cost) (Built).
-  - The module flow drawn from the code, and the ERD's copy in Mermaid Chart (spec 012 T036). Row: "Docs by
-    competency, kept current per spec" in
-    [12. Leadership and process](../../../../docs/competencies.md#12-leadership-and-process) (12-1).
-  - chat's pre-live baseline, one migration written from the current schema, with no searchable column and so no
-    trigram index (#366, [ADR 0099](../../../../docs/adr/0099-opt-in-fuzzy-search-indexes.md),
-    [ADR 0100](../../../../docs/adr/0100-pre-live-baseline-migrations.md)). Diagram: [erd.md](erd.md). Row: "A live
-    tenant is never dropped by our tooling" in [4. Data](../../../../docs/competencies.md#4-data) (Built).
-- Planned: nothing open for this project.
+- **Decisions:** [ADR 0067](../../../../docs/adrs/records/data-governance-and-audit/0067-append-only-user-data-tables.md) ·
+  [ADR 0073](../../../../docs/adrs/records/data-governance-and-audit/0073-dependent-domains-declare-their-reads.md) (read declarations)
+
+### Implemented
+
+- **[Generated replies versioned under the audit standard](../../../../docs/competencies.md#generated-replies-versioned-under-the-audit-standard):**
+  - the `chat` tables, their operations and `auditChat`, the data part of the register's audit item (spec 012).
+    Diagrams: the module flow and [erd.md](erd.md).
+  - end to end: the chat service writes turns through these operations (spec 012, #216). Diagram: the module flow
+    (the chat service's routes).
+- **[Database per tenant, one schema per domain, dependencies point to iam](../../../../docs/competencies.md#database-per-tenant-one-schema-per-domain-dependencies-point-to-iam):**
+  `chat_wrtr_grp`'s reads of `iam` declared in `chat`'s own `domain()` (#231). Diagram: the module flow
+  (`src/schema/domain.ts`).
+- **[Conversation history: reopen, refresh stale data, delete, row history](../../../../docs/competencies.md#conversation-history-reopen-refresh-stale-data-delete-row-history):**
+  - `turnSource`, the read that replays a turn's tool calls for a user action (spec 012, #217), and for Refresh with
+    the turn's `prompt` and `createdAt` (#218). Diagram: the module flow (`turnSource()` and its callers).
+  - end to end: the chat service lists, reopens and soft-deletes conversations through these operations (#218).
+    Diagram: the module flow (the chat service's routes).
+- **[Turn events: an append-only record of what the user did with each Form](../../../../docs/competencies.md#turn-events-an-append-only-record-of-what-the-user-did-with-each-form)**
+  and, for the write, **[Atomic writes across domains (unit of work)](../../../../docs/competencies.md#atomic-writes-across-domains-unit-of-work):**
+  `chat.turn_events` and its `recordTurnEvent` action, read with each turn (`getConversation`, `turnSource`) and in
+  the audit trail (spec 012, #222). Diagrams: [erd.md](erd.md) and the module flow (the action run through
+  `withUnitOfWork`).
+- **[Model cost cap for the live demo](../../../../docs/competencies.md#model-cost-cap-for-the-live-demo):**
+  `modelCallsToday`, the count behind the chat service's daily model-call cap (#164). Diagram: the module flow
+  (`modelCallsToday()` and `POST /turns`).
+- **[Docs by competency, kept current per spec](../../../../docs/competencies.md#docs-by-competency-kept-current-per-spec):**
+  the module flow drawn from the code, and the ERD's copy in Mermaid Chart (spec 012).
+- **[A live tenant is never dropped by our tooling](../../../../docs/competencies.md#a-live-tenant-is-never-dropped-by-our-tooling):**
+  chat's pre-live baseline, one migration written from the current schema, with no searchable column and so no
+  trigram index (#366, [ADR 0099](../../../../docs/adrs/records/data-platform-and-schema/0099-opt-in-fuzzy-search-indexes.md),
+  [ADR 0100](../../../../docs/adrs/records/data-platform-and-schema/0100-pre-live-baseline-migrations.md)). Diagram:
+  [erd.md](erd.md).
+
+### Planned
+
+Nothing open for this project.
+
+---
 
 ## Terms
 
-- **Domain library:** one library per business area that owns its database schema, migrations and operations
-  (ADR 0035, 0046).
-- **Audit standard:** every outcome is recorded with who did it and when, and stored rows are never trimmed
-  ([docs/architecture/audit-standard.md](../../../../docs/architecture/audit-standard.md)).
-- **ERD (entity relationship diagram):** a generated drawing of the tables and their links.
-- **Module flow:** a diagram of a library's source modules: which builds, imports or calls which, and who calls it.
-- **Mermaid Chart:** the online editor where each diagram is also saved; the "Edit in Mermaid Chart" link opens it.
-- **Adapter:** a library that connects the app to something outside it, here PostgreSQL.
-- **Change table:** a record table's `<record>_changes` table, one row per create, update or soft delete.
-- **Append-only table, RLS, schema-sync, migration, group role, login, ADR, read declaration, baseline migration
-  (squash), searchable column, `pg_trgm` and trigram:** see [docs/glossary.md](../../../../docs/glossary.md).
-- **Column grant:** `SELECT` on named columns only. **`USAGE` (on a schema):** the privilege to look up the objects in
-  a schema; a table grant is useless without it.
-- **Soft delete:** marking a row deleted (`deleted_at`) instead of removing it, so its history stays.
-- **Trigger:** a database function that runs before or after a row changes; here it fills or refuses columns.
-  **Helpers-only migration:** one that changes only triggers, grants or functions, not tables.
-- **Daily model-call cap, local day:** see the glossary; the most model calls one user's turns may make from midnight
-  in the service's time zone.
-- **Turn:** one prompt and the reply to it. **Agent step:** one model call within a turn. **Tool call:** the model
-  asking to run one of its tools. **Presentation plan:** the model's description of which components show the answer.
-- **A2UI surface:** one area of the chat page that a turn's UI messages fill.
-- **Form:** the answer component through which a user adds a record. **Turn event:** what the user did with one Form
-  of a turn (sent it, or cancelled it), recorded once. **Unique key:** a database rule that no two rows hold the same
-  values in the named columns.
-- **Action, unit of work:** see the glossary ("Action (unit of work)", "Unit of work").
-- **Trace ID, span:** see the glossary.
-- **Refresh, replay:** see the glossary; Refresh reads a saved answer's data again by replaying its tool calls.
-- **zod:** the TypeScript library the input schemas are written in. **Drizzle:** the library the tables are declared
-  with.
+- **Domain library:** a library owning one business area's database schema, migrations, and data operations (`chat`
+  here; ADRs 0035, 0046).
+- **Helpers-only migration:** a `schema-sync` migration changing only triggers, grants, or policies rather than table
+  DDL.
+
+Shared repository terms are defined in the [glossary](../../../../docs/glossary.md),
+[agent chat architecture](../../../../docs/architecture/agent-chat.md#terms), and the
+[audit standard](../../../../docs/architecture/audit-standard.md#terms).

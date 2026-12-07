@@ -1,54 +1,42 @@
 # Owner communication: gates and reports
 
 How both agents (Claude Code and Gemini in Antigravity) wait while a gate is open, and how they write any message
-that asks the owner to decide. The rules collect the owner's feedback from 2026-10-25 to 2026-11-12 in one tracked
-file, so they are in the repo instead of in one agent's local memory. Decision:
-[ADR 0066](../adr/0066-agent-gates-and-rules-card.md). [AGENTS.md](../../AGENTS.md) sections 7 and 9 link here; the
-SessionStart card repeats the short form.
+that asks the owner to decide. It is for anyone who directs the agents or reads their reports.
 
-## Terms
+Decisions:
 
-- **Owner:** the person who approves plans and decides open questions; the only one who can clear a gate early.
-- **Gate:** a step that must finish before work goes on: a running critique round, a critique round not yet resolved
-  (`critique.md` says `Status: open`), an exchange whose newest turn waits on an agent or the owner, or an owner
-  question not yet answered.
-- **Critique round:** one blind review of a spec's documents by Grok, Gemini and Claude (`/review-critique`).
-- **Exchange, turn file:** the two agents' review conversation through numbered files
-  ([agent-exchange.md](agent-exchange.md)).
-- **Reporting card:** the fixed order of a message that asks the owner to decide (below).
-- **Finding triage rule:** the four tests that decide whether a review finding blocks or is only noted.
-- **Note:** a finding that fails at least one test: recorded as `kept`, in one line, with no spec edit and no new
-  round.
-- **Contention record:** a point where an agent disputes another model's claim, with both positions quoted and
-  verbatim proof, kept so the other model can verify or rebut it.
-- **Push:** a phone notification through the `notify` MCP server or `notify` command and, on Claude Code's side, the
-  Claude app push.
-- **SessionStart card:** what `.agents/hooks/session-handoff.sh` prints when a session starts, resumes or continues
-  after a context reset: the hard rules, the reporting card, the open gates.
-- **Approval record:** the owner's `approve <code>` for one plan file, recorded by `.agents/hooks/approval.sh`
-  from each line of the owner's message that is exactly `approve <code>`; several such lines record the first and
-  queue the rest, one per commit, in the **approval queue** ([ADR 0072](../adr/0072-owner-approval-records.md),
-  [ADR 0087](../adr/0087-approve-lines-and-approval-queue.md)).
-- **Injection rule:** the first design rule, pluggable by injection ([AGENTS.md](../../AGENTS.md) 0.0, constitution
-  Principle VII, [ADR 0081](../adr/0081-pluggable-by-injection.md); [glossary](../glossary.md)).
-- **Issue number, PR number:** the `#N` GitHub gives an issue or a pull request (PR); see the
-  [glossary](../glossary.md).
-- More terms: [glossary](../glossary.md).
+- [ADR 0066](../adrs/records/ai-assisted-workflow/0066-agent-gates-and-rules-card.md): agent gates and the rules
+  card.
+
+The rules collect the owner's feedback from 2026-10-25 to 2026-11-12 in one tracked file, so they are in the repo
+instead of in one agent's local memory. [AGENTS.md](../../AGENTS.md) sections 7 and 9 link here; the SessionStart
+card repeats the short form.
+
+---
 
 ## Gates: no work while one is open
 
 - While a gate is open, wait. Do only read-only work the owner asked for, and write exchange turn files. An approved
   plan does not override a gate: it authorizes the work once its gates pass.
-- `.agents/hooks/gate-open.sh` refuses edits while a gate is open: a running round allows only exchange turn files;
-  an open critique allows only files under `specs/`; an exchange waiting on a turn allows only turn files. The
-  refusal names the gate and what clears it. Shell writes are matched by pattern, so a command the hook misses is
-  still bound by this rule.
-- With no gate open, the same hook still refuses any repo edit or commit no approval record covers: the plan file
-  must be unchanged since the owner's `approve <code>`, list the path in its `files` block, and no commit may have
-  followed. Exchange turn files and `.agents/plans/` need no record ([ADR 0072](../adr/0072-owner-approval-records.md)).
+- `.agents/hooks/gate-open.sh` refuses edits while a gate is open, in this repository and under the governance root.
+  The refusal names the gate and what clears it. Shell writes are matched by pattern, so a command the hook misses
+  is still bound by this rule. What each gate still allows:
+  - a running round: only exchange turn files;
+  - an open critique: only files under `specs/`, here or under the governance root (`$GOV_DIR/specs/`);
+  - an exchange waiting on a turn: only turn files.
+- With no gate open, the same hook still refuses any edit or commit, here or under the governance root, that no
+  approval record covers ([ADR 0072](../adrs/records/ai-assisted-workflow/0072-owner-approval-records.md)):
+  - the plan file must be unchanged since the owner's `approve <code>`;
+  - its `files` block must list the path, a governance record as a `gov:` path (`gov:<path relative to $GOV_DIR>`);
+  - no commit may have followed: one approval covers one commit in either repository, so a commit here plus a
+    records commit take two `approve <code>` lines
+    ([ADR 0087](../adrs/records/ai-assisted-workflow/0087-approve-lines-and-approval-queue.md));
+  - exchange turn files and `.agents/plans/` need no record to be written; committing turn files needs one.
 - An owner question has no file the hook can read: the agent that asked waits for the answer.
 - A context summary never names a next step that passes an open gate. After a reset, the SessionStart card lists
   the open gates.
+
+---
 
 ## The reporting card
 
@@ -72,7 +60,9 @@ bare "#288" (owner, 2026-11-22). Commit messages, PR bodies and `Closes #N` line
 
 **Approval codes.** An agent writes an approval code only inside a sentence or in backticks within other text, never
 as a line of its own that reads `approve <code>`: any message holding such a line records it, a pasted reply or an
-agent's report included ([ADR 0087](../adr/0087-approve-lines-and-approval-queue.md)).
+agent's report included ([ADR 0087](../adrs/records/ai-assisted-workflow/0087-approve-lines-and-approval-queue.md)).
+
+---
 
 ## Plans
 
@@ -86,6 +76,8 @@ agent's report included ([ADR 0087](../adr/0087-approve-lines-and-approval-queue
   they are.
 - A plan with moderately complex logic, tooling or workflow has a Mermaid diagram; every path in it names its
   project.
+
+---
 
 ## Finding triage rule
 
@@ -105,11 +97,13 @@ A proposal lists blocking findings in full and notes in one line each.
 A violation of the injection rule found in code (AGENTS.md 0.0) is reported to the owner at once with `file:line`,
 what it picks, and these four tests; the owner decides: fix now or a Backlog issue.
 
+---
+
 ## Contention records
 
 Every conflict between an agent and another model (Gemini, Grok, Claude, Greptile) is recorded at the point of
 contention, including the points where the agent turns out to be wrong. One record file per model
-(`specs/<spec>/reviews/round-<N>-contentions-<model>.md`); each entry holds:
+(`$GOV_DIR/specs/<spec>/reviews/round-<N>-contentions-<model>.md`); each entry holds:
 
 - the other model's claim, verbatim, with where it said it;
 - the agent's position, verbatim, with where it said it;
@@ -120,6 +114,8 @@ contention, including the points where the agent turns out to be wrong. One reco
 
 A contention is never dropped silently: an agent that changes its mind says so in the entry, and why.
 
+---
+
 ## Pushes
 
 - Send the same short message through both channels: the `notify` MCP tool or the `notify` command, and (Claude Code)
@@ -129,3 +125,12 @@ A contention is never dropped silently: an agent that changes its mind says so i
 - In an exchange, push only in the cases agent-exchange.md lists: an agreed plan ready for approval, an owner-only
   question, an unresolvable contention, a finding that changes the phase plan or spec, and the failure cases.
 - No secrets or repo content beyond a summary.
+
+---
+
+## Terms
+
+- **Reporting card:** the fixed message structure used when asking the owner for a decision or approval.
+
+Workflow terms are defined in [AI-assisted workflow](README.md#terms); shared repository terms are in the
+[glossary](../glossary.md).

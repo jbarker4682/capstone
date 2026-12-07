@@ -7,19 +7,24 @@
 #   approval.sh approve <code>      one approval from the owner's terminal (.agents/bin/approve), for this checkout
 #   approval.sh check <top> <path>  for gate-open.sh: exit 0 when the branch's record is valid and lists <path>
 #   approval.sh check <top> --commit       exit 0 when the branch's record is valid; otherwise both print why, exit 1
-# A plan file is an exchange turn file (specs/**/reviews/*/NN-*.md, docs/issues/**/reviews/*/NN-*.md) or
-# .agents/plans/<branch key>/*.md, holding exactly one fenced block whose info string is "files": the repo paths or
-# globs the plan may change. The record, .agents/approvals/<branch key>.json, holds the plan path, its SHA-256, the
-# globs, HEAD and the time, and is valid while the plan file is unchanged and HEAD has not moved: one approval per
-# commit. .agents/approvals/<branch key>.spent lists every code recorded on the branch, so a repeated message
+# A plan file is an exchange turn file (specs/**/reviews/*/NN-*.md, docs/issues/**/reviews/*/NN-*.md, under the
+# governance root or, until spec 015's T024a, still in this checkout) or .agents/plans/<branch key>/*.md, holding
+# exactly one fenced block whose info string is "files": the repo paths or globs the plan may change, a path under
+# the governance root written gov:<path relative to it> (gov.sh). The record, .agents/approvals/<branch key>.json,
+# holds the plan path (gov:<path> for a plan under the governance root), its SHA-256, the globs, HEAD, the governance
+# repository's HEAD (govHead; empty while it has no commit) and the time, and is valid while the plan file is
+# unchanged and neither HEAD has moved: one approval per commit, in either repository. A record written before
+# govHead existed has none and is checked on HEAD alone.
+# .agents/approvals/<branch key>.spent lists every code recorded on the branch, so a repeated message
 # (Antigravity runs PreInvocation before every model call; a /loop repeats its prompt) never records twice.
 # Several approve lines in one message approve in order (ADR 0087): the first becomes the record, the rest wait in
-# .agents/approvals/<branch key>.queue.json; check promotes the next one once HEAD has moved forward from the
-# record's commit, only while its plan file is unchanged since the owner approved it. A newer message replaces the
+# .agents/approvals/<branch key>.queue.json; check promotes the next one once either HEAD has moved forward from the
+# record's commits, only while its plan file is unchanged since the owner approved it. A newer message replaces the
 # record and the queue. Both change only under flock on .agents/approvals/<branch key>.lock.
 # The branch key is the branch name with / as -. Agents may run only "code"; deny-commands.sh refuses the rest.
 set -u
 here=$(cd "$(dirname "$0")" && pwd)
+. "$here/gov.sh"
 
 branch_key() { local b; b=$(git -C "$1" branch --show-current 2>/dev/null); printf '%s' "${b//\//-}"; }
 sha_of() { local h; h=$(sha256sum -- "$1" 2>/dev/null) || return 1; printf '%s' "${h%% *}"; }
@@ -36,42 +41,85 @@ files_block() {
   ' "$1"
 }
 
-# is_plan_location <top> <path relative to top>
+# is_plan_location <top> <plan name: a path relative to top, or gov:<path> under the governance root>
 is_plan_location() {
   local key
   key=$(branch_key "$1")
   case "$2" in
     .agents/plans/"$key"/*.md) [ -n "$key" ] ;;
-    specs/*/reviews/*/[0-9][0-9]-*.md | docs/issues/*/reviews/*/[0-9][0-9]-*.md) return 0 ;;
+    gov:specs/*/reviews/*/[0-9][0-9]-*.md | gov:docs/issues/*/reviews/*/[0-9][0-9]-*.md) return 0 ;;
     *) return 1 ;;
   esac
 }
 
-# plans <top>: every plan file of the checkout; critique run records are never walked.
+# plans <top>: every plan file of the checkout (.agents/plans/) and of its governance root; critique run records are
+# never walked.
 plans() {
   local top=$1 key
   key=$(branch_key "$top")
   [ -n "$key" ] && [ -d "$top/.agents/plans/$key" ] && find "$top/.agents/plans/$key" -maxdepth 1 -type f -name '*.md'
-  find "$top/specs" "$top/docs/issues" -name critique-runs -prune -o -type f -path '*/reviews/*/[0-9][0-9]-*.md' -print 2>/dev/null
+  gov_dir "$top"
+  [ -d "$GOV_DIR" ] &&
+    find "$GOV_DIR/specs" "$GOV_DIR/docs/issues" -name critique-runs -prune -o -type f -path '*/reviews/*/[0-9][0-9]-*.md' -print 2>/dev/null
 }
 
-# resolve <top> <code>: the one plan file with that code. Sets R_PLAN (relative to top), R_SHA and R_GLOBS; on a
-# failure sets R_ERR and returns 1.
+# plan_name <top> <plan file>: the name a record gives the plan: gov:<path> under the governance root, else the path
+# relative to top.
+plan_name() {
+  gov_dir "$1"
+  if in_gov "$2"; then gov_label "$2"; else printf '%s' "${2#"$1"/}"; fi
+}
+
+# plan_file <top> <plan name>: the file a record's plan name stands for.
+plan_file() {
+  gov_dir "$1"
+  case "$2" in
+    gov:*) printf '%s' "$GOV_DIR/${2#gov:}" ;;
+    *) printf '%s' "$1/$2" ;;
+  esac
+}
+
+# resolve <top> <code> [cached_hashes]: the one plan file with that code. Sets R_PLAN (its plan name), R_SHA and
+# R_GLOBS; on a failure sets R_ERR and returns 1. Hashing all candidates in one batched sha256sum pass avoids forking
+# thousands of subprocesses when a multi-code message resolves against hundreds of archived exchange turns.
+hash_plans() {
+  local top=$1
+  plans "$top" | xargs -r -d '\n' sha256sum -- 2>/dev/null || true
+}
+
 resolve() {
-  local top=$1 code=$2 f match="" n=0 g
+  local top=$1 code=$2 hashes=${3:-} line h f match="" match_sha="" n=0 g name
   R_PLAN="" R_SHA="" R_GLOBS="" R_ERR=""
-  while IFS= read -r f; do
-    [ "$(code_of "$f")" = "$code" ] && { match=$f; n=$((n + 1)); }
-  done < <(plans "$top")
-  [ "$n" -eq 0 ] && { R_ERR="no plan file matches $code"; return 1; }
+  [ -n "$hashes" ] || hashes=$(hash_plans "$top")
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    h=${line%% *}
+    f=${line#*  }
+    if [ "${h:0:8}" = "$code" ]; then
+      match=$f
+      match_sha=$h
+      n=$((n + 1))
+    fi
+  done <<< "$hashes"
+  if [ "$n" -eq 0 ]; then
+    R_ERR="no plan file matches $code"
+    # A missing governance root on an owner checkout: the plan may be an exchange turn file kept in it
+    gov_dir "$top"
+    gov_missing "$top" &&
+      R_ERR="no plan file matches $code, and $GOV_MISSING_MSG, so the plans kept there cannot be read"
+    return 1
+  fi
   [ "$n" -gt 1 ] && { R_ERR="$n plan files match $code"; return 1; }
-  R_GLOBS=$(files_block "$match") || { R_ERR="${match#"$top"/} needs exactly one files block"; return 1; }
-  [ -n "$R_GLOBS" ] || { R_ERR="the files block of ${match#"$top"/} is empty"; return 1; }
+  name=$(plan_name "$top" "$match")
+  R_GLOBS=$(files_block "$match") || { R_ERR="$name needs exactly one files block"; return 1; }
+  [ -n "$R_GLOBS" ] || { R_ERR="the files block of $name is empty"; return 1; }
   while IFS= read -r g; do
-    case "$g" in /* | *..*) R_ERR="${match#"$top"/} lists $g; list paths relative to the repo"; return 1 ;; esac
+    case "$g" in
+      /* | *..* | gov:/*) R_ERR="$name lists $g; list paths relative to the repo, or gov:<path relative to the governance root>"; return 1 ;;
+    esac
   done <<< "$R_GLOBS"
-  R_SHA=$(sha_of "$match")
-  R_PLAN=${match#"$top"/}
+  R_SHA=$match_sha
+  R_PLAN=$name
 }
 
 # entry <code>: the resolved plan as one JSON object without a head, for the record or the queue.
@@ -80,9 +128,10 @@ entry() {
     --arg files "$R_GLOBS" '{plan: $plan, sha256: $sha, files: ($files | split("\n")), code: $code, approvedAt: $at}'
 }
 
-# write_json <file> <json> [head]: written whole, then renamed; with a head, the record for that commit.
+# write_json <file> <json> [head govHead]: written whole, then renamed; with a head, the record for that commit and
+# for the governance repository's commit beside it (an empty govHead: it has no commit yet).
 write_json() {
-  if [ -n "${3:-}" ]; then jq --arg head "$3" '. + {head: $head}' <<< "$2"; else jq . <<< "$2"; fi > "$1.tmp" &&
+  if [ -n "${3:-}" ]; then jq --arg head "$3" --arg gov "${4:-}" '. + {head: $head, govHead: $gov}' <<< "$2"; else jq . <<< "$2"; fi > "$1.tmp" &&
     mv "$1.tmp" "$1"
 }
 
@@ -101,13 +150,13 @@ locked() {
   ) 9> "$dir/$key.lock"
 }
 
-# store <dir> <key> <head> <entry...>: the first entry becomes the record for head, the rest the queue (none: no
-# queue); every entry's code is spent.
+# store <dir> <key> <head> <govHead> <entry...>: the first entry becomes the record for the two heads, the rest the
+# queue (none: no queue); every entry's code is spent.
 store() {
-  local dir=$1 key=$2 head=$3 queue
-  shift 3
+  local dir=$1 key=$2 head=$3 ghead=$4 queue
+  shift 4
   queue=$dir/$key.queue.json
-  write_json "$dir/$key.json" "$1" "$head" || { echo "approve: could not write the record"; return 1; }
+  write_json "$dir/$key.json" "$1" "$head" "$ghead" || { echo "approve: could not write the record"; return 1; }
   if [ $# -gt 1 ]; then
     write_json "$queue" "$(printf '%s\n' "${@:2}" | jq -sc .)" || { echo "approve: could not write the queue"; return 1; }
   else
@@ -118,7 +167,7 @@ store() {
 
 # approve_codes <top> <code...>: records the first code, queues the rest; prints the outcome; exit 0 when recorded.
 approve_codes() {
-  local top=$1 key dir spent head code first="" fresh=() used=() failed=() entries=() queued=()
+  local top=$1 key dir spent head ghead code first="" fresh=() used=() failed=() entries=() queued=()
   shift
   key=$(branch_key "$top")
   [ -n "$key" ] || { echo "approve: no branch is checked out"; return 1; }
@@ -130,9 +179,13 @@ approve_codes() {
   [ ${#used[@]} -gt 0 ] && echo "approve: ${used[*]} already used on this branch; the next step needs a new plan file"
   [ ${#fresh[@]} -gt 0 ] || return 1
   head=$(git -C "$top" rev-parse HEAD 2>/dev/null) || { echo "approve: the branch has no commit yet"; return 1; }
-  # Every code must resolve, so the queue never skips a plan the owner meant to come between two others
+  gov_dir "$top"
+  ghead=$(gov_head)
+  # Hash every candidate plan once, then resolve every code so the queue never skips a plan between two others
+  local hashes
+  hashes=$(hash_plans "$top")
   for code in "${fresh[@]}"; do
-    if resolve "$top" "$code"; then
+    if resolve "$top" "$code" "$hashes"; then
       entries+=("$(entry "$code")")
       if [ -z "$first" ]; then first="$R_PLAN (code $code, at commit ${head:0:7}); it covers: $(covers)"; else queued+=("$R_PLAN ($code)"); fi
     else
@@ -143,7 +196,7 @@ approve_codes() {
     printf 'approve: nothing recorded: %s\n' "${failed[@]}"
     return 1
   fi
-  locked "$dir" "$key" store "$dir" "$key" "$head" "${entries[@]}" || { echo "approve: nothing recorded"; return 1; }
+  locked "$dir" "$key" store "$dir" "$key" "$head" "$ghead" "${entries[@]}" || { echo "approve: nothing recorded"; return 1; }
   local list="" item
   for item in "${queued[@]}"; do list+="${list:+, }$item"; done
   printf 'approval recorded for %s%s\n' "$first" "${list:+; queued after it: $list}"
@@ -157,34 +210,50 @@ approve() {
   approve_codes "$1" "$code"
 }
 
-# promote <top> <record> <queue>: once HEAD has moved forward from the record's commit, the first queued approval
-# becomes the record, if its plan file is unchanged since the owner approved it; else the queue is cleared and the
-# reason printed (exit 1).
+# promote <top> <record> <queue>: once HEAD, or the governance repository's HEAD, has moved forward from the
+# record's commits, the first queued approval becomes the record for the two current heads, if its plan file is
+# unchanged since the owner approved it; else the queue is cleared and the reason printed (exit 1).
 promote() {
-  local top=$1 rec=$2 queue=$3 head now first plan sha rest
+  local top=$1 rec=$2 queue=$3 head now ghead gnow first plan sha rest file moved=0
   [ -f "$queue" ] || return 0
   head=$(jq -r '.head // ""' "$rec" 2>/dev/null)
   now=$(git -C "$top" rev-parse HEAD 2>/dev/null) || return 0
-  [ -n "$head" ] && [ "$head" != "$now" ] || return 0
-  # Forward only: a reset or checkout to an older commit never promotes
-  git -C "$top" merge-base --is-ancestor "$head" "$now" 2>/dev/null || return 0
+  [ -n "$head" ] || return 0
+  if [ "$head" != "$now" ]; then
+    # Forward only: a reset or checkout to an older commit never promotes
+    git -C "$top" merge-base --is-ancestor "$head" "$now" 2>/dev/null || return 0
+    moved=1
+  fi
+  gov_dir "$top"
+  gnow=$(gov_head)
+  # A record written before govHead existed has none: only this checkout's HEAD moves it on
+  if jq -e 'has("govHead")' "$rec" > /dev/null 2>&1; then
+    ghead=$(jq -r '.govHead' "$rec" 2>/dev/null)
+    if [ "$ghead" != "$gnow" ]; then
+      # From no commit to a first one is forward; otherwise forward only, as above
+      [ -z "$ghead" ] || git -C "$GOV_DIR" merge-base --is-ancestor "$ghead" "$gnow" 2>/dev/null || return 0
+      moved=1
+    fi
+  fi
+  [ "$moved" = 1 ] || return 0
   first=$(jq -c '.[0] // empty' "$queue" 2>/dev/null)
   [ -n "$first" ] || { rm -f "$queue"; return 0; }
   plan=$(jq -r '.plan' <<< "$first")
   sha=$(jq -r '.sha256' <<< "$first")
-  if ! { [ -f "$top/$plan" ] && [ "$(sha_of "$top/$plan")" = "$sha" ]; }; then
+  file=$(plan_file "$top" "$plan")
+  if ! { [ -f "$file" ] && [ "$(sha_of "$file")" = "$sha" ]; }; then
     rm -f "$queue"
     echo "the queued approval of $plan changed after its approval; the queue was cleared"
     return 1
   fi
-  write_json "$rec" "$first" "$now" || return 0
+  write_json "$rec" "$first" "$now" "$gnow" || return 0
   rest=$(jq -c '.[1:]' "$queue")
   if [ "$rest" = '[]' ]; then rm -f "$queue"; else write_json "$queue" "$rest"; fi
 }
 
 # check <top> <path relative to top | --commit>: exit 0 when the record is valid (and lists the path).
 check() {
-  local top=$1 target=$2 key rec plan sha head g
+  local top=$1 target=$2 key rec plan sha head g file
   key=$(branch_key "$top")
   rec=$top/.agents/approvals/$key.json
   { [ -n "$key" ] && [ -f "$rec" ]; } || { echo "no owner approval is recorded on this branch"; return 1; }
@@ -195,14 +264,29 @@ check() {
   plan=$(jq -r '.plan // ""' "$rec" 2>/dev/null)
   sha=$(jq -r '.sha256 // ""' "$rec" 2>/dev/null)
   head=$(jq -r '.head // ""' "$rec" 2>/dev/null)
-  { [ -n "$plan" ] && [ -f "$top/$plan" ] && [ "$(sha_of "$top/$plan")" = "$sha" ]; } ||
+  file=$(plan_file "$top" "$plan")
+  { [ -n "$plan" ] && [ -f "$file" ] && [ "$(sha_of "$file")" = "$sha" ]; } ||
     { echo "the approved plan ${plan:-?} changed after its approval"; return 1; }
   [ "$(git -C "$top" rev-parse HEAD 2>/dev/null)" = "$head" ] ||
     { echo "the approval of $plan was used by a commit"; return 1; }
+  # The governance repository's HEAD too: one approval covers one commit, in either repository. An empty govHead
+  # means it had no commit yet; a record written before govHead existed has none and skips this.
+  if jq -e 'has("govHead")' "$rec" > /dev/null 2>&1; then
+    gov_dir "$top"
+    [ "$(gov_head)" = "$(jq -r '.govHead' "$rec" 2>/dev/null)" ] ||
+      { echo "the approval of $plan was used by a commit in the governance root"; return 1; }
+  fi
   [ "$target" = --commit ] && return 0
   while IFS= read -r g; do
+    [ -n "$g" ] || continue
+    # A gov: path is covered only by a gov: glob, and a repo path only by a repo glob: * crosses /, so a glob such
+    # as */handoff.md would otherwise cover gov:specs/x/handoff.md too
+    case "$target" in
+      gov:*) case "$g" in gov:*) ;; *) continue ;; esac ;;
+      *) case "$g" in gov:*) continue ;; esac ;;
+    esac
     # shellcheck disable=SC2053 # g is a glob from the plan's files block
-    [ -n "$g" ] && [[ $target == $g ]] && return 0
+    [[ $target == $g ]] && return 0
   done < <(jq -r '.files[]' "$rec" 2>/dev/null)
   echo "$target is not in the files block of the approved plan $plan"
   return 1
@@ -213,8 +297,14 @@ case "${1:-}" in
     plan=${2:-}
     [ -f "$plan" ] || { echo "approval.sh code: no plan file $plan" >&2; exit 1; }
     plan=$(realpath -- "$plan")
-    top=$(git -C "$(dirname "$plan")" rev-parse --show-toplevel 2>/dev/null) || { echo "approval.sh code: $plan is not in a checkout" >&2; exit 1; }
-    is_plan_location "$top" "${plan#"$top"/}" ||
+    # A plan under the governance root belongs to the capstone checkout that holds this script: asked for the plan's
+    # own checkout, git names the governance repository, which is on main and has no .agents/
+    top=$(cd "$here/../.." && pwd -P)
+    gov_dir "$top"
+    if ! in_gov "$plan"; then
+      top=$(git -C "$(dirname "$plan")" rev-parse --show-toplevel 2>/dev/null) || { echo "approval.sh code: $plan is not in a checkout" >&2; exit 1; }
+    fi
+    is_plan_location "$top" "$(plan_name "$top" "$plan")" ||
       { echo "approval.sh code: a plan file is an exchange turn file or .agents/plans/$(branch_key "$top")/*.md" >&2; exit 1; }
     files_block "$plan" > /dev/null || { echo "approval.sh code: $plan needs exactly one files block" >&2; exit 1; }
     code_of "$plan"

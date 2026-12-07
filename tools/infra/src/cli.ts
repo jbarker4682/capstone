@@ -1,4 +1,4 @@
-import { execFile } from 'node:child_process';
+import { execFile, spawn } from 'node:child_process';
 import { parseArgs, promisify } from 'node:util';
 import { BudgetsClient, paginateDescribeBudgets, type Budget } from '@aws-sdk/client-budgets';
 import {
@@ -22,12 +22,10 @@ import { checkAws, DEFAULT_PROFILE, type IdentityProbe, type McpProbe, type Prob
 import { ciBase } from './ci-base.ts';
 import { GITHUB_OIDC_STACK_POLICY } from './github-oidc-stack.ts';
 import { invokeMigrate, migrateFunctionName, parseMigrateEvent } from './invoke-migrate.ts';
-import { ACCOUNT, DEMO_PERSONA_LOGINS, REGION } from './names.ts';
+import { DEMO_PERSONA_LOGINS, readAccountId, readDemoCoordinates, REGION } from './names.ts';
 import { generatePassword, parseProvisionArgs, provisionDemoUsers, type UserDirectory } from './provision-demo-users.ts';
 import { githubReads, verifiedPr } from './verified-pr.ts';
 import { verifyGuardrails } from './verify-guardrails.ts';
-
-export type Command = 'aws-check' | 'ci-base' | 'invoke-migrate' | 'provision-demo-users' | 'stack-policy' | 'verified-pr' | 'verify-guardrails';
 
 const run = promisify(execFile);
 
@@ -101,12 +99,13 @@ async function listSubscriptions(client: CostExplorerClient): Promise<AnomalySub
 }
 
 async function runVerifyGuardrails(): Promise<void> {
+  const account = readAccountId();
   const budgets = new BudgetsClient({ region: REGION });
   const costExplorer = new CostExplorerClient({ region: REGION });
   const result = await verifyGuardrails({
     budgets: async () => {
       const found: Budget[] = [];
-      for await (const page of paginateDescribeBudgets({ client: budgets }, { AccountId: ACCOUNT })) found.push(...(page.Budgets ?? []));
+      for await (const page of paginateDescribeBudgets({ client: budgets }, { AccountId: account })) found.push(...(page.Budgets ?? []));
       return found;
     },
     monitors: () => listMonitors(costExplorer),
@@ -241,7 +240,9 @@ async function mcpOf(profile: string): Promise<McpProbe> {
 
 async function runAwsCheck(args: string[]): Promise<void> {
   const { values } = parseArgs({ args, options: { profile: { type: 'string', default: DEFAULT_PROFILE } } });
-  const result = await checkAws({ awsVersion: () => versionOf('aws'), uvxVersion: () => versionOf('uvx'), identity: identityOf, mcp: mcpOf }, values.profile);
+  const account = readAccountId();
+  const probes = { awsVersion: () => versionOf('aws'), uvxVersion: () => versionOf('uvx'), identity: identityOf, mcp: mcpOf };
+  const result = await checkAws(probes, values.profile, account);
   for (const line of result.lines) console.log(line);
   if (!result.ok) throw new Error('aws-check: a check failed; the line above says how to fix it');
 }
@@ -252,15 +253,42 @@ function runStackPolicy(): Promise<void> {
   return Promise.resolve();
 }
 
-const COMMANDS: Record<Command, (args: string[]) => Promise<void>> = {
+// deploy.yml runs this before it signs in to AWS. Silent when the three settings are valid: they stay out of the log
+function runCheckEnv(): Promise<void> {
+  readDemoCoordinates();
+  return Promise.resolve();
+}
+
+// `cdk` as found on PATH (pnpm puts node_modules/.bin there), on this terminal. Resolves with its exit code, or 1 when
+// a signal ended it; rejects when it could not start
+function runCdk(args: readonly string[]): Promise<number> {
+  return new Promise<number>((resolve, reject) => {
+    const child = spawn('cdk', args, { stdio: 'inherit' });
+    child.once('error', reject);
+    child.once('close', (code) => resolve(code ?? 1));
+  });
+}
+
+// The account is read first, so cdk never starts without a valid one
+async function runBootstrap(): Promise<void> {
+  const account = readAccountId();
+  process.exitCode = await runCdk(['bootstrap', `aws://${account}/${REGION}`, '--no-version-reporting', '--no-notices']);
+}
+
+// The registry of commands: a bin names its entry, and the names are derived from it, never listed again
+const COMMANDS = {
   'aws-check': runAwsCheck,
+  bootstrap: runBootstrap,
+  'check-env': runCheckEnv,
   'ci-base': runCiBase,
   'invoke-migrate': runInvokeMigrate,
   'provision-demo-users': runProvisionDemoUsers,
   'stack-policy': runStackPolicy,
   'verified-pr': runVerifiedPr,
   'verify-guardrails': runVerifyGuardrails,
-};
+} satisfies Record<string, (args: string[]) => Promise<void>>;
+
+export type Command = keyof typeof COMMANDS;
 
 export async function main(command: Command): Promise<void> {
   try {

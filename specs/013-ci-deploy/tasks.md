@@ -10,20 +10,20 @@
 
 ## Terms
 
-- **CDK**: AWS Cloud Development Kit; see [CDK](../../docs/glossary.md#cdk-aws-cloud-development-kit).
-- **OIDC**: OpenID Connect; see [OIDC](../../docs/glossary.md#oidc-openid-connect).
-- **OAC**: Origin Access Control; see [OAC](../../docs/glossary.md#oac-origin-access-control).
-- **LWA**: AWS Lambda Web Adapter; see [LWA](../../docs/glossary.md#lwa-aws-lambda-web-adapter).
-- **EGW**: Egress-Only Internet Gateway; see [EGW](../../docs/glossary.md#egw-egress-only-internet-gateway).
-- **SSM Parameter Store**: AWS Systems Manager Parameter Store; see [SSM Parameter Store](../../docs/glossary.md#ssm-parameter-store).
-- **OTel**: OpenTelemetry; see [OTel](../../docs/glossary.md#otel-opentelemetry).
-- **OTLP**: OpenTelemetry Protocol; see [OTLP](../../docs/glossary.md#otlp-opentelemetry-protocol).
-- **Transaction Search**: CloudWatch Logs / X-Ray OTLP ingestion destination; see [Transaction Search](../../docs/glossary.md#transaction-search).
-- **Stack policy**: CloudFormation stack update protection policy; see [Stack policy](../../docs/glossary.md#stack-policy).
-- **Termination protection**: CloudFormation stack deletion protection; see [Termination protection](../../docs/glossary.md#termination-protection).
-- **CWV**: Core Web Vitals; see [CWV](../../docs/glossary.md#cwv-core-web-vitals).
-- **LHCI**: Lighthouse CI; see [LHCI](../../docs/glossary.md#lhci-lighthouse-ci).
-- **SBOM**: Software Bill of Materials; see [SBOM](../../docs/glossary.md#sbom-software-bill-of-materials).
+- **CDK**: AWS Cloud Development Kit; see the [glossary](../../docs/glossary.md).
+- **OIDC**: OpenID Connect; see [OIDC](../../docs/glossary.md#aws-secrets-and-access).
+- **OAC**: Origin Access Control; see [OAC](../../docs/glossary.md#aws-web-delivery).
+- **LWA**: AWS Lambda Web Adapter; see [LWA](../../docs/glossary.md#aws-compute-and-networking).
+- **EGW**: Egress-Only Internet Gateway; see [EGW](../../docs/glossary.md#aws-compute-and-networking).
+- **SSM Parameter Store**: AWS Systems Manager Parameter Store; see [SSM Parameter Store](../../docs/glossary.md#aws-secrets-and-access).
+- **OTel**: OpenTelemetry; see [Observability](../../docs/glossary.md#observability).
+- **OTLP**: OpenTelemetry Protocol; see [OTLP](../../docs/glossary.md#observability).
+- **Transaction Search**: CloudWatch Logs / X-Ray OTLP ingestion destination; see [Transaction Search](../../docs/glossary.md#observability).
+- **Stack policy**: CloudFormation stack update protection policy; see the [glossary](../../docs/glossary.md).
+- **Termination protection**: CloudFormation stack deletion protection; see the [glossary](../../docs/glossary.md).
+- **CWV**: Core Web Vitals; see [CWV](../../docs/glossary.md#observability).
+- **LHCI**: Lighthouse CI; see [Observability](../../docs/glossary.md#observability).
+- **SBOM**: Software Bill of Materials; see [SBOM](../../docs/glossary.md#workspace-and-workflow).
 - **Commit status, required status check, ruleset, gitleaks allowlist, `workflow_dispatch`**: see [docs/glossary.md](../../docs/glossary.md) (CI and GitHub).
 - **CI base**: The commit `nx affected` compares HEAD with (`NX_BASE`): the newest commit on the branch whose `ci.yml` run passed and which is an ancestor of HEAD, else the merge base with `main`.
 - **Flaky task**: A task that fails and then passes on the same commit; CI finds it with a task-level retry (the same `nx affected` command run once more, passed tasks coming back from the local Nx cache).
@@ -146,7 +146,7 @@
 
 **Purpose**: Author ADRs `0062`–`0065` (after PR #157's ADRs `0058`–`0059`, #161's `0060` and #174's `0061`), update ADRs `0023`/`0043`/`0057` (recording rejected options and contention IDs `C1`–`C8` and `D2`–`D5`), add/update `## Terms` and `## Competencies` sections and Mermaid diagrams in every touched project's `README.md`, and update `docs/competencies.md` + the C4 overview diagram (`d2928fec` in Mermaid Chart) per `AGENTS.md` §5. Right before spec 013's merge, each approved by the owner at that point: `allow_auto_merge` on, the `Protect Main branch` review count 0, a new no-bypass ruleset `Require CI on main` requiring the `verify` commit status (from GitHub Actions) and the `Greptile Review` check (from Greptile's app; owner 2026-11-13), strict: the branch must be up to date with `main`; the Nx Cloud check is not required, `R2-C22`), and the milestone `merge` switched to `gh pr merge --auto --squash --delete-branch --match-head-commit <sha>` instead of `--admin` (Phase 3 plan A4).
 
-- [x] T031 [P] Author `docs/adr/0062-aws-demo-hosting.md` (recording `C1`, `C2`, `C8`, `D4` in Alternatives), `docs/adr/0063-tracing-manual-spans-and-browser-relay.md` (recording `C3`, `C4`, `D2`, `D5` in Alternatives), `docs/adr/0064-deploy-role-and-oidc-stack-protection.md` (recording `C5`, `C7`, `D3`, `D6` in Alternatives), and `docs/adr/0065-github-actions-ci-and-cd.md` (recording `C6`, `#80` and the rejected Harness in Alternatives), and update `docs/adr/0023-nx-cloud-remote-cache.md` (amended by 0065; it was already `Accepted`), `docs/adr/0043-secrets-injected-as-files.md`, `docs/adr/0057-migration-job-history-and-secrets-layout.md`, and `docs/adr/README.md` (every touched ADR carrying a `## Terms` section per `AGENTS.md` §5)
+- [x] T031 [P] Author `docs/adrs/records/cloud-and-delivery/0062-aws-demo-hosting.md` (recording `C1`, `C2`, `C8`, `D4` in Alternatives), `docs/adrs/records/observability/0063-tracing-manual-spans-and-browser-relay.md` (recording `C3`, `C4`, `D2`, `D5` in Alternatives), `docs/adrs/records/cloud-and-delivery/0064-deploy-role-and-oidc-stack-protection.md` (recording `C5`, `C7`, `D3`, `D6` in Alternatives), and `docs/adrs/records/cloud-and-delivery/0065-github-actions-ci-and-cd.md` (recording `C6`, `#80` and the rejected Harness in Alternatives), and update `docs/adrs/records/tooling-and-build/0023-nx-cloud-remote-cache.md` (amended by 0065; it was already `Accepted`), `docs/adrs/records/security-and-auth/0043-secrets-injected-as-files.md`, `docs/adrs/records/data-platform-and-schema/0057-migration-job-history-and-secrets-layout.md`, and `docs/adrs/README.md` (every touched ADR carrying a `## Terms` section per `AGENTS.md` §5)
 - [x] T032 [P] Write `tools/infra/README.md` and update `tools/deploy/README.md`, `tools/test/common/README.md`, `tools/test/isolated/README.md`, `tools/test/e2e/README.md`, and `tools/workspace/generators/README.md` with `## Terms` sections, architecture/workflow diagrams, and `## Competencies` sections (Implemented and Planned) linked to `docs/competencies.md`
 - [x] T033 [P] Update `libs/platform/shared/postgres/README.md`, `libs/platform/shared/logging/README.md`, `apps/platform/db-migrate/app/README.md`, `apps/platform/chat/app/README.md` and `apps/web/ui/host/e2e/README.md`, and create `apps/web/ui/chat/e2e/README.md`, `apps/platform/chat/e2e/README.md`, and `apps/platform/db-migrate/e2e/README.md`, with `## Terms` sections, updated diagrams, and `## Competencies` sections linked to `docs/competencies.md`
 - [x] T034 Update `docs/competencies.md` status columns and refine the C4 container overview diagram (`d2928fec` in Mermaid Chart `[DRAFT: System Design - Overview] Capstone architecture · spec-013` and in `docs/competencies.md`) to match the implemented Spec 013 architecture

@@ -12,7 +12,9 @@
     "lint": "eslint .",
     "typecheck": "tsc -p tsconfig.json --pretty false && eslint-typed",
     "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
-    "unit": "vitest run --passWithNoTests"
+    "unit": "vitest run --passWithNoTests",
+    "typecheck-functional": "tsc -p tsconfig.functional.json --pretty false",
+    "functional": "vitest run --config vitest.functional.config.ts"
   },
   "nx": {
     "tags": [

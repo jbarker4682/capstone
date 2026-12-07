@@ -22,6 +22,7 @@
     "typecheck": "tsc -p tsconfig.json --pretty false && node bin/eslint-typed.js",
     "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
     "knip": "cd ../.. && knip --config tools/lint/knip.json",
+    "check-links": "node bin/check-links.js",
     "unit": "mkdir -p ../../dist/reports/tools/lint/unit/coverage && cd ../.. && node --test --experimental-test-coverage --test-coverage-include=\"tools/lint/src/**\" --test-coverage-exclude=\"**/*.unit.ts\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=dist/reports/tools/lint/unit/coverage/lcov.info \"tools/lint/src/**/*.unit.ts\""
   },
   "nx": {
@@ -30,7 +31,21 @@
       "forDependents": ["packageJson"]
     },
     "targets": {
-      "knip": { "cache": false }
+      "knip": { "cache": false },
+      "check-links": { "cache": false },
+      "unit": {
+        "inputs": [
+          "workspace",
+          "tool-unit",
+          "source",
+          "unitTests",
+          "packageJson",
+          "{projectRoot}/vitest.config.ts",
+          "^production",
+          "^packageJson",
+          "{workspaceRoot}/docs/adrs/**"
+        ]
+      }
     }
   },
   "dependencies": {

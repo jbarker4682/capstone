@@ -11,6 +11,14 @@ disable-model-invocation: false
 ---
 
 
+> **Capstone change (spec 015, T005a; differs from spec-kit's copy):** `checklists/` is a governance record. It
+> lives under the governance root, `$GOV_DIR` (`.governance/` in this checkout unless `CAPSTONE_GOVERNANCE_DIR` names
+> another path), at `$GOV_DIR/<feature folder relative to the repository root>/checklists/` (for example
+> `$GOV_DIR/specs/015-docs-by-audience/checklists/`), never in the feature folder in this repo (`AGENTS.md` section 4,
+> Governance records). The checklist path below is written that way. Commit the checklist in `$GOV_DIR`
+> (`git -C "$GOV_DIR"`), under a plan file that lists it as a `gov:` path; it never goes into a `docs(spec)` commit
+> here. A spec-kit upgrade that restores the original path needs this change applied again.
+
 ## User Input
 
 ```text
@@ -145,14 +153,14 @@ Given that feature description, do this:
 
 8. **Specification Quality Validation**: After writing the initial spec, validate it against quality criteria:
 
-   a. **Create Spec Quality Checklist**: Generate a checklist file at `SPECIFY_FEATURE_DIRECTORY/checklists/requirements.md` using the checklist template structure with these validation items:
+   a. **Create Spec Quality Checklist**: Generate a checklist file at `$GOV_DIR/SPECIFY_FEATURE_DIRECTORY/checklists/requirements.md` (the feature directory's path relative to the repository root, under the governance root) using the checklist template structure with these validation items:
 
       ```markdown
       # Specification Quality Checklist: [FEATURE NAME]
 
       **Purpose**: Validate specification completeness and quality before proceeding to planning
       **Created**: [DATE]
-      **Feature**: [Link to spec.md]
+      **Feature**: [Path of spec.md in the capstone repository, as plain text: the checklist lives in another repository]
 
       ## Content Quality
 

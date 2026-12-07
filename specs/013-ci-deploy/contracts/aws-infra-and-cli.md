@@ -6,14 +6,14 @@
 
 - **Cold-start secret materialization**: The process by which `materializeSsmSecrets()` in `libs/platform/shared/postgres/src/materialize-ssm-secrets.ts` reads KMS-encrypted `SecureString` parameters under `/capstone/demo/secrets/` from AWS Systems Manager Parameter Store (`GetParametersByPathCommand`) during Lambda startup and writes them to `/tmp/secrets` (`0700` directory, `0600` files) before opening database pools.
 - **Same-origin browser span relay (`POST /traces`)**: The backend endpoint on `platform-chat-app` (reached at `/api/chat/traces` through CloudFront) that validates and forwards browser spans and Core Web Vitals attributes to the SigV4-signed OTLP `http/protobuf` exporter.
-- **OAC**: Origin Access Control; see [OAC](../../docs/glossary.md#oac-origin-access-control).
-- **LWA**: AWS Lambda Web Adapter; see [LWA](../../docs/glossary.md#lwa-aws-lambda-web-adapter).
-- **EGW**: Egress-Only Internet Gateway; see [EGW](../../docs/glossary.md#egw-egress-only-internet-gateway).
-- **SSM Parameter Store**: AWS Systems Manager Parameter Store; see [SSM Parameter Store](../../docs/glossary.md#ssm-parameter-store).
-- **Stack policy**: CloudFormation stack update protection policy; see [Stack policy](../../docs/glossary.md#stack-policy).
-- **Termination protection**: CloudFormation stack deletion protection; see [Termination protection](../../docs/glossary.md#termination-protection).
-- **OTLP**: OpenTelemetry Protocol; see [OTLP](../../docs/glossary.md#otlp-opentelemetry-protocol).
-- **Transaction Search**: CloudWatch Logs / X-Ray OTLP ingestion destination; see [Transaction Search](../../docs/glossary.md#transaction-search).
+- **OAC**: Origin Access Control; see [OAC](../../../docs/glossary.md#aws-web-delivery).
+- **LWA**: AWS Lambda Web Adapter; see [LWA](../../../docs/glossary.md#aws-compute-and-networking).
+- **EGW**: Egress-Only Internet Gateway; see [EGW](../../../docs/glossary.md#aws-compute-and-networking).
+- **SSM Parameter Store**: AWS Systems Manager Parameter Store; see [SSM Parameter Store](../../../docs/glossary.md#aws-secrets-and-access).
+- **Stack policy**: CloudFormation stack update protection policy; see the [glossary](../../../docs/glossary.md).
+- **Termination protection**: CloudFormation stack deletion protection; see the [glossary](../../../docs/glossary.md).
+- **OTLP**: OpenTelemetry Protocol; see [OTLP](../../../docs/glossary.md#observability).
+- **Transaction Search**: CloudWatch Logs / X-Ray OTLP ingestion destination; see [Transaction Search](../../../docs/glossary.md#observability).
 - **Dual-stack endpoint**: An AWS service address reachable over IPv6 (`<service>.<region>.api.aws`).
 - **Pre-release snapshot**: Copies of the live `/registry.json` and `/capstone/index.html` that `release-s3` saves before it writes, so a rollback (`--restore`) puts back both.
 - **Internet gateway**: The VPC part that lets traffic in from and out to the public internet. The demo VPC has none; the egress-only internet gateway lets IPv6 traffic out and nothing in.
@@ -22,7 +22,7 @@
 - **CDK telemetry**: Usage data the CDK CLI sends to AWS (`"cli-telemetry": false` in `cdk.json` turns it off) and the library version record CDK adds to each template (`--no-version-reporting`); `--no-notices` stops the CLI from fetching and printing AWS notices.
 - **CDK context file (`cdk.context.json`)**: The file where the CDK CLI keeps values it looked up in the account (such as zone names); the CDK guide says to commit it so every synth uses the same values.
 - **IAM change approval**: The prompt `cdk deploy` shows before deploying changes that widen IAM permissions, waiting for the person at the terminal to answer `y`; an agent's `!` shell has no terminal to answer it from.
-- **Pointer rollback**: see [docs/glossary.md](../../docs/glossary.md).
+- **Pointer rollback**: see [docs/glossary.md](../../../docs/glossary.md).
 
 ---
 

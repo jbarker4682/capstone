@@ -1,11 +1,35 @@
 # platform-db-migrate-e2e
 
 End-to-end tests of the migration job (`platform-db-migrate-app`): its build output alone, run as a process against a
-real PostgreSQL (`with-postgres` from `tools-test-e2e` starts a throwaway container and passes its address, its admin
-password and a new random password per tenant login as environment variables, never files). This is the same output
-the migration Lambda runs on AWS. The job reads those passwords through the `env` secret source under its default
-secret names, so the tests set no secret setting
-([ADR 0089](../../../../docs/adr/0089-secrets-off-the-file-system.md)).
+real PostgreSQL. This is the same output the migration Lambda runs on AWS.
+
+- **Database:** `with-postgres` from `tools-test-e2e` starts a throwaway container and passes its address, its admin
+  password and a new random password per tenant login as environment variables, never files.
+- **Secrets:** the job reads those passwords through the `env` secret source under its default secret names, so the
+  tests set no secret setting
+  ([ADR 0089](../../../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md)).
+
+---
+
+## How the run is built
+
+[View in Mermaid Chart](https://mermaid.ai/d/4bbce2eb-cab6-4b47-8a89-5be429fc465d)
+
+```mermaid
+flowchart LR
+  NX["Nx platform-db-migrate-e2e:e2e<br/>(apps/platform/db-migrate/e2e)"] --> B["build<br/>(platform-db-migrate-app)"]
+  B --> OUT["build output dist/apps/platform/db-migrate/app/<br/>main.js and every domain's migrations"]
+  NX --> WP["with-postgres<br/>(tools-test-e2e)"]
+  WP --> PG[("PostgreSQL container")]
+  WP --> ENV["environment variables:<br/>ADMIN_DATABASE_URL, POSTGRES_ADMIN_PASSWORD,<br/>one LOCAL_..._PASSWORD per tenant login"]
+  WP --> PW["playwright test<br/>tests/e2e/install.spec.ts"]
+  PW -- "1. reads the folder: the job, the migrations,<br/>no installed packages" --> OUT
+  PW -- "2. runs it as a process: installs a tenant<br/>3. runs migrate again: nothing applied" --> OUT
+  ENV -- "read through the env secret source" --> OUT
+  OUT --> PG
+```
+
+---
 
 ## What it checks
 
@@ -14,6 +38,8 @@ secret names, so the tests set no secret setting
 1. The build output holds the job and every domain's migrations, and no installed packages.
 2. It installs a tenant from the output alone.
 3. A second `migrate` applies nothing.
+
+---
 
 ## Targets
 
@@ -27,6 +53,8 @@ build output and never import it, so without the link `nx affected` would skip t
 
 Docker must be running: the database is a container.
 
+---
+
 ## How to run and test
 
 ```bash
@@ -37,39 +65,41 @@ pnpm nx run platform-db-migrate-e2e:e2e
 
 Reports: `dist/reports/apps/platform/db-migrate/e2e/e2e/`.
 
+---
+
 ## Competencies
 
-Rows in [docs/competencies.md](../../../../docs/competencies.md); diagrams: the job's "How it fits together" in
-[apps/platform/db-migrate/app/README.md](../app/README.md) and the overview in that file (this project has no diagram
-of its own).
+What this project does for items of the [competency register](../../../../docs/competencies.md), which alone holds
+each item's status and target. Diagrams: ["How the run is built"](#how-the-run-is-built) above, the job's "How it
+fits together" in [apps/platform/db-migrate/app/README.md](../app/README.md) and the
+[architecture overview](../../../../docs/competencies.md#architecture-overview-c4-container-level).
 
-- Implemented:
-  - Migration job with run history, installed from its build output alone, every domain's migrations included (the
-    expectation reads each domain folder the output ships, so it follows `chat` and any new domain): Built. Diagram:
-    the job's "How it fits together" (`REGISTERED_DOMAINS`, the build config). Row: "Migration job with run history"
-    in [4. Data](../../../../docs/competencies.md#4-data).
-  - Real PostgreSQL in tests (Testcontainers): Built. Row: "Real PostgreSQL in tests (Testcontainers)" in
-    [10. Testing](../../../../docs/competencies.md#10-testing).
-  - The job installs from passwords `with-postgres` generates into environment variables, nothing written to a file
-    (#272 commit 4). Diagram: the job's "How it fits together" (`jobSecrets`). Rows: "Secrets never committed and
-    never in a file" (Built) and "Secrets read through one injected secret source" (12-1) in
-    [8. Security](../../../../docs/competencies.md#8-security).
-  - Picked by `nx affected` whenever the job changes (implicit dependency, #127): Built (spec 013 Phase 1). Row, the
-    nearest: "PR gate: affected lint, typecheck, unit, functional, e2e and Lighthouse, started by hand, reported as a
-    required `verify` commit status" in [5. Cloud, CI and CD](../../../../docs/competencies.md#5-cloud-ci-and-cd).
-  - Every test kind runs in CI, as part of the required `verify` check: Built (spec 013; required since spec 013's
-    merge, [ADR 0065](../../../../docs/adr/0065-github-actions-ci-and-cd.md)). Row: "Every test kind runs in CI" in
-    [10. Testing](../../../../docs/competencies.md#10-testing).
-- Planned: nothing open for this project.
+### Implemented
+
+- **[Migration job with run history](../../../../docs/competencies.md#migration-job-with-run-history):** the job
+  installed from its build output alone, every domain's migrations included (the expectation reads each domain folder
+  the output ships, so it follows `chat` and any new domain). Diagram: the job's "How it fits together"
+  (`REGISTERED_DOMAINS`, the build config).
+- **[Real PostgreSQL in tests (Testcontainers)](../../../../docs/competencies.md#real-postgresql-in-tests-testcontainers):**
+  the run's throwaway PostgreSQL container, started by `with-postgres`.
+- **[Secrets never committed and never in a file](../../../../docs/competencies.md#secrets-never-committed-and-never-in-a-file)**
+  and **[Secrets read through one injected secret source](../../../../docs/competencies.md#secrets-read-through-one-injected-secret-source):**
+  the job installs from passwords `with-postgres` generates into environment variables, nothing written to a file
+  (#272). Diagram: the job's "How it fits together" (`jobSecrets`).
+- **[Every test kind runs in CI](../../../../docs/competencies.md#every-test-kind-runs-in-ci):** this suite, as part
+  of the required `verify` check (spec 013,
+  [ADR 0065](../../../../docs/adrs/records/cloud-and-delivery/0065-github-actions-ci-and-cd.md)).
+- **Picked by `nx affected` whenever the job changes:** the implicit dependency (#127, spec 013). No item of its own;
+  the nearest is
+  [PR gate: affected checks, started by hand, a required `verify` status](../../../../docs/competencies.md#pr-gate-affected-checks-started-by-hand-a-required-verify-status).
+
+### Planned
+
+Nothing open for this project.
+
+---
 
 ## Terms
 
-- **Build output:** the job's `dist/` folder with its dependencies inlined, run with no `node_modules`.
-- **Implicit dependency:** a project-graph link declared in `package.json` `nx.implicitDependencies`, for a link no
-  import shows.
-- **E2e (end-to-end) test:** a test that drives a built app the way a user or caller does, from outside.
-- **Testcontainers:** a library that starts throwaway Docker containers for tests.
-- **Migration job, tenant, affected, PR gate, commit status, Lighthouse CI, secret source, secret-name setting:** see
-  [docs/glossary.md](../../../../docs/glossary.md).
-- **Domain:** one business area with its own schema and migrations (`iam`, `fin`, `chat`).
-- **CI (continuous integration):** the checks GitHub Actions runs on each pull request.
+Shared repository terms are defined in the [glossary](../../../../docs/glossary.md) and
+[secrets architecture](../../../../docs/architecture/secrets.md#terms).

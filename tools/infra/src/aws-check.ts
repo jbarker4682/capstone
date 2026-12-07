@@ -1,5 +1,3 @@
-import { ACCOUNT } from './names.ts';
-
 /** The profile both agents' aws-mcp settings use; `--profile` overrides it. */
 export const DEFAULT_PROFILE = 'capstone-demo';
 
@@ -35,12 +33,12 @@ export interface AwsCheckResult {
   readonly lines: readonly string[];
 }
 
-function identityLine(found: IdentityProbe, profile: string): { ok: boolean; line: string } {
+function identityLine(found: IdentityProbe, profile: string, account: string): { ok: boolean; line: string } {
   if (!found.ok) return { ok: false, line: `not signed in: run aws login --profile ${profile} (${found.detail})` };
-  if (found.account !== ACCOUNT) {
-    return { ok: false, line: `wrong account: ${found.account ?? 'none'}, expected ${ACCOUNT} (profile ${profile})` };
+  if (found.account !== account) {
+    return { ok: false, line: `wrong account: ${found.account ?? 'none'}, expected ${account} (profile ${profile})` };
   }
-  return { ok: true, line: `signed in: account ${ACCOUNT} as ${found.detail} (profile ${profile})` };
+  return { ok: true, line: `signed in: account ${account} as ${found.detail} (profile ${profile})` };
 }
 
 function mcpLine(found: McpProbe): string {
@@ -49,11 +47,11 @@ function mcpLine(found: McpProbe): string {
 }
 
 /**
- * Checks, in order, that the AWS CLI and uvx are installed, that the profile is signed in to the demo account, and
- * that the aws-mcp server answers through its proxy (spec 012 Phase 7 plan P0). A check whose tool is missing is
- * reported as skipped. Reads only.
+ * Checks, in order, that the AWS CLI and uvx are installed, that the profile is signed in to the demo account (the
+ * given one), and that the aws-mcp server answers through its proxy (spec 012 Phase 7 plan P0). A check whose tool is
+ * missing is reported as skipped. Reads only.
  */
-export async function checkAws(probes: AwsProbes, profile: string): Promise<AwsCheckResult> {
+export async function checkAws(probes: AwsProbes, profile: string, account: string): Promise<AwsCheckResult> {
   const lines: string[] = [];
 
   const aws = await probes.awsVersion();
@@ -63,7 +61,7 @@ export async function checkAws(probes: AwsProbes, profile: string): Promise<AwsC
 
   let signedIn = false;
   if (aws.ok) {
-    const identity = identityLine(await probes.identity(profile), profile);
+    const identity = identityLine(await probes.identity(profile), profile, account);
     signedIn = identity.ok;
     lines.push(identity.line);
   } else {

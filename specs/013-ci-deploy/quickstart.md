@@ -12,10 +12,10 @@
 - **Internet gateway**: The VPC part that lets traffic in from and out to the public internet; the demo VPC has none.
 - **Smoke test, egress-only internet gateway, dual-stack**: see [docs/glossary.md](../../docs/glossary.md).
 - **Registry pointer rollback**: Updating `registry.json` in S3 and invalidating `/registry.json` and `/capstone/index.html` on CloudFront to switch the live web application to a previously published bundle version without rebuilding.
-- **OIDC**: OpenID Connect; see [OIDC](../../docs/glossary.md#oidc-openid-connect).
-- **OAC**: Origin Access Control; see [OAC](../../docs/glossary.md#oac-origin-access-control).
-- **OTLP**: OpenTelemetry Protocol; see [OTLP](../../docs/glossary.md#otlp-opentelemetry-protocol).
-- **Transaction Search**: CloudWatch Logs / X-Ray OTLP ingestion destination; see [Transaction Search](../../docs/glossary.md#transaction-search).
+- **OIDC**: OpenID Connect; see [OIDC](../../docs/glossary.md#aws-secrets-and-access).
+- **OAC**: Origin Access Control; see [OAC](../../docs/glossary.md#aws-web-delivery).
+- **OTLP**: OpenTelemetry Protocol; see [OTLP](../../docs/glossary.md#observability).
+- **Transaction Search**: CloudWatch Logs / X-Ray OTLP ingestion destination; see [Transaction Search](../../docs/glossary.md#observability).
 - **Commit status, ruleset**: see [docs/glossary.md](../../docs/glossary.md) (CI and GitHub).
 - **Pre-release snapshot**: Copies of the live `/registry.json` and `/capstone/index.html` that `release-s3` saves before it writes, so `release-s3 --restore` can put back both.
 - **Auto-merge**: A pull request marked to merge itself once every requirement passes (`gh pr merge --auto`).
@@ -192,7 +192,7 @@ Who ran what in T030: the owner ran `aws login` (step 1), the Transaction Search
 
 ---
 
-## 6. Go-Public Checklist (Before 2026-12-01 Public Demo)
+## 6. Go-Public Checklist
 
 - When switching `jbarker4682/capstone` from private to public on GitHub:
   1. Enable **GitHub Secret Scanning** and **Push Protection** at the repository level in GitHub Settings -> Code security.

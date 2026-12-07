@@ -1,7 +1,11 @@
 # Micro-frontend architecture
 
-The site at `/capstone` is a **host** that loads independently built and released **micro-frontends**
-at runtime. Specified in [spec 007](../../specs/007-shell-registry/spec.md).
+The site at `/capstone` is a **host** that loads independently built and released **micro-frontends** at runtime,
+specified in [spec 007](../../specs/007-shell-registry/spec.md). This doc covers the pieces, the request flow, the
+contract, the registry, releases, failure containment and the design-system choice, for a developer who builds or
+releases a micro-frontend and for a reviewer of the front-end design.
+
+---
 
 ## Pieces
 
@@ -14,7 +18,11 @@ at runtime. Specified in [spec 007](../../specs/007-shell-registry/spec.md).
 | CDN | `<cdn>/<app-id>/<version>/` | immutable build output; locally `serve-cdn` |
 | Build / deploy | `tools-build`, `tools-deploy` | `build web`; `publish`, `release` |
 
+---
+
 ## Request flow
+
+[View in Mermaid Chart](https://mermaid.ai/d/8b988a17-29ba-45d6-b7a6-f8b93b6bb835)
 
 ```mermaid
 sequenceDiagram
@@ -26,12 +34,14 @@ sequenceDiagram
   C-->>U: host page (any /capstone path)
   U->>C: host main.js
   H->>C: GET /registry.json
-  H->>H: validate (federation-core), apply overrides, resolve path → entry
-  H->>C: GET <location>mf-manifest.json, then ./mount chunks
-  H->>M: mount(container, { basePath, path, navigate, onError, config })
+  H->>H: validate (federation-core), apply overrides, resolve path to entry
+  H->>C: GET #lt;location#gt;mf-manifest.json, then ./mount chunks
+  H->>M: mount(container, basePath, path, navigate, onError, config)
   Note over H,M: moving within basePath keeps it mounted
   H->>M: unmount(container) when the user leaves
 ```
+
+---
 
 ## Contract
 
@@ -62,6 +72,8 @@ Shared libraries are the app's `peerDependencies` (React, React DOM, TanStack Ro
 the host as singletons; everything else is bundled per app. Full contract:
 [contracts/micro-frontend.md](../../specs/007-shell-registry/contracts/micro-frontend.md).
 
+---
+
 ## Registry
 
 ```json
@@ -87,6 +99,8 @@ unknown or missing fields, naming the entry and the problem
 ([contracts/registry.md](../../specs/007-shell-registry/contracts/registry.md)). `release` also
 refuses entries that point at unpublished versions.
 
+---
+
 ## Versioning, release, and rollback
 
 - `publish` writes `<cdn>/<app-id>/<version>/` (version from `package.json`) and never overwrites it.
@@ -94,11 +108,15 @@ refuses entries that point at unpublished versions.
   pointing it at the previous folder. Nothing is rebuilt.
 - Version folders are cached for a year (immutable); `registry.json` for 60 seconds.
 
+---
+
 ## Developer overrides
 
 `?mfe-override=<id>=<location>` loads one entry from another location (e.g. an unreleased version) on
 the running site. Overrides last for the browser tab until "Clear" in the banner that lists them, so
 an override is never mistaken for the live version.
+
+---
 
 ## Failure containment
 
@@ -109,11 +127,13 @@ an override is never mistaken for the live version.
 | `unmount` throws | logged; leaving the app is never blocked |
 | path no entry owns | not found page; nothing is loaded |
 
+---
+
 ## Design-system choice
 
 The page shows one design-system option at a time, ours (`capstone`) or the Figma Community template (`template`),
 and every micro-frontend on it follows the same one
-([ADR 0092](../adr/0092-design-system-options-chosen-at-run-time.md)).
+([ADR 0092](../adrs/records/frontend-and-federation/0092-design-system-options-chosen-at-run-time.md)).
 
 - `tools-design-tokens` builds each option folder in `libs/design-system/tokens/<option>/`. It checks that each has
   light and dark, and checks the contrast pairs in `tokens/contrast.json` in both themes; a pair below WCAG 2.2 AA
@@ -130,7 +150,7 @@ and every micro-frontend on it follows the same one
 - Why an attribute and not a new `MountProps` field: the federation contract stays as it is, a switch reaches every
   mounted app without a remount, and a micro-frontend built with an older design system falls back to its default.
 
-[Edit in Mermaid Chart](https://mermaid.ai/app/projects/e2e18107-db9e-4528-aeab-20b68ea8975f/diagrams/7a45f902-1033-4e20-ac84-897a9e61afdc/version/v0.1/edit)
+[View in Mermaid Chart](https://mermaid.ai/d/7a45f902-1033-4e20-ac84-897a9e61afdc)
 
 ```mermaid
 flowchart LR
@@ -158,24 +178,20 @@ flowchart LR
   root --> pinned["failure screens: system pinned to the default"]
 ```
 
+---
+
 ## Decisions
 
 Why Module Federation, the registry shape, the CDN layout, and the findings made while building it:
 [research.md](../../specs/007-shell-registry/research.md).
 
+---
+
 ## Terms
 
-- **Host, micro-frontend, Module Federation, registry:** see [docs/glossary.md](../glossary.md).
-- **Design-system option, page design-system attribute, contrast pair, option registry:** see
-  [docs/glossary.md](../glossary.md).
-- **`DesignSystemRoot`:** the design system's root component; it applies the chosen option's tokens to everything
-  inside it. Its `fill` setting makes a micro-frontend's root take the height the host gives it.
-- **Full-height layout, reflow (WCAG 1.4.10):** see [docs/glossary.md](../glossary.md).
-- **Flex column:** a CSS layout that stacks its children top to bottom and can give one of them the space left over.
-  **rem:** a CSS length in multiples of the reader's root font size.
-- **`MountProps`:** the settings the host passes to a micro-frontend's `mount` (see Contract above).
-- **WCAG 2.2 AA:** the Web Content Accessibility Guidelines, version 2.2, level AA, the accessibility standard the
-  site meets.
-- **`localStorage`:** the browser's per-site storage that lasts across visits.
-- **CDN (content delivery network):** servers that hold copies of static files near users; locally, `serve-cdn`
-  plays that part.
+- **Micro-frontend contract:** the `mount(container, props)` / `unmount(container)` interface shared via
+  `federation-core` between the host app and every micro-frontend.
+- **Pre-release snapshot:** the copy of `registry.json` saved before a release so rollback can restore the exact prior
+  pointers.
+
+Shared repository concepts are defined in the [glossary](../glossary.md).
