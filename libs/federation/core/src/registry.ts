@@ -120,18 +120,26 @@ function overlaps(a: string, b: string): boolean {
 /** Validates a registry document; throws an Error whose message names the entry and the problem. */
 export function parseRegistry(raw: unknown): Registry {
   const parsed = documentSchema.safeParse(raw);
-  if (!parsed.success) return fail('expected { version: 1, entries: [...] }');
-  const entries = parsed.data.entries.map(parseEntry);
+  if (!parsed.success) {
+    return fail('expected { version: 1, entries: [...] }');
+  }
+
+  const entries = parsed.data.entries.map((element, index) => parseEntry(element, index));
   const seen = new Set<string>();
+  
   for (const entry of entries) {
     if (seen.has(entry.id)) fail(`duplicate id '${entry.id}'`);
     seen.add(entry.id);
   }
+
   entries.forEach((entry, i) => {
     for (const other of entries.slice(i + 1)) {
-      if (overlaps(entry.path, other.path)) fail(`entries '${entry.id}' and '${other.id}' own overlapping paths`);
+      if (overlaps(entry.path, other.path)) {
+        fail(`entries '${entry.id}' and '${other.id}' own overlapping paths`);
+      }
     }
   });
+  
   const auth = parsed.data.auth === undefined ? undefined : parseAuth(parsed.data.auth);
   return { version: 1, shared: parsed.data.shared ?? {}, entries, ...(auth !== undefined && { auth }) };
 }

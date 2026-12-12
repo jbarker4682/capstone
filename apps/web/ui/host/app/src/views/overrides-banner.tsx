@@ -1,5 +1,5 @@
 import { Button } from 'design-system';
-import { clearOverrides } from '../overrides.ts';
+import { clearOverrides } from '../functions/overrides.ts';
 
 export interface ActiveOverride {
   id: string;

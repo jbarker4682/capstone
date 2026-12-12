@@ -1,7 +1,9 @@
 import type { RegistryEntry } from 'federation-core';
 import * as Telemetry from 'web-shared-telemetry';
 import telemetryPackage from 'web-shared-telemetry/package.json' with { type: 'json' };
-import { createLoader, HOST_SHARED } from './loader.ts';
+
+import { HOST_SHARED } from '../constants.ts';
+import { createLoader } from '../functions/create-loader.ts';
 
 const entry: RegistryEntry = { id: 'sample-app', name: 'Sample', path: '/capstone/sample', location: '/sample/1.0.0/' };
 const module = { mount: () => {}, unmount: () => {} };

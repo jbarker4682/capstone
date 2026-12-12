@@ -16,11 +16,21 @@ const SUGGESTED_QUESTIONS: readonly string[] = ['What did I spend this past week
  */
 export function apiUrlOf(config: Readonly<Record<string, string>>): string | undefined {
   const value = config['apiUrl'];
-  if (value === undefined) return undefined;
-  if (value.startsWith('/')) return value.startsWith('//') ? undefined : value;
+
+  if (value === undefined) {
+    return undefined;
+  } else if (value.startsWith('/')) {
+    return value.startsWith('//')
+      ? undefined
+      : value;
+  }
+
   try {
     const url = new URL(value);
-    return url.protocol === 'http:' || url.protocol === 'https:' ? value : undefined;
+
+    return url.protocol === 'http:' || url.protocol === 'https:'
+      ? value
+      : undefined;
   } catch {
     return undefined;
   }
@@ -33,17 +43,27 @@ export const mount: MicroFrontendModule['mount'] = (container, props) => {
     props.onError(new Error('chat-app: config.apiUrl must be a path or an http(s) URL'));
     return;
   }
+
   let root = roots.get(container);
   if (!root) {
     root = createRoot(container);
     roots.set(container, root);
   }
+
   root.render(
     <StrictMode>
       {/* fill: the chat page fills the area the host gives it, so its panel and answers scroll on their own */}
       <DesignSystemRoot fill>
-        {/* Called on props, as the method it is declared as; a host with no sign-in passes none, so nothing happens */}
-        <ChatPage basePath={props.basePath} path={props.path} apiUrl={apiUrl} onUnauthorized={() => props.onUnauthorized?.()} suggestions={SUGGESTED_QUESTIONS} />
+        {/*
+          Called on props, as the method it is declared as; a host with no sign-in passes none, so nothing happens
+        */}
+        <ChatPage
+          basePath={props.basePath}
+          path={props.path}
+          apiUrl={apiUrl}
+          onUnauthorized={() => props.onUnauthorized?.()}
+          suggestions={SUGGESTED_QUESTIONS}
+        />
       </DesignSystemRoot>
     </StrictMode>,
   );

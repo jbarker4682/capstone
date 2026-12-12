@@ -6,7 +6,7 @@ import { page, userEvent } from 'tools-test-isolated/browser';
 import { randomSource } from 'tools-test-isolated/generate';
 import { render } from 'tools-test-isolated/react';
 import type { AccountMenu } from '../../src/sign-in/sign-in.ts';
-import { Slot } from '../../src/slot.tsx';
+import { Slot } from '../../src/components/Slot/Slot.tsx';
 import { Frame } from '../../src/views/frame.tsx';
 
 // Frame and Slot use the router (Link, useNavigate), so each renders inside a memory-history router

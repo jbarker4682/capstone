@@ -1,21 +1,74 @@
-/** Props the host passes to a micro-frontend's `mount`. */
+/**
+ * Props the host passes to a micro-frontend's `mount`.
+ */
 export interface MountProps {
-  /** The path the micro-frontend owns, e.g. "/capstone/chat"; use it as the router base. */
+  /**
+   * The path prefix owned by the micro-frontend; used as its inner router base.
+   *
+   * @example
+   * '/capstone/chat'
+   */
   basePath: string;
-  /** The full current path at mount time. */
-  path: string;
-  /** Host navigation: use for links that leave `basePath` (works within it too). */
-  navigate(to: string): void;
-  /** Report a fatal error; the host replaces the micro-frontend with its error view. */
-  onError(error: unknown): void;
-  /** The registry entry's `config`; an empty object when the entry has none. */
+
+  /**
+   * The registry entry's `config` map; an empty object when the entry defines none.
+   *
+   * @example
+   * { apiUrl: '/api/chat' }
+   */
   config: Readonly<Record<string, string>>;
-  /** The session ended (an API call answered `401`); the host signs out. Absent when the host has no sign-in. */
+
+  /**
+   * The full current browser pathname at mount time.
+   *
+   * @example
+   * '/capstone/chat/conversations/123'
+   */
+  path: string;
+
+  /**
+   * Host navigation callback for links that leave `basePath` (also works within it).
+   *
+   * @example
+   * props.navigate('/capstone/design-system-sample');
+   */
+  navigate(to: string): void;
+
+  /**
+   * Reports a fatal error so the host replaces the micro-frontend with its error view.
+   *
+   * @example
+   * props.onError(new Error('chat-app: missing apiUrl'));
+   */
+  onError(error: unknown): void;
+
+  /**
+   * Called when an API request answers `401` so the host ends the session. Absent when the host
+   * has no sign-in enabled.
+   *
+   * @example
+   * props.onUnauthorized?.();
+   */
   onUnauthorized?(): void;
 }
 
-/** What a micro-frontend exposes as `./mount`. */
+/**
+ * Contract a micro-frontend exposes as `./mount`.
+ */
 export interface MicroFrontendModule {
+  /**
+   * Starts the micro-frontend inside the host-provided container element.
+   *
+   * @example
+   * module.mount(containerElement, mountProps);
+   */
   mount(container: HTMLElement, props: MountProps): void;
+
+  /**
+   * Stops the micro-frontend and removes its DOM tree and styles from `container`.
+   *
+   * @example
+   * module.unmount(containerElement);
+   */
   unmount(container: HTMLElement): void;
 }

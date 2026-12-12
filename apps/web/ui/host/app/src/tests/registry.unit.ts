@@ -1,4 +1,4 @@
-import { loadRegistry } from './registry.ts';
+import { loadRegistry } from '../functions/load-registry.ts';
 
 const document = {
   version: 1,
