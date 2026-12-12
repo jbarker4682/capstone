@@ -1,6 +1,7 @@
 import * as TanStackRouter from '@tanstack/react-router';
 // The router exports no version constant; its package.json is the installed version
 import routerPackage from '@tanstack/react-router/package.json' with { type: 'json' };
+import type { BaseConfig } from 'federation-core';
 import * as React from 'react';
 import * as ReactDOM from 'react-dom';
 import * as ReactDOMClient from 'react-dom/client';
@@ -13,7 +14,7 @@ import telemetryPackage from 'web-shared-telemetry/package.json' with { type: 'j
  * Frozen empty config passed to `Slot` when an entry defines none, keeping object identity stable
  * so `Slot` does not remount on re-render.
  */
-export const EMPTY_CONFIG: Readonly<Record<string, string>> = Object.freeze({});
+export const EMPTY_CONFIG: BaseConfig = Object.freeze({});
 
 /**
  * Maximum milliseconds to wait for a remote micro-frontend manifest and entry module to load.

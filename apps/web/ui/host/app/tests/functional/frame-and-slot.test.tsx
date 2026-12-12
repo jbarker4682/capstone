@@ -38,7 +38,7 @@ describe.each([1, 2, 3])('Frame (seed %i)', (seed) => {
         const pathname = useRouterState({ select: (state) => state.location.pathname });
         const shown = entries.find((entry) => entry.path === pathname);
         return (
-          <Frame entries={entries} overrides={[]} viewKey={shown ? `entry:${shown.id}` : 'home'} {...account}>
+          <Frame entries={entries} overrides={[]} viewKey={shown ? `remote:${shown.id}` : 'home'} {...account}>
             <p>workspace</p>
           </Frame>
         );

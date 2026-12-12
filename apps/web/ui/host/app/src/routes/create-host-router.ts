@@ -1,15 +1,15 @@
 import { createRouter } from '@tanstack/react-router';
 
 import type { HostContext } from '../types.ts';
-import { NotFoundView } from './shared/views/NotFoundView.tsx';
-import { entryRoute } from './entry/route.ts';
 import { homeRoute } from './home/route.ts';
+import { remoteRoute } from './remote/route.ts';
 import { rootRoute } from './root/route.ts';
+import { NotFoundView } from './shared/views/NotFoundView.tsx';
 import { siteRoute } from './site/route.ts';
 
 /**
  * Builds the host application's TanStack Router instance wired with the root, site, home, and
- * micro-frontend entry routes.
+ * remote micro-frontend routes.
  */
 export function createHostRouter(context: HostContext) {
   return createRouter({
@@ -17,7 +17,7 @@ export function createHostRouter(context: HostContext) {
     defaultNotFoundComponent: NotFoundView,
     defaultPreload: 'intent',
     routeTree: rootRoute.addChildren([
-      siteRoute.addChildren([homeRoute, entryRoute]),
+      siteRoute.addChildren([homeRoute, remoteRoute]),
     ]),
   });
 }

@@ -8,29 +8,29 @@ function normalize(pathname: string): string {
 }
 
 /**
- * Resolves which view owns `pathname`: an entry owns its path and everything below it
- * (case-sensitive).
+ * Resolves which host route owns `pathname`: a remote owns its configured path prefix and
+ * everything below it (case-sensitive).
  */
 export function resolve(registry: Registry, pathname: string): Resolution {
   const path = normalize(pathname);
 
   if (path === SITE_ROOT) {
-    return { kind: 'home' };
+    return { routeType: 'home' };
   }
 
-  const entry = registry.entries.find((candidate) => {
+  const remote = registry.entries.find((candidate) => {
     return path === candidate.path || path.startsWith(`${candidate.path}/`);
   });
 
-  return entry
+  return remote
     ? {
-        basePath: entry.path,
-        entry,
-        kind: 'entry',
+        basePath: remote.path,
         path,
+        remote,
+        routeType: 'remote',
       }
     : {
-        kind: 'notFound',
         path,
+        routeType: 'notFound',
       };
 }

@@ -8,6 +8,7 @@ describe('MicroFrontendModule', () => {
     expectTypeOf<MountProps>().toHaveProperty('navigate');
     expectTypeOf<MountProps>().toHaveProperty('onError');
     expectTypeOf<MountProps>().toHaveProperty('config');
+    expectTypeOf<MountProps['onError']>().parameter(0).toEqualTypeOf<Error>();
   });
 
   it('takes an optional onUnauthorized for a host with sign-in, called with nothing', () => {

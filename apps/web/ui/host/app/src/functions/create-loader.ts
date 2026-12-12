@@ -1,4 +1,4 @@
-import type { MicroFrontendModule, RegistryEntry } from 'federation-core';
+import type { MicroFrontendModule, RemoteRegistration } from 'federation-core';
 
 import { LOAD_TIMEOUT_MS } from '../constants.ts';
 import type { Federation, Loader } from '../types.ts';
@@ -33,7 +33,7 @@ export function createLoader(federation: Federation, timeoutMs = LOAD_TIMEOUT_MS
   // One promise per entry so concurrent and repeated mounts share a single module instance
   const modules = new Map<string, Promise<MicroFrontendModule>>();
 
-  async function fetchModule(entry: RegistryEntry): Promise<MicroFrontendModule> {
+  async function fetchModule(entry: RemoteRegistration): Promise<MicroFrontendModule> {
     const name = `mfe_${entry.id.replaceAll('-', '_')}`;
 
     // force: a retry after a failure must replace the remote the runtime already holds

@@ -8,7 +8,7 @@ import { createFederation } from './functions/create-federation.ts';
 import { createLoader } from './functions/create-loader.ts';
 import { createPageDeps } from './functions/create-page-deps.ts';
 import { startRegistry } from './functions/start-registry.ts';
-import { createHostRouter } from './paths/create-host-router.ts';
+import { createHostRouter } from './routes/create-host-router.ts';
 import { DEFAULT_SIGN_IN, SIGN_IN_OPTIONS } from './sign-in/options.ts';
 import { selectSignIn } from './sign-in/select-sign-in.ts';
 

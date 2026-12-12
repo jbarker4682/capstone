@@ -1,8 +1,19 @@
 import { z } from 'zod';
 
 import { CONFIG_KEY, CONFIG_MAX_KEYS, ENTRY_FIELDS, ID, PATH } from '../constants.ts';
-import type { Registry, RegistryAuth, RegistryEntry } from '../types.ts';
+import type { BaseConfig, JsonValue, Registry, RegistryAuth, RemoteRegistration } from '../types.ts';
 import { isLocation } from './is-location.ts';
+
+const jsonValueSchema: z.ZodType<JsonValue> = z.lazy(() =>
+  z.union([
+    z.boolean(),
+    z.null(),
+    z.number(),
+    z.string(),
+    z.array(jsonValueSchema),
+    z.record(z.string(), jsonValueSchema),
+  ]),
+);
 
 const documentSchema = z.strictObject({
   auth: z.unknown().optional(),
@@ -13,7 +24,7 @@ const documentSchema = z.strictObject({
 
 const authSchema = z.strictObject({
   kind: z.string().regex(ID),
-  settings: z.unknown().optional(),
+  settings: jsonValueSchema.optional(),
 });
 
 function fail(message: string): never {
@@ -35,7 +46,7 @@ function parseAuth(raw: unknown): RegistryAuth {
     : { kind, settings };
 }
 
-function parseConfig(raw: unknown, prefix: string): Record<string, string> {
+function parseConfig(raw: unknown, prefix: string): BaseConfig {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return fail(`${prefix}config must be an object`);
   }
@@ -93,7 +104,7 @@ function validateEntryValues({
   }
 }
 
-function parseEntry(raw: unknown, index: number): RegistryEntry {
+function parseEntry(raw: unknown, index: number): RemoteRegistration {
   if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {
     return fail(`entry #${index + 1} must be an object`);
   }

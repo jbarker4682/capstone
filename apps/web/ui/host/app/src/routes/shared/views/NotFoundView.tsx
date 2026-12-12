@@ -5,7 +5,7 @@ import { SITE_ROOT } from 'federation-core';
 import { useDocumentTitle } from '../../../hooks/use-document-title.ts';
 
 /**
- * Router-wide fallback view shown when a pathname matches no registered micro-frontend entry.
+ * Router-wide fallback view shown when a pathname matches no registered remote micro-frontend.
  */
 export function NotFoundView() {
   useDocumentTitle('Page not found');

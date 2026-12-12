@@ -16,7 +16,7 @@ export const rootRoute = createRootRouteWithContext<HostContext>()({
     ]);
 
     const overrides = registry.entries
-      .filter((entry) => applied.includes(entry.id))
+      .filter((remote) => applied.includes(remote.id))
       .map(({ id, location }) => ({
         id,
         location,

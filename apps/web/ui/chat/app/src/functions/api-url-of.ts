@@ -1,9 +1,11 @@
+import type { BaseConfig } from 'federation-core';
+
 /**
- * Extracts and validates the chat API address from a registry entry's `config` (spec 012
+ * Extracts and validates the chat API address from a remote registration's `config` (spec 012
  * contracts/federation-config.md): accepts a same-origin path or an `http(s)` URL, refusing
  * protocol-relative `//` paths and any other scheme.
  */
-export function apiUrlOf(config: Readonly<Record<string, string>>): string | undefined {
+export function apiUrlOf(config: BaseConfig): string | undefined {
   const value = config['apiUrl'];
 
   if (value === undefined) {

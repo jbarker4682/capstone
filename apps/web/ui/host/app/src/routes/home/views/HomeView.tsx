@@ -5,7 +5,7 @@ import { Home } from '../../../views/home.tsx';
 const rootRouteApi = getRouteApi('__root__');
 
 /**
- * Fallback view shown at `/capstone/` only when the registry contains no entries to redirect to.
+ * Fallback view shown at `/capstone/` only when the registry contains no remotes to redirect to.
  */
 export function HomeView() {
   const { registry } = rootRouteApi.useLoaderData();

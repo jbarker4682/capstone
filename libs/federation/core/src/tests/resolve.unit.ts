@@ -12,17 +12,22 @@ const chat = registry.entries[0];
 
 describe('resolve', () => {
   it.each(['/capstone', '/capstone/'])('%s is home', (path) => {
-    expect(resolve(registry, path)).toEqual({ kind: 'home' });
+    expect(resolve(registry, path)).toEqual({ routeType: 'home' });
   });
 
-  it('gives an entry its path and everything below it', () => {
-    expect(resolve(registry, '/capstone/chat')).toEqual({ kind: 'entry', entry: chat, basePath: '/capstone/chat', path: '/capstone/chat' });
-    expect(resolve(registry, '/capstone/chat/')).toMatchObject({ kind: 'entry', path: '/capstone/chat' });
-    expect(resolve(registry, '/capstone/chat/threads/42')).toMatchObject({ kind: 'entry', path: '/capstone/chat/threads/42' });
-    expect(resolve(registry, '/capstone/help/docs/a')).toMatchObject({ kind: 'entry', basePath: '/capstone/help/docs' });
+  it('gives a remote its path and everything below it', () => {
+    expect(resolve(registry, '/capstone/chat')).toEqual({
+      basePath: '/capstone/chat',
+      path: '/capstone/chat',
+      remote: chat,
+      routeType: 'remote',
+    });
+    expect(resolve(registry, '/capstone/chat/')).toMatchObject({ routeType: 'remote', path: '/capstone/chat' });
+    expect(resolve(registry, '/capstone/chat/threads/42')).toMatchObject({ routeType: 'remote', path: '/capstone/chat/threads/42' });
+    expect(resolve(registry, '/capstone/help/docs/a')).toMatchObject({ routeType: 'remote', basePath: '/capstone/help/docs' });
   });
 
   it.each(['/capstone/chats', '/capstone/Chat', '/capstone/help', '/elsewhere'])('%s is not found', (path) => {
-    expect(resolve(registry, path)).toEqual({ kind: 'notFound', path });
+    expect(resolve(registry, path)).toEqual({ routeType: 'notFound', path });
   });
 });

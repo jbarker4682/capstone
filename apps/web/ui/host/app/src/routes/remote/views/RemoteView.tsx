@@ -5,20 +5,20 @@ import { Slot } from '../../../components/Slot/Slot.tsx';
 import { EMPTY_CONFIG } from '../../../constants.ts';
 import { useDocumentTitle } from '../../../hooks/use-document-title.ts';
 
-const entryRouteApi = getRouteApi('/capstone/$');
+const remoteRouteApi = getRouteApi('/capstone/$');
 
 /**
- * Mounts the matched micro-frontend inside `<Slot />` and updates the document title.
+ * Mounts the matched remote micro-frontend inside `<Slot />` and updates the document title.
  */
-// The declared return type keeps entryRoute's loader data from depending on its own component's inferred type
-export function EntryView(): ReactElement | null {
+// The declared return type keeps remoteRoute's loader data from depending on its own component's inferred type
+export function RemoteView(): ReactElement | null {
   const {
     basePath,
-    entry: { config = EMPTY_CONFIG, id, name },
     module,
     onUnauthorized,
     path,
-  } = entryRouteApi.useLoaderData();
+    remote: { config = EMPTY_CONFIG, id, name },
+  } = remoteRouteApi.useLoaderData();
 
   useDocumentTitle(name);
 

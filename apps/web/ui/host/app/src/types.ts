@@ -1,5 +1,5 @@
 import type { ModuleFederation } from '@module-federation/runtime';
-import type { AppliedOverrides, MicroFrontendModule, RegistryEntry } from 'federation-core';
+import type { AppliedOverrides, MicroFrontendModule, RemoteRegistration } from 'federation-core';
 
 import type { Session, SignIn } from './sign-in/sign-in.ts';
 
@@ -9,22 +9,18 @@ import type { Session, SignIn } from './sign-in/sign-in.ts';
 export type Federation = Pick<ModuleFederation, 'registerRemotes' | 'loadRemote'>;
 
 /**
- * Runtime loader that fetches, validates, and caches micro-frontend modules by registry entry.
+ * Runtime loader that fetches, validates, and caches remote micro-frontend modules by registration.
  */
 export interface Loader {
   /**
-   * Loads the micro-frontend module for a registry entry, reusing an in-flight or resolved promise.
-   *
-   * @example
-   * const module = await loader.load(entry);
+   * Loads the micro-frontend module for a remote registration, reusing an in-flight or resolved promise.
+   * @example const module = await loader.load(remote);
    */
-  load(entry: RegistryEntry): Promise<MicroFrontendModule>;
+  load(remote: RemoteRegistration): Promise<MicroFrontendModule>;
 
   /**
-   * Evicts a cached entry promise so the next `load` call fetches the remote again (e.g. "Try again").
-   *
-   * @example
-   * loader.invalidate('chat');
+   * Evicts a cached remote promise so the next `load` call fetches the remote again (e.g. "Try again").
+   * @example loader.invalidate('chat');
    */
   invalidate(id: string): void;
 }
@@ -35,34 +31,26 @@ export interface Loader {
 export interface HostContext {
   /**
    * Runtime micro-frontend loader backed by the host's Module Federation instance.
-   *
-   * @example
-   * createLoader(createFederation())
+   * @example createLoader(createFederation())
    */
   loader: Loader;
 
   /**
-   * Validated registry plus any applied developer overrides; started once at page load so every
-   * navigation reads the same resolved document.
-   *
-   * @example
-   * startRegistry()
+   * Validated registry plus any applied developer overrides.
+   * Started once at page load so every navigation reads the same resolved document.
+   * @example startRegistry()
    */
   registry: Promise<AppliedOverrides>;
 
   /**
    * Session state reported by the selected sign-in option once per page load.
-   *
-   * @example
-   * signIn.then((option) => option.session())
+   * @example signIn.then((option) => option.session())
    */
   session: Promise<Session>;
 
   /**
    * Active sign-in strategy selected from the registry's `auth.kind` once per page load.
-   *
-   * @example
-   * selectSignIn(SIGN_IN_OPTIONS, DEFAULT_SIGN_IN, auth, createPageDeps())
+   * @example selectSignIn(SIGN_IN_OPTIONS, DEFAULT_SIGN_IN, auth, createPageDeps())
    */
   signIn: Promise<SignIn>;
 }

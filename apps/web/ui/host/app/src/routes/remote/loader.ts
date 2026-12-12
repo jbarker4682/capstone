@@ -5,10 +5,10 @@ import { showsWorkspace } from '../../functions/shows-workspace.ts';
 import type { HostContext } from '../../types.ts';
 
 /**
- * Resolves the active micro-frontend entry for `/capstone/$`, blocks remote code loading when the
- * visitor is not signed in, and loads the matched module through the host federation loader.
+ * Resolves the active remote micro-frontend for `/capstone/$`, blocks remote bundle loading when
+ * the visitor is not signed in, and loads the matched module through the host federation loader.
  */
-export async function loadEntry({
+export async function loadRemote({
   context,
   location,
 }: {
@@ -23,7 +23,7 @@ export async function loadEntry({
 
   const resolution = resolve(registry, location.pathname);
 
-  if (resolution.kind !== 'entry') {
+  if (resolution.routeType !== 'remote') {
     throw notFound();
   }
 
@@ -42,7 +42,7 @@ export async function loadEntry({
       }
     : undefined;
 
-  const module = await context.loader.load(resolution.entry);
+  const module = await context.loader.load(resolution.remote);
 
   return {
     ...resolution,
