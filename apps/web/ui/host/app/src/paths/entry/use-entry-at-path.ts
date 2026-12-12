@@ -1,7 +1,7 @@
 import { getRouteApi } from '@tanstack/react-router';
 import { resolve, type RegistryEntry } from 'federation-core';
 
-import { usePathname } from '../../functions/use-pathname.ts';
+import { usePathname } from '../../hooks/use-pathname.ts';
 
 const rootRouteApi = getRouteApi('__root__');
 

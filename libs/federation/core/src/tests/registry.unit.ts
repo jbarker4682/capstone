@@ -1,5 +1,7 @@
 import { randomSource } from 'tools-test-isolated/generate';
-import { isLocation, parseRegistry } from './registry.ts';
+
+import { isLocation } from '../functions/is-location.ts';
+import { parseRegistry } from '../functions/parse-registry.ts';
 
 const entry = (overrides: Record<string, unknown> = {}) => ({
   id: 'chat',

@@ -1,7 +1,7 @@
 import { createRouter } from '@tanstack/react-router';
 
 import type { HostContext } from '../types.ts';
-import { NotFound } from '../views/not-found.tsx';
+import { NotFoundView } from './shared/views/NotFoundView.tsx';
 import { entryRoute } from './entry/route.ts';
 import { homeRoute } from './home/route.ts';
 import { rootRoute } from './root/route.ts';
@@ -14,7 +14,7 @@ import { siteRoute } from './site/route.ts';
 export function createHostRouter(context: HostContext) {
   return createRouter({
     context,
-    defaultNotFoundComponent: NotFound,
+    defaultNotFoundComponent: NotFoundView,
     defaultPreload: 'intent',
     routeTree: rootRoute.addChildren([
       siteRoute.addChildren([homeRoute, entryRoute]),

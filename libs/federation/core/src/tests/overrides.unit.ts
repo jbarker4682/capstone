@@ -1,5 +1,5 @@
-import { applyOverrides, parseOverrides } from './overrides.ts';
-import { parseRegistry } from './registry.ts';
+import { applyOverrides, parseOverrides } from '../functions/overrides.ts';
+import { parseRegistry } from '../functions/parse-registry.ts';
 
 describe('parseOverrides', () => {
   it('reads repeatable query values on top of stored ones', () => {

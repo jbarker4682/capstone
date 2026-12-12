@@ -1,5 +1,5 @@
 import { Button, defaultDesignSystem, DesignSystemRoot } from 'design-system';
-import { useDocumentTitle } from './title.ts';
+import { useDocumentTitle } from '../hooks/use-document-title.ts';
 
 export interface SignInPromptProps {
   /** Why the sign-in did not finish. */

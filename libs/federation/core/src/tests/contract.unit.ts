@@ -1,4 +1,4 @@
-import type { MicroFrontendModule, MountProps } from './contract.ts';
+import type { MicroFrontendModule, MountProps } from '../types.ts';
 
 // Type-level contract checks (typecheck-unit enforces each @ts-expect-error)
 describe('MicroFrontendModule', () => {

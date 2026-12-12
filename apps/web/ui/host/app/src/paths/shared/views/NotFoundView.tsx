@@ -1,10 +1,15 @@
 import { Link } from '@tanstack/react-router';
 import { Page } from 'design-system';
 import { SITE_ROOT } from 'federation-core';
-import { useDocumentTitle } from './title.ts';
 
-export function NotFound() {
+import { useDocumentTitle } from '../../../hooks/use-document-title.ts';
+
+/**
+ * Router-wide fallback view shown when a pathname matches no registered micro-frontend entry.
+ */
+export function NotFoundView() {
   useDocumentTitle('Page not found');
+
   return (
     <Page>
       <h1>Page not found</h1>

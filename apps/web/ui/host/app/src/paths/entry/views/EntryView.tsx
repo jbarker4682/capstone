@@ -3,7 +3,7 @@ import type { ReactElement } from 'react';
 
 import { Slot } from '../../../components/Slot/Slot.tsx';
 import { EMPTY_CONFIG } from '../../../constants.ts';
-import { useDocumentTitle } from '../../../views/title.ts';
+import { useDocumentTitle } from '../../../hooks/use-document-title.ts';
 
 const entryRouteApi = getRouteApi('/capstone/$');
 

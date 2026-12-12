@@ -2,7 +2,7 @@ import { getRouteApi, Outlet } from '@tanstack/react-router';
 import { resolve } from 'federation-core';
 import type { ReactElement } from 'react';
 
-import { usePathname } from '../../../functions/use-pathname.ts';
+import { usePathname } from '../../../hooks/use-pathname.ts';
 import { Frame } from '../../../views/frame.tsx';
 import { SignInPrompt } from '../../../views/sign-in-prompt.tsx';
 import { SignInUnavailable } from '../../../views/sign-in-unavailable.tsx';

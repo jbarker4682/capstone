@@ -1,12 +1,16 @@
-export type { MicroFrontendModule, MountProps } from './contract.ts';
-export {
-  applyOverrides,
-  OVERRIDE_PARAM,
-  OVERRIDE_STORAGE_KEY,
-  parseOverrides,
-  type AppliedOverrides,
-  type Overrides,
-  type ParsedOverrides,
-} from './overrides.ts';
-export { isLocation, parseRegistry, type Registry, type RegistryAuth, type RegistryEntry } from './registry.ts';
-export { resolve, SITE_ROOT, type Resolution } from './resolve.ts';
+export { OVERRIDE_PARAM, OVERRIDE_STORAGE_KEY, SITE_ROOT } from './constants.ts';
+export { isLocation } from './functions/is-location.ts';
+export { applyOverrides, parseOverrides } from './functions/overrides.ts';
+export { parseRegistry } from './functions/parse-registry.ts';
+export { resolve } from './functions/resolve.ts';
+export type {
+  AppliedOverrides,
+  MicroFrontendModule,
+  MountProps,
+  Overrides,
+  ParsedOverrides,
+  Registry,
+  RegistryAuth,
+  RegistryEntry,
+  Resolution,
+} from './types.ts';

@@ -1,5 +1,5 @@
-import { parseRegistry } from './registry.ts';
-import { resolve } from './resolve.ts';
+import { parseRegistry } from '../functions/parse-registry.ts';
+import { resolve } from '../functions/resolve.ts';
 
 const registry = parseRegistry({
   version: 1,
