@@ -6,7 +6,7 @@ export function variableName(id: string): string {
 
 // Shared by every option: the variable names do not change between options, only their values
 export function renderTokensModule(ids: readonly string[]): string {
-  const vars = [...ids].sort().map((id) => `  '${id}': 'var(${variableName(id)})',`);
+  const vars = [...ids].sort((left, right) => left.localeCompare(right)).map((id) => `  '${id}': 'var(${variableName(id)})',`);
   return [HEADER, 'export const vars = {', ...vars, '} as const;', 'export type TokenId = keyof typeof vars;', ''].join('\n');
 }
 
