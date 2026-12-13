@@ -1,5 +1,5 @@
 {
-  // Editor-only base config: each project's tsconfig.json extends it so TS Server resolves
+  // IDE-only base config: each project's tsconfig.json extends it so TS Server resolves
   // workspace packages to src/*.ts instead of generated .out-tsc/*.d.ts files (ADR 0105)
   "extends": "./tsconfig.base.json",
   "compilerOptions": {
@@ -8,8 +8,12 @@
     "customConditions": ["@capstone/source"],
     "noEmit": true
   },
-  // Shared Vitest + axe + browser test globals for editor projects; children that set only
-  // "include" inherit this entry without repeating per-project "types" or adding root deps.
+  // Opaque vendor-type entry points exported by tools-* packages (./vendors.d.ts in each
+  // tool's package.json). Each tool owns which third-party declarations it exposes here so
+  // root tsconfig.base.ide.json does not deep-link individual vendor .d.ts files.
   // Check configs (tsconfig.lib.json) extend tsconfig.base.typecheck.json and never see these.
-  "files": ["./tools/test/isolated/types/functional.d.ts"]
+  "files": [
+    "./tools/lint/types/vendors.d.ts",
+    "./tools/test/isolated/types/vendors.d.ts"
+  ]
 }

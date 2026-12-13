@@ -1,5 +1,5 @@
 {
-  "extends": "../../tsconfig.base.editor.json",
+  "extends": "../../tsconfig.base.ide.json",
   "compilerOptions": {
     // Workaround: aws-cdk-lib's own classes (Vpc, Bucket) do not satisfy their interfaces (IVpc, IBucket) under
     // exactOptionalPropertyTypes, so every CDK use fails to compile; off here only, every other strict option stays

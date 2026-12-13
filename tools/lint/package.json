@@ -18,6 +18,9 @@
       "@capstone/source": "./src/boundaries/layers.ts",
       "types": "./.out-tsc/boundaries/layers.d.ts",
       "default": "./src/boundaries/layers.ts"
+    },
+    "./vendors.d.ts": {
+      "types": "./types/vendors.d.ts"
     }
   },
   "scripts": {

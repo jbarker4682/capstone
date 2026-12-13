@@ -1,4 +1,4 @@
 {
-  "extends": "<%= offset %>tsconfig.base.editor.json",
+  "extends": "<%= offset %>tsconfig.base.ide.json",
   "include": ["src/**/*.ts", "src/**/*.tsx", "*.config.ts"]
 }

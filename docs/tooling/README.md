@@ -13,7 +13,9 @@ Every lint, build, test, design-token, and deploy capability lives in a project 
   `devDependency`; they never depend on `eslint`, `vite`, `vitest`, or `playwright` directly.
 - **Extend the tool.** Missing capability → extend the tool, not the consumer.
 - **Types too.** Tools also re-export the types consumers need (e.g. Playwright's `Page`), so consumers never import
-  the underlying library for types.
+  the underlying library for types. Third-party ambient declarations required by external consumers are exposed
+  through a single `./vendors.d.ts` export path (`types/vendors.d.ts`) in each tool's `package.json` and linked from
+  root `tsconfig.base.ide.json` as needed, so tools can evolve vendor declarations without changing root references.
 
 Why: one place to upgrade, configure, and audit tooling; every project builds and tests the same way;
 Nx targets stay plain scripts (no Nx plugins). Tool code is tooling only and never ships in an app's

@@ -1,5 +1,10 @@
 {
-  "extends": "../../tsconfig.base.editor.json",
+  "extends": "../../tsconfig.base.ide.json",
+  "compilerOptions": {
+    // Mirrors tsconfig.e2e.json for @modelcontextprotocol/sdk fixture transport types;
+    // tsconfig.lib.json and tsconfig.unit.json stay strict.
+    "exactOptionalPropertyTypes": false
+  },
   "include": [
     "src/**/*.ts",
     "src/**/*.tsx",

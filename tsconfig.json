@@ -1,8 +1,8 @@
 {
-  // Root catch-all editor config (ADR 0105): "files": [] stops TS Server from scanning the
+  // Root catch-all IDE config (ADR 0105): "files": [] stops TS Server from scanning the
   // entire repository when opening an unowned file; "references": [] is kept explicitly.
-  // Project editor configs extend tsconfig.base.editor.json directly.
-  "extends": "./tsconfig.base.editor.json",
+  // Project IDE configs extend tsconfig.base.ide.json directly.
+  "extends": "./tsconfig.base.ide.json",
   "files": [],
   "references": []
 }

@@ -67,7 +67,7 @@ describe('createLibraryGenerator', () => {
       expect(read('libs/runtime-agnostic/chat/ids/eslint.config.ts')).toContain('createESLintConfig();');
       expect(Object.keys(manifest('libs/runtime-agnostic/chat/ids').scripts)).toEqual(['lint', 'typecheck', 'typecheck-unit', 'unit']);
       expect(readJson(tree, 'libs/runtime-agnostic/chat/ids/tsconfig.lib.json').extends).toBe('../../../../tsconfig.base.typecheck.json');
-      expect(readJson(tree, 'libs/runtime-agnostic/chat/ids/tsconfig.json').extends).toBe('../../../../tsconfig.base.editor.json');
+      expect(readJson(tree, 'libs/runtime-agnostic/chat/ids/tsconfig.json').extends).toBe('../../../../tsconfig.base.ide.json');
     });
 
     it.each(['feature', 'ui'])('gives a web %s library a design-system component and a functional test', async (layer) => {

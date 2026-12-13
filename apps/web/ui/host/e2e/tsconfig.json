@@ -1,6 +1,6 @@
 {
   "extends": [
-    "../../../../../tsconfig.base.editor.json",
+    "../../../../../tsconfig.base.ide.json",
     "tools-test-e2e/tsconfig.e2e.json"
   ],
   "compilerOptions": {

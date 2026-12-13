@@ -53,7 +53,7 @@ describe('createPlatformAppGenerator', () => {
         '../../../../tsconfig.base.typecheck.json',
       );
       expect(readJson(tree, 'apps/platform/order-book/app/tsconfig.json').extends).toBe(
-        '../../../../tsconfig.base.editor.json',
+        '../../../../tsconfig.base.ide.json',
       );
     });
 

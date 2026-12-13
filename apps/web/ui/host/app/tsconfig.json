@@ -1,5 +1,5 @@
 {
-  "extends": "../../../../../tsconfig.base.editor.json",
+  "extends": "../../../../../tsconfig.base.ide.json",
   "compilerOptions": {
     "resolveJsonModule": true
   },

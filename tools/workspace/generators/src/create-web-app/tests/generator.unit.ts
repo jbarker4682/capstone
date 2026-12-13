@@ -64,7 +64,7 @@ describe('createWebAppGenerator', () => {
         '../../../../../tsconfig.base.typecheck.json',
       );
       expect(readJson(tree, 'apps/web/ui/chat-room/app/tsconfig.json').extends).toBe(
-        '../../../../../tsconfig.base.editor.json',
+        '../../../../../tsconfig.base.ide.json',
       );
     });
   });

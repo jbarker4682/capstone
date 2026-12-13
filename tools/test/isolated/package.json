@@ -62,6 +62,9 @@
     "./globals/functional-node": {
       "types": "./types/functional-node.d.ts"
     },
+    "./vendors.d.ts": {
+      "types": "./types/vendors.d.ts"
+    },
     "./tsconfig.unit.json": "./presets/tsconfig.unit.json",
     "./tsconfig.functional.json": "./presets/tsconfig.functional.json",
     "./tsconfig.functional.node.json": "./presets/tsconfig.functional.node.json"

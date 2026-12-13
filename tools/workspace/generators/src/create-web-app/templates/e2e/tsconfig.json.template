@@ -1,4 +1,4 @@
 {
-  "extends": ["<%= offset %>tsconfig.base.editor.json", "tools-test-e2e/tsconfig.e2e.json"],
+  "extends": ["<%= offset %>tsconfig.base.ide.json", "tools-test-e2e/tsconfig.e2e.json"],
   "include": ["playwright.config.ts", "tests/**/*.ts", "*.config.ts"]
 }
