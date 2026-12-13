@@ -7,17 +7,19 @@
   "sideEffects": false,
   "exports": {
     ".": {
+      "@capstone/source": "./src/index.ts",
       "types": "./.out-tsc/index.d.ts",
       "default": "./src/index.ts"
     },
     "./schema": {
+      "@capstone/source": "./src/helpers/index.ts",
       "types": "./.out-tsc/helpers/index.d.ts",
       "default": "./src/helpers/index.ts"
     }
   },
   "scripts": {
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json --pretty false && eslint-typed",
+    "typecheck": "tsc -p tsconfig.lib.json --pretty false && eslint-typed",
     "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
     "unit": "vitest run --passWithNoTests",
     "typecheck-functional": "tsc -p tsconfig.functional.json --pretty false",

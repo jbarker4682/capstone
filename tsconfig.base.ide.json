@@ -1,0 +1,19 @@
+{
+  // IDE-only base config: each project's tsconfig.json extends it so TS Server resolves
+  // workspace packages to src/*.ts instead of generated .out-tsc/*.d.ts files (ADR 0105)
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    // Extra condition matched in package.json "exports" before "types" (requires
+    // moduleResolution "bundler", set in tsconfig.base.json)
+    "customConditions": ["@capstone/source"],
+    "noEmit": true
+  },
+  // Opaque vendor-type entry points exported by tools-* packages (./vendors.d.ts in each
+  // tool's package.json). Each tool owns which third-party declarations it exposes here so
+  // root tsconfig.base.ide.json does not deep-link individual vendor .d.ts files.
+  // Check configs (tsconfig.lib.json) extend tsconfig.base.typecheck.json and never see these.
+  "files": [
+    "./tools/lint/types/vendors.d.ts",
+    "./tools/test/isolated/types/vendors.d.ts"
+  ]
+}

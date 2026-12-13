@@ -1,7 +1,13 @@
 {
-  "extends": ["../../../../../tsconfig.base.spec.json", "tools-test-e2e/tsconfig.e2e.json"],
-  "compilerOptions": {
-    "tsBuildInfoFile": ".out-tsc/tsconfig.tsbuildinfo"
-  },
-  "include": ["playwright.config.ts", "playwright.real.config.ts", "tests/**/*.ts", "real/**/*.ts"]
+  "extends": [
+    "../../../../../tsconfig.base.ide.json",
+    "tools-test-e2e/tsconfig.e2e.json"
+  ],
+  "include": [
+    "playwright.config.ts",
+    "playwright.real.config.ts",
+    "tests/**/*.ts",
+    "real/**/*.ts",
+    "*.config.ts"
+  ]
 }

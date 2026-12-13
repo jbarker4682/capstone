@@ -58,7 +58,7 @@ card="Rules card (AGENTS.md section 0; docs/ai-workflow/owner-communication.md):
 - Pluggable by injection first (0.0): swappable parts are interfaces with injected options; generic code never
   names an option; report any violation found (file:line, the four tests).
 - No file edit without a posted plan and the owner's explicit approval; the approval covers only that plan.
-- A target fails: stop; report the command, result, assessment, and ask how to proceed.
+- A target fails: stop; report Command, Result, spaced Assessment (root cause), Proposed fix (unapplied), and ask how to proceed.
 - No work while a gate is open (below), even with an approved plan; a context summary never names a next step past one.
 - Reporting to the owner: Terms first; where we are; blocking items in full with the four triage tests; notes one
   line each naming the failing test; contention records with proof; one phone push when you stop to wait.

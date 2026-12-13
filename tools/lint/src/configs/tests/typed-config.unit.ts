@@ -30,10 +30,11 @@ function enabled(config: Linter.Config | undefined): string[] {
 }
 
 describe('type-aware rules inside typecheck (#255)', () => {
-  test('production and tooling source gets type information from its nearest tsconfig.json', async () => {
+  test('production and tooling source gets type information from tsconfig.lib.json', async () => {
     for (const file of SOURCE_SAMPLES) {
       const config: ScriptConfig | undefined = await typed.calculateConfigForFile(file);
-      assert.equal(config?.languageOptions?.parserOptions?.projectService, true, file);
+      assert.equal(config?.languageOptions?.parserOptions?.project, './tsconfig.lib.json', file);
+      assert.equal(config?.languageOptions?.parserOptions?.projectService, undefined, file);
       assert.equal(config?.languageOptions?.parserOptions?.tsconfigRootDir, cwd, file);
     }
   });

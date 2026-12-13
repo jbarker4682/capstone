@@ -1,10 +1,20 @@
 {
-  "extends": "../../tsconfig.base.typecheck.json",
+  "extends": "../../tsconfig.base.ide.json",
   "compilerOptions": {
-    "rootDir": "src",
-    "outDir": ".out-tsc",
-    "tsBuildInfoFile": ".out-tsc/tsconfig.tsbuildinfo"
+    // Mirrors tsconfig.e2e.json for @modelcontextprotocol/sdk fixture transport types;
+    // tsconfig.lib.json and tsconfig.unit.json stay strict.
+    "exactOptionalPropertyTypes": false
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx"],
-  "exclude": ["src/**/*.unit.ts", "src/**/*.unit.tsx"]
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "tests/unit/**/*.ts",
+    "tests/unit/**/*.tsx",
+    "fixtures/**/*.ts",
+    "fixtures/**/*.tsx",
+    "*.config.ts"
+  ],
+  "exclude": [
+    "fixtures/.tmp/**"
+  ]
 }

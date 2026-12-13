@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json --pretty false && eslint-typed",
+    "typecheck": "tsc -p tsconfig.lib.json --pretty false && eslint-typed",
     "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
     "unit": "vitest run --passWithNoTests",
     "typecheck-functional": "tsc -p tsconfig.functional.json --pretty false",
@@ -16,7 +16,11 @@
     "release": "release --registry registry/local.json"
   },
   "nx": {
-    "tags": ["scope:host", "type:app", "runtime:browser"]
+    "tags": [
+      "scope:host",
+      "type:app",
+      "runtime:browser"
+    ]
   },
   "dependencies": {
     "@module-federation/runtime": "catalog:",

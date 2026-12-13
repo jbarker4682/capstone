@@ -18,6 +18,7 @@ shared and fingerprinted.
 | Nx Cloud remote cache | The workspace is connected to Nx Cloud for remote caching, and verification for the definition of done still runs with `--skip-nx-cache`. In CI, `ci.yml` reads the cache with the read-only token and only `deploy.yml`, in the `demo` environment on `main`, writes with the read-write token; `.nx/cache` is never stored with `actions/cache`. | [0023](records/tooling-and-build/0023-nx-cloud-remote-cache.md) | Amended by [0065](records/cloud-and-delivery/0065-github-actions-ci-and-cd.md) (who reads and who writes the cache in CI) |
 | Nx packages as libraries | Any `@nx/*` package may be used as a library inside `tools/*`. Nx packages are never used as plugins or executors that stand between Nx and a tool's own CLI, and never in apps, libraries or packages. | [0028](records/tooling-and-build/0028-nx-packages-as-tooling-libraries.md) | None |
 | Tool fingerprints for dependents | `build` fingerprints its dependencies through `^forDependents`, a named input that is `production` by default and `packageJson` for a tool that has a tool input. Tests keep `^production`; `build` also fingerprints generated output (`**/src/generated/**`), and tool inputs exclude the tool's own `*.unit.ts` files. | [0083](records/tooling-and-build/0083-dependents-fingerprint-tools-through-tool-inputs.md) | None |
+| Editor source resolution | Workspace packages export `"@capstone/source"` before `"types"` so the IDE resolves imports to `src/*.ts` via `tsconfig.base.ide.json` (which links opaque `./vendors.d.ts` entries exported by `tools-*` packages). Projects split IDE `tsconfig.json` from check `tsconfig.lib.json` / `tsconfig.e2e.json`; `typecheck`, `eslint-typed`, and API Extractor read the check config so CLI checks keep `.out-tsc/*.d.ts` boundaries intact. | [0105](records/tooling-and-build/0105-editor-source-resolution-via-custom-conditions.md) | None |
 
 ---
 
@@ -33,6 +34,7 @@ shared and fingerprinted.
 | [0023](records/tooling-and-build/0023-nx-cloud-remote-cache.md) | Nx Cloud remote cache | Accepted; amended by 0065 | 2026-10-19 |
 | [0028](records/tooling-and-build/0028-nx-packages-as-tooling-libraries.md) | Nx packages as libraries inside tool projects | Accepted | 2026-10-26 |
 | [0083](records/tooling-and-build/0083-dependents-fingerprint-tools-through-tool-inputs.md) | Dependents fingerprint tools through tool inputs, not tool source | Accepted | 2026-11-22 |
+| [0105](records/tooling-and-build/0105-editor-source-resolution-via-custom-conditions.md) | Editor source resolution through `@capstone/source` and split project tsconfigs | Accepted | 2026-12-12 |
 
 ---
 

@@ -51,7 +51,11 @@ describe('createLibraryGenerator', () => {
       expect(lib.private).toBe(true);
       expect(lib.license).toBe('UNLICENSED');
       expect(lib.sideEffects).toBe(false);
-      expect(lib.exports['.']).toEqual({ types: './.out-tsc/index.d.ts', default: './src/index.ts' });
+      expect(lib.exports['.']).toEqual({
+        '@capstone/source': './src/index.ts',
+        types: './.out-tsc/index.d.ts',
+        default: './src/index.ts',
+      });
     });
   });
 
@@ -62,7 +66,8 @@ describe('createLibraryGenerator', () => {
       expect(read('libs/runtime-agnostic/chat/ids/src/tests/index.unit.ts')).toContain("toBe('runtime-agnostic-chat-ids')");
       expect(read('libs/runtime-agnostic/chat/ids/eslint.config.ts')).toContain('createESLintConfig();');
       expect(Object.keys(manifest('libs/runtime-agnostic/chat/ids').scripts)).toEqual(['lint', 'typecheck', 'typecheck-unit', 'unit']);
-      expect(readJson(tree, 'libs/runtime-agnostic/chat/ids/tsconfig.json').extends).toBe('../../../../tsconfig.base.typecheck.json');
+      expect(readJson(tree, 'libs/runtime-agnostic/chat/ids/tsconfig.lib.json').extends).toBe('../../../../tsconfig.base.typecheck.json');
+      expect(readJson(tree, 'libs/runtime-agnostic/chat/ids/tsconfig.json').extends).toBe('../../../../tsconfig.base.ide.json');
     });
 
     it.each(['feature', 'ui'])('gives a web %s library a design-system component and a functional test', async (layer) => {

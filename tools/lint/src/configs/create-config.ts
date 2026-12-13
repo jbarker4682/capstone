@@ -13,13 +13,14 @@ import type { LintOptions, LintConfig } from './types';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
-import jsxA11y from 'eslint-plugin-jsx-a11y';
-
 // Module boundaries between projects (Nx) and import cycles between files (import-x), spec 009 research R3
 import { readCachedProjectGraph } from '@nx/devkit';
 import nxPlugin from '@nx/eslint-plugin';
-import importX, { createNodeResolver } from 'eslint-plugin-import-x';
+
 import type { ESLint, Linter } from 'eslint';
+import jsxA11y from 'eslint-plugin-jsx-a11y';
+import importX, { createNodeResolver } from 'eslint-plugin-import-x';
+
 import { assertTags, depConstraints, type FileSet, type TaggedProject } from '../boundaries/constraints.ts';
 import { complexityRules } from './complexity-limits.ts';
 import { TEST_FILES } from './test-files.ts';
@@ -57,7 +58,7 @@ function foreignGlobals(runtime: Runtime): { name: string; message: string }[] {
   const all = new Set([...Object.keys(globals.browser), ...Object.keys(globals.node)]);
   return [...all]
     .filter((name) => !allowed.has(name))
-    .sort()
+    .sort((left, right) => left.localeCompare(right))
     .map((name) => ({ name, message: `${name} is not available in runtime:${runtime} code (ADR 0030)` }));
 }
 
@@ -141,8 +142,20 @@ export function createESLintConfig(opts: LintOptions = {}): LintConfig[] {
     ...boundaries(workspaceProjects()),
     { ignores: ['dist/**', 'coverage/**', '.out-tsc/**', ...(ignores ?? [])] },
     ...(a11yLevel
-      ? [{ files: ['**/*.{jsx,tsx}'], ...jsxA11y.flatConfigs[a11yLevel] }]
-      : []),
+      ? [
+          { files: ['**/*.{jsx,tsx}'], ...jsxA11y.flatConfigs[a11yLevel] },
+          {
+            files: ['**/*.{jsx,tsx}'],
+            rules: {
+              'jsx-a11y/no-noninteractive-tabindex': [
+                'error',
+                { tags: [], roles: ['tabpanel', 'region'], allowExpressionValues: true },
+              ],
+            },
+          } satisfies Linter.Config
+        ]
+      : []
+    ),
     ...(overrides ?? []),
   ) as LintConfig[];
 }

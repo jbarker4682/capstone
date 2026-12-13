@@ -108,7 +108,7 @@ The CDK CLI's telemetry and usage reporting are off: `cdk.json` sets `"cli-telem
 script passes `--no-version-reporting --no-notices` (AWS CDK guide, "Configure AWS CDK CLI telemetry"), so a synth
 sends nothing and deployed templates carry no `AWS::CDK::Metadata`.
 
-**Workaround:** `tsconfig.json` and `tsconfig.unit.json` turn off `exactOptionalPropertyTypes` for this project
+**Workaround:** `tsconfig.lib.json`, `tsconfig.json`, and `tsconfig.unit.json` turn off `exactOptionalPropertyTypes` for this project
 only. `aws-cdk-lib`'s own classes (`Vpc`, `Bucket`) do not satisfy their interfaces (`IVpc`, `IBucket`) under that
 option, so every CDK use fails to compile; every other strict option stays on (spec 013 Phase 4, owner 2026-11-13).
 
