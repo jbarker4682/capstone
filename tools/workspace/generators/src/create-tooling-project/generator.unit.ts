@@ -46,7 +46,7 @@ describe('createToolingProjectGenerator', () => {
       await createToolingProjectGenerator(tree, { name: 'lint2', skipInstall: true });
       expect(readJson<Manifest>(tree, 'tools/lint2/package.json').scripts).toEqual({
         lint: 'eslint .',
-        typecheck: 'tsc -p tsconfig.json --pretty false && eslint-typed',
+        typecheck: 'tsc -p tsconfig.lib.json --pretty false && eslint-typed',
         'typecheck-unit': 'tsc -p tsconfig.unit.json --pretty false',
         unit: 'vitest run --passWithNoTests',
       });
@@ -56,7 +56,11 @@ describe('createToolingProjectGenerator', () => {
       await createToolingProjectGenerator(tree, { name: 'lint2', skipInstall: true });
       const manifest = readJson<Manifest>(tree, 'tools/lint2/package.json');
       expect(manifest.version).toBe('0.0.1');
-      expect(manifest.exports['.']).toEqual({ types: './.out-tsc/index.d.ts', default: './src/index.ts' });
+      expect(manifest.exports['.']).toEqual({
+        '@capstone/source': './src/index.ts',
+        types: './.out-tsc/index.d.ts',
+        default: './src/index.ts',
+      });
       expect(manifest.nx.tags).toEqual(['scope:tooling', 'type:tool', 'runtime:node']);
     });
 
@@ -77,8 +81,10 @@ describe('createToolingProjectGenerator', () => {
     it('extends the typecheck and spec bases relative to project depth', async () => {
       await createToolingProjectGenerator(tree, { name: 'lint2', skipInstall: true });
       await createToolingProjectGenerator(tree, { name: 'test/sample', skipInstall: true });
-      expect(readJson(tree, 'tools/lint2/tsconfig.json').extends).toBe('../../tsconfig.base.typecheck.json');
-      expect(readJson(tree, 'tools/test/sample/tsconfig.json').extends).toBe('../../../tsconfig.base.typecheck.json');
+      expect(readJson(tree, 'tools/lint2/tsconfig.lib.json').extends).toBe('../../tsconfig.base.typecheck.json');
+      expect(readJson(tree, 'tools/test/sample/tsconfig.lib.json').extends).toBe('../../../tsconfig.base.typecheck.json');
+      expect(readJson(tree, 'tools/lint2/tsconfig.json').extends).toBe('../../tsconfig.base.editor.json');
+      expect(readJson(tree, 'tools/test/sample/tsconfig.json').extends).toBe('../../../tsconfig.base.editor.json');
       expect(readJson(tree, 'tools/lint2/tsconfig.unit.json').extends).toEqual([
         '../../tsconfig.base.spec.json',
         'tools-test-isolated/tsconfig.unit.json',

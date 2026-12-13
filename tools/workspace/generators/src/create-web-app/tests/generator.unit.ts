@@ -60,8 +60,11 @@ describe('createWebAppGenerator', () => {
       expect(main).toContain('<ChatRoomPage basePath={props.basePath} />');
       expect(tree.exists('apps/web/ui/chat-room/app/src/tests/main.unit.tsx')).toBe(true);
       expect(tree.exists('apps/web/ui/chat-room/app/build.config.ts')).toBe(false);
-      expect(readJson(tree, 'apps/web/ui/chat-room/app/tsconfig.json').extends).toBe(
+      expect(readJson(tree, 'apps/web/ui/chat-room/app/tsconfig.lib.json').extends).toBe(
         '../../../../../tsconfig.base.typecheck.json',
+      );
+      expect(readJson(tree, 'apps/web/ui/chat-room/app/tsconfig.json').extends).toBe(
+        '../../../../../tsconfig.base.editor.json',
       );
     });
   });

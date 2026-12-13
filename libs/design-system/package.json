@@ -7,6 +7,7 @@
   "sideEffects": false,
   "exports": {
     ".": {
+      "@capstone/source": "./src/index.ts",
       "types": "./.out-tsc/index.d.ts",
       "default": "./src/index.ts"
     }
@@ -14,7 +15,7 @@
   "scripts": {
     "design-tokens": "design-tokens",
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json --pretty false && eslint-typed",
+    "typecheck": "tsc -p tsconfig.lib.json --pretty false && eslint-typed",
     "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
     "unit": "vitest run --passWithNoTests",
     "typecheck-functional": "tsc -p tsconfig.functional.json --pretty false",
@@ -23,10 +24,17 @@
     "e2e": "playwright test --config fixtures/playwright.config.ts"
   },
   "nx": {
-    "tags": ["scope:shared", "type:ui", "runtime:browser"],
+    "tags": [
+      "scope:shared",
+      "type:ui",
+      "runtime:browser"
+    ],
     "targets": {
       "typecheck": {
-        "dependsOn": ["^typecheck", "design-tokens"]
+        "dependsOn": [
+          "^typecheck",
+          "design-tokens"
+        ]
       }
     }
   },

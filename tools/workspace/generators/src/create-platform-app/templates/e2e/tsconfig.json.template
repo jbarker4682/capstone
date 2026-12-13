@@ -1,7 +1,4 @@
 {
-  "extends": ["<%= offset %>tsconfig.base.spec.json", "tools-test-e2e/tsconfig.e2e.json"],
-  "compilerOptions": {
-    "tsBuildInfoFile": ".out-tsc/tsconfig.tsbuildinfo"
-  },
-  "include": ["playwright.config.ts", "tests/**/*.ts"]
+  "extends": ["<%= offset %>tsconfig.base.editor.json", "tools-test-e2e/tsconfig.e2e.json"],
+  "include": ["playwright.config.ts", "tests/**/*.ts", "*.config.ts"]
 }

@@ -1,10 +1,4 @@
 {
-  "extends": "<%= offset %>tsconfig.base.typecheck.json",
-  "compilerOptions": {
-    "rootDir": "src",
-    "outDir": ".out-tsc",
-    "tsBuildInfoFile": ".out-tsc/tsconfig.tsbuildinfo"
-  },
-  "include": ["src/**/*.ts"],
-  "exclude": ["src/**/*.unit.ts"]
+  "extends": "<%= offset %>tsconfig.base.editor.json",
+  "include": ["src/**/*.ts", "*.config.ts"]
 }

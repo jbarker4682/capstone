@@ -18,7 +18,7 @@ export const TEST_FILE_SAMPLES = [
 // Production and tooling source: both the complexity limits and the type-aware rules cover it
 export const SOURCE_SAMPLES = ['src/sample.ts', 'src/feature/sample.tsx'];
 
-// Tooling code outside source: the complexity limits cover it; no tsconfig.json includes it, so it is never
+// Tooling code outside source: the complexity limits cover it; no tsconfig.lib.json includes it, so it is never
 // type-checked
 export const CONFIG_AND_BIN_SAMPLES = ['vite.config.ts', 'bin/sample.js'];
 

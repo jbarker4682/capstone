@@ -4,8 +4,8 @@ import tseslint from 'typescript-eslint';
 import { TEST_FILES } from './test-files.ts';
 import type { LintConfig } from './types.ts';
 
-// TypeScript files no tsconfig.json includes by design (configs, declarations, build output): the project service
-// is asked only for files it can find
+// TypeScript files no tsconfig.lib.json includes by design (configs, declarations, build output): excluded so
+// ESLint's typed parser only runs on production and tooling source
 export const NOT_TYPED = ['**/*.config.ts', '**/*.d.ts', 'bin/**', 'dist/**', '.out-tsc/**'];
 
 // typescript-eslint's own list of its type-aware rules: the config that turns every one of them off
@@ -35,10 +35,11 @@ function typeAwareRules(): Linter.RulesRecord {
 
 /**
  * The type-aware rules (typescript-eslint's recommendedTypeCheckedOnly) on a project's production and tooling code,
- * run inside its typecheck target by `eslint-typed` (owner, 2026-11-19, #255). The project service gives each file the
- * type information of its nearest tsconfig.json, the one typecheck compiles; tsconfigRootDir is the project folder,
- * since typescript-eslint's default is the folder of the config file, which is this tool's. typescript-eslint's base
- * config brings only its parser and plugin.
+ * run inside its typecheck target by `eslint-typed` (owner, 2026-11-19, #255; amended by ADR 0105). Type information
+ * comes from `./tsconfig.lib.json` (the check config `typecheck` compiles), because typescript-eslint's project
+ * service always loads the nearest `tsconfig.json`, which is now the editor config. `tsconfigRootDir` is the project
+ * folder, since typescript-eslint's default is the folder of the config file, which is this tool's. typescript-eslint's
+ * base config brings only its parser and plugin.
  */
 export function createTypedConfig(cwd: string = process.cwd()): LintConfig[] {
   return defineConfig(
@@ -46,7 +47,7 @@ export function createTypedConfig(cwd: string = process.cwd()): LintConfig[] {
     {
       files: ['**/*.{ts,tsx}'],
       extends: [tseslint.configs.base],
-      languageOptions: { parserOptions: { projectService: true, tsconfigRootDir: cwd } },
+      languageOptions: { parserOptions: { project: './tsconfig.lib.json', tsconfigRootDir: cwd } },
       rules: typeAwareRules(),
     },
   );

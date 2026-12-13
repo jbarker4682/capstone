@@ -6,12 +6,16 @@
   "type": "module",
   "scripts": {
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json --pretty false && eslint-typed",
+    "typecheck": "tsc -p tsconfig.lib.json --pretty false && eslint-typed",
     "build": "build web",
     "publish": "publish"
   },
   "nx": {
-    "tags": ["scope:design-system-sample", "type:app", "runtime:browser"]
+    "tags": [
+      "scope:design-system-sample",
+      "type:app",
+      "runtime:browser"
+    ]
   },
   "peerDependencies": {
     "react": "catalog:",

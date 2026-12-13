@@ -49,8 +49,11 @@ describe('createPlatformAppGenerator', () => {
         expect(tree.exists(`apps/platform/order-book/app/src/${file}`)).toBe(true);
       }
       expect(read('apps/platform/order-book/app/src/main.ts')).toContain("name: 'platform-order-book-app'");
-      expect(readJson(tree, 'apps/platform/order-book/app/tsconfig.json').extends).toBe(
+      expect(readJson(tree, 'apps/platform/order-book/app/tsconfig.lib.json').extends).toBe(
         '../../../../tsconfig.base.typecheck.json',
+      );
+      expect(readJson(tree, 'apps/platform/order-book/app/tsconfig.json').extends).toBe(
+        '../../../../tsconfig.base.editor.json',
       );
     });
 

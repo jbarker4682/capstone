@@ -9,38 +9,47 @@
   },
   "exports": {
     ".": {
+      "@capstone/source": "./src/index.ts",
       "types": "./.out-tsc/index.d.ts",
       "default": "./src/index.ts"
     },
     "./react": {
+      "@capstone/source": "./src/react.ts",
       "types": "./.out-tsc/react.d.ts",
       "default": "./src/react.ts"
     },
     "./browser": {
+      "@capstone/source": "./src/functional/browser.ts",
       "types": "./.out-tsc/functional/browser.d.ts",
       "default": "./src/functional/browser.ts"
     },
     "./unit": {
+      "@capstone/source": "./src/unit/config.ts",
       "types": "./.out-tsc/unit/config.d.ts",
       "default": "./src/unit/config.ts"
     },
     "./functional": {
+      "@capstone/source": "./src/functional/config.ts",
       "types": "./.out-tsc/functional/config.d.ts",
       "default": "./src/functional/config.ts"
     },
     "./css": {
+      "@capstone/source": "./src/css.ts",
       "types": "./.out-tsc/css.d.ts",
       "default": "./src/css.ts"
     },
     "./generate": {
+      "@capstone/source": "./src/generate.ts",
       "types": "./.out-tsc/generate.d.ts",
       "default": "./src/generate.ts"
     },
     "./postgres": {
+      "@capstone/source": "./src/postgres/index.ts",
       "types": "./.out-tsc/postgres/index.d.ts",
       "default": "./src/postgres/index.ts"
     },
     "./oauth": {
+      "@capstone/source": "./src/oauth/index.ts",
       "types": "./.out-tsc/oauth/index.d.ts",
       "default": "./src/oauth/index.ts"
     },
@@ -59,16 +68,22 @@
   },
   "scripts": {
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json --pretty false && eslint-typed",
+    "typecheck": "tsc -p tsconfig.lib.json --pretty false && eslint-typed",
     "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
     "unit": "vitest run --passWithNoTests",
     "typecheck-functional": "tsc -p tsconfig.functional.json --pretty false",
     "functional": "vitest run --config vitest.functional.config.ts && vitest run --config vitest.functional.node.config.ts"
   },
   "nx": {
-    "tags": ["scope:tooling", "type:tool", "runtime:node"],
+    "tags": [
+      "scope:tooling",
+      "type:tool",
+      "runtime:node"
+    ],
     "namedInputs": {
-      "forDependents": ["packageJson"]
+      "forDependents": [
+        "packageJson"
+      ]
     }
   },
   "dependencies": {

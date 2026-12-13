@@ -24,7 +24,7 @@ runtime output (constitution Principle II).
 {
   "scripts": {
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json --pretty false",
+    "typecheck": "tsc -p tsconfig.lib.json --pretty false && eslint-typed",
     "build": "build web",
     "publish": "publish"
   },

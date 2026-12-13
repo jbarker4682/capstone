@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "lint": "eslint .",
-    "typecheck-e2e": "tsc -p tsconfig.json --pretty false",
+    "typecheck-e2e": "tsc -p tsconfig.e2e.json --pretty false",
     "e2e": "with-postgres --url-env ADMIN_DATABASE_URL --admin-password-env POSTGRES_ADMIN_PASSWORD --secret-env LOCAL_DB_MIGRATOR_PASSWORD --secret-env LOCAL_AUDIT_READER_PASSWORD --secret-env LOCAL_CHAT_WRITER_PASSWORD --secret-env LOCAL_FIN_READER_PASSWORD --secret-env LOCAL_FIN_WRITER_PASSWORD --secret-env LOCAL_CHAT_FIN_ORCHESTRATOR_PASSWORD -- playwright test"
   },
   "nx": {

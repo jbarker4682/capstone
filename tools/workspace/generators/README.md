@@ -105,8 +105,8 @@ Both app generators give the e2e project `nx.implicitDependencies` on what it te
 `dependsOn` build tasks alone add no project-graph edge (spec 013 research Q4).
 
 Every generated project with a `typecheck` target (all but e2e projects) runs
-`tsc -p tsconfig.json --pretty false && eslint-typed`: the TypeScript check, then `tools-lint`'s type-aware rules on
-its production and tooling code ([ADR 0080](../../../docs/adrs/records/testing-and-quality/0080-code-analysis-next-to-greptile.md)).
+`tsc -p tsconfig.lib.json --pretty false && eslint-typed`: the TypeScript check, then `tools-lint`'s type-aware rules on
+its production and tooling code ([ADR 0080](../../../docs/adrs/records/testing-and-quality/0080-code-analysis-next-to-greptile.md), amended by [ADR 0105](../../../docs/adrs/records/tooling-and-build/0105-editor-source-resolution-via-custom-conditions.md)).
 
 A new project needs no suppressions file: until it has a recorded finding, `eslint-typed` reads `tools-lint`'s shared
 empty one.
