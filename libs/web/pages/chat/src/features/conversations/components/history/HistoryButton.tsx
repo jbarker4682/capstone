@@ -1,7 +1,7 @@
 import { Button, vars } from 'design-system';
-import { CHAT_CLASS } from '../../chat-page-css.ts';
-import { useFormatMessage } from '../a2ui/messages.ts';
-import { conversationMessageKeys } from './conversation-messages.ts';
+import { CHAT_CLASS } from '../../../../chat-page-css.ts';
+import { useFormatMessage } from '../../../a2ui/messages.ts';
+import { conversationMessageKeys } from '../../conversation-messages.ts';
 
 export interface HistoryButtonProps {
   /** The history drawer is open. */

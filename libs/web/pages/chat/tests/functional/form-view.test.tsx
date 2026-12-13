@@ -12,9 +12,9 @@ import {
 import { axe } from 'tools-test-isolated';
 import { userEvent } from 'tools-test-isolated/browser';
 import { render } from 'tools-test-isolated/react';
-import { chatPageMessages } from '../../src/ChatPage.tsx';
+import { CHAT_PAGE_MESSAGES as chatPageMessages } from '../../src/container/constants.ts';
+import { formMessageKeys, FormView, type SendAction } from '../../src/features/a2ui/components/views/FormView.tsx';
 import { formatCell } from '../../src/features/a2ui/format-value.ts';
-import { formMessageKeys, FormView, type SendAction } from '../../src/features/a2ui/FormView.tsx';
 import { formatMessage, MessagesProvider } from '../../src/features/a2ui/messages.ts';
 import type { ActionResult } from '../../src/features/actions/action-client.ts';
 // Outside tests/functional: in browser mode every file there is run as a test (tools-test-isolated functional config)

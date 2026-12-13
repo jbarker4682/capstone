@@ -1,6 +1,6 @@
 import { randomSource } from 'tools-test-isolated/generate';
+import type { BoundRow } from '../../../view-rows.ts';
 import { historySourceOf, tableRows } from '../DataTableView.tsx';
-import type { BoundRow } from '../view-rows.ts';
 
 // Generated sources, handles and values: a table offers history by what the service sent, never by a dataset's name
 

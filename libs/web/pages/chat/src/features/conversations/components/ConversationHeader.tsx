@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
-import { CHAT_CLASS } from '../../chat-page-css.ts';
-import { formatAsOf } from '../a2ui/format-value.ts';
+import { CHAT_CLASS } from '../../../chat-page-css.ts';
+import { formatAsOf } from '../../a2ui/format-value.ts';
 
 /** The open conversation the header names. */
 export interface OpenConversation {

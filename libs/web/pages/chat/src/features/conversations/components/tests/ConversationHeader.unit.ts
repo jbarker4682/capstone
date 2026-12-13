@@ -1,5 +1,5 @@
 import { randomSource } from 'tools-test-isolated/generate';
-import { formatAsOf } from '../../a2ui/format-value.ts';
+import { formatAsOf } from '../../../a2ui/format-value.ts';
 import { conversationSummary } from '../ConversationHeader.tsx';
 
 // The header's summary over generated counts and times; the date reads as every other time on the page does

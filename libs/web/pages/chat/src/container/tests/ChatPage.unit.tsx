@@ -1,19 +1,26 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { catalogMessageKeys, fieldMessageKeys, ruleMessageKeys } from 'runtime-agnostic-chat-contracts';
-import { ChatPage, chatPageMessages } from '../ChatPage.tsx';
-import { cardMessageKeys } from '../features/a2ui/CardView.tsx';
-import { dataTableMessageKeys } from '../features/a2ui/DataTableView.tsx';
-import { formMessageKeys } from '../features/a2ui/FormView.tsx';
-import { surfaceMessageKeys } from '../features/a2ui/Surface.tsx';
-import { conversationMessageKeys } from '../features/conversations/conversation-messages.ts';
-import { rowHistoryMessageKeys } from '../features/history/RowHistory.tsx';
-import { questionBoxMessageKeys } from '../features/turns/QuestionBox.tsx';
-import { greeting } from '../features/welcome/greeting.ts';
+import { surfaceMessageKeys } from '../../features/a2ui/components/Surface.tsx';
+import { cardMessageKeys } from '../../features/a2ui/components/views/CardView.tsx';
+import { dataTableMessageKeys } from '../../features/a2ui/components/views/DataTableView.tsx';
+import { formMessageKeys } from '../../features/a2ui/components/views/FormView.tsx';
+import { conversationMessageKeys } from '../../features/conversations/conversation-messages.ts';
+import { rowHistoryMessageKeys } from '../../features/history/RowHistory.tsx';
+import { questionBoxMessageKeys } from '../../features/turns/components/QuestionBox.tsx';
+import { greeting } from '../../features/welcome/greeting.ts';
+import { ChatPage } from '../ChatPage.tsx';
+import { CHAT_PAGE_MESSAGES } from '../constants.ts';
 
 /** Every message key a keys object names, at any depth. */
 function keysOf(keys: unknown): string[] {
-  if (typeof keys === 'string') return [keys];
-  if (typeof keys !== 'object' || keys === null) return [];
+  if (typeof keys === 'string') {
+    return [keys];
+  }
+
+  if (typeof keys !== 'object' || keys === null) {
+    return [];
+  }
+
   return Object.values(keys).flatMap(keysOf);
 }
 
@@ -46,8 +53,11 @@ describe('ChatPage', () => {
   });
 
   it('has en-US text for every key its views and the shared checks name, and for no other', () => {
-    for (const key of KEYS) expect(chatPageMessages[key], key).toEqual(expect.any(String));
-    expect(Object.keys(chatPageMessages).sort()).toEqual([...new Set(KEYS)].sort());
+    for (const key of KEYS) {
+      expect(CHAT_PAGE_MESSAGES[key], key).toEqual(expect.any(String));
+    }
+
+    expect(Object.keys(CHAT_PAGE_MESSAGES).sort()).toEqual([...new Set(KEYS)].sort());
   });
 
   it('gives each key to one owner only, so no text replaces another', () => {

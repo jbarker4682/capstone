@@ -2,12 +2,12 @@ import { Alert, Table, vars, type TableSort } from 'design-system';
 import { useState } from 'react';
 import type { CatalogComponentOf, Messages } from 'runtime-agnostic-chat-contracts';
 import { z } from 'zod';
-import { RowHistory, type LoadHistory } from '../history/RowHistory.tsx';
-import { formatAsOf, valueKindOf } from './format-value.ts';
-import { useFormatMessage } from './messages.ts';
-import { TABLE_COLUMN_HINTS } from './table-column-hints.ts';
-import { renderValue } from './value-renderers.tsx';
-import { PAGE_SIZE, viewRows, type BoundRow } from './view-rows.ts';
+import { RowHistory, type LoadHistory } from '../../../history/RowHistory.tsx';
+import { formatAsOf, valueKindOf } from '../../format-value.ts';
+import { useFormatMessage } from '../../messages.ts';
+import { TABLE_COLUMN_HINTS } from '../../table-column-hints.ts';
+import { renderValue } from '../../value-renderers.tsx';
+import { PAGE_SIZE, viewRows, type BoundRow } from '../../view-rows.ts';
 
 const boundRows = z.array(z.record(z.string(), z.union([z.string(), z.number(), z.null()])));
 

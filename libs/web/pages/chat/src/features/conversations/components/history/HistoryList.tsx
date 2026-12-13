@@ -1,9 +1,9 @@
 import { Alert, NavList, TrashIcon, vars } from 'design-system';
 import type { ConversationSummary } from 'runtime-agnostic-chat-contracts';
-import { formatAsOf } from '../a2ui/format-value.ts';
-import { useFormatMessage } from '../a2ui/messages.ts';
-import { conversationMessageKeys } from './conversation-messages.ts';
-import { conversationIdOf, conversationPath } from './conversation-path.ts';
+import { formatAsOf } from '../../../a2ui/format-value.ts';
+import { useFormatMessage } from '../../../a2ui/messages.ts';
+import { conversationMessageKeys } from '../../conversation-messages.ts';
+import { conversationIdOf, conversationPath } from '../../conversation-path.ts';
 
 export interface HistoryListProps {
   conversations: readonly ConversationSummary[];

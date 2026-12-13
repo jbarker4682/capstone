@@ -1,11 +1,11 @@
 import { Alert, Button, Card, ConfirmDialog, Form, NumberField, Select, TextField, vars } from 'design-system';
 import { useState, type FormEvent } from 'react';
 import { todayIn, type FormAction, type FormState, type MessageDescriptor, type Messages } from 'runtime-agnostic-chat-contracts';
-import type { ActionResult } from '../actions/action-client.ts';
-import { actionContext, type FormComponent, type FormField, type FormValue } from './action-context.ts';
-import { formErrors } from './form-errors.ts';
-import { useFormatMessage } from './messages.ts';
-import { renderValue } from './value-renderers.tsx';
+import type { ActionResult } from '../../../actions/action-client.ts';
+import { actionContext, type FormComponent, type FormField, type FormValue } from '../../action-context.ts';
+import { formErrors } from '../../form-errors.ts';
+import { useFormatMessage } from '../../messages.ts';
+import { renderValue } from '../../value-renderers.tsx';
 
 /** Sends a component's submit or cancel for its answer; the result says what to show. */
 export type SendAction = (componentId: string, name: string, kind: FormAction['kind'], context: Record<string, unknown>) => Promise<ActionResult>;

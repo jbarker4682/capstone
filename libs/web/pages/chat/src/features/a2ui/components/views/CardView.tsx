@@ -1,8 +1,8 @@
 import { Alert, Card, vars } from 'design-system';
 import type { CatalogComponentOf, Messages } from 'runtime-agnostic-chat-contracts';
-import { formatAsOf, type CellValue } from './format-value.ts';
-import { useFormatMessage } from './messages.ts';
-import { renderValue } from './value-renderers.tsx';
+import { formatAsOf, type CellValue } from '../../format-value.ts';
+import { useFormatMessage } from '../../messages.ts';
+import { renderValue } from '../../value-renderers.tsx';
 
 /** The keys of the card's text, scoped as the owner's i18n design has them (#239). */
 export const cardMessageKeys = {

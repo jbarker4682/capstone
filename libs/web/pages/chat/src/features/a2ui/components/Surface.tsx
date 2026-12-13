@@ -12,12 +12,12 @@ import {
   type CatalogName,
   type Messages,
 } from 'runtime-agnostic-chat-contracts';
-import type { LoadHistory } from '../history/RowHistory.tsx';
-import { CardView } from './CardView.tsx';
-import { DataTableView } from './DataTableView.tsx';
-import { FormView, type SendAction } from './FormView.tsx';
-import { useFormatMessage } from './messages.ts';
-import { readSurface, valueAt, type Surface as SurfaceModel } from './read-surface.ts';
+import type { LoadHistory } from '../../history/RowHistory.tsx';
+import { useFormatMessage } from '../messages.ts';
+import { readSurface, valueAt, type Surface as SurfaceModel } from '../read-surface.ts';
+import { CardView } from './views/CardView.tsx';
+import { DataTableView } from './views/DataTableView.tsx';
+import { FormView, type SendAction } from './views/FormView.tsx';
 
 /** The keys of the surface's own text, scoped as the owner's i18n design has them (#239). */
 export const surfaceMessageKeys = {

@@ -1,7 +1,7 @@
 import { Button, TextArea, vars } from 'design-system';
 import type { CSSProperties, FormEvent } from 'react';
 import type { Messages } from 'runtime-agnostic-chat-contracts';
-import { useFormatMessage } from '../a2ui/messages.ts';
+import { useFormatMessage } from '../../a2ui/messages.ts';
 
 /** The keys of the question box's text, scoped as the owner's i18n design has them (#239). */
 export const questionBoxMessageKeys = {
