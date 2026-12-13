@@ -14,8 +14,8 @@ contains only `@AGENTS.md`). The hard rules come first and override everything e
 - **No edits without approval.** The agent posts a plan (files, exact change, why) as a plan file and waits. The
   owner approves it with an `approve <code>` line, and a hook refuses any edit or commit the approval does not cover
   ([ADR 0072](../adrs/records/ai-assisted-workflow/0072-owner-approval-records.md)); "fix it" is not approval.
-- **Stop on any failing target.** No reruns, no filtering output, no workarounds: report the command,
-  result, and assessment, and ask how to proceed.
+- **Stop on any failing target.** No reruns, no filtering output, no unapproved fixes: report the command,
+  result, a spaced assessment with brief root-cause analysis, and a proposed fix, then ask how to proceed.
 - **Budget discipline.** The minimum work the request needs.
 
 It also defines the repository shape, the commands, the definition of done, autonomy boundaries

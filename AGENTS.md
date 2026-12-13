@@ -86,12 +86,13 @@ These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, s
 ### 0.2 Stop on any target failure
 - If any task target (build, lint, typecheck, test, e2e, or any `nx run`) fails or errors, STOP immediately.
 - Do NOT: rerun it, run it with different flags, grep or filter its output, open dependency
-  source, or try a fix.
-- Reply with only:
-  - Command: <exact command run>
-  - Result: <exit code + the 3–10 most relevant error lines, verbatim>
-  - Assessment: <one line: likely caused by my change / pre-existing / unknown>
-  - Question: "How do you want to proceed?"
+  source, or apply a fix. Minimal read-only inspection of the failing repository file(s) is allowed to diagnose the error.
+- Format the reply with clearly separated, spaced sections (never inlining `Assessment` or `Proposed fix` into a cramped one-liner):
+  - `Command`: exact command run
+  - `Result`: exit code + the 3–10 most relevant error lines, verbatim
+  - `Assessment`: likely caused by my change / pre-existing / unknown, followed by a brief root-cause analysis in spaced paragraphs
+  - `Proposed fix`: concise suggested fix and any notable alternatives in spaced paragraphs (unapplied)
+  - `Question`: "How do you want to proceed?"
 - Continue only once the user says how.
 
 ### 0.3 Budget discipline
