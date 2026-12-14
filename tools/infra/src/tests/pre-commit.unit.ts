@@ -92,7 +92,7 @@ describe('.githooks/pre-commit with stub tools', () => {
     expect(run.status).toBe(0);
     expect(run.calls).toEqual([
       'gitleaks git --pre-commit --staged --redact --verbose',
-      'pnpm nx affected -t schema-sync --uncommitted',
+      'pnpm nx affected -t schema-sync --uncommitted --output-style=stream',
     ]);
   });
 
