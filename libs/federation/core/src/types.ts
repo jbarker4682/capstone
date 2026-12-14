@@ -1,12 +1,12 @@
 /**
  * Primitive value representable in JSON.
  */
-export type JsonPrimitive = boolean | number | string | null;
+type JsonPrimitive = boolean | number | string | null;
 
 /**
  * Read-only JSON object keyed by string.
  */
-export interface JsonObject {
+interface JsonObject {
   readonly [key: string]: JsonValue;
 }
 
@@ -25,12 +25,12 @@ export type BaseConfig = Readonly<Record<string, string>>;
  * Informational map of shared library package names to host versions.
  * @example { react: '19.3.1' }
  */
-export type SharedLibraries = Record<string, string>;
+type SharedLibraries = Record<string, string>;
 
 /**
  * Any browser pathname matched by the host router.
  */
-export interface RoutePath {
+interface RoutePath {
   /**
    * Full current browser pathname (normalized without trailing slash).
    * @example '/capstone/chat/conversations/123'
@@ -41,7 +41,7 @@ export interface RoutePath {
 /**
  * Matched remote micro-frontend route combining its owned prefix and current pathname.
  */
-export interface RemotePath extends RoutePath {
+interface RemotePath extends RoutePath {
   /**
    * The path prefix owned by the remote micro-frontend; used as its inner router base.
    * @example '/capstone/chat'
@@ -225,7 +225,7 @@ export interface AppliedOverrides {
 /**
  * Discriminated base for router URL resolution results.
  */
-export interface BaseResolution<TRouteType extends string> {
+interface BaseResolution<TRouteType extends string> {
   /**
    * Category of host route matched for the browser pathname.
    * @example 'remote'
@@ -236,12 +236,12 @@ export interface BaseResolution<TRouteType extends string> {
 /**
  * Resolution matching the host's `/capstone` home route.
  */
-export type HomeResolution = BaseResolution<'home'>;
+type HomeResolution = BaseResolution<'home'>;
 
 /**
  * Resolution matching a registered remote micro-frontend under `/capstone`.
  */
-export interface RemoteResolution extends BaseResolution<'remote'>, RemotePath {
+interface RemoteResolution extends BaseResolution<'remote'>, RemotePath {
   /**
    * Registered remote micro-frontend owning `basePath`.
    * @example { id: 'chat', name: 'Chat', path: '/capstone/chat', location: '/chat/1.0.0/' }
@@ -252,7 +252,7 @@ export interface RemoteResolution extends BaseResolution<'remote'>, RemotePath {
 /**
  * Resolution indicating no registered route matched the requested pathname.
  */
-export type NotFoundResolution = BaseResolution<'notFound'> & RoutePath;
+type NotFoundResolution = BaseResolution<'notFound'> & RoutePath;
 
 /**
  * Outcome of matching a browser pathname against the registered remote micro-frontends.

@@ -4,7 +4,7 @@ import type { CSSProperties } from 'react';
  * CSS custom property declarations (`--*`) for a style rule.
  * @example { '--chat-gutter': '3rem' }
  */
-export type CssCustomProperties = {
+type CssCustomProperties = {
   readonly [property: `--${string}`]: string | number | undefined;
 };
 
@@ -13,7 +13,7 @@ export type CssCustomProperties = {
  * Mapped over `CSSProperties` so typos fail typechecking while remaining iterable without casts.
  * @example { display: 'flex', minHeight: 0, '--chat-gutter': '3rem' }
  */
-export type CssDeclarations = {
+type CssDeclarations = {
   readonly [K in keyof CSSProperties]?: CSSProperties[K];
 } & CssCustomProperties;
 

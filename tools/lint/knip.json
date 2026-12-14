@@ -3,8 +3,7 @@
   "includeEntryExports": true,
   "ignore": [
     ".agents/skills/**",
-    ".github/skills/**",
-    "specs/**"
+    ".github/skills/**"
   ],
   "ignoreBinaries": [
     "bws",
