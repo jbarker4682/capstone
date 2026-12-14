@@ -15,7 +15,7 @@ import {
   type CollapsiblePanelTiers,
   type Theme,
 } from '../../src/index.ts';
-import { fullHeight, shortWindow } from '../../src/Root.tsx';
+import { FULL_HEIGHT, SHORT_WINDOW } from '../../src/components/DesignSystemRoot/constants.ts';
 
 // Generated labels: the panel works for any landmark name, heading, toggle names and content
 const word = () => crypto.randomUUID().slice(0, 8);
@@ -198,7 +198,7 @@ describe.each<Theme>(['light', 'dark'])('CollapsiblePanel, resizable (%s)', (the
   beforeEach(async () => {
     before = { width: window.innerWidth, height: window.innerHeight };
     await page.viewport(1280, 800);
-    await vi.waitFor(() => expect(window.matchMedia(fullHeight).matches).toBe(true));
+    await vi.waitFor(() => expect(window.matchMedia(FULL_HEIGHT).matches).toBe(true));
   });
   afterEach(async () => {
     await page.viewport(before.width, before.height);
@@ -389,7 +389,7 @@ describe.each<Theme>(['light', 'dark'])('CollapsiblePanel, tiers (%s)', (theme) 
   beforeEach(async () => {
     before = { width: window.innerWidth, height: window.innerHeight };
     await page.viewport(1280, 800);
-    await vi.waitFor(() => expect(window.matchMedia(shortWindow).matches).toBe(false));
+    await vi.waitFor(() => expect(window.matchMedia(SHORT_WINDOW).matches).toBe(false));
   });
   afterEach(async () => {
     await page.viewport(before.width, before.height);
@@ -471,7 +471,7 @@ describe.each<Theme>(['light', 'dark'])('CollapsiblePanel, tiers (%s)', (theme) 
   test('on a window too short to fill, nothing shows in the row, however wide it is', async () => {
     const { n, screen } = await renderTiered('top');
     await page.viewport(1280, 400);
-    await vi.waitFor(() => expect(window.matchMedia(shortWindow).matches).toBe(true));
+    await vi.waitFor(() => expect(window.matchMedia(SHORT_WINDOW).matches).toBe(true));
     await expect.element(screen.getByRole('complementary', { name: n.label })).not.toBeInTheDocument();
     await expect.element(screen.getByRole('separator')).not.toBeInTheDocument();
   });

@@ -57,7 +57,8 @@ Rules:
   `setPageDesignSystem`), live, or the default when none is set or the value names no option this copy knows.
   `system={key}` pins one option (the host's sign-in failure screens pin `defaultDesignSystem`).
 - `page` is for the page's outermost root only (the host): it fills the viewport and removes the body margin, the
-  one rule outside the root's scope. On a window at least 40rem wide and 30rem tall (`fullHeight` in `Root.tsx`) it is
+  one rule outside the root's scope. On a window at least 40rem wide and 30rem tall (`FULL_HEIGHT` in
+  `DesignSystemRoot/constants.ts`) it is
   exactly the window's height, a column whose areas scroll on their own (full-height layout); below that it grows
   and the whole page scrolls, so nothing needs scrolling in two directions (WCAG 1.4.10).
 - `fill` is for a micro-frontend's root that fills the space the host gives it, so its own areas can scroll on their
@@ -75,7 +76,7 @@ Rules:
 | `TextField` | `label` | `value`/`defaultValue`, `onChange`, `description`, `errorMessage`, `isRequired`, `isInvalid`, `isDisabled`, `type`, `placeholder`. A field's label, control, description and error are `space.2` apart |
 | `TextArea` | `label` | the `TextField` props, plus `maxRows` (default 8: one line at first, it grows with its text, shrinks when text is deleted, then scrolls past `maxRows` lines), `submitOnEnter` (Enter calls its form's `requestSubmit()` and Shift+Enter adds a line; not while an input method is composing or the field is disabled), `bare` (no border or background of its own, for a container that draws them, a `space.2` by `space.3` inner padding, and `space.3` under its label; the focus ring stays on the text area) and `hideLabel` (no visible label: the label still names the field through `aria-label`, for a field its surroundings and placeholder explain, e.g. a question box with an Ask button). The placeholder is `theme.text-muted` at full opacity, which keeps 4.5:1 on the surface and on a raised block |
 | `Checkbox` | `children` (label) | `isSelected`/`defaultSelected`, `onChange`, `isIndeterminate`, `isDisabled` |
-| `Select` | `label`, `items: { id, label }[]` | `selectedKey`/`defaultSelectedKey`, `onSelectionChange`, `placeholder`, `description`, `errorMessage`, `isRequired`, `isDisabled` |
+| `Select` | `label`, `items: { id, label }[]` | `value`/`defaultValue`, `onChange`, `placeholder`, `description`, `errorMessage`, `isRequired`, `isDisabled` |
 | `RadioGroup` | `label`, `options: { value, label }[]` | `value`/`defaultValue`, `onChange`, `orientation`, `description`, `errorMessage`, `isDisabled` |
 | `Switch` | `children` (label) | `isSelected`/`defaultSelected`, `onChange`, `isDisabled` |
 | `Form` | `children` | `validationErrors` (server field errors, by field `name`), `onSubmit`, `validationBehavior`; its fields stack `space.4` apart |
@@ -91,7 +92,7 @@ Rules:
 | `MenuButton` | `label` (the trigger's content and name), `items: { id, label, onAction }[]` | `heading` (a line over the items, e.g. "Signed in as …"); `selected` (an item's id: the menu becomes a choice between its items, react-aria's single selection, so each item is a `menuitemradio` with `aria-checked`, and the selected one shows a check mark in a fixed space that keeps every label lined up; choosing an item still runs its `onAction`, and the check stays on the given id until the caller passes another, e.g. the host's local persona menu); without `selected` the items are plain `menuitem`s with no check; the trigger has `aria-haspopup` and `aria-expanded`, arrows move between items, Escape closes, focus returns to the trigger; the trigger's focus ring is drawn inside it, so a trigger flush with the window's edge (the host's name menu) shows the whole ring |
 | `CollapsiblePanel` | `label` (the side area's landmark name), `showLabel`, `hideLabel`, `children` | `heading` (an h2 after the toggle), `action` (shown in the bar after the toggle and heading while open, filling the rest of the line, e.g. a New Chat button), `defaultExpanded` (default open), `rail` (shown while closed, centred under the toggle, e.g. an `iconOnly` button); an `aside` that closes to a 4rem rail, the 44px toggle first in its bar, carrying `aria-expanded`. The bar is `BAR_HEIGHT` tall (exported: a 44px control with `space.3` above and below, its bottom border included), and its bottom border, open or closed, divides it from the content, which starts `space.3` under it; a header beside the panel takes `BAR_HEIGHT` too, so the two borders form one line. In the full-height layout the open panel is 17.5rem wide and its children scroll inside it; below it the open panel spans its row and the content beside it wraps below. `resizable: { min, max, initial }` (rem lengths) adds a window splitter after the panel, shown only in the full-height layout: a focusable `separator` named "Resize <label>", with the width in pixels as `aria-valuenow`; drag it or press ArrowLeft and ArrowRight (1rem a step) to resize between `min` and `max`; past `min` the panel closes to its rail, a move right from the rail reopens it at `min`, and Enter closes and reopens it. The width is not saved. The splitter's 24px grab zone lies over the panel's border, 4px over the panel and 20px over the content (a layer above it), its 2px line (on hover, focus and drag) on the border, so the content starts right at the panel. `tiers: { container, railBelow, hiddenBelow, contentMin }` (rem numbers) fits the panel to the row holding it, a CSS container the page names, instead of the window: from `railBelow` up it is the panel above, beside the content, never wider than the row less `contentMin`; from `hiddenBelow` up only a rail (the closed panel's look) whose button opens the drawer (`aria-expanded`, `aria-haspopup="dialog"`); below that, and on a window under 30rem high, nothing. The hidden form is `display: none`, out of the accessibility tree, and width never changes the user's open or closed choice. A container query takes no CSS variables, so each set of tiers gets its own style sheet with the widths written in. `drawerOpen` + `onDrawerOpenChange(open)` (controlled): the panel opened over the page as a modal dialog from the inline-start edge, at full height, named by `label` (react-aria's `ModalOverlay`, `Modal` and `Dialog`: Escape, the backdrop and its own toggle close it, focus stays inside and returns to the control that opened it); it slides in only when the reader allows motion, and while it is open `action` and `children` render only inside it. Without `tiers` and the drawer props the panel follows the window as before |
 | `DesignSystemPicker` | (none) | `storage`; a `Select` over every design-system option, labelled "Design system (every page, saved in this browser)"; the choice switches every page and is kept in this browser (`chooseDesignSystem`, `applyStoredDesignSystem` at page load) |
-| `TrashIcon`, `PlusIcon` | (none) | decorative SVG icons, hidden from assistive technology, for icon-only buttons that carry their own name; `CollapsiblePanel`'s toggle draws its own chevrons |
+| `CheckIcon`, `ChevronDownIcon`, `ChevronLeftIcon`, `ChevronRightIcon`, `DashIcon`, `ErrorIcon`, `InfoIcon`, `PlusIcon`, `TrashIcon`, `WarningIcon` | (none) | decorative SVG icons (one file per icon), hidden from assistive technology, for icon-only buttons and component indicators |
 
 `Table` row selection details: with `renderRowDetails`, once a row is selected, a details panel,
 `<div role="group" aria-label="<title>: selected row">`, sits to the right of the table and wraps under it when the two
@@ -129,8 +130,9 @@ and WCAG 2.2 AA wins wherever the two differ.
   label): `base.tokens.json` (primitives), `light.tokens.json` and `dark.tokens.json` (semantic `theme.*` aliases).
   Every token must exist in both themes. Today: `capstone` (ours, the default) and `template` (derived from the
   owner's Figma Community template; its raw files stay out of git, #311).
-- Registry: `src/systems.ts` names the options (`designSystems`, `DesignSystemKey`, `defaultDesignSystem`). Adding an
-  option is a folder and one line there.
+- Registry: `src/constants.ts` names the options (`DESIGN_SYSTEMS`, `DEFAULT_DESIGN_SYSTEM`, re-exported as
+  `designSystems` and `defaultDesignSystem`, with `DesignSystemKey` in `src/types.ts`). Adding an option is a folder
+  and one line there.
 - Generate: `pnpm nx run design-system:design-tokens` → `src/generated/tokens.ts` and
   `src/generated/systems/<key>.ts` (git-ignored, never edited; `typecheck` runs it first, cached).
 - In code: `vars['theme.accent']` → `'var(--ds-theme-accent)'`; `TokenId` is the typed set of names every option
@@ -167,7 +169,7 @@ and WCAG 2.2 AA wins wherever the two differ.
   attribute cannot hold, such as `:focus-visible`, `prefers-reduced-motion` or container queries): its selectors are
   written under `[data-ds]` and scoped like the components' own, and its values come from `vars`.
 - Stacking: a part that overlaps its neighbours (the sticky table header, the splitter) sits one layer up, and the
-  dialog and drawer backdrops above those (`layer` in `css.ts`), so an open dialog covers them.
+  dialog and drawer backdrops above those (`LAYER` in `src/constants.ts`), so an open dialog covers them.
 - Decorative icons are inline SVG hidden from assistive technology, so component text is exactly its label.
 
 ---
