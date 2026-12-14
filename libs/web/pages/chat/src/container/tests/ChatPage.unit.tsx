@@ -57,7 +57,8 @@ describe('ChatPage', () => {
       expect(CHAT_PAGE_MESSAGES[key], key).toEqual(expect.any(String));
     }
 
-    expect(Object.keys(CHAT_PAGE_MESSAGES).sort()).toEqual([...new Set(KEYS)].sort());
+    const byName = (a: string, b: string) => a.localeCompare(b);
+    expect(Object.keys(CHAT_PAGE_MESSAGES).sort(byName)).toEqual([...new Set(KEYS)].sort(byName));
   });
 
   it('gives each key to one owner only, so no text replaces another', () => {

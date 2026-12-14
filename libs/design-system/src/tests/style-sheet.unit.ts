@@ -7,7 +7,8 @@ const token = () => crypto.randomUUID().slice(0, 8);
 describe('styleSheet', () => {
   it('converts camelCase declarations to kebab-case and preserves CSS custom properties', () => {
     const className = `box-${token()}`;
-    const gutterRem = `${1 + Math.floor(Math.random() * 6)}rem`;
+    const [sample = 0] = crypto.getRandomValues(new Uint32Array(1));
+    const gutterRem = `${1 + (sample % 6)}rem`;
     const css = styleSheet({
       [`[data-ds] .${className}`]: {
         '--test-gutter': gutterRem,
