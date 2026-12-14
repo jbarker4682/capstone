@@ -22,7 +22,7 @@ export function Form() {
       <Stack gap="space.3">
         <TextField label="Description" defaultValue="Sample item" />
         <NumberField label="Amount" currency="USD" defaultValue={48.2} />
-        <Select label="Category" items={categories} defaultSelectedKey="one" />
+        <Select label="Category" items={categories} defaultValue="one" />
         <NumberField label="Quantity" defaultValue={-3} isInvalid errorMessage="Enter a number of 1 or more." />
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: vars['space.2'] }}>
           <Button type="submit">Submit</Button>

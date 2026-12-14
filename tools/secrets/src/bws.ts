@@ -1,4 +1,4 @@
-import { execFile, type ExecFileException } from 'node:child_process';
+import { execFile, type ExecException } from 'node:child_process';
 
 /** How one `bws` call ended; `code` is null when it could not start or was stopped. */
 export interface BwsResult {
@@ -26,7 +26,7 @@ const TIMEOUT_MS = 60_000;
  * error's code only: `error.message` and `error.cmd` name every argument, and `bws secret create` carries the new
  * value as one (PR #301 review).
  */
-export function bwsResult(error: ExecFileException | null, stdout: string, stderr: string): BwsResult {
+export function bwsResult(error: ExecException | null, stdout: string, stderr: string): BwsResult {
   if (error === null) return { code: 0, stdout, stderr };
   if (typeof error.code === 'number') return { code: error.code, stdout, stderr };
   if (error.killed === true) return { code: null, stdout, stderr: `bws was stopped after ${TIMEOUT_MS} ms` };
