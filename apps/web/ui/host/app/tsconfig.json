@@ -1,11 +1,13 @@
 {
-  "extends": "../../../../../tsconfig.base.typecheck.json",
+  "extends": "../../../../../tsconfig.base.ide.json",
   "compilerOptions": {
-    "rootDir": "src",
-    "outDir": ".out-tsc",
-    "tsBuildInfoFile": ".out-tsc/tsconfig.tsbuildinfo",
     "resolveJsonModule": true
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx"],
-  "exclude": ["src/**/*.unit.ts", "src/**/*.unit.tsx"]
+  "include": [
+    "src/**/*.ts",
+    "src/**/*.tsx",
+    "tests/functional/**/*.ts",
+    "tests/functional/**/*.tsx",
+    "*.config.ts"
+  ]
 }

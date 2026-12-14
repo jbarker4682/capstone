@@ -1,0 +1,13 @@
+# Non-code metadata, dotfiles, and Nx EJS generator templates that graphify cannot classify
+.gitignore
+.gitleaksignore
+.gitleaks.toml
+.ignore
+.graphifyignore
+.github/CODEOWNERS
+LICENSE
+sonar-project.properties
+*.template
+*.toml
+*.mdc
+*.jsonl

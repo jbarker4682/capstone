@@ -49,7 +49,7 @@ flowchart LR
 | Bin | Run by | What it does |
 |---|---|---|
 | `eslint` | each project's `lint` (`eslint .`) | ESLint's own CLI, with the project's `eslint.config.ts` (`createESLintConfig()`) |
-| `eslint-typed` | each project's `typecheck` (`tsc -p tsconfig.json --pretty false && eslint-typed`) | ESLint with `src/configs/typed.eslint.config.ts` on the project folder: the type-aware rules only ([ADR 0080](../../docs/adrs/records/testing-and-quality/0080-code-analysis-next-to-greptile.md)) |
+| `eslint-typed` | each project's `typecheck` (`tsc -p tsconfig.lib.json --pretty false && eslint-typed`) | ESLint with `src/configs/typed.eslint.config.ts` on the project folder: the type-aware rules only ([ADR 0080](../../docs/adrs/records/testing-and-quality/0080-code-analysis-next-to-greptile.md), amended by [ADR 0105](../../docs/adrs/records/tooling-and-build/0105-editor-source-resolution-via-custom-conditions.md)) |
 
 knip has no bin here: only this project's own `knip` script runs it (below).
 
@@ -81,8 +81,9 @@ The `tools-lint` export a project's `eslint.config.ts` default-exports. In order
 
 `createTypedConfig` (`src/configs/typed-config.ts`) takes only the type-aware rules of typescript-eslint's
 `recommendedTypeCheckedOnly`, the ones its `disableTypeChecked` lists, so no rule runs twice. Type information comes
-from the project service: each file uses its nearest `tsconfig.json`, the one `typecheck` compiles, so a production
-file in no tsconfig fails with the parser's message.
+from `./tsconfig.lib.json`, the check config `typecheck` compiles (rather than the project service, which always loads
+the nearest `tsconfig.json`, now the editor config: [ADR 0105](../../docs/adrs/records/tooling-and-build/0105-editor-source-resolution-via-custom-conditions.md)),
+so a production file outside `tsconfig.lib.json` fails with the parser's message.
 
 Tests, configs (`*.config.ts`), declarations, `bin/`, `dist/` and `.out-tsc/` are never type-checked. `tsc` is
 TypeScript 7, which has no JavaScript API, so typescript-eslint builds its own program with TypeScript 6; dependencies'

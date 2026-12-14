@@ -4,9 +4,9 @@ import { chatCatalog, componentDataPath, rowHistoryResponse, type CatalogCompone
 import { axe } from 'tools-test-isolated';
 import { generate } from 'tools-test-isolated/generate';
 import { render } from 'tools-test-isolated/react';
-import { chatPageMessages } from '../../src/ChatPage.tsx';
-import { cardMessageKeys, CardView } from '../../src/features/a2ui/CardView.tsx';
-import { DataTableView } from '../../src/features/a2ui/DataTableView.tsx';
+import { CHAT_PAGE_MESSAGES as chatPageMessages } from '../../src/container/constants.ts';
+import { cardMessageKeys, CardView } from '../../src/features/a2ui/components/views/CardView.tsx';
+import { DataTableView } from '../../src/features/a2ui/components/views/DataTableView.tsx';
 import { formatAsOf, formatCell, NO_VALUE, valueKindOf, type DataTableColumn } from '../../src/features/a2ui/format-value.ts';
 import { formatMessage, MessagesProvider, type MessageValues } from '../../src/features/a2ui/messages.ts';
 import { TABLE_COLUMN_HINTS } from '../../src/features/a2ui/table-column-hints.ts';

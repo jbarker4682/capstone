@@ -33,6 +33,12 @@ describe('extractorConfig', () => {
   it('writes LF line endings like the rest of the repository', () => {
     expect(extractorConfig('@jrb-capstone/demo', { kind: 'rollup' }).newlineKind).toBe('lf');
   });
+
+  it('points the compiler at tsconfig.lib.json rather than the editor tsconfig.json', () => {
+    expect(extractorConfig('@jrb-capstone/demo', { kind: 'rollup' }).compiler?.tsconfigFilePath).toBe(
+      '<projectFolder>/tsconfig.lib.json',
+    );
+  });
 });
 
 describe('runExtractor', () => {

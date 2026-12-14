@@ -24,6 +24,7 @@ import * as remPixels from './rem-pixels.ts';
 import * as Root from './Root.tsx';
 import * as Select from './Select.tsx';
 import * as Stack from './Stack.tsx';
+import * as styleSheet from './style-sheet.ts';
 import * as styles from './styles.ts';
 import * as Switch from './Switch.tsx';
 import * as systemOption from './system-option.ts';
@@ -64,6 +65,7 @@ const MODULES: Record<string, Record<string, unknown>> = {
   'src/Root.tsx': Root,
   'src/Select.tsx': Select,
   'src/Stack.tsx': Stack,
+  'src/style-sheet.ts': styleSheet,
   'src/styles.ts': styles,
   'src/Switch.tsx': Switch,
   'src/system-option.ts': systemOption,

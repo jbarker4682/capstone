@@ -18,6 +18,7 @@ export { RadioGroup, type RadioGroupProps, type RadioOption } from './RadioGroup
 export { DesignSystemRoot, type DesignSystemRootProps, type Theme } from './Root.tsx';
 export { Select, type SelectItem, type SelectProps } from './Select.tsx';
 export { Stack, type StackProps } from './Stack.tsx';
+export { styleSheet, type StyleRules } from './style-sheet.ts';
 export { useStyles } from './styles.ts';
 export { Switch, type SwitchProps } from './Switch.tsx';
 export type { DesignSystemOption } from './system-option.ts';

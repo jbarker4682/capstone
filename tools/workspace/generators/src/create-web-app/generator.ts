@@ -1,5 +1,5 @@
 import { generateFiles, names, offsetFromRoot, readJson, type Tree, writeJson } from '@nx/devkit';
-import { parseRegistry, type RegistryEntry } from 'federation-core';
+import { parseRegistry, type RemoteRegistration } from 'federation-core';
 import { join } from 'node:path';
 import { installCallback } from '../shared/install.ts';
 import { pageName, titleCase, validateAppName, webAppName, webE2eName } from '../shared/names.ts';
@@ -10,11 +10,11 @@ import type { CreateWebAppSchema } from './schema.d.ts';
 export const HOST_REGISTRY = 'apps/web/ui/host/app/registry/local.json';
 
 interface RegistryDocument {
-  entries: RegistryEntry[];
+  entries: RemoteRegistration[];
 }
 
 // The host's own validator, so the generator refuses exactly the duplicate ids and overlapping paths the host would
-function registryWith(tree: Tree, entry: RegistryEntry): RegistryDocument {
+function registryWith(tree: Tree, entry: RemoteRegistration): RegistryDocument {
   const registry = readJson<RegistryDocument>(tree, HOST_REGISTRY);
   const updated = { ...registry, entries: [...registry.entries, entry] };
   try {

@@ -6,7 +6,7 @@
   "type": "module",
   "scripts": {
     "lint": "eslint .",
-    "typecheck-e2e": "tsc -p tsconfig.json --pretty false",
+    "typecheck-e2e": "tsc -p tsconfig.e2e.json --pretty false",
     "e2e-deploy": "e2e-deploy",
     "e2e": "playwright test"
   },

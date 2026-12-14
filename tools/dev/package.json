@@ -10,13 +10,17 @@
   },
   "scripts": {
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json --pretty false && eslint-typed",
+    "typecheck": "tsc -p tsconfig.lib.json --pretty false && eslint-typed",
     "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
     "unit": "vitest run --passWithNoTests",
     "dev-stack": "node bin/dev-stack.js"
   },
   "nx": {
-    "tags": ["scope:tooling", "type:tool", "runtime:node"]
+    "tags": [
+      "scope:tooling",
+      "type:tool",
+      "runtime:node"
+    ]
   },
   "devDependencies": {
     "tools-lint": "workspace:*",

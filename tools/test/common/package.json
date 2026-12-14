@@ -6,41 +6,53 @@
   "type": "module",
   "exports": {
     "./a11y": {
+      "@capstone/source": "./src/a11y.ts",
       "types": "./.out-tsc/a11y.d.ts",
       "default": "./src/a11y.ts"
     },
     "./docker": {
+      "@capstone/source": "./src/docker.ts",
       "types": "./.out-tsc/docker.d.ts",
       "default": "./src/docker.ts"
     },
     "./browser": {
+      "@capstone/source": "./src/browser.ts",
       "types": "./.out-tsc/browser.d.ts",
       "default": "./src/browser.ts"
     },
     "./reports": {
+      "@capstone/source": "./src/reports.ts",
       "types": "./.out-tsc/reports.d.ts",
       "default": "./src/reports.ts"
     },
     "./random-source": {
+      "@capstone/source": "./src/random-source.ts",
       "types": "./.out-tsc/random-source.d.ts",
       "default": "./src/random-source.ts"
     },
     "./generate": {
+      "@capstone/source": "./src/generate.ts",
       "types": "./.out-tsc/generate.d.ts",
       "default": "./src/generate.ts"
     }
   },
   "scripts": {
     "lint": "eslint .",
-    "typecheck": "tsc -p tsconfig.json --pretty false && eslint-typed",
+    "typecheck": "tsc -p tsconfig.lib.json --pretty false && eslint-typed",
     "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
     "unit": "mkdir -p ../../../dist/reports/tools/test/common/unit/coverage && cd ../../.. && node --test --experimental-test-coverage --test-coverage-include=\"tools/test/common/src/**\" --test-coverage-exclude=\"**/*.unit.ts\" --test-reporter=spec --test-reporter-destination=stdout --test-reporter=lcov --test-reporter-destination=dist/reports/tools/test/common/unit/coverage/lcov.info \"tools/test/common/src/**/*.unit.ts\"",
     "install-browsers": "playwright install chromium"
   },
   "nx": {
-    "tags": ["scope:tooling", "type:tool", "runtime:node"],
+    "tags": [
+      "scope:tooling",
+      "type:tool",
+      "runtime:node"
+    ],
     "namedInputs": {
-      "forDependents": ["packageJson"]
+      "forDependents": [
+        "packageJson"
+      ]
     }
   },
   "devDependencies": {

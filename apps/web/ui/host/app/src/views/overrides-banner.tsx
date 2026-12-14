@@ -1,10 +1,12 @@
 import { Button } from 'design-system';
-import { clearOverrides } from '../overrides.ts';
+import type { RemoteRegistration } from 'federation-core';
 
-export interface ActiveOverride {
-  id: string;
-  location: string;
-}
+import { clearOverrides } from '../functions/overrides.ts';
+
+/**
+ * Active developer override shown in the workspace banner.
+ */
+export type ActiveOverride = Pick<RemoteRegistration, 'id' | 'location'>;
 
 /** Marks overridden entries so a developer never mistakes them for the live version. */
 export function OverridesBanner({ overrides }: { overrides: ActiveOverride[] }) {

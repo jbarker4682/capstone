@@ -1,5 +1,5 @@
 import { Page } from 'design-system';
-import { useDocumentTitle } from './title.ts';
+import { useDocumentTitle } from '../hooks/use-document-title.ts';
 
 export function SitePending() {
   return (

@@ -1,5 +1,5 @@
 {
-  "src/router.tsx": {
+  "src/routes/remote/loader.ts": {
     "@typescript-eslint/only-throw-error": {
       "count": 1
     }

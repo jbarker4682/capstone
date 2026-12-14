@@ -1,5 +1,5 @@
 import { Button, defaultDesignSystem, DesignSystemRoot } from 'design-system';
-import { useDocumentTitle } from './title.ts';
+import { useDocumentTitle } from '../hooks/use-document-title.ts';
 
 // The session is kept: the check is read once per page load, so Try again reloads the page (Phase 4 plan D6).
 // Pinned to the default design system: it shows before sign-in, where no choice applies (owner, 2026-11-25)

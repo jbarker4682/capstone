@@ -28,7 +28,7 @@ export function extractorConfig(packageName: string, mode: ExtractorMode): IConf
   return {
     projectFolder: '.',
     mainEntryPointFilePath: `<projectFolder>/${DECLARATIONS}`,
-    compiler: { tsconfigFilePath: '<projectFolder>/tsconfig.json' },
+    compiler: { tsconfigFilePath: '<projectFolder>/tsconfig.lib.json' },
     apiReport: {
       enabled: mode.kind === 'report',
       reportFolder: '<projectFolder>/api/',

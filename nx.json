@@ -111,6 +111,7 @@
         "packageJson",
         "{projectRoot}/build.config.ts",
         "{projectRoot}/tsconfig.json",
+        "{projectRoot}/tsconfig.lib.json",
         "^forDependents",
         "^packageJson",
         {
@@ -170,7 +171,8 @@
         "tool-lint",
         "production",
         "packageJson",
-        "{projectRoot}/tsconfig.json",
+        "{projectRoot}/tsconfig.lib.json",
+        "{workspaceRoot}/tsconfig.base.json",
         "{workspaceRoot}/tsconfig.base.typecheck.json",
         "{projectRoot}/eslint-typed-suppressions.json",
         {

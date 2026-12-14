@@ -1,5 +1,5 @@
 import { Button, DesignSystemRoot, Page } from 'design-system';
-import { useDocumentTitle } from './title.ts';
+import { useDocumentTitle } from '../hooks/use-document-title.ts';
 
 function reason(error: unknown): string {
   return error instanceof Error ? error.message : String(error);

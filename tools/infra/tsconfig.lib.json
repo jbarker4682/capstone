@@ -1,0 +1,14 @@
+{
+  "extends": "../../tsconfig.base.typecheck.json",
+  "compilerOptions": {
+    // Workaround: aws-cdk-lib's own classes (Vpc, Bucket) do not satisfy their interfaces (IVpc, IBucket) under
+    // exactOptionalPropertyTypes, so every CDK use fails to compile; off here only, every other strict option stays
+    // (spec 013 Phase 4, owner 2026-11-13; tools/infra/README.md)
+    "exactOptionalPropertyTypes": false,
+    "rootDir": "src",
+    "outDir": ".out-tsc",
+    "tsBuildInfoFile": ".out-tsc/tsconfig.tsbuildinfo"
+  },
+  "include": ["src/**/*.ts", "src/**/*.tsx"],
+  "exclude": ["src/**/*.unit.ts", "src/**/*.unit.tsx"]
+}

@@ -1,16 +1,16 @@
 import { useNavigate, useRouter, type AnyRouter } from '@tanstack/react-router';
 import { DesignSystemRoot, MenuButton, NavList, vars } from 'design-system';
-import type { RegistryEntry } from 'federation-core';
+import type { RemoteRegistration } from 'federation-core';
 import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import type { AccountMenu, Person } from '../sign-in/sign-in.ts';
 import { OverridesBanner, type ActiveOverride } from './overrides-banner.tsx';
 
 export interface FrameProps {
-  entries: RegistryEntry[];
+  entries: RemoteRegistration[];
   overrides: ActiveOverride[];
   /**
-   * Identifies the view (home, an entry, not found); focus moves to the main area when it changes. An entry's view is
-   * `entry:<id>` (the router's viewKey), which marks that entry's tab current.
+   * Identifies the view (home, a remote, not found); focus moves to the main area when it changes. A remote's view is
+   * `remote:<id>` (the router's viewKey), which marks that remote's tab current.
    */
   viewKey: string;
   /** Who is signed in; absent when the host has no sign-in. */
@@ -110,7 +110,7 @@ export function Frame({ entries, overrides, viewKey, person, menu, children }: F
             id: entry.id,
             href: entry.path,
             label: entry.name,
-            ...(viewKey === `entry:${entry.id}` && { current: true }),
+            ...(viewKey === `remote:${entry.id}` && { current: true }),
           }))}
           onNavigate={(href) => void navigate({ to: href })}
           onPreload={(href) => preload(router, href)}

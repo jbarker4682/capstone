@@ -1,10 +1,10 @@
 import { Link } from '@tanstack/react-router';
 import { Page } from 'design-system';
-import type { RegistryEntry } from 'federation-core';
+import type { RemoteRegistration } from 'federation-core';
 import { targetLink } from './target-link.ts';
-import { useDocumentTitle } from './title.ts';
+import { useDocumentTitle } from '../hooks/use-document-title.ts';
 
-export function Home({ entries }: { entries: RegistryEntry[] }) {
+export function Home({ entries }: { entries: RemoteRegistration[] }) {
   useDocumentTitle('Home');
   return (
     <Page>
