@@ -1,3 +1,11 @@
 {
+  "ignorePatterns": [
+    "dist/**",
+    "**/generated/**",
+    "**/migrations/**",
+    "**/erd.md",
+    "graphify-out/**",
+    "pnpm-lock.yaml"
+  ],
   "rules": []
 }
