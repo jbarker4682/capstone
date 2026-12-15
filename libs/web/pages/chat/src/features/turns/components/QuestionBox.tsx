@@ -1,5 +1,5 @@
 import { Button, TextArea, vars } from 'design-system';
-import type { CSSProperties, FormEvent } from 'react';
+import type { CSSProperties, SubmitEvent } from 'react';
 import type { Messages } from 'runtime-agnostic-chat-contracts';
 import { useFormatMessage } from '../../a2ui/messages.ts';
 
@@ -59,7 +59,7 @@ const disclaimer: CSSProperties = { margin: 0, textAlign: 'center', fontSize: va
 export function QuestionBox({ prompt, onChange, pending, issue, onSubmit }: QuestionBoxProps) {
   const format = useFormatMessage();
   const question = format({ id: KEYS.Question });
-  const submit = (event: FormEvent) => {
+  const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     // Enter submits through the form's requestSubmit, which runs even while Ask is disabled
     if (pending) return;

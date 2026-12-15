@@ -2,7 +2,7 @@ import { axe } from 'tools-test-isolated';
 import { page, userEvent } from 'tools-test-isolated/browser';
 import { render } from 'tools-test-isolated/react';
 import { DesignSystemRoot, designSystems, isDesignSystemKey, NavList, TrashIcon, vars, type NavListItem, type Theme } from '../../src/index.ts';
-import { fullHeight } from '../../src/Root.tsx';
+import { FULL_HEIGHT } from '../../src/components/DesignSystemRoot/constants.ts';
 
 describe.each<Theme>(['light', 'dark'])('NavList (%s)', (theme) => {
   test('is a named landmark that marks the current page and names each action by its item', async () => {
@@ -193,13 +193,13 @@ describe.each<Theme>(['light', 'dark'])('NavList, vertical labels (%s)', (theme)
     const longLabel = screen.getByRole('link', { name: longItem.label }).getByTitle(longItem.label).element();
 
     await page.viewport(1280, 800);
-    await vi.waitFor(() => expect(window.matchMedia(fullHeight).matches).toBe(true));
+    await vi.waitFor(() => expect(window.matchMedia(FULL_HEIGHT).matches).toBe(true));
     await vi.waitFor(() => expect(long.getBoundingClientRect().height).toBeCloseTo(short.getBoundingClientRect().height, 0));
     expect(longLabel.scrollWidth).toBeGreaterThan(longLabel.clientWidth);
     expect(await axe(screen.container)).toHaveNoViolations();
 
     await page.viewport(320, 800);
-    await vi.waitFor(() => expect(window.matchMedia(fullHeight).matches).toBe(false));
+    await vi.waitFor(() => expect(window.matchMedia(FULL_HEIGHT).matches).toBe(false));
     await vi.waitFor(() => expect(long.getBoundingClientRect().height).toBeGreaterThan(short.getBoundingClientRect().height));
     expect(await axe(screen.container)).toHaveNoViolations();
   });
@@ -215,7 +215,7 @@ describe.each<Theme>(['light', 'dark'])('NavList, vertical labels (%s)', (theme)
       </DesignSystemRoot>,
     );
     await page.viewport(1280, 800);
-    await vi.waitFor(() => expect(window.matchMedia(fullHeight).matches).toBe(true));
+    await vi.waitFor(() => expect(window.matchMedia(FULL_HEIGHT).matches).toBe(true));
     for (const item of shown) {
       const link = screen.getByRole('link', { name: item.label, exact: true });
       await expect.element(link).toHaveAccessibleName(item.label);

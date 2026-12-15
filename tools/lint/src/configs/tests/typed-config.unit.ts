@@ -43,6 +43,7 @@ describe('type-aware rules inside typecheck (#255)', () => {
     for (const file of SOURCE_SAMPLES) {
       const rules = enabled(await typed.calculateConfigForFile(file));
       assert.ok(rules.length > 0, file);
+      assert.ok(rules.includes('@typescript-eslint/no-deprecated'), file);
       assert.deepEqual(rules.filter((rule) => !TYPE_AWARE.has(rule)), [], file);
     }
   });

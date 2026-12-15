@@ -9,7 +9,7 @@ import {
   PAGE_DESIGN_SYSTEM_ATTRIBUTE,
   setPageDesignSystem,
 } from '../../src/index.ts';
-import { fullHeight } from '../../src/Root.tsx';
+import { FULL_HEIGHT } from '../../src/components/DesignSystemRoot/constants.ts';
 
 // Any registered option other than the default; the registry test requires more than one
 const other = Object.keys(designSystems)
@@ -91,7 +91,7 @@ describe('a full-height window', () => {
   beforeEach(async () => {
     before = { width: window.innerWidth, height: window.innerHeight };
     await page.viewport(1280, 800);
-    await vi.waitFor(() => expect(window.matchMedia(fullHeight).matches).toBe(true));
+    await vi.waitFor(() => expect(window.matchMedia(FULL_HEIGHT).matches).toBe(true));
   });
   afterEach(async () => {
     await page.viewport(before.width, before.height);

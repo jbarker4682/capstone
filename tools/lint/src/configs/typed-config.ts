@@ -30,6 +30,8 @@ function typeAwareRules(): Linter.RulesRecord {
       rules[rule] = entry;
     }
   }
+  // Catch deprecated third-party components, props, and types during typecheck whenever dependencies advance
+  rules['@typescript-eslint/no-deprecated'] = 'error';
   return rules;
 }
 

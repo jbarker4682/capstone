@@ -1,5 +1,5 @@
 import { Alert, Button, Card, ConfirmDialog, Form, NumberField, Select, TextField, vars } from 'design-system';
-import { useState, type FormEvent } from 'react';
+import { useState, type SyntheticEvent } from 'react';
 import { todayIn, type FormAction, type FormState, type MessageDescriptor, type Messages } from 'runtime-agnostic-chat-contracts';
 import type { ActionResult } from '../../../actions/action-client.ts';
 import { actionContext, type FormComponent, type FormField, type FormValue } from '../../action-context.ts';
@@ -74,8 +74,8 @@ function FieldControl({ field, value, onChange, isDisabled }: { field: FormField
       <Select
         {...common}
         items={field.values.map((item) => ({ id: item, label: item }))}
-        selectedKey={typeof value === 'string' && value !== '' ? value : null}
-        onSelectionChange={(key) => onChange(key === null ? '' : String(key))}
+        value={typeof value === 'string' && value !== '' ? value : null}
+        onChange={(key) => onChange(key === null ? '' : String(key))}
       />
     );
   }
@@ -151,7 +151,7 @@ export function FormView({ component, state, onAction, submitLabel = { id: KEYS.
     }
   }
 
-  const onSubmit = (event: FormEvent) => {
+  const onSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (isDisabled) return;
     const refused = formErrors(component, context, todayIn(component.timeZone, new Date()));
