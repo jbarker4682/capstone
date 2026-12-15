@@ -13,12 +13,12 @@ exports, filled with mock data, so a visitor can switch design systems and watch
 ```mermaid
 flowchart LR
   host(["host-app"]) -->|"mount(container, props)"| mount["mount<br/>(src/main.tsx)"]
-  mount --> page["App: h1, DesignSystemPicker,<br/>SampleGrid, the mount line"]
-  page --> grid["SampleGrid<br/>(src/samples/sample-grid.tsx)"]
+  mount --> page["App<br/>(src/container/App/App.tsx)"]
+  page --> grid["SampleGrid<br/>(src/components/SampleGrid/SampleGrid.tsx)"]
   grid --> samples["a Card per component:<br/>Button, Alert, NavList, MenuButton, ..."]
-  grid -.->|"lazy, its own chunk"| form["Form<br/>(src/lazy/Form.tsx)"]
-  grid --> table["SampleTable<br/>(src/samples/sample-table.tsx)"]
-  rows[("mockRows<br/>(src/samples/mock-rows.ts)")] --> table
+  grid -.->|"lazy, its own chunk"| form["Form<br/>(src/lazy/Form/Form.tsx)"]
+  grid --> table["SampleTable<br/>(src/components/SampleTable/SampleTable.tsx)"]
+  rows[("MOCK_ROWS<br/>(src/components/SampleTable/mocks/constants.ts)")] --> table
   page -->|"DesignSystemPicker sets data-ds-system"| html(["html: every page's design system"])
   host -->|"unmount(container)"| unmount["unmount<br/>(src/main.tsx)"]
 ```
