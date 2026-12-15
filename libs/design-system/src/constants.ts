@@ -1,6 +1,10 @@
 import { option as capstone } from './generated/systems/capstone.ts';
 import { option as template } from './generated/systems/template.ts';
 
+import type { Sheet } from './types.ts';
+
+export const STYLE_SHEETS_MAP = new Map<string, Sheet>();
+
 // The option registry (the composition module): the one module that names the design-system options (ADR 0081,
 // ADR 0092). Adding an option is a tokens/<key>/ folder and one line here
 export const DESIGN_SYSTEMS = { capstone, template } as const;

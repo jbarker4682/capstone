@@ -1,13 +1,12 @@
-import { INSTANCE } from '../constants.ts';
-import { styleSheets } from '../state/style-sheets.ts';
+import { INSTANCE, STYLE_SHEETS_MAP } from '../constants.ts';
+
 import { scoped } from './scoped.ts';
 
 export function acquireStyle(id: string, css: string): void {
-  const sheet = styleSheets.get(id);
+  const sheet = STYLE_SHEETS_MAP.get(id);
 
   if (sheet) {
     sheet.users += 1;
-
     return;
   }
 
@@ -15,5 +14,6 @@ export function acquireStyle(id: string, css: string): void {
   element.dataset['dsStyle'] = `${INSTANCE}:${id}`;
   element.textContent = scoped(css);
   document.head.append(element);
-  styleSheets.set(id, { element, users: 1 });
+  
+  STYLE_SHEETS_MAP.set(id, { element, users: 1 });
 }

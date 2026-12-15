@@ -1,4 +1,5 @@
 import { useInsertionEffect } from 'react';
+
 import { acquireStyle } from '../functions/acquire-style.ts';
 import { releaseStyle } from '../functions/release-style.ts';
 
@@ -12,7 +13,6 @@ import { releaseStyle } from '../functions/release-style.ts';
 export function useStyles(id: string, css: string): void {
   useInsertionEffect(() => {
     acquireStyle(id, css);
-
     return () => releaseStyle(id);
   }, [id, css]);
 }
