@@ -6,6 +6,7 @@ import { startWebVitals } from '../start-web-vitals.ts';
 // web-vitals is the boundary: its observers need a real page, so each on* records the callback it is given
 const callbacks = vi.hoisted(() => {
   const lists: Record<string, ((metric: Metric) => void)[]> = { LCP: [], INP: [], CLS: [], FCP: [], TTFB: [] };
+
   return lists;
 });
 vi.mock('web-vitals', () => ({

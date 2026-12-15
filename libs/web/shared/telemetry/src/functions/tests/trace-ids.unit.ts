@@ -1,4 +1,6 @@
-import { newSpanId, newTraceId, traceparentOf } from '../trace-ids.ts';
+import { newSpanId } from '../new-span-id.ts';
+import { newTraceId } from '../new-trace-id.ts';
+import { traceparentOf } from '../traceparent-of.ts';
 
 describe('trace ids', () => {
   afterEach(() => vi.restoreAllMocks());

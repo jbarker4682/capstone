@@ -124,7 +124,7 @@ None. The relay URL is a parameter: `host-app` passes `/api/chat/traces` (the ho
 pnpm nx run web-shared-telemetry:unit
 ```
 
-`src/tests/` checks that:
+`src/functions/tests/` checks that:
 
 - a span's `traceparent` is made of its own ids and its end is not before its start; ids are never all zero;
 - keys outside the allowlist are dropped;

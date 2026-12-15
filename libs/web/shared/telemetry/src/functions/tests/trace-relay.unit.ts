@@ -16,8 +16,10 @@ function stubFetch(reply: () => Promise<Response>): Sent[] {
   const sent: Sent[] = [];
   vi.stubGlobal('fetch', async (url: string, init: RequestInit) => {
     sent.push({ url, init });
+
     return reply();
   });
+
   return sent;
 }
 
@@ -35,7 +37,11 @@ describe('traceRelay', () => {
     const sent = stubFetch(async () => new Response(null, { status: 202 }));
     const url = freshUrl();
     const relay = traceRelay(url);
-    for (let i = 0; i <= MAX_TRACE_SPANS; i += 1) relay.send(startSpan('chat.turn.submit', {}).end());
+
+    for (let i = 0; i <= MAX_TRACE_SPANS; i += 1) {
+      relay.send(startSpan('chat.turn.submit', {}).end());
+    }
+
     await relay.flush();
     expect(sent.map((request) => tracePayload.parse(JSON.parse(bodyOf(request))).spans.length)).toEqual([MAX_TRACE_SPANS, 1]);
     expect(sent.every((request) => request.url === url && request.init.method === 'POST' && request.init.keepalive === true)).toBe(true);
@@ -47,7 +53,11 @@ describe('traceRelay', () => {
     relay.send(startSpan('chat.turn.submit', {}).end());
     await relay.flush();
     const [request] = sent;
-    if (request === undefined) throw new Error('nothing was sent');
+
+    if (request === undefined) {
+      throw new Error('nothing was sent');
+    }
+
     expect(new Headers(request.init.headers).get('x-amz-content-sha256')).toBe(createHash('sha256').update(bodyOf(request)).digest('hex'));
   });
 

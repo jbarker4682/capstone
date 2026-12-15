@@ -1,5 +1,5 @@
 import { BROWSER_SPAN_ATTRIBUTES } from 'runtime-agnostic-shared-telemetry-contracts';
-import { allowedAttributes } from '../span-attributes.ts';
+import { allowedAttributes } from '../allowed-attributes.ts';
 
 describe('allowedAttributes', () => {
   it('keeps every allowlisted key with a string, number or boolean value', () => {

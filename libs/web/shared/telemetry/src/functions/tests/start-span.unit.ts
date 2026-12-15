@@ -1,7 +1,7 @@
 import { tracePayload } from 'runtime-agnostic-shared-telemetry-contracts';
-import type { SpanAttributes } from '../span-attributes.ts';
+import type { SpanAttributes } from '../../types.ts';
 import { startSpan } from '../start-span.ts';
-import { traceparentOf } from '../trace-ids.ts';
+import { traceparentOf } from '../traceparent-of.ts';
 
 describe('startSpan', () => {
   it("gives a traceparent made of the span's own ids, and ends with the same ids", () => {
