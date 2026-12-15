@@ -11,7 +11,3 @@ export const SPAN_ID_BYTES = 8;
 export const SESSION_ID_BYTES = 16;
 
 export const RELAYS_MAP = new Map<string, TraceRelay>();
-
-export const SESSION_STATE: { current: string | undefined } = { current: undefined };
-
-export const WEB_VITALS_STATE: { started: boolean } = { started: false };

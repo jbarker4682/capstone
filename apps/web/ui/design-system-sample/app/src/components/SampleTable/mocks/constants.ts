@@ -1,7 +1,7 @@
 import { buildMockRows } from './functions/build-mock-rows.ts';
 import type { MockRow, Pattern } from './types.ts';
 
-const WORDS = [
+const WORDS: readonly string[] = [
   'alpha',
   'bravo',
   'charlie',
@@ -26,7 +26,7 @@ const WORDS = [
   'victor',
   'whiskey',
   'x-ray',
-] as const;
+];
 
 // The wireframe's five rows; the later rows repeat them, each round due four weeks later and created a week earlier
 const PATTERN: readonly Pattern[] = [

@@ -6,16 +6,16 @@ export type SpanAttributes = Partial<Record<BrowserSpanAttribute, string | numbe
 /** W3C Trace Context trace and span identifiers for one span. */
 export interface SpanIds {
   /**
-   * 32-character lowercase hexadecimal W3C trace identifier.
-   * @example '4bf92f3577b34da6a3ce929d0e0e4736'
-   */
-  readonly traceId: string;
-
-  /**
    * 16-character lowercase hexadecimal W3C span identifier.
    * @example '00f067aa0ba902b7'
    */
   readonly spanId: string;
+
+  /**
+   * 32-character lowercase hexadecimal W3C trace identifier.
+   * @example '4bf92f3577b34da6a3ce929d0e0e4736'
+   */
+  readonly traceId: string;
 }
 
 /** Structured fields assembled into one relay-ready browser span payload. */
@@ -34,6 +34,7 @@ export interface SpanInput {
 
   /**
    * Trace and span identifiers for this span.
+   * @example { traceId: '4bf92f3577b34da6a3ce929d0e0e4736', spanId: '00f067aa0ba902b7' }
    */
   readonly ids: SpanIds;
 

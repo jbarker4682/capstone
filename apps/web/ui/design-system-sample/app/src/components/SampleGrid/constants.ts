@@ -1,4 +1,6 @@
-export const GROUP_BY = [
+import type { RadioOption } from 'design-system';
+
+export const GROUP_BY: RadioOption[] = [
   { value: 'day', label: 'Day' },
   { value: 'week', label: 'Week' },
   { value: 'month', label: 'Month' },

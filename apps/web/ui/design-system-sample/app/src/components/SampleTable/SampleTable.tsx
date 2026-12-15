@@ -15,8 +15,14 @@ export function SampleTable() {
   const query = filter.trim().toLocaleLowerCase();
   const shown = MOCK_ROWS.filter((row) => matches(row, query));
   const column = COLUMNS.find(({ id }) => id === sort.column);
-  const direction = sort.direction === 'ascending' ? 1 : -1;
-  const sorted = column ? [...shown].sort((a, b) => direction * compare(column.value(a), column.value(b))) : shown;
+  const direction =
+    sort.direction === 'ascending'
+      ? 1
+      : -1;
+  const sorted =
+    column === undefined
+      ? shown
+      : [...shown].sort((a, b) => direction * compare(column.value(a), column.value(b)));
   const rows = sorted.slice(pageIndex * PAGE_SIZE, (pageIndex + 1) * PAGE_SIZE).map((row) => ({
     id: row.id,
     cells: Object.fromEntries(COLUMNS.map(({ id, show }) => [id, show(row)])),
