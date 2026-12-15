@@ -121,7 +121,6 @@
     "libs/web/pages/chat/src/features/a2ui/view-rows.ts": ["types"],
     "libs/web/pages/chat/src/index.ts": ["types"],
     "libs/web/pages/chat/tests/support/answer-fixture.ts": ["exports","types"],
-    "libs/web/shared/telemetry/src/start-web-vitals.ts": ["exports"],
     "tools/build/src/api-extractor.ts": ["exports"],
     "tools/build/src/check-package.ts": ["exports"],
     "tools/build/src/config.ts": ["exports","types"],

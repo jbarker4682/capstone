@@ -1,0 +1,12 @@
+{
+  "files": [
+    {
+      "path": "AGENTS.md",
+      "description": "Repository operating contract, architecture boundaries, pluggable-by-injection rule (ADR 0081), and code conventions."
+    },
+    {
+      "path": "docs/adrs/records/agent-chat-and-ai/0081-pluggable-by-injection.md",
+      "description": "Pluggable-by-injection architecture rule (Constitution Principle VII)."
+    }
+  ]
+}

@@ -9,6 +9,8 @@
   "license": "UNLICENSED",
   "private": "true",
   "scripts": {
+    "nx:local": "NX_TUI=false NX_DAEMON=false NX_NO_CLOUD=true nx",
+    "nx:ci": "NX_TUI=false NX_DAEMON=false NX_NO_CLOUD=true CI=true nx",
     "aws:check": "nx run tools-infra:aws-check",
     "ide:open": "cursor --folder-uri \"vscode-remote://wsl+ubuntu-24.04/home/jbarker4682/code/capstone\"",
     "kill:gnome": "pkill -u \"$USER\" -f '^(/usr/bin/)?gnome-keyring-daemon'",

@@ -1,3 +1,4 @@
 {
+  "ignorePatterns": "dist/**\n**/generated/**\n**/erd.md\ngraphify-out/**\npnpm-lock.yaml",
   "rules": []
 }

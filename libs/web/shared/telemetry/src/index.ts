@@ -1,7 +1,8 @@
-export { bodyHash } from './body-hash.ts';
-export { sessionId } from './session-id.ts';
-export { allowedAttributes, type SpanAttributes } from './span-attributes.ts';
-export { startSpan, type StartedSpan } from './start-span.ts';
-export { startWebVitals } from './start-web-vitals.ts';
-export { traceparentOf } from './trace-ids.ts';
-export { traceRelay, type TraceRelay } from './trace-relay.ts';
+export { allowedAttributes } from './functions/allowed-attributes.ts';
+export { bodyHash } from './functions/body-hash.ts';
+export { sessionId } from './functions/session-id.ts';
+export { startSpan } from './functions/start-span.ts';
+export { startWebVitals } from './functions/start-web-vitals.ts';
+export { traceRelay } from './functions/trace-relay.ts';
+export { traceparentOf } from './functions/traceparent-of.ts';
+export type { SpanAttributes, StartedSpan, TraceRelay } from './types.ts';

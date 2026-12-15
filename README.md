@@ -14,20 +14,22 @@ code that implements it, and marked Built, In Progress or Planned.
 
 - **A web shell that loads micro-frontends.** The React host page loads independently built and released apps at run
   time through Module Federation, with a design system chosen at run time and checked against WCAG 2.2 AA. A release
-  changes one registry entry; a rollback points it at the previous version
-  ([decision](docs/decisions/runtime-micro-frontends-and-design-system.md)).
+  changes one registry entry; a rollback points it at the previous version ([decision](docs/decisions/runtime-micro-frontends-and-design-system.md)).
+
 - **A bounded chat agent.** The model chooses read-only data tools, served over MCP, and a presentation plan. Every
-  figure in an answer comes from a tool result, and data is written only when the user submits a form
-  ([decision](docs/decisions/bounded-agent-and-mcp.md)).
+  figure in an answer comes from a tool result, and data is written only when the user submits a form ([decision](docs/decisions/bounded-agent-and-mcp.md)).
+
 - **Data per tenant.** One PostgreSQL database per tenant, one schema per domain, least-privilege logins, row-level
-  security that limits each user to their own rows, and an audit trail on every row
-  ([decision](docs/decisions/multi-tenant-data-and-rls.md)).
+  security that limits each user to their own rows, and an audit trail on every row ([decision](docs/decisions/multi-tenant-data-and-rls.md)).
+
 - **AWS delivery from code.** CDK defines the demo environment: CloudFront and S3 for the web apps, the chat and data
   services on Lambda in a VPC, RDS PostgreSQL, Cognito sign-in. GitHub Actions deploys it through OIDC on every push
   to `main`, and OpenTelemetry spans share one trace ID from the browser to each model call and SQL statement
   ([architecture overview](docs/architecture/README.md)).
+
 - **One TypeScript codebase.** Strict TypeScript across the React web apps, the Node.js services and the CDK stacks,
   tested with Vitest and Playwright ([technologies](docs/architecture/README.md#technologies)).
+
 - **An AI-assisted workflow with guardrails.** Features are specified with Spec Kit and implemented by AI coding
   agents under an operating contract ([AGENTS.md](AGENTS.md)): every edit follows an approved plan, and other models
   review each plan and pull request ([workflow](docs/ai-workflow/README.md)).
@@ -39,9 +41,9 @@ code that implements it, and marked Built, In Progress or Planned.
 | If you are | Start with | Then |
 |---|---|---|
 | A first-time technical reviewer | [Start here](docs/start-here.md), a three-minute tour | [The three decisions](docs/decisions/README.md) |
-| An architect | [The three decisions](docs/decisions/README.md) | [Architecture overview](docs/architecture/README.md) · [decision records](docs/adrs/README.md) |
+| An architect | [The three decisions](docs/decisions/README.md) | [Architecture overview](docs/architecture/README.md)<br/>[decision records](docs/adrs/README.md) |
 | An executive or engineering leader | [Capstone at a glance](docs/README.md) | [Competency register](docs/competencies.md) |
-| A developer | [Developer setup](docs/walkthrough/developer-setup.md) | [Tooling projects](docs/tooling/README.md) · [testing strategy](docs/testing/strategy.md) |
+| A developer | [Developer setup](docs/walkthrough/developer-setup.md) | [Tooling projects](docs/tooling/README.md)<br/>[testing strategy](docs/testing/strategy.md) |
 | Asking what is left out | [Limitations and roadmap](docs/limitations-and-roadmap.md) | |
 
 ---
@@ -75,10 +77,11 @@ the page keeps working. Behind the web front end sit the chat service, the MCP d
 one PostgreSQL database per tenant.
 
 - **How the parts fit together:** the [architecture overview](docs/architecture/README.md) and its topic docs.
+
 - **The deployable parts:** [the register's diagram](docs/competencies.md#architecture-overview-c4-container-level),
   kept current with every change.
-- **Why it is built this way:** [the three decisions](docs/decisions/README.md) and the
-  [decision records](docs/adrs/README.md).
+
+- **Why it is built this way:** [the three decisions](docs/decisions/README.md) and the [decision records](docs/adrs/README.md).
 
 ---
 
@@ -92,9 +95,8 @@ tests generate theirs in memory.
 
 ## License
 
-All rights reserved: the repository is published for viewing only; see [LICENSE](LICENSE)
-([ADR 0024](docs/adrs/records/workspace-and-boundaries/0024-repository-license.md)). The packages under `packages/`
-are the exception, under the MIT license
-([ADR 0027](docs/adrs/records/workspace-and-boundaries/0027-package-standards-and-license.md)).
+All rights reserved: the repository is published for viewing only; see [LICENSE](LICENSE) ([ADR 0024](docs/adrs/records/workspace-and-boundaries/0024-repository-license.md)).
+
+The packages under `packages/` are the exception, under the MIT license ([ADR 0027](docs/adrs/records/workspace-and-boundaries/0027-package-standards-and-license.md)).
 
 Shared repository concepts and domain acronyms are defined in the [glossary](docs/glossary.md).
