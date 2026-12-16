@@ -1,2 +1,3 @@
-export { BROWSER_SPAN_ATTRIBUTES, type BrowserSpanAttribute } from './browser-span-attributes.ts';
-export { MAX_TRACE_SPANS, tracePayload, type BrowserSpan, type BrowserSpanInput } from './trace-payload.ts';
+export { BROWSER_SPAN_ATTRIBUTES, MAX_TRACE_SPANS } from './constants.ts';
+export { tracePayload } from './zod-schemas/trace-payload.ts';
+export type { BrowserSpan, BrowserSpanAttribute, BrowserSpanInput } from './types.ts';

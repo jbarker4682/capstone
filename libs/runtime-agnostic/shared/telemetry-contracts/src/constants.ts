@@ -20,4 +20,10 @@ export const BROWSER_SPAN_ATTRIBUTES = [
   'browser.web_vital.navigation_type',
 ] as const;
 
-export type BrowserSpanAttribute = (typeof BROWSER_SPAN_ATTRIBUTES)[number];
+// OTLP times are unsigned 64-bit nanoseconds
+export const MAX_UNIX_NANO = 2n ** 64n - 1n;
+
+export const MAX_ATTRIBUTES = 64;
+
+/** The most spans one `POST /traces` may carry; the browser relay sends larger batches in parts. */
+export const MAX_TRACE_SPANS = 50;

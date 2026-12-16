@@ -68,7 +68,7 @@ None holds free text, so no prompt, tool argument or row value can ride on a bro
 pnpm nx run runtime-agnostic-shared-telemetry-contracts:unit
 ```
 
-`src/tests/trace-payload.unit.ts` checks that `MAX_TRACE_SPANS` spans pass and one more fails, and that a nanosecond
+`src/zod-schemas/tests/trace-payload.unit.ts` checks that `MAX_TRACE_SPANS` spans pass and one more fails, and that a nanosecond
 time past 2^53 is read without losing digits. The allowlist is tested where it is applied: in `web-shared-telemetry`
 and in `platform-chat-app`'s `src/api/tests/traces.unit.ts`.
 
