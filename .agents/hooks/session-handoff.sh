@@ -57,6 +57,8 @@ gates=${gates:+$'\n'$gates}
 card="Rules card (AGENTS.md section 0; docs/ai-workflow/owner-communication.md):
 - Pluggable by injection first (0.0): swappable parts are interfaces with injected options; generic code never
   names an option; report any violation found (file:line, the four tests).
+- Minimalism (0.0a): fewest types, files and projects without coupling unrelated code; no new Nx project without
+  asking first with an adversarial case; zero unrequested code, properties or behavior.
 - No file edit without a posted plan and the owner's explicit approval; the approval covers only that plan.
 - A target fails: stop; report Command, Result, spaced Assessment (root cause), Proposed fix (unapplied), and ask how to proceed.
 - No work while a gate is open (below), even with an approved plan; a context summary never names a next step past one.

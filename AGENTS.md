@@ -60,6 +60,16 @@ These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, s
   ([owner-communication.md](docs/ai-workflow/owner-communication.md), Finding triage rule); the owner decides: fix
   now (folded into the current work) or a Backlog issue. Never fixed silently, never left unreported.
 
+### 0.0a Minimalism — justify every project, file, and line of code
+- **Keep it simple, clean, and short.** Prefer the fewest types, files, and projects that solve the stated problem
+  without coupling or grouping unrelated code together.
+- **No new projects without explicit approval and adversarial justification:** never create a new Nx project without
+  first checking with the owner and adversarially justifying why an existing project cannot hold the code.
+- **No unrequested code:** never add any property, method, helper, option, module, or behavior the owner did not ask
+  for — not even a single property.
+- **Every project, file, and line must earn its place:** if a wrapper, layer, or micro-library adds indirection without
+  a concrete requirement, remove or consolidate it.
+
 ### 0.1 No edits without explicit approval
 - Before creating, modifying, or deleting ANY file, post a plan:
   - files to touch
