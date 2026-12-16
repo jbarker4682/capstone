@@ -2,9 +2,9 @@ import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { finDatasets, listDataset, summarizeDataset } from 'platform-shared-fin-data';
 import { QueryRefusedError, withDataContext } from 'platform-shared-iam-data';
 import type { Database, Queryable } from 'platform-shared-postgres';
+import { FAKE_MODEL, type AgentInvocationType, type ClientResponse, type ServiceProviderClient } from 'platform-shared-service-providers';
 import { presentationPlanFormat } from 'runtime-agnostic-chat-contracts';
 import { datasetQuery, resultShape, summaryQuery, type ToolResult } from 'runtime-agnostic-shared-data-contracts';
-import type { ChatResponse, ModelClient, ToolDefinition } from 'runtime-agnostic-shared-model-contracts';
 import { z } from 'zod';
 import type { DataTools, ToolOutcome } from '../../../src/agent/data-tools.ts';
 import { dateMessage, PLAN_PROMPT, TOOLS_PROMPT } from '../../../src/agent/prompts.ts';
@@ -20,7 +20,7 @@ const DATA_APP_ID = 'platform-data-mcp-app';
 const inputSchema = (schema: z.ZodType): Record<string, unknown> => z.toJSONSchema(schema, { target: 'draft-7', io: 'input' });
 const NO_INPUT: Record<string, unknown> = { type: 'object', properties: {} };
 
-function definitions(tableRowLimit: number): ToolDefinition[] {
+function definitions(tableRowLimit: number): AgentInvocationType[] {
   return [
     {
       name: 'describe_datasets',
@@ -141,10 +141,15 @@ const encode = (content: string, results: readonly ToolResult[]): string =>
 const decode = (content: string, results: readonly ToolResult[]): string =>
   content.replace(/<result:(\d+)>/g, (token, index: string) => results[Number(index)]?.resultId ?? token);
 
-/** A model that answers each call with the recording's next reply; a recording that runs out fails the call. */
-export function replayModel(recording: Recording, tools: EvalTools): ModelClient {
+/**
+ * A model that answers each call with the recording's next reply; a recording that runs out fails the call. It calls
+ * no model, so its traits are the stand-in's, and each step records the recorded model's key.
+ */
+export function replayModel(recording: Recording, tools: EvalTools): ServiceProviderClient {
   const replies = [...recording.replies];
   return {
+    languageModel: FAKE_MODEL,
+    providerModelKey: recording.model,
     async chat() {
       const reply = replies.shift();
       if (reply === undefined) throw new Error(`the recording of ${recording.caseId} has no more replies: re-record it`);
@@ -157,11 +162,13 @@ export function replayModel(recording: Recording, tools: EvalTools): ModelClient
 }
 
 /** A real model whose every reply is kept, encoded for a recording. */
-export function recordingModel(model: ModelClient, tools: EvalTools): { readonly client: ModelClient; replies(): readonly RecordedReply[] } {
+export function recordingModel(model: ServiceProviderClient, tools: EvalTools): { readonly client: ServiceProviderClient; replies(): readonly RecordedReply[] } {
   const replies: RecordedReply[] = [];
   return {
     client: {
-      async chat(request): Promise<ChatResponse> {
+      languageModel: model.languageModel,
+      providerModelKey: model.providerModelKey,
+      async chat(request): Promise<ClientResponse> {
         const reply = await model.chat(request);
         replies.push({
           content: encode(reply.content, tools.results()),

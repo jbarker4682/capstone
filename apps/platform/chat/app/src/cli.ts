@@ -1,7 +1,5 @@
 import { dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createAi, selectAi, type Ai, type AiChoice } from 'platform-shared-ai';
-import { providers } from 'platform-shared-ai-providers';
 import { CHAT_WRITER, chatDomain } from 'platform-shared-chat-data';
 import { changesSince, FIN_READER, finDatasets, finDefaultMessages, finDomain, recordHistory } from 'platform-shared-fin-data';
 import { auditDefaultMessages, readContextSecret } from 'platform-shared-iam-data';
@@ -9,8 +7,15 @@ import { createLogger, type Logger } from 'platform-shared-logging';
 import { readParameterSource } from 'platform-shared-parameters';
 import { baseOfGroup, lazyDatabase, orchestratorBase, tenantLoginUrl, type Database, type LazyDatabase } from 'platform-shared-postgres';
 import { readSecretSource } from 'platform-shared-secrets';
+import {
+  AI_PROVIDER,
+  SERVICE_PROVIDER_FACTORIES,
+  ServiceProviderRegistry,
+  type ServiceProvider,
+  type ServiceProviderFactory,
+} from 'platform-shared-service-providers';
 import { relayedSpan, relayResource, sigv4Fetch, startTracing, type SignedFetch, type Tracing } from 'platform-shared-telemetry';
-import type { Env, ParameterSource } from 'runtime-agnostic-shared-config';
+import { readSetting, type Env, type ParameterSource, type Setting } from 'runtime-agnostic-shared-config';
 import type { SecretSource } from 'runtime-agnostic-shared-secret-contracts';
 import { actionsRoute } from './api/actions.ts';
 import { conversationsRoutes } from './api/conversations.ts';
@@ -45,11 +50,15 @@ export const SERVICE_NAME = 'platform-chat-app';
 // Relayed browser spans are named after the browser app, so X-Ray shows them as their own service
 const BROWSER = relayResource('capstone-browser');
 
-/** The checked provider and model choice, and the secret source its provider and the pools read from. */
-interface AiWiring {
-  readonly choice: AiChoice;
-  readonly secrets: SecretSource;
-}
+// Widened to a plain record so `AI_PROVIDER`'s value can index it after the check, without a cast
+const FACTORIES: Readonly<Record<string, ServiceProviderFactory>> = SERVICE_PROVIDER_FACTORIES;
+
+/** `AI_PROVIDER`: one of the service provider factories' keys (ADR 0088, ADR 0107). */
+const SERVICE_PROVIDER: Setting<string> = {
+  name: AI_PROVIDER,
+  parse: (raw) => (Object.hasOwn(FACTORIES, raw) ? raw : undefined),
+  expected: `one of the providers: ${Object.keys(FACTORIES).join(', ')}`,
+};
 
 /**
  * The sign-in options, by `AUTH_MODE` value: the one place they are named (Principle VII, ADR 0081). The demo stack
@@ -67,12 +76,13 @@ function poolOf(config: AppConfig, secrets: SecretSource) {
 // answers /health and /traces) where none of them is reachable yet (T033). Each pool connects as its own tenant login,
 // named from DATABASE_URL's database, with the password the secret source holds for it (ADR 0089).
 // This is the composition point: the only module that names a domain. It hands the routes the domain's datasets, the
-// actions they publish and its readers, so the rest of the service works on any datasets (#222). The model provider
-// is chosen by AI_PROVIDER and AI_MODEL from the provider registry, so no provider is named here (ADR 0088). `reader`
-// is the fin reader's pool, which the sign-in lookup shares
+// actions they publish and its readers, so the rest of the service works on any datasets (#222). The service provider
+// is chosen by AI_PROVIDER and AI_MODEL from SERVICE_PROVIDER_FACTORIES, so no provider is named here (ADR 0088, ADR
+// 0107). `reader` is the fin reader's pool, which the sign-in lookup shares
 function chatRoutes(
   config: AppConfig,
-  ai: AiWiring,
+  secrets: SecretSource,
+  serviceProvider: ServiceProvider,
   parameters: ParameterSource,
   reader: () => Promise<Database>,
   logger: Logger,
@@ -80,17 +90,16 @@ function chatRoutes(
   limit: () => RateLimiter,
   dataMcpFetch: SignedFetch | undefined,
 ) {
-  let model: Ai | undefined;
   let secret: Promise<Uint8Array> | undefined;
   const contextSecret = (): Promise<Uint8Array> => {
     // A failed read is not kept, so the next request tries the secret source again
-    secret ??= readContextSecret(ai.secrets, config.contextSecret).catch((error: unknown) => {
+    secret ??= readContextSecret(secrets, config.contextSecret).catch((error: unknown) => {
       secret = undefined;
       throw error;
     });
     return secret;
   };
-  const pool = poolOf(config, ai.secrets);
+  const pool = poolOf(config, secrets);
   const chatApp = pool(baseOfGroup(CHAT_WRITER), config.chatAppPasswordSecret);
   // The one login that may switch to both the fin and the chat writer group, for a submit's unit of work (ADR 0070)
   const orchestrator = pool(orchestratorBase([chatDomain.name, finDomain.name]), config.chatFinOrchestratorPasswordSecret);
@@ -116,7 +125,7 @@ function chatRoutes(
     rateLimited(
       turnsRoute({
         database,
-        model: () => (model ??= createAi(ai.choice, { secrets: ai.secrets, timeoutMs: config.modelTimeoutMs })),
+        serviceProvider,
         dataTools,
         appVersion,
         promptMaxLength: config.promptMaxLength,
@@ -145,18 +154,28 @@ function chatRoutes(
 /** Every checked setting, ready to start the service. */
 export interface Settings {
   readonly config: AppConfig;
-  readonly ai: AiWiring;
+  /** The secret source the service provider and the pools read from (ADR 0089). */
+  readonly secrets: SecretSource;
+  /** The service provider `AI_PROVIDER` and `AI_MODEL` picked; its client is created on first use. */
+  readonly serviceProvider: ServiceProvider;
   /** Where live settings are read on each use: the environment locally, Parameter Store on AWS (ADR 0094). */
   readonly parameters: ParameterSource;
   /** The sign-in option `AUTH_MODE` picked, built once the logger and the pools exist. */
   readonly auth: (inputs: AuthInputs) => AuthStrategy;
 }
 
-function serve({ config, ai, parameters, auth: buildAuth }: Settings, logger: Logger, tracing: Tracing, appVersion: string, dataMcpFetch: SignedFetch | undefined): void {
+function serve(
+  { config, secrets, serviceProvider, parameters, auth: buildAuth }: Settings,
+  logger: Logger,
+  tracing: Tracing,
+  appVersion: string,
+  dataMcpFetch: SignedFetch | undefined,
+): void {
+  ServiceProviderRegistry.register(serviceProvider);
   const limit = (): RateLimiter => createRateLimiter({ capacity: config.rateLimitBurst, refillPerSecond: config.rateLimitPerMinute / 60 });
   const traces = rateLimited(tracesRoute({ relay: (spans) => tracing.exportSpans(spans.map((span) => relayedSpan(span, BROWSER))) }), limit());
   // Read-only like the MCP server's pool of the same login: it reads change events and the sign-in lookup, never writes
-  const finReader = poolOf(config, ai.secrets)(baseOfGroup(FIN_READER), config.finReaderPasswordSecret, true);
+  const finReader = poolOf(config, secrets)(baseOfGroup(FIN_READER), config.finReaderPasswordSecret, true);
   const reader = () => finReader.get();
   const auth = buildAuth({ people: reader, logger });
   const server = createAppServer({
@@ -168,7 +187,7 @@ function serve({ config, ai, parameters, auth: buildAuth }: Settings, logger: Lo
       // The sign-in option's session routes, each on its own bucket shared by all anonymous callers (Phase 3 D6)
       ...auth.routes.map((route) => rateLimited(route, limit())),
       meRoute(),
-      ...chatRoutes(config, ai, parameters, reader, logger, appVersion, limit, dataMcpFetch),
+      ...chatRoutes(config, secrets, serviceProvider, parameters, reader, logger, appVersion, limit, dataMcpFetch),
     ],
     flush: () => tracing.forceFlush(),
   });
@@ -189,17 +208,26 @@ function serve({ config, ai, parameters, auth: buildAuth }: Settings, logger: Lo
 }
 
 /**
- * The service's settings, the secret source, the parameter source, the AI choice and the sign-in option, with every
- * error from the five at once (FR-012a).
+ * The service's settings, the secret source, the parameter source, the service provider and the sign-in option, with
+ * every error from the five at once (FR-012a).
  */
 export function readSettings(env: Env): Settings | { errors: string[] } {
   const result = readConfig(env);
   const secrets = readSecretSource(env);
   const parameters = readParameterSource(env);
-  const ai = selectAi(env, providers);
+  const provider = readSetting(env, SERVICE_PROVIDER);
+  const factory = 'value' in provider ? FACTORIES[provider.value] : undefined;
+  // The chosen factory checks AI_MODEL and its provider's own settings, so their errors join the rest
+  const ai = factory === undefined ? { errors: 'error' in provider ? [provider.error] : [`${AI_PROVIDER} names no provider`] } : factory(env);
   const auth = selectAuth(env, AUTH_OPTIONS);
-  if (result.ok && 'source' in secrets && 'source' in parameters && 'choice' in ai && auth.ok) {
-    return { config: result.config, ai: { choice: ai.choice, secrets: secrets.source }, parameters: parameters.source, auth: auth.build };
+  if (result.ok && 'source' in secrets && 'source' in parameters && 'build' in ai && auth.ok) {
+    return {
+      config: result.config,
+      secrets: secrets.source,
+      serviceProvider: ai.build({ secrets: secrets.source, timeoutInMs: result.config.modelTimeoutMs }),
+      parameters: parameters.source,
+      auth: auth.build,
+    };
   }
   return {
     errors: [

@@ -39,7 +39,7 @@ sequenceDiagram
   participant page as chat-page<br/>(startSpan)
   participant relay as traceRelay<br/>(web-shared-telemetry)
   participant chat as platform-chat-app
-  participant model as model client<br/>(platform-shared-ai-providers)
+  participant model as model client<br/>(platform-shared-service-providers)
   participant mcp as platform-data-mcp-app
   participant pg as PostgreSQL
   participant xray as X-Ray<br/>(Transaction Search)
@@ -63,7 +63,7 @@ sequenceDiagram
 ```
 
 - The "chat model span" is named `chat <model>` with the `gen_ai.*` attributes, made by the chosen provider adapter
-  in `platform-shared-ai-providers` (`ollama` locally, `claude-api` for the demo, `bedrock` on AWS). The chat service writes the turn's rows in one transaction (spec 012 Phase 3).
+  in `platform-shared-service-providers` (`ollama` locally, `claude-api` for the demo, `bedrock` on AWS). The chat service writes the turn's rows in one transaction (spec 012 Phase 3).
 - An action follows the same path with `chat.action.submit` and `POST /api/chat/actions`; its span records the
   action's name (`chat.action.name`) and kind (`chat.action.kind`, `submit` or `cancel`), never the values the user
   typed. Its outcome is recorded under its own key, `chat.action.outcome`, so a query for turn outcomes never counts

@@ -2,13 +2,11 @@ import { randomBytes } from 'node:crypto';
 import { createServer, type IncomingHttpHeaders, type Server } from 'node:http';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js';
-import { AI_MODEL, AI_PROVIDER, createAi, selectAi } from 'platform-shared-ai';
-import { providers } from 'platform-shared-ai-providers';
 import { ROLE_KEYS } from 'platform-shared-fin-data';
 import { createReplayCache, verifyInternalContext } from 'platform-shared-iam-data';
 import { createMemorySecretSource } from 'platform-shared-secrets';
+import { AI_MODEL, SERVICE_PROVIDER_FACTORIES, type ClientResponse } from 'platform-shared-service-providers';
 import { answerEvent } from 'runtime-agnostic-chat-contracts';
-import type { ChatResponse } from 'runtime-agnostic-shared-model-contracts';
 import { captureSpans, type ReadableSpan, type SpanCapture } from 'tools-observability';
 import { z } from 'zod';
 import { createMcpDataTools } from '../../src/agent/data-tools.ts';
@@ -21,15 +19,15 @@ import { callTool, chatTenant, done, localAuthOf, parseEvents, quiet, RESULT, SU
 // the data service are the real clients, against stand-ins in this test
 
 const SECRET = randomBytes(32);
-// The fake model the ollama provider lists, reached through the provider registry as cli.ts reaches it
+// The fake model the ollama provider lists, reached through SERVICE_PROVIDER_FACTORIES as cli.ts reaches it
 const MODEL = 'fake-model';
-const SCRIPT: readonly ChatResponse[] = [callTool(), done, tablePlan];
+const SCRIPT: readonly ClientResponse[] = [callTool(), done, tablePlan];
 
 let chat: ChatTenant;
 let capture: SpanCapture;
 const servers: Server[] = [];
 let chatUrl: string;
-const replies: ChatResponse[] = [];
+const replies: ClientResponse[] = [];
 const received: { signed: string; role: string; plain: IncomingHttpHeaders[string] }[] = [];
 
 async function listen(server: Server): Promise<string> {
@@ -49,8 +47,9 @@ function webHeaders(headers: IncomingHttpHeaders): Headers {
   return web;
 }
 
-// Ollama's non-streamed `/api/chat` reply, which the ollama provider reads (platform-shared-ai-providers src/ollama/client.ts replyOf)
-const ollamaReply = ({ content, toolCalls }: ChatResponse) => ({
+// Ollama's non-streamed `/api/chat` reply, which the ollama provider reads (platform-shared-service-providers
+// src/providers/ollama/create-ollama-client.ts replyOf)
+const ollamaReply = ({ content, toolCalls }: ClientResponse) => ({
   model: MODEL,
   created_at: new Date().toISOString(),
   message: { role: 'assistant', content, tool_calls: toolCalls.map((call) => ({ function: { name: call.name, arguments: call.arguments } })) },
@@ -103,12 +102,12 @@ beforeAll(async () => {
   chat = await chatTenant();
   const ollamaUrl = await listen(ollama);
   const mcpUrl = `${await listen(dataMcp)}/mcp`;
-  const selected = selectAi({ [AI_PROVIDER]: 'ollama', [AI_MODEL]: MODEL, OLLAMA_HOST: ollamaUrl }, providers);
+  const selected = SERVICE_PROVIDER_FACTORIES.ollama({ [AI_MODEL]: MODEL, OLLAMA_HOST: ollamaUrl });
   if ('errors' in selected) throw new Error(selected.errors.join('; '));
-  const ai = createAi(selected.choice, { secrets: createMemorySecretSource({}), timeoutMs: 5000 });
+  const serviceProvider = selected.build({ secrets: createMemorySecretSource({}), timeoutInMs: 5000 });
   const route = turnsRoute({
     database: () => Promise.resolve(chat.chatApp),
-    model: () => ai,
+    serviceProvider,
     // As cli.ts wires it: the tools signed for the resolved caller's user and role, and the trace
     dataTools: async (signing) => createMcpDataTools(mcpUrl, { ...signing, secret: SECRET }),
     appVersion: '0.0.1',

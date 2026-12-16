@@ -29,9 +29,9 @@ import {
   withSettings,
   type Database,
 } from 'platform-shared-postgres';
+import { FAKE_MODEL, type ClientRequest, type ClientResponse, type ServiceProviderClient } from 'platform-shared-service-providers';
 import type { MeResponse } from 'runtime-agnostic-chat-contracts';
 import type { AuditEvent, ColumnMetadata, RowsResult } from 'runtime-agnostic-shared-data-contracts';
-import type { ChatRequest, ChatResponse, ModelClient } from 'runtime-agnostic-shared-model-contracts';
 import { createTestTenant, type TestTenant } from 'tools-test-isolated/postgres';
 import { z } from 'zod';
 import type { SurfaceOptions } from '../../src/a2ui/build-surface.ts';
@@ -175,11 +175,13 @@ export const RESULT: RowsResult = {
   asOf: '2026-11-14T12:00:00Z',
 };
 
-export type Reply = ChatResponse | ((request: ChatRequest) => Promise<ChatResponse>);
+export type Reply = ClientResponse | ((request: ClientRequest) => Promise<ClientResponse>);
 
 /** A model that answers each call with the next reply; a function reply sees the request, its signal included. */
-export function scripted(replies: Reply[]): ModelClient {
+export function scripted(replies: Reply[]): ServiceProviderClient {
   return {
+    languageModel: FAKE_MODEL,
+    providerModelKey: FAKE_MODEL.name,
     async chat(request) {
       const reply = replies.shift();
       if (reply === undefined) throw new Error('the script has no more replies');
@@ -194,9 +196,9 @@ export const hang: Reply = (request) =>
     request.signal?.addEventListener('abort', () => reject(new Error('aborted')), { once: true });
   });
 
-export const callTool = (name = 'query_dataset'): ChatResponse => ({ content: '', toolCalls: [{ id: 'c1', name, arguments: { dataset: 'expenses' } }] });
-export const done: ChatResponse = { content: 'found it', toolCalls: [] };
-export const planOf = (value: unknown): ChatResponse => ({ content: JSON.stringify(value), toolCalls: [] });
+export const callTool = (name = 'query_dataset'): ClientResponse => ({ content: '', toolCalls: [{ id: 'c1', name, arguments: { dataset: 'expenses' } }] });
+export const done: ClientResponse = { content: 'found it', toolCalls: [] };
+export const planOf = (value: unknown): ClientResponse =>({ content: JSON.stringify(value), toolCalls: [] });
 export const tablePlan = planOf({ outcome: 'answered', title: 'Your expenses', components: [{ component: 'DataTable', resultId: RESULT.resultId }] });
 export const badPlan = planOf({ outcome: 'answered', title: 'Your expenses', components: [{ component: 'DataTable', resultId: 'missing' }] });
 
@@ -250,15 +252,14 @@ export interface ChatServer {
 const unlimited = (): Promise<number> => Promise.resolve(Number.MAX_SAFE_INTEGER);
 
 type ServeOptions =Partial<Pick<TurnsRouteOptions, 'promptMaxLength' | 'agentMaxSteps' | 'modelTimeoutMs' | 'dataTools'>> & {
-  readonly model: ModelClient;
+  readonly model: ServiceProviderClient;
   readonly tools?: DataTools;
   /** Limits the route as cli.ts does; unlimited when unset. */
   readonly limiter?: RateLimiter;
   /** The daily model-call cap; unlimited when unset, so no other test depends on how many calls ran before it. */
   readonly modelCallsPerDay?: number;
-  /** What each step records as its provider and model; `fake` and `fake-model` when unset (a live eval names the real one). */
+  /** What each step records as its provider; `fake` when unset (a live eval names the real one). The model is the client's `providerModelKey`. */
   readonly provider?: string;
-  readonly modelName?: string;
   /** The time a turn starts at, which sets the day the model is told; the route's own clock when unset. */
   readonly clock?: () => Date;
 };
@@ -269,7 +270,7 @@ export async function serveTurns(chat: ChatTenant, options: ServeOptions): Promi
   const cap = options.modelCallsPerDay;
   const route = turnsRoute({
     database: () => Promise.resolve(chat.chatApp),
-    model: () => ({ client: options.model, provider: options.provider ?? 'fake', model: options.modelName ?? 'fake-model' }),
+    serviceProvider: { id: options.provider ?? 'fake', client: options.model },
     dataTools: options.dataTools ?? (async () => tools),
     appVersion: '0.0.1',
     promptMaxLength: options.promptMaxLength ?? 2000,
@@ -338,7 +339,7 @@ type ChatServeOptions = {
   readonly tools: DataTools;
   /** Builds the tools for each signed call; `tools` for anyone when unset. Session tests spy on the signing here. */
   readonly dataTools?: (signing: DataSigning) => Promise<DataTools>;
-  readonly model?: ModelClient;
+  readonly model?: ServiceProviderClient;
   readonly logger?: Logger;
   /** The sign-in option; the `local` one when unset. Its session routes are registered too. */
   readonly auth?: AuthStrategy;
@@ -370,7 +371,7 @@ export async function serveChat(chat: ChatTenant, options: ChatServeOptions): Pr
     turnsRoute({
       ...base,
       database: () => Promise.resolve(chat.chatApp),
-      model: () => ({ client: options.model ?? scripted([]), provider: 'fake', model: 'fake-model' }),
+      serviceProvider: { id: 'fake', client: options.model ?? scripted([]) },
       dataTools,
       promptMaxLength: 2000,
       agentMaxSteps: 3,

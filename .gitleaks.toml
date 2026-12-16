@@ -25,3 +25,12 @@ regexes = [
   # SonarLint connected-mode JSON property in .vscode/settings.json and docs referencing it (#198)
   '''"?projectKey"?\s*:\s*"?jbarker4682_capstone\b"?''',
 ]
+
+[[allowlists]]
+description = "Public model IDs after providerModelKey or PROVIDER_MODEL_KEY (#45)"
+targetRules = ["generic-api-key"]
+# Match the whole finding (property/constant name plus public model ID), so a real secret under any other name is still reported
+regexTarget = "match"
+regexes = [
+  '''(?:providerModelKey|PROVIDER_MODEL_KEY)\s*[=:]\s*['"][a-z0-9.:-]+['"]''',
+]

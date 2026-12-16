@@ -78,7 +78,7 @@ export const COMMAND_RULES: readonly CommandRule<AccountKey>[] = [
     nxTarget('tools-infra', target, AWS),
   ),
   ...['publish-s3', 'release-s3'].flatMap((target) => nxTarget('tools-deploy', target, AWS)),
-  ...nxTarget('platform-shared-ai-providers', 'live-check', AWS),
+  ...nxTarget('platform-shared-service-providers', 'live-check', AWS),
   // Bitwarden (the Grok and Gemini keys) and Claude: the review seats
   { words: ['review.js', 'critique-run'], accounts: REVIEW_SEATS },
   { words: ['review.js', 'consult-run'], accounts: consultSeats },

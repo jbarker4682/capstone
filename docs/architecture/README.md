@@ -149,12 +149,11 @@ specs/NNN-*                Spec Kit specifications, plans, tasks, and research p
 | `platform-*-e2e` | `apps/platform/<name>/e2e` | each service's build output tested from outside ([chat](../../apps/platform/chat/e2e/README.md), [data-mcp](../../apps/platform/data-mcp/e2e/README.md), [db-migrate](../../apps/platform/db-migrate/e2e/README.md)) |
 | `platform-shared-iam-data`, `-fin-data`, `-chat-data` | `libs/platform/shared/*-data` | one data domain each: its schema, migrations and queries ([iam](../../libs/platform/shared/iam-data/README.md), [fin](../../libs/platform/shared/fin-data/README.md), [chat](../../libs/platform/shared/chat-data/README.md)) |
 | `platform-shared-postgres` | `libs/platform/shared/postgres` | the database pool, tenant bootstrap, platform roles ([README](../../libs/platform/shared/postgres/README.md)) |
-| `platform-shared-ai` | `libs/platform/shared/ai` | picks the AI provider, then its model, from settings ([README](../../libs/platform/shared/ai/README.md)) |
-| `platform-shared-ai-providers` | `libs/platform/shared/ai-providers` | the provider adapters (Ollama, Bedrock, the Claude API) and their registry ([README](../../libs/platform/shared/ai-providers/README.md)) |
+| `platform-shared-service-providers` | `libs/platform/shared/service-providers` | the AI service providers (Ollama, Bedrock, the Claude API), their client contract, the model modules, and the factories that pick a provider, then its model, from settings ([README](../../libs/platform/shared/service-providers/README.md)) |
 | `platform-shared-secrets`, `-parameters` | `libs/platform/shared/{secrets,parameters}` | the secret source and the live-settings source, each with its options ([secrets](../../libs/platform/shared/secrets/README.md), [parameters](../../libs/platform/shared/parameters/README.md)) |
 | `platform-shared-logging`, `-tracing`, `-telemetry` | `libs/platform/shared/{logging,tracing,telemetry}` | JSON-line logging with request and trace IDs, OpenTelemetry spans, and the X-Ray exporter ([logging](../../libs/platform/shared/logging/README.md), [tracing](../../libs/platform/shared/tracing/README.md), [telemetry](../../libs/platform/shared/telemetry/README.md)) |
 | `web-shared-telemetry` | `libs/web/shared/telemetry` | browser spans and Web Vitals, sent through the chat service's relay ([README](../../libs/web/shared/telemetry/README.md)) |
-| `runtime-agnostic-*` | `libs/runtime-agnostic/*/*` | contracts and settings shared by browser and server: chat, data, model, secret and telemetry contracts, the model modules, the settings reader ([chat contracts](../../libs/runtime-agnostic/chat/contracts/README.md), [data contracts](../../libs/runtime-agnostic/shared/data-contracts/README.md)) |
+| `runtime-agnostic-*` | `libs/runtime-agnostic/*/*` | contracts and settings shared by browser and server: chat, data, secret and telemetry contracts, the settings reader ([chat contracts](../../libs/runtime-agnostic/chat/contracts/README.md), [data contracts](../../libs/runtime-agnostic/shared/data-contracts/README.md)) |
 | `tools-*` | `tools/*` | see the [tooling overview](../tooling/README.md) |
 
 The live list is always `pnpm nx show projects`. New projects come from the generators
@@ -261,10 +260,11 @@ never raw SQL text.
 
 ### AI providers and MCP
 
-- **One interface.** The chat service calls one `ModelClient` interface, and no app calls a model provider directly.
-  `platform-shared-ai` picks the provider (`AI_PROVIDER`), then one of the models that provider lists (`AI_MODEL`),
-  from the registry in `platform-shared-ai-providers`
-  ([ADR 0088](../adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md)).
+- **One interface.** The chat service calls one `ServiceProviderClient` interface, and no app calls a model provider directly.
+  `platform-shared-service-providers` picks the provider (`AI_PROVIDER`), then one of the models that provider lists
+  (`AI_MODEL`), from its `SERVICE_PROVIDER_FACTORIES`
+  ([ADR 0088](../adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md),
+  [ADR 0107](../adrs/records/agent-chat-and-ai/0107-single-service-providers-library-and-registry.md)).
 - **Providers.** Ollama locally (the e2e suites use its scripted stand-in), Amazon Bedrock (through the AWS SDK's
   Converse API), and the Claude API (through `@anthropic-ai/sdk`), the demo's provider while Bedrock's quotas are zero.
 - **MCP.** The chat service reaches its data through the MCP SDK (`@modelcontextprotocol/sdk`): its MCP client calls

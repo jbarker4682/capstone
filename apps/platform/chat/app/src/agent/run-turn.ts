@@ -1,5 +1,12 @@
 import { randomUUID } from 'node:crypto';
-import type { Ai } from 'platform-shared-ai';
+import {
+  ServiceProviderTimeoutError,
+  ServiceProviderUnavailableError,
+  type AgentInvocationRequest,
+  type ClientMessage,
+  type ClientResponse,
+  type ServiceProvider,
+} from 'platform-shared-service-providers';
 import {
   checkPlanAccepts,
   presentationPlan,
@@ -10,7 +17,6 @@ import {
   type TurnStatus,
 } from 'runtime-agnostic-chat-contracts';
 import { formatDefault, type ActionMetadata, type Messages, type ToolResult } from 'runtime-agnostic-shared-data-contracts';
-import { ModelTimeoutError, ModelUnavailableError, type ChatMessage, type ChatResponse, type ToolCall } from 'runtime-agnostic-shared-model-contracts';
 import type { PublishedActions } from '../published-actions.ts';
 import type { DataTools, ToolOutcome } from './data-tools.ts';
 import { dateMessage, PLAN_PROMPT, TOOLS_PROMPT } from './prompts.ts';
@@ -19,11 +25,11 @@ import { dateMessage, PLAN_PROMPT, TOOLS_PROMPT } from './prompts.ts';
 export interface StepRecord {
   readonly id: string;
   readonly stepNumber: number;
-  readonly provider: Ai['provider'];
+  readonly provider: ServiceProvider['id'];
   readonly model: string;
-  readonly messagesSent: ChatMessage[];
+  readonly messagesSent: ClientMessage[];
   readonly rawReply: string | null;
-  readonly toolCallsRequested: ToolCall[] | null;
+  readonly toolCallsRequested: readonly AgentInvocationRequest[] | null;
   readonly validationOutcome: 'valid' | 'invalid' | 'error' | 'timeout' | null;
   readonly validationErrors: string[] | null;
   readonly durationMs: number;
@@ -44,7 +50,7 @@ export interface ToolCallRecord {
 export type ViewResult = { readonly ok: true; readonly messages: A2uiServerMessage[] } | { readonly ok: false; readonly issues: string[] };
 
 export interface TurnInput {
-  readonly model: Ai;
+  readonly serviceProvider: ServiceProvider;
   readonly tools: DataTools;
   readonly prompt: string;
   /** The day the turn runs (`YYYY-MM-DD`) in `timeZone`, the owner's, so the model can turn "the past week" into dates. */
@@ -136,7 +142,7 @@ function parsePlan(raw: string, results: ReadonlyMap<string, ToolResult>, action
  * recorded for the turn's audit rows, whatever the outcome.
  */
 export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
-  const { model, tools, prompt, today, timeZone, actions, maxSteps, signal, stopped, onProgress, view, now = () => performance.now() } = input;
+  const { serviceProvider, tools, prompt, today, timeZone, actions, maxSteps, signal, stopped, onProgress, view, now = () => performance.now() } = input;
   const actionMetadata = new Map([...actions].map(([name, published]): [string, ActionMetadata] => [name, published.action]));
   const steps: StepRecord[] = [];
   const toolCalls: ToolCallRecord[] = [];
@@ -153,18 +159,18 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
   // Any failure while the signal is aborted is the abort, whatever error the call raised
   const failed = (error: unknown): TurnOutcome => {
     if (signal.aborted) return end(stopped(), null);
-    if (error instanceof ModelTimeoutError) return end('timed_out', null);
-    return end('failed', error instanceof ModelUnavailableError ? 'model_unavailable' : 'model_error');
+    if (error instanceof ServiceProviderTimeoutError) return end('timed_out', null);
+    return end('failed', error instanceof ServiceProviderUnavailableError ? 'model_unavailable' : 'model_error');
   };
-  const ask = async (messagesSent: ChatMessage[], options: { tools?: Awaited<ReturnType<DataTools['list']>>; format?: Record<string, unknown> }) => {
+  const ask = async (messagesSent: ClientMessage[], options: { tools?: Awaited<ReturnType<DataTools['list']>>; format?: Record<string, unknown> }) => {
     const id = randomUUID();
     const started = now();
-    const record = (reply: ChatResponse | undefined, validation: Pick<StepRecord, 'validationOutcome' | 'validationErrors'>) => {
+    const record = (reply: ClientResponse | undefined, validation: Pick<StepRecord, 'validationOutcome' | 'validationErrors'>) => {
       steps.push({
         id,
         stepNumber: steps.length + 1,
-        provider: model.provider,
-        model: model.model,
+        provider: serviceProvider.id,
+        model: serviceProvider.client.providerModelKey,
         messagesSent,
         rawReply: reply?.content ?? null,
         toolCallsRequested: reply === undefined || reply.toolCalls.length === 0 ? null : reply.toolCalls,
@@ -174,17 +180,17 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
       return id;
     };
     try {
-      const reply = await model.client.chat({ messages: messagesSent, ...options, signal });
+      const reply = await serviceProvider.client.chat({ messages: messagesSent, ...options, signal });
       return { reply, record: (validation: Pick<StepRecord, 'validationOutcome' | 'validationErrors'>) => record(reply, validation) };
     } catch (error) {
-      const timedOut = signal.aborted || error instanceof ModelTimeoutError;
+      const timedOut = signal.aborted || error instanceof ServiceProviderTimeoutError;
       record(undefined, { validationOutcome: timedOut ? 'timeout' : 'error', validationErrors: null });
       throw error;
     }
   };
 
   // Phase 1: tools, no format
-  const messages: ChatMessage[] = [
+  const messages: ClientMessage[] = [
     { role: 'system', content: TOOLS_PROMPT },
     { role: 'system', content: dateMessage(today, timeZone) },
     { role: 'user', content: prompt },
@@ -247,13 +253,13 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
 
   // Phase 2: format, no tools
   onProgress('validating_view');
-  const base: ChatMessage[] = [
+  const base: ClientMessage[] = [
     { role: 'system', content: PLAN_PROMPT },
     { role: 'user', content: prompt },
     { role: 'user', content: resultList(results) },
     { role: 'user', content: actionList(actions, input.messages) },
   ];
-  let retry: ChatMessage[] = [];
+  let retry: ClientMessage[] = [];
   for (let attempt = 1; attempt <= PLAN_ATTEMPTS; attempt += 1) {
     let asked: Awaited<ReturnType<typeof ask>>;
     try {

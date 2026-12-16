@@ -20,7 +20,7 @@ import {
 } from '../config.ts';
 
 // Every setting without a default, each with a valid value; the keys are those settings.
-// The model settings belong to platform-shared-ai and the provider adapters (ADR 0088)
+// The model settings belong to platform-shared-service-providers (ADR 0088, ADR 0107)
 const VALID = {
   DATABASE_URL: 'postgres://app@db:5432/chat',
   DATA_MCP_URL: 'http://data-mcp:3000',

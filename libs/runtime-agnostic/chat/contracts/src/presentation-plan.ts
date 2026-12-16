@@ -25,7 +25,7 @@ const presentationPlanShape = z.union([
   z.strictObject({ outcome: z.literal('refused'), title: z.string(), refusalReason: z.string() }),
 ]);
 
-/** The JSON Schema sent as `ModelClient` `format` in Phase 2: the plan's shape without its limits. */
+/** The JSON Schema sent as `ServiceProviderClient` `format` in Phase 2: the plan's shape without its limits. */
 export const presentationPlanFormat: Record<string, unknown> = z.toJSONSchema(presentationPlanShape);
 
 function titleIssue(title: string): string | undefined {

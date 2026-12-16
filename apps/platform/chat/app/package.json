@@ -29,8 +29,6 @@
   "dependencies": {
     "@modelcontextprotocol/sdk": "catalog:",
     "aws-jwt-verify": "catalog:",
-    "platform-shared-ai": "workspace:*",
-    "platform-shared-ai-providers": "workspace:*",
     "platform-shared-chat-data": "workspace:*",
     "platform-shared-fin-data": "workspace:*",
     "platform-shared-iam-data": "workspace:*",
@@ -38,12 +36,12 @@
     "platform-shared-postgres": "workspace:*",
     "platform-shared-parameters": "workspace:*",
     "platform-shared-secrets": "workspace:*",
+    "platform-shared-service-providers": "workspace:*",
     "platform-shared-telemetry": "workspace:*",
     "platform-shared-tracing": "workspace:*",
     "runtime-agnostic-chat-contracts": "workspace:*",
     "runtime-agnostic-shared-config": "workspace:*",
     "runtime-agnostic-shared-data-contracts": "workspace:*",
-    "runtime-agnostic-shared-model-contracts": "workspace:*",
     "runtime-agnostic-shared-secret-contracts": "workspace:*",
     "runtime-agnostic-shared-telemetry-contracts": "workspace:*",
     "zod": "catalog:"

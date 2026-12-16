@@ -22,7 +22,8 @@ Sync Impact Report
   `apps/platform/<name>/{app,e2e}`, `libs/{web,platform,runtime-agnostic}/<group>/<name>`,
   `libs/web/pages/<name>`, `packages/<name>`, `tools/*`. The existing `libs/design-system`,
   `libs/federation/core`, and `libs/ollama` stay allowed until #13 moves them (`libs/ollama` until #272
-  folds it into `platform-shared-ai-providers`). Every project MUST be
+  folds it into `platform-shared-ai-providers`, later consolidated into `platform-shared-service-providers`, ADR
+  0107). Every project MUST be
   independently buildable and testable.
 - Projects MUST NOT deep-import another project's `src/`; consumption is via the project's entry point.
 - Targets are inferred from each project's `package.json` scripts. Nx plugins MUST NOT be used to

@@ -6,8 +6,8 @@ with its request id, and shuts down cleanly.
 - **Tracing:** Spec 013 adds tracing: each request is a server span continued from the browser's `traceparent`, and
   `POST /traces` relays the browser's own spans.
 - **Agent host:** Spec 012 Phase 3 (T014, #216) adds the agent host: `POST /turns` streams one turn as SSE (server-sent
-  events), runs the two-phase agent loop against the model the AI library selects (`selectAi` and `createAi` from
-  `platform-shared-ai`, in `src/cli.ts`) and `platform-data-mcp-app`'s tools over MCP (Model Context Protocol),
+  events), runs the two-phase agent loop against the model the AI library selects (`SERVICE_PROVIDER_FACTORIES` from
+  `platform-shared-service-providers`, in `src/cli.ts`) and `platform-data-mcp-app`'s tools over MCP (Model Context Protocol),
   builds the answer as A2UI messages, and writes the turn and its audit rows in one transaction.
 - **Writes:** Phase 4 (T017, T018, #217) adds the user path for writes: an answer can hold an expense `Form`, and
   `POST /actions` saves what it sends, then replays the turn's reads, so the answer's table and card update without a
@@ -414,7 +414,7 @@ One question and its answer, streamed (spec 012 contracts/http-api.md); the requ
     (`turnsRoute`; the system clock unless a test fixes it) and uses it for both the daily cap's count and the day,
     `todayIn(TIME_ZONE, now)`. The Ollama provider joins
     consecutive system messages into one before it sends them, since some models' chat templates read only the first
-    (`platform-shared-ai-providers`).
+    (`platform-shared-service-providers`).
   - Empty results (#326): Phase 2's results list gives, for each result, its id, kind, dataset, whether it is grouped,
     its column keys, `totalRows` and `empty`: whether it matched nothing (`isEmptyResult`, `agent/run-turn.ts`). A rows
     result or a summary with no rows is empty, and so is a summary whose every measure value is null (a sum, average,
@@ -620,9 +620,9 @@ is the `cognito` option's own settings: see "Sign-in option settings" below.
 | `INTERNAL_CONTEXT_CURRENT_SECRET` | `INTERNAL_CONTEXT_SECRET_CURRENT` | the name of the signed internal context's key, 32 bytes or more (`CONTEXT_SECRET_SETTING`, `platform-shared-iam-data`) |
 | `DATA_MCP_URL` | required | `http:` or `https:` URL of `platform-data-mcp-app` |
 | `DATA_MCP_AUTH` | `none` | `none` or `aws_iam`: `aws_iam` also signs each MCP request with SigV4 for service `lambda`, for the data service's `AWS_IAM` Function URL; it needs `AWS_REGION` |
-| `AI_PROVIDER` | required | a key of `platform-shared-ai-providers`' registry: `ollama`, `bedrock` or `claude-api` |
+| `AI_PROVIDER` | required | a key of `platform-shared-service-providers`' `SERVICE_PROVIDER_FACTORIES`: `ollama`, `bedrock` or `claude-api` |
 | `AI_MODEL` | required | a model that provider lists, e.g. `qwen3.6:27b` or `fake-model` on `ollama`, `claude-haiku-5-5` on `bedrock` and `claude-api` |
-| the provider's own settings | per provider | e.g. `OLLAMA_HOST` for `ollama`, `AWS_REGION` for `bedrock`, `ANTHROPIC_API_KEY_SECRET` (the key's secret name, default `ANTHROPIC_API_KEY`) for `claude-api`; listed in [platform-shared-ai-providers](../../../../libs/platform/shared/ai-providers/README.md) |
+| the provider's own settings | per provider | e.g. `OLLAMA_HOST` for `ollama`, `AWS_REGION` for `bedrock`, `ANTHROPIC_API_KEY_SECRET` (the key's secret name, default `ANTHROPIC_API_KEY`) for `claude-api`; listed in [platform-shared-service-providers](../../../../libs/platform/shared/service-providers/README.md) |
 | `SECRET_SOURCE` | `env` | `env` or `aws-secrets-manager`: where the passwords, the context key and a provider's key are read ([platform-shared-secrets](../../../../libs/platform/shared/secrets/README.md)) |
 | `MODEL_TIMEOUT_MS` | 120000 | integer, 1 or more |
 | `AGENT_MAX_STEPS` | 6 | integer from 1 to 20: model calls in a turn's tool phase |
@@ -636,13 +636,16 @@ is the `cognito` option's own settings: see "Sign-in option settings" below.
 | `CURRENCY` | `USD` | an ISO 4217 code the runtime knows |
 | `TIME_ZONE` | `America/New_York` | an IANA time zone name; where "today" is for an action's `maxDate` rule (an expense date not after today), in the Form and in the unit of work's request context, and for the model's date message (#326) |
 
-`src/cli.ts` hands the provider registry to `platform-shared-ai`'s `selectAi`, and joins its errors with this
+`src/cli.ts` checks `AI_PROVIDER` against `platform-shared-service-providers`' `SERVICE_PROVIDER_FACTORIES` and runs
+the chosen factory, which checks `AI_MODEL` and its provider's own settings, and joins their errors with this
 service's own settings' and the secret source's, so one start reports them all: an unknown `AI_PROVIDER` or
-`AI_MODEL` lists the allowed keys, and each provider requires only its own settings
-([ADR 0088](../../../../docs/adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md)).
+`AI_MODEL` lists the allowed keys, and each provider requires only its own settings. The built `ServiceProvider` is
+registered in `ServiceProviderRegistry` at start; its client is created on first use
+([ADR 0088](../../../../docs/adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md),
+[ADR 0107](../../../../docs/adrs/records/agent-chat-and-ai/0107-single-service-providers-library-and-registry.md)).
 
 The service names no provider or model; each model it may run declares thinking off, and each provider sends that
-(the reasons are in `platform-shared-ai-providers`' README). The `bedrock` provider's credentials are the AWS SDK's
+(the reasons are in `platform-shared-service-providers`' README). The `bedrock` provider's credentials are the AWS SDK's
 default chain (the Lambda role on AWS); the `claude-api` provider reads its key through the secret source on each
 request, so a rotated key is used without a restart ([ADR 0089](../../../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md)).
 
@@ -790,11 +793,11 @@ pnpm nx run platform-chat-e2e:e2e              # builds first; the built service
   The MCP side is `platform-data-mcp-app`'s `red-team.test.ts`.
 - Phase 7 (#221): `config.unit.ts` checks each provider's own required setting (`BEDROCK_MODEL_ID` for `bedrock`,
   `OLLAMA_HOST` for `ollama` and `fake`) and `DATA_MCP_AUTH`; `model.unit.ts` checks the model each provider records,
-  with no network call (#272 moved the model choice and its tests to `platform-shared-ai` and
-  `platform-shared-ai-providers`, and removed `src/model.ts`). `trace-correlation.test.ts` is SC-008's chat hop: a
+  with no network call (#272 moved the model choice and its tests to the AI libraries, now
+  `platform-shared-service-providers` (ADR 0107), and removed `src/model.ts`). `trace-correlation.test.ts` is SC-008's chat hop: a
   turn posted with a browser `traceparent` keeps that trace in its server span, its `chat <model>` and `db.*` spans,
   the MCP requests (signed and plain header) and its `turns` and `agent_steps` rows; the model is the real Ollama
-  client (since #272 through `selectAi` and the `ollama` provider) against an in-test stand-in, the tools the real
+  client (through `SERVICE_PROVIDER_FACTORIES` and the `ollama` provider) against an in-test stand-in, the tools the real
   MCP client against an in-test MCP server. The data-mcp hop is that service's test of the same name.
 - Phase 4a (#222): the agnostic modules' unit tests run on generated datasets, results and actions
   (`tests/support/generated-data.ts`, through `tools-test-isolated/generate`, each case over `SEEDS`), never
@@ -810,7 +813,7 @@ pnpm nx run platform-chat-e2e:e2e              # builds first; the built service
   every measure is null) and not (a count of 0; a summary that names no measures; rows that matched), on generated
   results; `prompts.unit.ts` checks the date message holds the day and zone; `turns.test.ts` checks that a turn served
   with a fixed clock stores the date message for that clock's day in the service's zone. The Ollama adapter's joining
-  of system messages is `platform-shared-ai-providers`' `client.unit.ts`.
+  of system messages is `platform-shared-service-providers`' `create-ollama-client.unit.ts`.
   The functional tests are the composition tests, on `fin`: `actions.test.ts` (a submit saves the expense, its change
   row and the turn event under one trace; each refusal as a descriptor; only a published action runs; two submits at
   once give one `200` and one `409`; a cancel, then a second cancel or a submit, `409`; a failure rolls all three back;
@@ -906,7 +909,7 @@ AI_PROVIDER=ollama AI_MODEL=qwen3.6:27b OLLAMA_HOST=http://<host>:11434 pnpm nx 
 ```
 
 - **What it runs:** `evals-live` runs only `evals.test.ts` against a live model: the provider and model `AI_PROVIDER`
-  and `AI_MODEL` choose, as the service would (`selectAi`, `createAi`), with the provider's own settings, the secret
+  and `AI_MODEL` choose, as the service would (`SERVICE_PROVIDER_FACTORIES`), with the provider's own settings, the secret
   source `SECRET_SOURCE` picks and the real `MODEL_TIMEOUT_MS`, with the cache off. It is never in `affected` or CI.
 - **The first line:** The first line is how the recordings are made (#326): the Claude API needs its key, so it runs
   through `capstone_run`, the developer's own shell function that starts one `bws run` with the local Bitwarden token
@@ -1062,15 +1065,15 @@ each item's status and target. Diagrams: the two above (request flow, one turn),
     `claude-haiku-5-5` on the Claude API (before it `qwen3.6:27b` on Ollama); since the PR #341 review nine cases
     (version 5), with `last-month`, a calendar month, all nine re-recorded live. Diagram: "One turn" above (the path
     each case runs).
-- **[Amazon Bedrock as a second model provider behind ModelClient](../../../../docs/competencies.md#amazon-bedrock-as-a-second-model-provider-behind-modelclient):**
+- **[Amazon Bedrock as a second service provider behind ServiceProviderClient](../../../../docs/competencies.md#amazon-bedrock-as-a-second-service-provider-behind-serviceproviderclient):**
   `MODEL_PROVIDER=bedrock` built the Bedrock client with thinking off, and each provider requires only its own
   settings (spec 012, #221); since #272 the `bedrock` provider, `AI_PROVIDER=bedrock`. Diagram: "One turn" above (the
   model client).
 - **[One AI library: providers declare their models; Claude API on the demo](../../../../docs/competencies.md#one-ai-library-providers-declare-their-models-claude-api-on-the-demo):**
-  - one registration line for the model: `cli.ts` hands `platform-shared-ai-providers`' registry to
-    `platform-shared-ai`, which picks the provider and model by `AI_PROVIDER` and `AI_MODEL`, the errors joined with
-    the service's own; the Claude API among the providers, its key read through the secret source (#272). Diagram:
-    "One turn" above (the model client).
+  - one registration line for the model: `cli.ts` picks from `platform-shared-service-providers`'
+    `SERVICE_PROVIDER_FACTORIES` by `AI_PROVIDER`, and the chosen factory checks `AI_MODEL`, the errors joined with
+    the service's own; the Claude API among the providers, its key read through the secret source (#272, ADR 0107).
+    Diagram: "One turn" above (the model client).
   - the chat Lambda on the Claude API (`AI_PROVIDER=claude-api`, its key in AWS Secrets Manager), #272. Diagram: "One
     turn" above (the model client).
 - **[OpenTelemetry traces from browser to chat API to model and SQL](../../../../docs/competencies.md#opentelemetry-traces-from-browser-to-chat-api-to-model-and-sql):**
@@ -1105,7 +1108,7 @@ each item's status and target. Diagrams: the two above (request flow, one turn),
 
 ### Planned
 
-- **[Amazon Bedrock as a second model provider behind ModelClient](../../../../docs/competencies.md#amazon-bedrock-as-a-second-model-provider-behind-modelclient):**
+- **[Amazon Bedrock as a second service provider behind ServiceProviderClient](../../../../docs/competencies.md#amazon-bedrock-as-a-second-service-provider-behind-serviceproviderclient):**
   Bedrock on the deployed service: the spend cap (#164) and login (#93) are built, and the owner's Bedrock
   model access waits on AWS account verification.
 - **[Model token or cost cap (in place of calls)](../../../../docs/competencies.md#model-token-or-cost-cap-in-place-of-calls):**

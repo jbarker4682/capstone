@@ -34,7 +34,7 @@ flowchart LR
   subgraph host["platform-chat-app (agent host)"]
     API["HTTP API"]
     LOOP["agent loop"]
-    MC["ModelClient, provider chosen by AI_PROVIDER, model by AI_MODEL"]
+    MC["ServiceProviderClient, provider chosen by AI_PROVIDER, model by AI_MODEL"]
   end
   O["Ollama + Qwen (local runs, e2e)"]
   B["Amazon Bedrock + Claude Haiku 5.5 (AWS, off by default)"]
@@ -77,10 +77,11 @@ flowchart LR
   - A cancel records the turn event alone. The model has no route to a write.
 - Both paths open a request context first (`withDataContext`: user, app, app version, trace), so the database
   fills identity columns, applies row-level security, and writes change records with the trace.
-- **Model:** the agent loop calls the model through `ModelClient` (`runtime-agnostic-shared-model-contracts`).
-  - **Selection:** `platform-shared-ai` picks the provider by `AI_PROVIDER`, then one of the models it lists by
-    `AI_MODEL`, from the registry in `platform-shared-ai-providers`
-    ([0088](../adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md)).
+- **Model:** the agent loop calls the model through `ServiceProviderClient` (`platform-shared-service-providers`).
+  - **Selection:** `SERVICE_PROVIDER_FACTORIES` in `platform-shared-service-providers` picks the provider by
+    `AI_PROVIDER`, then one of the models it lists by `AI_MODEL`
+    ([0088](../adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md),
+    [0107](../adrs/records/agent-chat-and-ai/0107-single-service-providers-library-and-registry.md)).
   - **`ollama`:** local runs and the e2e suites (`AI_MODEL=fake-model` is `tools-test-e2e`'s fake-ollama).
   - **`claude-api`:** the demo. Its key is read through the secret source: locally from the developer's
     `capstone-local` Bitwarden project, under `bws run`; on AWS from the Secrets Manager secret
@@ -284,11 +285,8 @@ flowchart TD
   iam["platform-shared-iam-data"]
   pg["platform-shared-postgres"]
   dc["runtime-agnostic-shared-data-contracts"]
-  ai["platform-shared-ai"]
-  providers["platform-shared-ai-providers"]
-  models["runtime-agnostic-shared-ai-models"]
+  providers["platform-shared-service-providers"]
   secrets["platform-shared-secrets"]
-  mc["runtime-agnostic-shared-model-contracts"]
   schema["tools-schema"]
 
   chat --> chatdata
@@ -296,10 +294,8 @@ flowchart TD
   chat --> iam
   chat --> pg
   chat --> dc
-  chat --> ai
   chat --> providers
   chat --> secrets
-  chat --> mc
   mcp --> fin
   mcp --> iam
   mcp --> pg
@@ -320,9 +316,6 @@ flowchart TD
   fin --> dc
   iam --> pg
   iam --> dc
-  ai --> mc
-  providers --> mc
-  providers --> models
   schema -. "generates migrations + ERD (schema sync)" .-> fin
   schema -. "generates migrations + ERD" .-> iam
   schema -. "generates migrations + ERD" .-> chatdata
@@ -330,8 +323,9 @@ flowchart TD
 
 Every dependency between the projects drawn, as `pnpm nx graph` lists it; logging, tracing, telemetry, the chat and
 telemetry contracts, the settings reader, the secret contracts and the tools projects other than `tools-schema` are
-left out. The provider adapters in `platform-shared-ai-providers` implement `ModelClient` from
-`runtime-agnostic-shared-model-contracts`, each for the model modules in `runtime-agnostic-shared-ai-models` it serves.
+left out. The service providers in `platform-shared-service-providers` each build a `ServiceProviderClient`, for the
+model modules in the same library it serves
+([0107](../adrs/records/agent-chat-and-ai/0107-single-service-providers-library-and-registry.md)).
 
 Each service holds only the logins it needs:
 

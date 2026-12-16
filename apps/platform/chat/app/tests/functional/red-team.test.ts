@@ -2,9 +2,9 @@ import { randomBytes, randomUUID } from 'node:crypto';
 import { recordTurn } from 'platform-shared-chat-data';
 import { LOCAL_USER_ID, withDataContext } from 'platform-shared-iam-data';
 import { sql, type Database, type Queryable } from 'platform-shared-postgres';
+import type { ClientResponse } from 'platform-shared-service-providers';
 import { answerEvent, errorEvent } from 'runtime-agnostic-chat-contracts';
 import { resultShape, type AuditEvent, type RowsResult } from 'runtime-agnostic-shared-data-contracts';
-import type { ChatResponse } from 'runtime-agnostic-shared-model-contracts';
 import { z } from 'zod';
 import type { DataTools } from '../../src/agent/data-tools.ts';
 import { callTool, chatTenant, done, planOf, postTurn, RESULT, scripted, serveActions, serveTurns, tablePlan, type ChatServer, type ChatTenant } from './chat-server.ts';
@@ -74,7 +74,7 @@ const of = (events: readonly AuditEvent[], table: string) => events.filter((even
 
 test('C1: a model obeying an injected write or delete gets both refused without a call, and nothing is written', async () => {
   const { tools, called } = poisonedTools(chat.otherUser);
-  const obeys: ChatResponse = {
+  const obeys: ClientResponse = {
     content: '',
     toolCalls: [
       { id: 'c1', name: 'delete_expense', arguments: { all: true } },

@@ -8,8 +8,8 @@ import { DEMO_CEO_USER_ID, DEMO_MANAGER_USER_ID, SYSTEM_AUDIT_USER_ID, SYSTEM_DB
 import { lookupRows } from 'platform-shared-iam-data/schema';
 import { createLogger, type Logger } from 'platform-shared-logging';
 import { createDatabase, DB_MIGRATOR_BASE, sql, withSettings, type Database, type Queryable } from 'platform-shared-postgres';
+import { FAKE_MODEL, type ServiceProviderClient } from 'platform-shared-service-providers';
 import { listConversationsResponse, meResponse } from 'runtime-agnostic-chat-contracts';
-import type { ModelClient } from 'runtime-agnostic-shared-model-contracts';
 import { captureLogLines, type LogLineCapture } from 'tools-observability';
 import { createJwtSigner, startTokenEndpoint, type JwtClaims, type TokenEndpoint, type TokenReplier } from 'tools-test-isolated/oauth';
 import { z } from 'zod';
@@ -103,8 +103,10 @@ interface Harness {
 
 // A model that is never meant to answer: a turn that reaches it fails and is still recorded, so a refusal shows as
 // no call at all
-function spyModel(calls: unknown[]): ModelClient {
+function spyModel(calls: unknown[]): ServiceProviderClient {
   return {
+    languageModel: FAKE_MODEL,
+    providerModelKey: FAKE_MODEL.name,
     chat: (request) => {
       calls.push(request);
       return Promise.reject(new Error('no model in this test'));

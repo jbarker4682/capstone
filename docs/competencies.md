@@ -1356,15 +1356,14 @@ Shared repository concepts and domain acronyms are defined in the [glossary](glo
 ### Model token or cost cap (in place of calls)
 
 - **What:** A daily cap on model tokens or cost in place of the call count. Not built: the daily model-call cap is what
-  exists today; this needs token counts in `ChatResponse` from each provider adapter and a column on `chat.agent_steps`.
+  exists today; this needs token counts in `ClientResponse` from each provider adapter and a column on `chat.agent_steps`.
 - **Why:** Tokens or cost are the closest measure to the bill. Calls are counted today because the model client reports
   no token counts.
 - **Status:** Planned · no target yet
 - **Read more:** [Bounded agent and MCP decision](decisions/bounded-agent-and-mcp.md) ·
   [ADR 0093](adrs/records/agent-chat-and-ai/0093-daily-model-call-cap.md) ·
   [platform-chat-app](../apps/platform/chat/app/README.md#competencies) ·
-  [platform-shared-ai-providers](../libs/platform/shared/ai-providers/README.md#competencies) ·
-  [runtime-agnostic-shared-model-contracts](../libs/runtime-agnostic/shared/model-contracts/README.md#competencies)
+  [platform-shared-service-providers](../libs/platform/shared/service-providers/README.md#competencies)
 
 ### AWS cost ceiling (about $50 a month) with a Budgets alarm
 
@@ -1554,14 +1553,15 @@ Shared repository concepts and domain acronyms are defined in the [glossary](glo
 
 ### Local model adapter
 
-- **What:** The `ollama` provider adapter: a `ModelClient` over the official `ollama` package, serving the local
+- **What:** The `ollama` provider adapter: a `ServiceProviderClient` over the official `ollama` package, serving the local
   Qwen 3.6 model and, against a fake Ollama server, the `fake-model` of the end-to-end runs.
 - **Why:** Development runs the agent loop on a local model server, and the end-to-end runs use the same adapter
   against a fake server, so no test double ships in the service.
 - **Status:** Built
-- **Read more:** [platform-shared-ai-providers](../libs/platform/shared/ai-providers/README.md#competencies) ·
+- **Read more:** [platform-shared-service-providers](../libs/platform/shared/service-providers/README.md#competencies) ·
   [ADR 0076](adrs/records/agent-chat-and-ai/0076-one-model-client-with-ollama-and-bedrock-adapters.md) ·
-  [ADR 0088](adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md)
+  [ADR 0088](adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md) ·
+  [ADR 0107](adrs/records/agent-chat-and-ai/0107-single-service-providers-library-and-registry.md)
 
 ### Model decides, deterministic operations run through MCP tools
 
@@ -1591,9 +1591,9 @@ Shared repository concepts and domain acronyms are defined in the [glossary](glo
   [platform-chat-app](../apps/platform/chat/app/README.md#competencies) ·
   [runtime-agnostic-shared-data-contracts](../libs/runtime-agnostic/shared/data-contracts/README.md#competencies)
 
-### Amazon Bedrock as a second model provider behind ModelClient
+### Amazon Bedrock as a second service provider behind ServiceProviderClient
 
-- **What:** Exists today: the `bedrock` adapter behind `ModelClient` (Converse API, structured output, thinking off,
+- **What:** Exists today: the `bedrock` service provider behind `ServiceProviderClient` (Converse API, structured output, thinking off,
   a `gen_ai` span per call), tested against a stand-in server; a Bedrock interface endpoint in the demo stack; and an
   invoke grant for Claude Haiku 5.5 that the stack adds only with a deploy flag, which is off. Does not exist yet: a
   live Bedrock call. The AWS account's verification is pending, and the demo's chat service runs on the Claude API.
@@ -1603,25 +1603,24 @@ Shared repository concepts and domain acronyms are defined in the [glossary](glo
 - **Status:** Planned · no target yet
 - **Read more:** [ADR 0076](adrs/records/agent-chat-and-ai/0076-one-model-client-with-ollama-and-bedrock-adapters.md) ·
   [ADR 0068](adrs/records/cloud-and-delivery/0068-chat-in-the-vpc-with-bedrock-and-x-ray-endpoints.md) ·
+  [ADR 0107](adrs/records/agent-chat-and-ai/0107-single-service-providers-library-and-registry.md) ·
   [Agent chat architecture](architecture/agent-chat.md) ·
-  [platform-shared-ai-providers](../libs/platform/shared/ai-providers/README.md#competencies) ·
+  [platform-shared-service-providers](../libs/platform/shared/service-providers/README.md#competencies) ·
   [tools-infra](../tools/infra/README.md#competencies)
 
 ### One AI library: providers declare their models; Claude API on the demo
 
-- **What:** `platform-shared-ai` picks a provider (`AI_PROVIDER`), then a model that provider's adapter lists
-  (`AI_MODEL`). The `ollama`, `bedrock` and `claude-api` adapters sit in one registry and import protocol-free model
-  modules, and the chat service holds one registration line. The demo's chat Lambda runs Claude Haiku 5.5 on the
+- **What:** `platform-shared-service-providers` picks a provider (`AI_PROVIDER`), then a model that provider lists
+  (`AI_MODEL`). The `ollama`, `bedrock` and `claude-api` factories sit in one `SERVICE_PROVIDER_FACTORIES` table and
+  import protocol-free model modules from the same library, and the chat service holds one registration line. The demo's chat Lambda runs Claude Haiku 5.5 on the
   Claude API, its key read through the secret source.
 - **Why:** The chat service names no provider or model, adding one changes no generic code, and only a model its
   provider lists can be chosen, so no untested combination is reachable. The Claude API serves the demo while the
   account's Bedrock quotas are zero.
 - **Status:** Built
 - **Read more:** [ADR 0088](adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md) ·
-  [platform-shared-ai](../libs/platform/shared/ai/README.md#competencies) ·
-  [platform-shared-ai-providers](../libs/platform/shared/ai-providers/README.md#competencies) ·
-  [runtime-agnostic-shared-ai-models](../libs/runtime-agnostic/shared/ai-models/README.md#competencies) ·
-  [runtime-agnostic-shared-model-contracts](../libs/runtime-agnostic/shared/model-contracts/README.md#competencies)
+  [ADR 0107](adrs/records/agent-chat-and-ai/0107-single-service-providers-library-and-registry.md) ·
+  [platform-shared-service-providers](../libs/platform/shared/service-providers/README.md#competencies)
 
 ### Generated replies versioned under the audit standard
 

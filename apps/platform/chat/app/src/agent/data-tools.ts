@@ -2,8 +2,8 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import type { FetchLike } from '@modelcontextprotocol/sdk/shared/transport.js';
 import { signInternalContext } from 'platform-shared-iam-data';
+import type { AgentInvocationType } from 'platform-shared-service-providers';
 import { toolResult, type ToolResult } from 'runtime-agnostic-shared-data-contracts';
-import type { ToolDefinition } from 'runtime-agnostic-shared-model-contracts';
 import { clientTransport } from './client-transport.ts';
 
 /** What one tool call gave: text for the model, and the result envelope when the tool returned one. */
@@ -16,7 +16,7 @@ export type ToolOutcome =
  * `createMcpDataTools` is the real one.
  */
 export interface DataTools {
-  list(signal: AbortSignal): Promise<ToolDefinition[]>;
+  list(signal: AbortSignal): Promise<AgentInvocationType[]>;
   call(name: string, args: unknown, signal: AbortSignal): Promise<ToolOutcome>;
   close(): Promise<void>;
 }

@@ -434,12 +434,6 @@ importers:
       aws-jwt-verify:
         specifier: 'catalog:'
         version: 5.2.1
-      platform-shared-ai:
-        specifier: workspace:*
-        version: link:../../../../libs/platform/shared/ai
-      platform-shared-ai-providers:
-        specifier: workspace:*
-        version: link:../../../../libs/platform/shared/ai-providers
       platform-shared-chat-data:
         specifier: workspace:*
         version: link:../../../../libs/platform/shared/chat-data
@@ -461,6 +455,9 @@ importers:
       platform-shared-secrets:
         specifier: workspace:*
         version: link:../../../../libs/platform/shared/secrets
+      platform-shared-service-providers:
+        specifier: workspace:*
+        version: link:../../../../libs/platform/shared/service-providers
       platform-shared-telemetry:
         specifier: workspace:*
         version: link:../../../../libs/platform/shared/telemetry
@@ -476,9 +473,6 @@ importers:
       runtime-agnostic-shared-data-contracts:
         specifier: workspace:*
         version: link:../../../../libs/runtime-agnostic/shared/data-contracts
-      runtime-agnostic-shared-model-contracts:
-        specifier: workspace:*
-        version: link:../../../../libs/runtime-agnostic/shared/model-contracts
       runtime-agnostic-shared-secret-contracts:
         specifier: workspace:*
         version: link:../../../../libs/runtime-agnostic/shared/secret-contracts
@@ -842,68 +836,6 @@ importers:
         specifier: workspace:*
         version: link:../../../tools/test/isolated
 
-  libs/platform/shared/ai:
-    dependencies:
-      runtime-agnostic-shared-config:
-        specifier: workspace:*
-        version: link:../../../runtime-agnostic/shared/config
-      runtime-agnostic-shared-model-contracts:
-        specifier: workspace:*
-        version: link:../../../runtime-agnostic/shared/model-contracts
-      runtime-agnostic-shared-secret-contracts:
-        specifier: workspace:*
-        version: link:../../../runtime-agnostic/shared/secret-contracts
-    devDependencies:
-      tools-lint:
-        specifier: workspace:*
-        version: link:../../../../tools/lint
-      tools-test-isolated:
-        specifier: workspace:*
-        version: link:../../../../tools/test/isolated
-
-  libs/platform/shared/ai-providers:
-    dependencies:
-      '@anthropic-ai/sdk':
-        specifier: 'catalog:'
-        version: 1.12.0(zod@4.6.6)
-      '@aws-sdk/client-bedrock-runtime':
-        specifier: 'catalog:'
-        version: 3.1166.0
-      ollama:
-        specifier: 'catalog:'
-        version: 0.6.4
-      platform-shared-tracing:
-        specifier: workspace:*
-        version: link:../tracing
-      runtime-agnostic-shared-ai-models:
-        specifier: workspace:*
-        version: link:../../../runtime-agnostic/shared/ai-models
-      runtime-agnostic-shared-config:
-        specifier: workspace:*
-        version: link:../../../runtime-agnostic/shared/config
-      runtime-agnostic-shared-model-contracts:
-        specifier: workspace:*
-        version: link:../../../runtime-agnostic/shared/model-contracts
-      runtime-agnostic-shared-secret-contracts:
-        specifier: workspace:*
-        version: link:../../../runtime-agnostic/shared/secret-contracts
-    devDependencies:
-      platform-shared-secrets:
-        specifier: workspace:*
-        version: link:../secrets
-      tools-lint:
-        specifier: workspace:*
-        version: link:../../../../tools/lint
-      tools-observability:
-        specifier: workspace:*
-        version: link:../../../../tools/observability
-      tools-test-e2e:
-        specifier: workspace:*
-        version: link:../../../../tools/test/e2e
-      tools-test-isolated:
-        specifier: workspace:*
-        version: link:../../../../tools/test/isolated
-
   libs/platform/shared/chat-data:
     dependencies:
       drizzle-orm:
@@ -1082,6 +1014,43 @@ importers:
         specifier: workspace:*
         version: link:../../../../tools/test/isolated
 
+  libs/platform/shared/service-providers:
+    dependencies:
+      '@anthropic-ai/sdk':
+        specifier: 'catalog:'
+        version: 1.12.0(zod@4.6.6)
+      '@aws-sdk/client-bedrock-runtime':
+        specifier: 'catalog:'
+        version: 3.1166.0
+      ollama:
+        specifier: 'catalog:'
+        version: 0.6.4
+      platform-shared-tracing:
+        specifier: workspace:*
+        version: link:../tracing
+      runtime-agnostic-shared-config:
+        specifier: workspace:*
+        version: link:../../../runtime-agnostic/shared/config
+      runtime-agnostic-shared-secret-contracts:
+        specifier: workspace:*
+        version: link:../../../runtime-agnostic/shared/secret-contracts
+    devDependencies:
+      platform-shared-secrets:
+        specifier: workspace:*
+        version: link:../secrets
+      tools-lint:
+        specifier: workspace:*
+        version: link:../../../../tools/lint
+      tools-observability:
+        specifier: workspace:*
+        version: link:../../../../tools/observability
+      tools-test-e2e:
+        specifier: workspace:*
+        version: link:../../../../tools/test/e2e
+      tools-test-isolated:
+        specifier: workspace:*
+        version: link:../../../../tools/test/isolated
+
   libs/platform/shared/telemetry:
     dependencies:
       '@aws-sdk/credential-provider-node':
@@ -1154,19 +1123,6 @@ importers:
         specifier: workspace:*
         version: link:../../../../tools/test/isolated
 
-  libs/runtime-agnostic/shared/ai-models:
-    dependencies:
-      runtime-agnostic-shared-model-contracts:
-        specifier: workspace:*
-        version: link:../model-contracts
-    devDependencies:
-      tools-lint:
-        specifier: workspace:*
-        version: link:../../../../tools/lint
-      tools-test-isolated:
-        specifier: workspace:*
-        version: link:../../../../tools/test/isolated
-
   libs/runtime-agnostic/shared/config:
     devDependencies:
       tools-lint:
@@ -1181,22 +1137,6 @@ importers:
       zod:
         specifier: 'catalog:'
         version: 4.6.6
-    devDependencies:
-      tools-lint:
-        specifier: workspace:*
-        version: link:../../../../tools/lint
-      tools-test-isolated:
-        specifier: workspace:*
-        version: link:../../../../tools/test/isolated
-
-  libs/runtime-agnostic/shared/model-contracts:
-    dependencies:
-      runtime-agnostic-shared-config:
-        specifier: workspace:*
-        version: link:../config
-      runtime-agnostic-shared-secret-contracts:
-        specifier: workspace:*
-        version: link:../secret-contracts
     devDependencies:
       tools-lint:
         specifier: workspace:*

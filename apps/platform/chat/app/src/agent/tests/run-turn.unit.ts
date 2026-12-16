@@ -1,3 +1,10 @@
+import {
+  FAKE_MODEL,
+  ServiceProviderUnavailableError,
+  type ClientRequest,
+  type ClientResponse,
+  type ServiceProviderClient,
+} from 'platform-shared-service-providers';
 import { chatCatalog, isShowing, planComponentName, type ProgressEvent } from 'runtime-agnostic-chat-contracts';
 import {
   aggregate,
@@ -11,7 +18,6 @@ import {
   type SummaryResult,
   type ToolResult,
 } from 'runtime-agnostic-shared-data-contracts';
-import { ModelUnavailableError, type ChatRequest, type ChatResponse, type ModelClient } from 'runtime-agnostic-shared-model-contracts';
 import { generate } from 'tools-test-isolated/generate';
 import { z } from 'zod';
 import { fixture, rowsOf, SEEDS, someOf, summaryOf } from '../../../tests/support/generated-data.ts';
@@ -20,13 +26,15 @@ import type { DataTools, ToolOutcome } from '../data-tools.ts';
 import { dateMessage, TOOLS_PROMPT } from '../prompts.ts';
 import { runTurn, type TurnInput } from '../run-turn.ts';
 
-type Reply = ChatResponse | Error | ((request: ChatRequest) => Promise<ChatResponse>);
+type Reply = ClientResponse | Error | ((request: ClientRequest) => Promise<ClientResponse>);
 
 /** A model that answers each call with the next reply, and records what it was sent. */
-function scripted(replies: Reply[]): ModelClient & { readonly requests: ChatRequest[] } {
-  const requests: ChatRequest[] = [];
+function scripted(replies: Reply[]): ServiceProviderClient & { readonly requests: ClientRequest[] } {
+  const requests: ClientRequest[] = [];
   return {
     requests,
+    languageModel: FAKE_MODEL,
+    providerModelKey: FAKE_MODEL.name,
     async chat(request) {
       requests.push(request);
       const reply = replies.shift();
@@ -37,7 +45,7 @@ function scripted(replies: Reply[]): ModelClient & { readonly requests: ChatRequ
   };
 }
 
-const planOf = (value: unknown): ChatResponse => ({ content: JSON.stringify(value), toolCalls: [] });
+const planOf = (value: unknown): ClientResponse => ({ content: JSON.stringify(value), toolCalls: [] });
 
 // How the plan step's user message that lists the turn's results begins; the list follows as JSON
 const RESULTS_LISTED = 'The results of this turn: ';
@@ -63,8 +71,8 @@ describe.each(SEEDS)('runTurn (seed %i)', (seed) => {
   const today = random.date();
   const { timeZone } = options;
 
-  const callTool = (name = tool): ChatResponse => ({ content: '', toolCalls: [{ id: fresh(), name, arguments: { dataset: source.kept } }] });
-  const done: ChatResponse = { content: random.word(), toolCalls: [] };
+  const callTool = (name = tool): ClientResponse => ({ content: '', toolCalls: [{ id: fresh(), name, arguments: { dataset: source.kept } }] });
+  const done: ClientResponse ={ content: random.word(), toolCalls: [] };
   const table = planOf({ outcome: 'answered', title: random.word(), components: [{ component: shower, resultId: RESULT.resultId }] });
   const actionPlan = (action: string) => planOf({ outcome: 'answered', title: random.word(), components: [{ component: actor, action }] });
 
@@ -94,10 +102,10 @@ describe.each(SEEDS)('runTurn (seed %i)', (seed) => {
     };
   }
 
-  function turn(client: ModelClient, overrides: Partial<TurnInput> = {}) {
+  function turn(client: ServiceProviderClient, overrides: Partial<TurnInput> = {}) {
     const progress: ProgressEvent['phase'][] = [];
     const input: TurnInput = {
-      model: { client, provider: 'fake', model: 'fake-model' },
+      serviceProvider: { id: 'fake', client },
       tools: tools(),
       prompt: `${random.word()} ${random.word()}`,
       today,
@@ -169,7 +177,7 @@ describe.each(SEEDS)('runTurn (seed %i)', (seed) => {
       { label: 'a summary naming no measures, with rows', result: withRows(measureless, [], measureless.rows.map((row) => ({ ...row, measures: [] }))), empty: false },
       { label: 'rows that matched', result: rowsResult.parse({ ...RESULT, resultId: source.freshId(), totalRows: RESULT.rows.length }), empty: false },
     ];
-    const callEach: ChatResponse = { content: '', toolCalls: cases.map(() => ({ id: fresh(), name: tool, arguments: { dataset: source.kept } })) };
+    const callEach: ClientResponse ={ content: '', toolCalls: cases.map(() => ({ id: fresh(), name: tool, arguments: { dataset: source.kept } })) };
     const model = scripted([callEach, done, planOf({ outcome: 'refused', title: random.word(), refusalReason: random.word() })]);
     await turn(model, { tools: answering(cases.map((item) => item.result)) }).outcome;
 
@@ -268,7 +276,7 @@ describe.each(SEEDS)('runTurn (seed %i)', (seed) => {
   });
 
   it("fails as model_unavailable when the model can't be reached", async () => {
-    const result = await turn(scripted([new ModelUnavailableError(random.word())])).outcome;
+    const result = await turn(scripted([new ServiceProviderUnavailableError(random.word())])).outcome;
     expect([result.status, result.reason]).toEqual(['failed', 'model_unavailable']);
   });
 });

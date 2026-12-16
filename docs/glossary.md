@@ -102,8 +102,9 @@ Repository-wide definitions for capstone-specific architectural concepts and non
   validated by code before A2UI messages are built and streamed
   ([ADR 0074](adrs/records/agent-chat-and-ai/0074-chat-catalog-registry-and-message-descriptors.md)).
 - **Provider adapter:** a self-contained AI provider integration (Claude API, Amazon Bedrock, Ollama) registered in
-  `platform-shared-ai` that declares the model modules it serves
-  ([ADR 0088](adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md)).
+  `platform-shared-service-providers` that declares the model modules it serves
+  ([ADR 0088](adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md),
+  [ADR 0107](adrs/records/agent-chat-and-ai/0107-single-service-providers-library-and-registry.md)).
 - **Red-team suite:** automated adversarial tests verifying that prompt-injection payloads, cross-tenant probes, and
   disallowed tool or action requests fail closed ([ADR 0078](adrs/records/agent-chat-and-ai/0078-shape-only-replies-red-team-and-eval-set.md)).
 - **Shape-only reply:** an answer constructed purely from validated tool results and catalog component bindings, never

@@ -41,8 +41,8 @@ These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, s
   complete configuration object; the layer's composition module registers it in its option registry, and the calling
   process receives it, selected by one selection key whose allowed values are the registry's keys (derived from the
   registry; no TypeScript `enum`).
-- AI integrations are a provider, then a model that provider declares (ADR 0088): one AI library
-  (`platform-shared-ai`) holds the selection and the contracts; each provider adapter (Claude API, Bedrock, Ollama)
+- AI integrations are a provider, then a model that provider declares (ADR 0088, ADR 0107): one AI library
+  (`platform-shared-service-providers`) holds the selection and the contracts; each provider adapter (Claude API, Bedrock, Ollama)
   lists the model modules it serves; model modules hold only rules that hold on every provider. Selection is
   `AI_PROVIDER`, then `AI_MODEL` checked against that provider's list; keys carry no SDK or API version, and a
   provider's folder carries a version only where its API changes often or breakingly. The consumer holds one

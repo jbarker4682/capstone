@@ -375,7 +375,7 @@ and Consequences.
 The one-time owner steps for spec 012's first deploy; none runs from an agent. Steps 2 and 3 switched the demo to
 #272's secrets and spec 012's logins, before the demo answered a chat turn through the Claude API. Steps 4 and 5 are
 the register items
-[Amazon Bedrock as a second model provider behind ModelClient](../../docs/competencies.md#amazon-bedrock-as-a-second-model-provider-behind-modelclient)
+[Amazon Bedrock as a second service provider behind ServiceProviderClient](../../docs/competencies.md#amazon-bedrock-as-a-second-service-provider-behind-serviceproviderclient)
 and [OpenTelemetry traces from browser to chat API to model and SQL](../../docs/competencies.md#opentelemetry-traces-from-browser-to-chat-api-to-model-and-sql).
 
 1. Before the first deploy with #272's change, P6's checks:
@@ -1054,7 +1054,7 @@ item's status and target. Diagrams: the [overview diagram](#how-it-fits-together
   and **[OpenTelemetry traces from browser to chat API to model and SQL](../../docs/competencies.md#opentelemetry-traces-from-browser-to-chat-api-to-model-and-sql):**
   the chat and data-mcp Lambdas in the VPC with Bedrock Runtime and X-Ray interface endpoints, the data-mcp Function
   URL callable only by chat (SigV4), and database ingress for both (#221). Diagram: the chat in the VPC diagram.
-- **[Amazon Bedrock as a second model provider behind ModelClient](../../docs/competencies.md#amazon-bedrock-as-a-second-model-provider-behind-modelclient):**
+- **[Amazon Bedrock as a second service provider behind ServiceProviderClient](../../docs/competencies.md#amazon-bedrock-as-a-second-service-provider-behind-serviceproviderclient):**
   `bedrock:InvokeModel` on chat behind the CDK context flag `bedrockEnabled`, off by default. Diagram: the chat in the
   VPC diagram.
 - **[Secrets read by name on AWS, each service's role limited to its own](../../docs/competencies.md#secrets-read-by-name-on-aws-each-services-role-limited-to-its-own),**
@@ -1139,7 +1139,7 @@ item's status and target. Diagrams: the [overview diagram](#how-it-fits-together
 
 ### Planned
 
-- **[Amazon Bedrock as a second model provider behind ModelClient](../../docs/competencies.md#amazon-bedrock-as-a-second-model-provider-behind-modelclient):**
+- **[Amazon Bedrock as a second service provider behind ServiceProviderClient](../../docs/competencies.md#amazon-bedrock-as-a-second-service-provider-behind-serviceproviderclient):**
   Bedrock on in the deployed demo (`-c bedrockEnabled=true`, and `AI_PROVIDER=bedrock` on the chat function) once AWS
   has verified the account; the spend cap (#164) and the login (#93) it waited on are built. Diagram: the chat in the
   VPC diagram.

@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from 'node:crypto';
-import type { Ai } from 'platform-shared-ai';
 import { ConversationNotFoundError, conversationTitle, getConversation, modelCallsToday, recordTurn, type TurnBundle } from 'platform-shared-chat-data';
 import { failureFields, withDataContext } from 'platform-shared-iam-data';
 import type { Logger } from 'platform-shared-logging';
 import type { Database, Queryable } from 'platform-shared-postgres';
+import type { ServiceProvider } from 'platform-shared-service-providers';
 import {
   answerEvent,
   errorEvent,
@@ -30,8 +30,8 @@ export const APP_ID = 'platform-chat-app';
 export interface TurnsRouteOptions {
   /** The `chat_wrtr_lgn` pool, created on first use. */
   readonly database: () => Promise<Database>;
-  /** The model, created on first use. */
-  readonly model: () => Ai;
+  /** The selected service provider; its client is created on first use. */
+  readonly serviceProvider: ServiceProvider;
   /**
    * The data tools for one turn, signed for its caller's user and role and its trace; `signal` ends its setup at the
    * turn's deadline or when the client leaves.
@@ -199,7 +199,7 @@ export function turnsRoute(options: TurnsRouteOptions): Route {
       try {
         tools = await options.dataTools({ userId: caller.userId, role: caller.role, traceparent }, signal);
         outcome = await runTurn({
-          model: options.model(),
+          serviceProvider: options.serviceProvider,
           tools,
           prompt,
           today: todayIn(surface.timeZone, now),

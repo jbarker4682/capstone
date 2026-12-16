@@ -1,15 +1,13 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
-import { AI_PROVIDER, createAi, selectAi } from 'platform-shared-ai';
-import { providers } from 'platform-shared-ai-providers';
 import { addExpense, finDatasets } from 'platform-shared-fin-data';
 import { LOCAL_USER_ID, withDataContext } from 'platform-shared-iam-data';
 import { answerEvent, checkPlanAccepts, errorEvent, presentationPlan, type PresentationPlan } from 'runtime-agnostic-chat-contracts';
 import type { ActionMetadata, AuditEvent, AuditValue, ToolResult } from 'runtime-agnostic-shared-data-contracts';
 import { readSecretSource } from 'platform-shared-secrets';
+import { AI_PROVIDER, SERVICE_PROVIDER_FACTORIES, type ServiceProviderClient, type ServiceProviderFactory } from 'platform-shared-service-providers';
 import { readSetting, type Env, type SettingResult } from 'runtime-agnostic-shared-config';
-import type { ModelClient } from 'runtime-agnostic-shared-model-contracts';
 import { reportDir } from 'tools-test-common/reports';
 import { PLAN_PROMPT, TOOLS_PROMPT } from '../../src/agent/prompts.ts';
 import { PLAN_ATTEMPTS } from '../../src/agent/run-turn.ts';
@@ -35,16 +33,21 @@ const MAX_STEPS = valueOf(readSetting(DEFAULTS, AGENT_MAX_STEPS));
 const TABLE_ROWS = valueOf(readSetting(DEFAULTS, TABLE_ROW_LIMIT));
 const TIME_ZONE_NAME = valueOf(readSetting(DEFAULTS, TIME_ZONE));
 
+// Widened to a plain record so `AI_PROVIDER`'s value can index it after the check, without a cast
+const FACTORIES: Readonly<Record<string, ServiceProviderFactory>> = SERVICE_PROVIDER_FACTORIES;
+
 // Live when AI_PROVIDER is set: the provider and model the service would choose from the same settings (cli.ts), with
 // the provider's key read through the secret source SECRET_SOURCE picks
 function liveAi(env: Env) {
   const secrets = readSecretSource(env);
-  const selected = selectAi(env, providers);
+  const name = env[AI_PROVIDER];
+  const factory = name !== undefined && Object.hasOwn(FACTORIES, name) ? FACTORIES[name] : undefined;
+  const selected = factory === undefined ? { errors: [`${AI_PROVIDER} names no provider`] } : factory(env);
   if ('errors' in secrets || 'errors' in selected) {
     throw new Error([...('errors' in secrets ? secrets.errors : []), ...('errors' in selected ? selected.errors : [])].join('; '));
   }
   const timeoutMs = valueOf(readSetting(env, MODEL_TIMEOUT_MS));
-  return { ai: createAi(selected.choice, { secrets: secrets.source, timeoutMs }), timeoutMs };
+  return { serviceProvider: selected.build({ secrets: secrets.source, timeoutInMs: timeoutMs }), timeoutMs };
 }
 const live = process.env[AI_PROVIDER] === undefined ? undefined : liveAi(process.env);
 // A replayed turn answers at once; the default turn deadline is the live one
@@ -98,23 +101,22 @@ function candidateFile(recordings: readonly Recording[]): string {
 }
 
 interface CaseModel {
-  readonly client: ModelClient;
+  readonly client: ServiceProviderClient;
   readonly provider: string;
-  readonly name: string;
   readonly replies: (() => readonly RecordedReply[]) | undefined;
 }
 
 function modelFor(evalCase: EvalCase): CaseModel {
   if (live !== undefined) {
-    const recorder = recordingModel(live.ai.client, tools);
-    return { client: recorder.client, provider: live.ai.provider, name: live.ai.model, replies: recorder.replies };
+    const recorder = recordingModel(live.serviceProvider.client, tools);
+    return { client: recorder.client, provider: live.serviceProvider.id, replies: recorder.replies };
   }
   const recording = RECORDINGS.find((item) => item.caseId === evalCase.id);
   if (recording === undefined) throw new Error(`${evalCase.id} has no recording: re-record it with evals-live`);
   if (recording.evalSetVersion !== EVAL_SET_VERSION || recording.fingerprint !== fingerprint) {
     throw new Error(`${evalCase.id} was recorded for another eval set version or another prompt, tool or plan schema: re-record it with evals-live`);
   }
-  return { client: replayModel(recording, tools), provider: recording.provider, name: recording.model, replies: undefined };
+  return { client: replayModel(recording, tools), provider: recording.provider, replies: undefined };
 }
 
 // Every stored value is text (iam-data audit-domain.ts): jsonb columns come back as JSON text, integers as digits
@@ -275,7 +277,6 @@ test.each(EVAL_CASES)(
       agentMaxSteps: MAX_STEPS,
       modelTimeoutMs: live?.timeoutMs ?? REPLAY_TIMEOUT_MS,
       provider: model.provider,
-      modelName: model.name,
       clock: EVAL_CLOCK,
     });
     let events: Awaited<ReturnType<typeof postTurn>>['events'];
@@ -295,7 +296,7 @@ test.each(EVAL_CASES)(
       case: evalCase,
       mode: live === undefined ? 'replay' : 'live',
       provider: model.provider,
-      model: model.name,
+      model: model.client.providerModelKey,
       checks,
       steps: of(trail, 'agent_steps').map((event) => event.values),
       toolCalls: of(trail, 'tool_calls').map((event) => event.values),
@@ -306,7 +307,7 @@ test.each(EVAL_CASES)(
         caseId: evalCase.id,
         evalSetVersion: EVAL_SET_VERSION,
         provider: model.provider,
-        model: model.name,
+        model: model.client.providerModelKey,
         recordedOn: new Date().toISOString().slice(0, 10),
         fingerprint,
         replies: model.replies(),

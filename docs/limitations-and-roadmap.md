@@ -80,7 +80,7 @@ repository is published, each for a possible public Backlog issue:
 - [CalVer app releases](competencies.md#calver-app-releases)
 - [Dependency vulnerability handling (Dependabot alerts)](competencies.md#dependency-vulnerability-handling-dependabot-alerts)
 - [Model token or cost cap (in place of calls)](competencies.md#model-token-or-cost-cap-in-place-of-calls)
-- [Amazon Bedrock as a second model provider behind ModelClient](competencies.md#amazon-bedrock-as-a-second-model-provider-behind-modelclient)
+- [Amazon Bedrock as a second service provider behind ServiceProviderClient](competencies.md#amazon-bedrock-as-a-second-service-provider-behind-serviceproviderclient)
 
 The work below is no register item.
 
