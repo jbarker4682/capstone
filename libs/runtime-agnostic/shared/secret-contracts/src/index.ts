@@ -1,2 +1,2 @@
-export { SecretError } from './secret-error.ts';
-export type { SecretSource, SecretSourceAdapter } from './secret-source.ts';
+export { SecretError } from './errors/secret-error.ts';
+export type { SecretSource, SecretSourceAdapter } from './types.ts';

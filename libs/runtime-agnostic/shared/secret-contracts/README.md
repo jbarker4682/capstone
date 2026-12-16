@@ -27,9 +27,9 @@ flowchart LR
 
 | Export | File | Purpose |
 |---|---|---|
-| `SecretSource` | `src/secret-source.ts` | `get(name)`: the secret's value, or a `SecretError` |
-| `SecretSourceAdapter` | `src/secret-source.ts` | `create(env)`: one registry option checks its own settings and makes its source, or returns every error |
-| `SecretError` | `src/secret-error.ts` | A missing or unreadable secret; `secretName` names it, the message never holds a value |
+| `SecretSource` | `src/types.ts` | `get(name)`: the secret's value, or a `SecretError` |
+| `SecretSourceAdapter` | `src/types.ts` | `create(env)`: one registry option checks its own settings and makes its source, or returns every error |
+| `SecretError` | `src/errors/secret-error.ts` | A missing or unreadable secret; `secretName` names it, the message never holds a value |
 
 ---
 
@@ -44,7 +44,7 @@ None.
 ```bash
 pnpm nx run runtime-agnostic-shared-secret-contracts:lint
 pnpm nx run runtime-agnostic-shared-secret-contracts:typecheck
-pnpm nx run runtime-agnostic-shared-secret-contracts:unit     # src/tests/secret-error.unit.ts
+pnpm nx run runtime-agnostic-shared-secret-contracts:unit     # src/errors/tests/secret-error.unit.ts
 ```
 
 ---

@@ -1,6 +1,12 @@
-/** A secret that is missing or could not be read. The message names the secret, never its value. */
+/**
+ * A secret that is missing or could not be read.
+ * The message names the secret, never its value.
+ */
 export class SecretError extends Error {
-  /** The name the caller asked for. */
+  /**
+   * The secret name the caller requested.
+   * @example 'ANTHROPIC_API_KEY'
+   */
   readonly secretName: string;
 
   constructor(secretName: string, reason: string, options?: ErrorOptions) {
