@@ -22,11 +22,11 @@ commits 3 and 4 ([ADR 0089](../../../../docs/adrs/records/security-and-auth/0089
 
 ```mermaid
 flowchart LR
-  app["a service's settings<br/>(Setting objects)"] -->|"readSetting(env, setting)"| reader["runtime-agnostic-shared-config<br/>src/read-setting.ts"]
+  app["a service's settings<br/>(Setting objects)"] -->|"readSetting(env, setting)"| reader["runtime-agnostic-shared-config<br/>src/functions/read-setting.ts"]
   adapter["a provider adapter or secret source<br/>(its own settings)"] -->|"readSetting / readOptionalSetting"| reader
-  reader -->|"parse"| parsers["src/parsers.ts<br/>integer, urlWith, nonEmpty"]
+  reader -->|"parse"| parsers["src/functions/<br/>integer, urlWith, nonEmpty"]
   reader -->|"{ value } or { error }"| start["the process's start-up check<br/>(all errors reported at once)"]
-  live["a service's live setting<br/>(read on each use)"] -->|"readLiveSetting(source, setting)"| liveReader["src/parameter-source.ts"]
+  live["a service's live setting<br/>(read on each use)"] -->|"readLiveSetting(source, setting)"| liveReader["src/functions/read-live-setting.ts"]
   liveReader -->|"source.get(name)"| source["a ParameterSource<br/>(platform-shared-parameters)"]
   liveReader -->|"the raw text"| reader
 ```
@@ -37,16 +37,16 @@ flowchart LR
 
 | Export | File | Purpose |
 |---|---|---|
-| `Env` | `src/read-setting.ts` | The environment a reader gets: names to text, read-only |
-| `Setting<T>` | `src/read-setting.ts` | `name`, `default` (none means required), `parse`, `expected`, `hideValue` (the raw value never appears in a message) |
-| `SettingResult<T>` | `src/read-setting.ts` | `{ value }` or `{ error }` |
-| `readSetting` | `src/read-setting.ts` | The default for an unset variable, the parsed value, or an error naming the setting and what is expected |
-| `readOptionalSetting` | `src/read-setting.ts` | As `readSetting`, but an unset variable gives `undefined` |
-| `ParameterSource` | `src/parameter-source.ts` | `get(name)`: a live setting's raw text, `undefined` when unset; rejects with `ParameterError` when it cannot be read |
-| `ParameterSourceAdapter` | `src/parameter-source.ts` | One option of a parameter-source registry: `create(env)` gives the source or every settings error |
-| `ParameterError` | `src/parameter-source.ts` | A parameter that could not be read; names the parameter (`parameterName`), never a value |
-| `readLiveSetting` | `src/parameter-source.ts` | The setting as the source holds it now, with `readSetting`'s default and error rules |
-| `integer`, `urlWith`, `nonEmpty` | `src/parsers.ts` | Parsers: digits within a range; a URL with a host and an allowed protocol; text that is not only spaces |
+| `Env` | `src/types.ts` | The environment a reader gets: names to text, read-only |
+| `Setting<T>` | `src/types.ts` | `expected`, `name`, `parse`, `default` (none means required), `hideValue` (the raw value never appears in a message), all read-only |
+| `SettingResult<T>` | `src/types.ts` | `{ value }` or `{ error }` |
+| `readSetting` | `src/functions/read-setting.ts` | The default for an unset variable, the parsed value, or an error naming the setting and what is expected |
+| `readOptionalSetting` | `src/functions/read-optional-setting.ts` | As `readSetting`, but an unset variable gives `undefined` |
+| `ParameterSource` | `src/types.ts` | `get(name)`: a live setting's raw text, `undefined` when unset; rejects with `ParameterError` when it cannot be read |
+| `ParameterSourceAdapter` | `src/types.ts` | One option of a parameter-source registry: `create(env)` gives the source or every settings error |
+| `ParameterError` | `src/errors/parameter-error.ts` | A parameter that could not be read; names the parameter (`parameterName`), never a value |
+| `readLiveSetting` | `src/functions/read-live-setting.ts` | The setting as the source holds it now, with `readSetting`'s default and error rules |
+| `integer`, `urlWith`, `nonEmpty` | `src/functions/integer.ts`, `url-with.ts`, `non-empty.ts` | Parsers: digits within a range (`DIGITS_ONLY` in `src/constants.ts`); a URL with a host and an allowed protocol; text that is not only spaces |
 
 ---
 
@@ -61,7 +61,7 @@ None of its own.
 ```bash
 pnpm nx run runtime-agnostic-shared-config:lint
 pnpm nx run runtime-agnostic-shared-config:typecheck
-pnpm nx run runtime-agnostic-shared-config:unit     # src/tests/*.unit.ts, on generated names and values
+pnpm nx run runtime-agnostic-shared-config:unit     # src/{errors,functions}/tests/*.unit.ts, on generated names and values
 ```
 
 ---
