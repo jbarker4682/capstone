@@ -1,9 +1,9 @@
 import { createContext, createElement, Fragment, isValidElement, useContext, type ReactElement, type ReactNode } from 'react';
 import {
   catalogMessages,
-  fieldMessages,
+  FIELD_MESSAGES,
   formatDefault,
-  ruleMessages,
+  RULE_MESSAGES,
   type MessageDescriptor,
   type Messages,
   type MessageValue,
@@ -22,7 +22,7 @@ export type MessageValues = Readonly<Record<string, MessageValue>>;
 type MessageParts = Readonly<Record<string, MessageValue | ReactElement>>;
 
 /** The messages every view may show besides its own: the shared checks' refusals and the catalog's own labels. */
-export const sharedMessages: Messages = { ...fieldMessages, ...ruleMessages, ...catalogMessages };
+export const sharedMessages: Messages = { ...FIELD_MESSAGES, ...RULE_MESSAGES, ...catalogMessages };
 
 const MessagesContext = createContext<Messages>(sharedMessages);
 

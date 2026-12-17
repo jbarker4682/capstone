@@ -15,7 +15,7 @@ import {
   type FormAction,
   type PlanComponent,
 } from 'runtime-agnostic-chat-contracts';
-import { fieldMessageKeys, type MessageDescriptor } from 'runtime-agnostic-shared-data-contracts';
+import { FIELD_MESSAGE_KEYS, type MessageDescriptor } from 'runtime-agnostic-shared-data-contracts';
 import { planComponentId, type SurfaceOptions } from '../a2ui/build-surface.ts';
 import { actedStateOf } from '../a2ui/history-surface.ts';
 import type { DataTools } from '../agent/data-tools.ts';
@@ -62,7 +62,7 @@ const liveIds = (plan: AnsweredPlan): Set<string> =>
 // refused field; the component checks every field before sending, with the same rules
 function refusalErrors(error: QueryRefusedError): Record<string, MessageDescriptor> {
   const key = error.field.startsWith('values.') ? error.field.slice('values.'.length) : error.field;
-  return { [key]: error.descriptor ?? { id: fieldMessageKeys.Contracts.Data.Fields.Invalid } };
+  return { [key]: error.descriptor ?? { id: FIELD_MESSAGE_KEYS.Contracts.Data.Fields.Invalid } };
 }
 
 // A second event for the same component of a turn breaks the turn event's unique key, the only unique key such a unit

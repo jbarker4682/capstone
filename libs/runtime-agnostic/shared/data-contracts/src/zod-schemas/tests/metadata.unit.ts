@@ -13,7 +13,7 @@ import {
   type ColumnMetadata,
   type ColumnType,
   type FieldConstraints,
-} from '../index.ts';
+} from '../../index.ts';
 
 const SEEDS: readonly number[] = Array.from({ length: 10 }, (_, index) => index + 1);
 

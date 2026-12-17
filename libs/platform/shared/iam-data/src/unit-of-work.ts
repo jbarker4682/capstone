@@ -2,7 +2,7 @@ import { getTableColumns, sql } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { withRequestContext } from 'platform-shared-logging';
 import { run, type Database, type Queryable } from 'platform-shared-postgres';
-import { checkActionRules, formatDefault, ruleMessages, todayIn } from 'runtime-agnostic-shared-data-contracts';
+import { checkActionRules, formatDefault, RULE_MESSAGES, todayIn } from 'runtime-agnostic-shared-data-contracts';
 import { checkedContext, openDataContext, type RequestContext } from './context.ts';
 import { insertSchema, type ValueSchema } from './helpers/index.ts';
 import { actionEntry, type ActionEntry } from './helpers/records.ts';
@@ -73,7 +73,7 @@ function checkRules(plan: DatasetPlan, entry: ActionEntry, values: RecordValues,
   const [first] = Object.entries(refusals);
   if (first !== undefined) {
     const [field, descriptor] = first;
-    throw new QueryRefusedError(plan.name, `values.${field}`, 'action-rule', `${field} ${formatDefault(descriptor, ruleMessages)}`, [], descriptor);
+    throw new QueryRefusedError(plan.name, `values.${field}`, 'action-rule', `${field} ${formatDefault(descriptor, RULE_MESSAGES)}`, [], descriptor);
   }
 }
 

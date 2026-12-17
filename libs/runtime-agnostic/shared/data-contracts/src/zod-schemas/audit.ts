@@ -1,14 +1,11 @@
 import { z } from 'zod';
+import type { AuditValue } from '../types.ts';
 
 /** Change-row kinds (data-model.md "Change tables"). */
 export const auditAction = z.enum(['created', 'updated', 'soft_deleted']);
 export type AuditAction = z.infer<typeof auditAction>;
 
-/**
- * Stored values carry no numbers: readers take jsonb as text, so a decimal such as "0.10" is exported exactly as
- * stored instead of being rounded through a JavaScript number (owner decision, T038; critique R6-C9).
- */
-export type AuditValue = string | null | { [key: string]: AuditValue };
+/** A stored value as the audit export carries it: text, null, or an object of them (`AuditValue`). */
 export const auditValue: z.ZodType<AuditValue> = z.lazy(() => z.union([z.string(), z.null(), z.record(z.string(), auditValue)]));
 
 /** One event of the audit export (contracts/cli.md "platform-audit-app"). */

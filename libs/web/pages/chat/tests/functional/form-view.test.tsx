@@ -1,9 +1,9 @@
 import { DesignSystemRoot } from 'design-system';
 import {
-  fieldMessageKeys,
+  FIELD_MESSAGE_KEYS,
   fieldRefusal,
   fieldSchema,
-  ruleMessageKeys,
+  RULE_MESSAGE_KEYS,
   todayIn,
   type FormState,
   type MessageDescriptor,
@@ -37,7 +37,7 @@ import { enter, entryOf, pickerNamed, texts } from '../support/form-input.ts';
 
 const SEED = 1;
 const KEYS = formMessageKeys.Components.Chat.A2ui.Form;
-const FIELD_KEYS = fieldMessageKeys.Contracts.Data.Fields;
+const FIELD_KEYS = FIELD_MESSAGE_KEYS.Contracts.Data.Fields;
 
 const say = (descriptor: MessageDescriptor): string => formatMessage(chatPageMessages, descriptor);
 
@@ -258,12 +258,12 @@ describe(`FormView (seed ${SEED})`, () => {
 
     await enter(screen, say(field.label), field, `${Number(today.slice(0, 4)) + 1}-01-01`);
     await submit.click();
-    await expect.element(screen.getByText(say({ id: ruleMessageKeys.Contracts.Data.Rules.MaxDate.AfterToday }), { exact: true })).toBeVisible();
+    await expect.element(screen.getByText(say({ id: RULE_MESSAGE_KEYS.Contracts.Data.Rules.MaxDate.AfterToday }), { exact: true })).toBeVisible();
     expect(sent).toEqual([]);
 
     // Changing the value clears its refusal at once, so the first press of Submit sends
     await enter(screen, say(field.label), field, today);
-    await expect.element(screen.getByText(say({ id: ruleMessageKeys.Contracts.Data.Rules.MaxDate.AfterToday }), { exact: true })).not.toBeInTheDocument();
+    await expect.element(screen.getByText(say({ id: RULE_MESSAGE_KEYS.Contracts.Data.Rules.MaxDate.AfterToday }), { exact: true })).not.toBeInTheDocument();
     await submit.click();
     await vi.waitFor(() => expect(sent).toEqual([{ componentId: form.id, name: form.action.event.name, kind: 'submit', context: { [field.key]: today } }]));
   });

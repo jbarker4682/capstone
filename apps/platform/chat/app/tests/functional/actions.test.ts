@@ -6,10 +6,10 @@ import { createLogger } from 'platform-shared-logging';
 import { sql, type Database } from 'platform-shared-postgres';
 import { componentDataPath, postActionResponse, type A2uiServerMessage, type FormAction, type PresentationPlan } from 'runtime-agnostic-chat-contracts';
 import {
-  fieldMessageKeys,
+  FIELD_MESSAGE_KEYS,
   fieldRefusal,
   fieldSchema,
-  ruleMessageKeys,
+  RULE_MESSAGE_KEYS,
   type ColumnMetadata,
   type MessageDescriptor,
   type RowsResult,
@@ -250,9 +250,9 @@ function refusalOf(column: ColumnMetadata | undefined, value: unknown): MessageD
 
 test.each<[string, Record<string, unknown>, string, MessageDescriptor | undefined]>([
   ['a negative amount', { amount: '-1.00' }, 'amount', refusalOf(COLUMNS.find((column) => column.key === 'amount'), '-1.00')],
-  ['a missing date', { spentOn: undefined }, 'spentOn', { id: fieldMessageKeys.Contracts.Data.Fields.Required }],
+  ['a missing date', { spentOn: undefined }, 'spentOn', { id: FIELD_MESSAGE_KEYS.Contracts.Data.Fields.Required }],
   // The action's rule, which no column constraint can state: a date after today in the owner's time zone
-  ['a date after today', { spentOn: '2999-01-01' }, 'spentOn', { id: ruleMessageKeys.Contracts.Data.Rules.MaxDate.AfterToday }],
+  ['a date after today', { spentOn: '2999-01-01' }, 'spentOn', { id: RULE_MESSAGE_KEYS.Contracts.Data.Rules.MaxDate.AfterToday }],
 ])('%s saves nothing, records no event, and names the field with its message; the log names fields only', async (_label, change, field, refusal) => {
   const { turnId } = await seedTurn(LOCAL_USER_ID);
   const description = `Refused ${hex(4)}`;

@@ -11,7 +11,7 @@ import {
 } from 'platform-shared-iam-data';
 import { datasetMetadata, type ValueSchema } from 'platform-shared-iam-data/schema';
 import type { Queryable } from 'platform-shared-postgres';
-import { checkActionRules, formatDefault, ruleMessages, todayIn } from 'runtime-agnostic-shared-data-contracts';
+import { checkActionRules, formatDefault, RULE_MESSAGES, todayIn } from 'runtime-agnostic-shared-data-contracts';
 import { expenses } from '../schema/index.ts';
 import { planFor } from './list.ts';
 
@@ -40,7 +40,7 @@ function notAfterToday(values: RecordValues, options: CommandOptions): void {
   const [first] = Object.entries(refusals);
   if (first !== undefined) {
     const [field, descriptor] = first;
-    throw new QueryRefusedError(plan.name, `values.${field}`, 'action-rule', `${field} ${formatDefault(descriptor, ruleMessages)}`, [], descriptor);
+    throw new QueryRefusedError(plan.name, `values.${field}`, 'action-rule', `${field} ${formatDefault(descriptor, RULE_MESSAGES)}`, [], descriptor);
   }
 }
 

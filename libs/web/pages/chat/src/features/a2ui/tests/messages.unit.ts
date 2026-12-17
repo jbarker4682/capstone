@@ -3,11 +3,11 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import {
   catalogMessageKeys,
   catalogMessages,
-  fieldMessageKeys,
-  fieldMessages,
+  FIELD_MESSAGE_KEYS,
+  FIELD_MESSAGES,
   measureMessageKeys,
-  ruleMessageKeys,
-  ruleMessages,
+  RULE_MESSAGE_KEYS,
+  RULE_MESSAGES,
   type MessageDescriptor,
   type Messages,
 } from 'runtime-agnostic-chat-contracts';
@@ -121,8 +121,8 @@ describe.each(SEEDS)('formatMessageParts (seed %i)', (seed) => {
 
 describe('sharedMessages', () => {
   const SOURCES: readonly (readonly [unknown, Messages])[] = [
-    [fieldMessageKeys, fieldMessages],
-    [ruleMessageKeys, ruleMessages],
+    [FIELD_MESSAGE_KEYS, FIELD_MESSAGES],
+    [RULE_MESSAGE_KEYS, RULE_MESSAGES],
     [catalogMessageKeys, catalogMessages],
   ];
 
@@ -146,7 +146,7 @@ describe.each(SEEDS)('useFormatMessage (seed %i)', (seed) => {
   });
 
   it("formats in the shared messages when no provider gives the page's", () => {
-    const id = random.pick(keysOf(fieldMessageKeys));
+    const id = random.pick(keysOf(FIELD_MESSAGE_KEYS));
     expect(shown({ id })).toBe(paragraph(formatMessage(sharedMessages, { id })));
   });
 });

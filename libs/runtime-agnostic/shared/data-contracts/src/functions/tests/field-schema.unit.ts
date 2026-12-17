@@ -2,9 +2,9 @@ import { generate, randomSource, type RandomSource } from 'tools-test-isolated/g
 import { z } from 'zod';
 import {
   columnType,
+  FIELD_MESSAGE_KEYS,
+  FIELD_MESSAGES,
   fieldConstraints,
-  fieldMessageKeys,
-  fieldMessages,
   fieldRefusal,
   fieldSchema,
   formatDefault,
@@ -12,10 +12,10 @@ import {
   type FieldConstraints,
   type FieldMetadata,
   type MessageDescriptor,
-} from '../index.ts';
+} from '../../index.ts';
 
 const SEEDS: readonly number[] = Array.from({ length: 12 }, (_, index) => index + 1);
-const KEYS = fieldMessageKeys.Contracts.Data.Fields;
+const KEYS = FIELD_MESSAGE_KEYS.Contracts.Data.Fields;
 
 // The constraints a column may leave out (null), read from the contract rather than listed here
 const OPTIONAL_CONSTRAINTS = Object.entries(fieldConstraints.shape)
@@ -42,7 +42,7 @@ function refusals(metadata: FieldMetadata, value: unknown): MessageDescriptor[] 
     expect(issue.code).toBe('custom');
     const descriptor = fieldRefusal(issue);
     if (descriptor === undefined) throw new Error(`issue without a descriptor: ${issue.message}`);
-    expect(issue.message).toBe(formatDefault(descriptor, fieldMessages));
+    expect(issue.message).toBe(formatDefault(descriptor, FIELD_MESSAGES));
     return descriptor;
   });
 }
@@ -179,20 +179,9 @@ for (const seed of SEEDS) {
   });
 }
 
-describe('fieldRefusal', () => {
-  it('reads no descriptor from an issue another schema raised', () => {
-    const random = randomSource(1);
-    const [typeIssue] = z.string().safeParse(random.int(0, 9)).error?.issues ?? [];
-    const [customIssue] = z.string().refine(() => false).safeParse(random.word()).error?.issues ?? [];
-    if (typeIssue === undefined || customIssue === undefined) throw new Error('both schemas refuse their value');
-    expect(fieldRefusal(typeIssue)).toBeUndefined();
-    expect(fieldRefusal(customIssue)).toBeUndefined();
-  });
-});
-
 describe('the field refusals', () => {
   it('have English for every key, and no text without a key', () => {
-    expect(Object.keys(fieldMessages).sort()).toEqual(Object.values(KEYS).sort());
+    expect(Object.keys(FIELD_MESSAGES).sort()).toEqual(Object.values(KEYS).sort());
   });
 
   it('refuse to build a field with an empty value set', () => {

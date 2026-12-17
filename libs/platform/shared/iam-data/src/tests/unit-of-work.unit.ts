@@ -1,6 +1,6 @@
 import type { PgColumnBuilderBase } from 'drizzle-orm/pg-core';
 import type { Database, Queryable, SqlStatement } from 'platform-shared-postgres';
-import { fieldMessageKeys, formatDefault, ruleMessageKeys, ruleMessages, todayIn } from 'runtime-agnostic-shared-data-contracts';
+import { FIELD_MESSAGE_KEYS, formatDefault, RULE_MESSAGE_KEYS, RULE_MESSAGES, todayIn } from 'runtime-agnostic-shared-data-contracts';
 import { generate } from 'tools-test-isolated/generate';
 import { z } from 'zod';
 import { buildersOf, columnSpec, generatedNames, groupOf, SEEDS, validValue } from '../../tests/functional/support/generated-domain.ts';
@@ -186,7 +186,7 @@ describe.each(SEEDS)('withUnitOfWork, seed %i', (seed) => {
     // The trace comes from the context, so a caller cannot supply one
     const refused = thrownBy(() => withUnitOfWork(db, CONTEXT, [{ action: logEvent, values: { [blob.key]: payload, traceId: hex(32) } }]));
     expect(refused).toBeInstanceOf(QueryRefusedError);
-    expect(refused).toMatchObject({ reason: 'unknown-column', field: 'values.traceId', descriptor: { id: fieldMessageKeys.Contracts.Data.Fields.Unknown } });
+    expect(refused).toMatchObject({ reason: 'unknown-column', field: 'values.traceId', descriptor: { id: FIELD_MESSAGE_KEYS.Contracts.Data.Fields.Unknown } });
     expect(() => withUnitOfWork(db, CONTEXT, [])).toThrow(TypeError);
     expect(recorded).toEqual([]);
   });
@@ -195,7 +195,7 @@ describe.each(SEEDS)('withUnitOfWork, seed %i', (seed) => {
     const NOW = new Date('2026-11-18T23:30:00Z');
     const dayAfter = (value: string) => new Date(Date.parse(`${value}T00:00:00Z`) + 24 * 60 * 60 * 1000).toISOString().slice(0, 10);
     const dated = (value: string) => [{ action: addDated, values: { [day.key]: value } }];
-    const afterToday = { id: ruleMessageKeys.Contracts.Data.Rules.MaxDate.AfterToday };
+    const afterToday = { id: RULE_MESSAGE_KEYS.Contracts.Data.Rules.MaxDate.AfterToday };
 
     beforeEach(() => vi.useFakeTimers({ toFake: ['Date'], now: NOW }));
     afterEach(() => vi.useRealTimers());
@@ -209,7 +209,7 @@ describe.each(SEEDS)('withUnitOfWork, seed %i', (seed) => {
       const thrown = thrownBy(() => withUnitOfWork(refused.db, CONTEXT, dated(dayAfter(today))));
       expect(thrown).toBeInstanceOf(QueryRefusedError);
       expect(thrown).toMatchObject({ field: `values.${day.key}`, reason: 'action-rule', descriptor: afterToday });
-      expect(String(thrown)).toContain(`${day.key} ${formatDefault(afterToday, ruleMessages)}`);
+      expect(String(thrown)).toContain(`${day.key} ${formatDefault(afterToday, RULE_MESSAGES)}`);
       expect(refused.recorded).toEqual([]);
     });
 

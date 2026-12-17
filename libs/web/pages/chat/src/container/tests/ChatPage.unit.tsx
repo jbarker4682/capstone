@@ -1,5 +1,5 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { catalogMessageKeys, fieldMessageKeys, ruleMessageKeys } from 'runtime-agnostic-chat-contracts';
+import { catalogMessageKeys, FIELD_MESSAGE_KEYS, RULE_MESSAGE_KEYS } from 'runtime-agnostic-chat-contracts';
 import { surfaceMessageKeys } from '../../features/a2ui/components/Surface.tsx';
 import { cardMessageKeys } from '../../features/a2ui/components/views/CardView.tsx';
 import { dataTableMessageKeys } from '../../features/a2ui/components/views/DataTableView.tsx';
@@ -34,8 +34,8 @@ const KEYS = [
   conversationMessageKeys,
   questionBoxMessageKeys,
   catalogMessageKeys,
-  fieldMessageKeys,
-  ruleMessageKeys,
+  FIELD_MESSAGE_KEYS,
+  RULE_MESSAGE_KEYS,
 ].flatMap(keysOf);
 
 // A fixed local clock, so the greeting's part of the day is known

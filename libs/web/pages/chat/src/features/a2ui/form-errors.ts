@@ -1,4 +1,4 @@
-import { checkActionRules, fieldMessageKeys, fieldRefusal, fieldSchema, type MessageDescriptor } from 'runtime-agnostic-chat-contracts';
+import { checkActionRules, FIELD_MESSAGE_KEYS, fieldRefusal, fieldSchema, type MessageDescriptor } from 'runtime-agnostic-chat-contracts';
 import type { FormComponent } from './action-context.ts';
 
 /**
@@ -14,7 +14,7 @@ export function formErrors(component: Pick<FormComponent, 'fields' | 'rules'>, c
     if (checked.success) continue;
     const [issue] = checked.error.issues;
     // Every issue fieldSchema raises carries its refusal; the generic one stands for any it might not
-    errors[field.key] = (issue === undefined ? undefined : fieldRefusal(issue)) ?? { id: fieldMessageKeys.Contracts.Data.Fields.Invalid };
+    errors[field.key] = (issue === undefined ? undefined : fieldRefusal(issue)) ?? { id: FIELD_MESSAGE_KEYS.Contracts.Data.Fields.Invalid };
   }
   // A field its own check refused keeps that refusal: the rule is about a value it would not send anyway
   for (const [key, refusal] of Object.entries(checkActionRules(component.rules, context, { today }))) errors[key] ??= refusal;

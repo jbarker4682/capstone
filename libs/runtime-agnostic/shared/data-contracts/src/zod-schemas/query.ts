@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { aggregate, datePart } from './metadata.ts';
+import { aggregate, datePart } from './field-constraints.ts';
 
 const columnKey = z.string().min(1);
 const filterValue = z.union([z.string(), z.number()]);

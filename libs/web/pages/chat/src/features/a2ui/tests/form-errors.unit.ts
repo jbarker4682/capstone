@@ -1,4 +1,4 @@
-import { chatCatalog, fieldMessageKeys, fieldRefusal, fieldSchema, ruleMessageKeys, type MessageDescriptor } from 'runtime-agnostic-chat-contracts';
+import { chatCatalog, FIELD_MESSAGE_KEYS, fieldRefusal, fieldSchema, RULE_MESSAGE_KEYS, type MessageDescriptor } from 'runtime-agnostic-chat-contracts';
 import { generate, randomSource, type RandomSource } from 'tools-test-isolated/generate';
 import type { FormComponent, FormField } from '../action-context.ts';
 import { formErrors } from '../form-errors.ts';
@@ -7,8 +7,8 @@ import { formErrors } from '../form-errors.ts';
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
 const FIELD = chatCatalog.Form.schema.shape.fields.element;
-const REQUIRED: MessageDescriptor = { id: fieldMessageKeys.Contracts.Data.Fields.Required };
-const AFTER_TODAY: MessageDescriptor = { id: ruleMessageKeys.Contracts.Data.Rules.MaxDate.AfterToday };
+const REQUIRED: MessageDescriptor = { id: FIELD_MESSAGE_KEYS.Contracts.Data.Fields.Required };
+const AFTER_TODAY: MessageDescriptor = { id: RULE_MESSAGE_KEYS.Contracts.Data.Rules.MaxDate.AfterToday };
 
 type Value = string | number;
 

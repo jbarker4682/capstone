@@ -1,5 +1,5 @@
 import { generate, randomSource } from 'tools-test-isolated/generate';
-import { auditAction, auditEvent, type AuditEvent } from '../index.ts';
+import { auditAction, auditEvent, type AuditEvent } from '../../index.ts';
 
 const SEEDS: readonly number[] = Array.from({ length: 10 }, (_, index) => index + 1);
 

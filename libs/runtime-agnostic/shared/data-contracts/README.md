@@ -25,15 +25,15 @@ uses no Node or browser API, only `zod`, so platform and browser code can share 
 ```mermaid
 flowchart LR
   subgraph contracts["runtime-agnostic-shared-data-contracts (src/)"]
-    metadata["metadata.ts<br/>columnMetadata, actionRule, actionMetadata,<br/>datasetMetadata, fieldConstraints, filterOperator"]
-    query["query.ts<br/>datasetQuery, summaryQuery, filter"]
-    result["result.ts<br/>rowsResult, summaryResult, toolResult, resultShape"]
-    history["history.ts<br/>historyEvent"]
-    audit["audit.ts<br/>auditEvent, auditAction"]
-    messages["message-descriptor.ts<br/>messageDescriptor, formatDefault"]
-    decimal["compare-decimal.ts<br/>compareDecimal"]
-    fields["field-schema.ts<br/>fieldSchema, fieldRefusal, fieldMessageKeys"]
-    rules["check-action-rules.ts<br/>checkActionRules, todayIn, ruleMessageKeys"]
+    metadata["zod-schemas/metadata.ts, field-constraints.ts<br/>columnMetadata, actionRule, actionMetadata,<br/>datasetMetadata, fieldConstraints, filterOperator"]
+    query["zod-schemas/query.ts<br/>datasetQuery, summaryQuery, filter"]
+    result["zod-schemas/result.ts, functions/result-shape.ts<br/>rowsResult, summaryResult, toolResult, resultShape"]
+    history["zod-schemas/history.ts<br/>historyEvent"]
+    audit["zod-schemas/audit.ts<br/>auditEvent, auditAction"]
+    messages["zod-schemas/message-descriptor.ts,<br/>functions/format-default.ts<br/>messageDescriptor, formatDefault"]
+    decimal["functions/compare-decimal.ts<br/>compareDecimal"]
+    fields["functions/field-schema.ts, field-refusal.ts<br/>fieldSchema, fieldRefusal, FIELD_MESSAGE_KEYS"]
+    rules["functions/check-action-rules.ts, today-in.ts<br/>checkActionRules, todayIn, RULE_MESSAGE_KEYS"]
   end
   metadata -.-> query
   metadata -.-> result
@@ -65,7 +65,7 @@ flowchart LR
   fields --> chatContracts
   rules --> chatContracts
   result -->|"resultShape"| services
-  messages -->|"fieldMessageKeys, MessageDescriptor"| services
+  messages -->|"FIELD_MESSAGE_KEYS, MessageDescriptor"| services
   iam -->|"auditIam events"| auditApp
   fin -->|"auditFin events"| auditApp
 ```
@@ -79,19 +79,21 @@ them, so a Form refuses in the browser what the server refuses.
 
 ## Exports
 
-Everything is exported from the entry (`src/index.ts`); there are no deep imports.
+Everything is exported from the entry (`src/index.ts`); there are no deep imports. Paths below are under `src/`:
+`zod-schemas/` holds the schemas, `functions/` one function per file, `constants.ts` the read-only constants and
+`types.ts` the types zod does not infer.
 
 | File | Schemas (each with its type) | What they describe |
 |---|---|---|
-| `metadata.ts` | `columnType`, `columnRole`, `filterOperator`, `aggregate`, `datePart`, `measureUnit`, `fieldConstraints`, `columnMetadata`, `actionRule`, `actionMetadata`, `datasetMetadata`; `constraintsFitType`, `DECIMAL_PATTERN` | One visible column of a dataset as plain data: key, `messageKey` (its label's message key, which the schema helpers set: `data.<dataset>.<column>`, or `data.audit.<column>` for the audit columns; never label text, #328), role, type, allowed filters, sorting, grouping, aggregates, value set, measure unit, `pii`, and form constraints; roles `key` and `internal` are never in `columnMetadata`. An action rule (`{ field, kind: 'maxDate', bound: 'today' }`), a check a column CHECK cannot make. An action's metadata: a published `create` action's `name`, its `fieldKeys` (the dataset's writable columns) and its `rules`. A dataset's metadata: `columns`, `actions`, and `history` (whether its rows keep a change history) |
-| `query.ts` | `filter`, `sortKey`, `datasetQuery`, `measure`, `groupKey`, `summarySortKey`, `summaryQuery` | A replayable list query (`dataset`, `filters`, `sort`, `page: { size, after }`) and a summary query, which adds `measures`, an optional `groupBy`, and sorting by a measure |
-| `result.ts` | `rowRef`, `rowsResult`, `measureValue`, `summaryResult`, `toolResult`; `resultShape`, `ResultShape` | A list or summary result: the query, the rows, the columns' metadata, `totalRows`, `nextCursor`, `asOf`, and a `resultId`. `toolResult` is either one, told apart by `kind`. `resultShape(result)` is what a model may read of one: its id, kind, dataset, column keys and types, `rowCount`, `totalRows` and `asOf`, never a row value (#222; spec 012 threat model 9) |
-| `history.ts` | `historyEvent` | One change to one record: when, what kind, by whom (display name), the row handle, and each visible column's before and after |
-| `audit.ts` | `auditAction`, `auditValue`, `auditEvent` | One event of the audit export: when, schema, table, record id, action, the actor's identity (`userId`, `userName`, `appId`, `appVersion`, `dbRole`), trace and span ids, and the stored values |
-| `message-descriptor.ts` | `messageDescriptor`, `MessageDescriptor`, `MessageValue`, `Messages`, `formatDefault` | User-facing text as data: a scoped message key (`id`), optional `values`, and a `defaultMessage`, the `en-US` text for a key the browser has no message for yet (the chat service fills a column label's from the domains' registered messages until #352); the fields of formatjs's `MessageDescriptor`, so #239 can pass one to `formatMessage` unchanged. A value (`MessageValue`) is text, a number, or another descriptor, such as the column a measure's label names (#328). `formatDefault(descriptor, messages)` fills in the `en-US` text, formatting a nested descriptor first from the same messages, for the English the services write for the model and the logs |
-| `compare-decimal.ts` | `compareDecimal` | -1, 0 or 1 as one decimal string is below, equal to or above another, digit by digit, never through a JavaScript number (moved here from `platform-shared-iam-data` in #222) |
-| `field-schema.ts` | `fieldSchema`, `fieldRefusal`, `fieldMessageKeys`, `fieldMessages`, `FieldMetadata` | The check of one form field from its column metadata (type, value set, constraints), the same rules as the column's CHECK, so the browser and the server refuse the same values. Each refusal (missing, wrong type, not listed, length, bound, pattern) is a zod issue carrying its message descriptor, which `fieldRefusal(issue)` reads back. The keys sit under `contracts.data.fields.*`, with their `en-US` text |
-| `check-action-rules.ts` | `checkActionRules`, `ACTION_RULE_KINDS`, `todayIn`, `RuleContext`, `ruleMessageKeys`, `ruleMessages` | `checkActionRules(rules, values, { today })` returns each field whose value breaks a rule, with its refusal's descriptor (`contracts.data.rules.maxDate.afterToday`, "must not be after today"); a missing or null value breaks no rule. One definition per rule kind the contract declares, so a new kind cannot be checked as another. `todayIn(timeZone, now)` is today's date in an IANA time zone |
+| `zod-schemas/field-constraints.ts`, `zod-schemas/metadata.ts`, `functions/constraints-fit-type.ts`, `constants.ts` | `columnType`, `columnRole`, `filterOperator`, `aggregate`, `datePart`, `measureUnit`, `fieldConstraints`, `columnMetadata`, `actionRule`, `actionMetadata`, `datasetMetadata`; `constraintsFitType`, `DECIMAL_PATTERN` | One visible column of a dataset as plain data: key, `messageKey` (its label's message key, which the schema helpers set: `data.<dataset>.<column>`, or `data.audit.<column>` for the audit columns; never label text, #328), role, type, allowed filters, sorting, grouping, aggregates, value set, measure unit, `pii`, and form constraints; roles `key` and `internal` are never in `columnMetadata`. An action rule (`{ field, kind: 'maxDate', bound: 'today' }`), a check a column CHECK cannot make. An action's metadata: a published `create` action's `name`, its `fieldKeys` (the dataset's writable columns) and its `rules`. A dataset's metadata: `columns`, `actions`, and `history` (whether its rows keep a change history) |
+| `zod-schemas/query.ts` | `filter`, `sortKey`, `datasetQuery`, `measure`, `groupKey`, `summarySortKey`, `summaryQuery` | A replayable list query (`dataset`, `filters`, `sort`, `page: { size, after }`) and a summary query, which adds `measures`, an optional `groupBy`, and sorting by a measure |
+| `zod-schemas/result.ts`, `functions/result-shape.ts`, `types.ts` | `rowRef`, `rowsResult`, `measureValue`, `summaryResult`, `toolResult`; `resultShape`, `ResultShape` | A list or summary result: the query, the rows, the columns' metadata, `totalRows`, `nextCursor`, `asOf`, and a `resultId`. `toolResult` is either one, told apart by `kind`. `resultShape(result)` is what a model may read of one: its id, kind, dataset, column keys and types, `rowCount`, `totalRows` and `asOf`, never a row value (#222; spec 012 threat model 9) |
+| `zod-schemas/history.ts` | `historyEvent` | One change to one record: when, what kind, by whom (display name), the row handle, and each visible column's before and after |
+| `zod-schemas/audit.ts`, `types.ts` | `auditAction`, `auditValue`, `auditEvent`; `AuditValue` | One event of the audit export: when, schema, table, record id, action, the actor's identity (`userId`, `userName`, `appId`, `appVersion`, `dbRole`), trace and span ids, and the stored values |
+| `zod-schemas/message-descriptor.ts`, `functions/format-default.ts`, `types.ts` | `messageDescriptor`, `MessageDescriptor`, `MessageValue`, `Messages`, `formatDefault` | User-facing text as data: a scoped message key (`id`), optional `values`, and a `defaultMessage`, the `en-US` text for a key the browser has no message for yet (the chat service fills a column label's from the domains' registered messages until #352); the fields of formatjs's `MessageDescriptor`, so #239 can pass one to `formatMessage` unchanged. A value (`MessageValue`) is text, a number, or another descriptor, such as the column a measure's label names (#328). `formatDefault(descriptor, messages)` fills in the `en-US` text, formatting a nested descriptor first from the same messages, for the English the services write for the model and the logs |
+| `functions/compare-decimal.ts` | `compareDecimal` | -1, 0 or 1 as one decimal string is below, equal to or above another, digit by digit, never through a JavaScript number (moved here from `platform-shared-iam-data` in #222) |
+| `functions/field-schema.ts`, `functions/field-refusal.ts`, `constants.ts`, `types.ts` | `fieldSchema`, `fieldRefusal`, `FIELD_MESSAGE_KEYS`, `FIELD_MESSAGES`, `FieldMetadata` | The check of one form field from its column metadata (type, value set, constraints), the same rules as the column's CHECK, so the browser and the server refuse the same values. Each refusal (missing, wrong type, not listed, length, bound, pattern) is a zod issue carrying its message descriptor, which `fieldRefusal(issue)` reads back. The keys sit under `contracts.data.fields.*`, with their `en-US` text |
+| `functions/check-action-rules.ts`, `functions/today-in.ts`, `constants.ts`, `types.ts` | `checkActionRules`, `ACTION_RULE_KINDS`, `todayIn`, `RuleContext`, `RULE_MESSAGE_KEYS`, `RULE_MESSAGES` | `checkActionRules(rules, values, { today })` returns each field whose value breaks a rule, with its refusal's descriptor (`contracts.data.rules.maxDate.afterToday`, "must not be after today"); a missing or null value breaks no rule. One definition per rule kind the contract declares, so a new kind cannot be checked as another. `todayIn(timeZone, now)` is today's date in an IANA time zone |
 
 Rules the schemas enforce:
 
@@ -139,8 +141,10 @@ pnpm nx run runtime-agnostic-shared-data-contracts:typecheck-unit
 pnpm nx run runtime-agnostic-shared-data-contracts:unit
 ```
 
-The unit tests sit in `src/tests/`, one file per source file (`audit`, `check-action-rules`, `compare-decimal`,
-`field-schema`, `history`, `message-descriptor`, `metadata`, `query`, `result`, each `.unit.ts`). Since #222 they run
+The unit tests sit beside the code they test, in `src/zod-schemas/tests/` (`audit`, `history`, `message-descriptor`,
+`metadata`, `query`, `result`) and `src/functions/tests/` (`check-action-rules`, `compare-decimal`, `field-refusal`,
+`field-schema`, `format-default`, `result-shape`, `today-in`), each `.unit.ts`; the generated results both result tests
+use are in `src/zod-schemas/tests/mocks/tool-results.mock.ts`. Since #222 they run
 on generated data: values drawn from the contracts' own schemas by `tools-test-isolated/generate`, over a fixed list
 of seeds, each seed in its test's name, with expected values derived from the generated input; no expense data.
 

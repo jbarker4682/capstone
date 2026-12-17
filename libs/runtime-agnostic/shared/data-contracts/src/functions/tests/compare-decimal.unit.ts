@@ -1,5 +1,5 @@
 import { randomSource, type RandomSource } from 'tools-test-isolated/generate';
-import { compareDecimal } from '../index.ts';
+import { compareDecimal } from '../../index.ts';
 
 const SEEDS: readonly number[] = Array.from({ length: 20 }, (_, index) => index + 1);
 

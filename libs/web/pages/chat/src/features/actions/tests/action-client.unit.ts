@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { A2UI_VERSION, fieldMessageKeys, formAction, messageDescriptor, type A2uiServerMessage, type FormAction } from 'runtime-agnostic-chat-contracts';
+import { A2UI_VERSION, FIELD_MESSAGE_KEYS, formAction, messageDescriptor, type A2uiServerMessage, type FormAction } from 'runtime-agnostic-chat-contracts';
 import { generate, randomSource } from 'tools-test-isolated/generate';
 import { postAction } from '../action-client.ts';
 
@@ -42,7 +42,7 @@ describe(`postAction (seed ${SEED})`, () => {
 
   it("returns a refused action's field refusals as descriptors, for the page to format", async () => {
     const fieldErrors = {
-      [random.key()]: { id: fieldMessageKeys.Contracts.Data.Fields.Required },
+      [random.key()]: { id: FIELD_MESSAGE_KEYS.Contracts.Data.Fields.Required },
       [random.key()]: messageDescriptor.parse(generate(messageDescriptor, { seed: SEED })),
     };
     const { send } = answering(400, { error: 'invalid_input', fieldErrors });

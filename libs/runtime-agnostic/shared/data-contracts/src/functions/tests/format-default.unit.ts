@@ -1,5 +1,5 @@
-import { generate, randomSource, type RandomSource } from 'tools-test-isolated/generate';
-import { formatDefault, messageDescriptor, type MessageDescriptor } from '../index.ts';
+import { randomSource, type RandomSource } from 'tools-test-isolated/generate';
+import { formatDefault } from '../../index.ts';
 
 const SEEDS: readonly number[] = Array.from({ length: 10 }, (_, index) => index + 1);
 
@@ -42,16 +42,6 @@ for (const seed of SEEDS) {
       expect(formatDefault({ id, values: { [`${name}Other`]: random.word() } }, { [id]: text })).toBe(text);
     });
 
-    it('takes a generated descriptor and refuses an empty key, an unknown field, and a value that is not text, a number or a descriptor', () => {
-      const random = randomSource(seed);
-      const descriptor: MessageDescriptor = messageDescriptor.parse(generate(messageDescriptor, { seed }));
-      expect(messageDescriptor.parse(descriptor)).toEqual(descriptor);
-      expect(messageDescriptor.safeParse({ ...descriptor, id: '' }).success).toBe(false);
-      expect(messageDescriptor.safeParse({ ...descriptor, [`${random.key()}Extra`]: random.word() }).success).toBe(false);
-      expect(messageDescriptor.safeParse({ ...descriptor, values: { [random.key()]: random.bool() } }).success).toBe(false);
-      expect(messageDescriptor.safeParse({ ...descriptor, values: { [random.key()]: { [`${random.key()}Extra`]: random.word() } } }).success).toBe(false);
-    });
-
     it('formats a value that is a descriptor first, from the same messages, falling back as any descriptor does', () => {
       const random = randomSource(seed);
       const [id, inner, name, word, tail, number] = [random.key(), `${random.key()}Inner`, random.key(), random.word(), random.word(), random.int(-1000, 1000)];
@@ -59,13 +49,6 @@ for (const seed of SEEDS) {
       expect(formatDefault({ id, values: { [name]: { id: inner, values: { [name]: number } } } }, messages)).toBe(`${word} ${String(number)} ${tail}`);
       const defaultMessage = random.word();
       expect(formatDefault({ id, values: { [name]: { id: `${inner}Unlisted`, defaultMessage } } }, messages)).toBe(`${word} ${defaultMessage}`);
-    });
-
-    it('takes a descriptor nested in another, and one saved with its default message', () => {
-      const random = randomSource(seed);
-      const inner: MessageDescriptor = messageDescriptor.parse(generate(messageDescriptor, { seed: seed + 100 }));
-      const outer = { id: random.key(), values: { [random.key()]: inner }, defaultMessage: random.word() };
-      expect(messageDescriptor.parse(outer)).toEqual(outer);
     });
   });
 }

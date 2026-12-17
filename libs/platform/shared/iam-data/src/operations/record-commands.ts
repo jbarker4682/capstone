@@ -1,7 +1,7 @@
 import { getTableName, sql, type SQL } from 'drizzle-orm';
 import type { PgTable } from 'drizzle-orm/pg-core';
 import { run, type Queryable } from 'platform-shared-postgres';
-import { fieldMessageKeys, fieldMessages, fieldRefusal, formatDefault } from 'runtime-agnostic-shared-data-contracts';
+import { FIELD_MESSAGE_KEYS, FIELD_MESSAGES, fieldRefusal, formatDefault } from 'runtime-agnostic-shared-data-contracts';
 import { z } from 'zod';
 import type { ValueSchema } from '../helpers/index.ts';
 import type { DatasetPlan, WritableColumn } from './datasets.ts';
@@ -20,7 +20,7 @@ interface ValueTarget {
   readonly allowed: (key: string) => readonly string[];
 }
 
-const FIELDS = fieldMessageKeys.Contracts.Data.Fields;
+const FIELDS = FIELD_MESSAGE_KEYS.Contracts.Data.Fields;
 
 // The model and the logs read the English detail; a user reads the descriptor. A fieldSchema issue carries its own;
 // another schema's (drizzle-zod's, for a field no rule narrows) gets the sanitized one, never the library's words
@@ -35,7 +35,7 @@ function refusal(target: ValueTarget, issue: z.core.$ZodIssue, input: unknown): 
   const key = String(first);
   const missing = typeof input === 'object' && input !== null && !(key in input);
   const descriptor = fieldRefusal(issue) ?? { id: missing ? FIELDS.Required : FIELDS.Invalid };
-  const detail = missing ? formatDefault({ id: FIELDS.Required }, fieldMessages) : issue.message;
+  const detail = missing ? formatDefault({ id: FIELDS.Required }, FIELD_MESSAGES) : issue.message;
   return new QueryRefusedError(target.name, `values.${key}`, 'malformed-value', `${key} ${detail}`, target.allowed(key), descriptor);
 }
 

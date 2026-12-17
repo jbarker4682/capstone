@@ -1,5 +1,5 @@
 import { generate, randomSource, type RandomSource } from 'tools-test-isolated/generate';
-import { datasetQuery, datePart, filter, filterOperator, measure, summaryQuery, type DatasetQuery, type FilterOperator } from '../index.ts';
+import { datasetQuery, datePart, filter, filterOperator, measure, summaryQuery, type DatasetQuery, type FilterOperator } from '../../index.ts';
 
 const SEEDS: readonly number[] = Array.from({ length: 10 }, (_, index) => index + 1);
 

@@ -1,45 +1,8 @@
-import { generate, randomSource, type RandomSource } from 'tools-test-isolated/generate';
-import {
-  columnMetadata,
-  columnType,
-  fieldConstraints,
-  resultShape,
-  rowsResult,
-  summaryQuery,
-  summaryResult,
-  toolResult,
-  type ColumnMetadata,
-  type RowsResult,
-  type SummaryResult,
-  type ToolResult,
-} from '../index.ts';
+import { generate, randomSource } from 'tools-test-isolated/generate';
+import { summaryQuery, toolResult, type ToolResult } from '../../index.ts';
+import { resultsFor } from './mocks/tool-results.mock.ts';
 
 const SEEDS: readonly number[] = Array.from({ length: 10 }, (_, index) => index + 1);
-const KINDS: readonly ToolResult['kind'][] = ['rows', 'summary'];
-
-// The constraints a column may leave out (null), read from the contract rather than listed here
-const OPTIONAL_CONSTRAINTS = Object.entries(fieldConstraints.shape)
-  .filter(([, schema]) => schema.safeParse(null).success)
-  .map(([key]) => key);
-
-/** Generated columns, each with none of the optional constraints, so any type fits. */
-function columnsFor(seed: number, random: RandomSource): ColumnMetadata[] {
-  return Array.from({ length: random.int(1, 4) }, (_, index) => {
-    const overrides = Object.fromEntries([['/type', () => random.pick(columnType.options)], ...OPTIONAL_CONSTRAINTS.map((key) => [`/constraints/${key}`, () => null])]);
-    return columnMetadata.parse(generate(columnMetadata, { seed: seed * 10 + index, overrides }));
-  });
-}
-
-/** A result of each kind, with generated columns in place of the generator's own. */
-function resultsFor(seed: number): { rows: RowsResult; summary: SummaryResult } {
-  const random = randomSource(seed);
-  const columns = columnsFor(seed, random);
-  const overrides = { '/columns': () => columns };
-  return {
-    rows: rowsResult.parse(generate(rowsResult, { seed, overrides })),
-    summary: summaryResult.parse(generate(summaryResult, { seed, overrides })),
-  };
-}
 
 for (const seed of SEEDS) {
   describe(`tool results (seed ${seed})`, () => {
@@ -80,7 +43,9 @@ for (const seed of SEEDS) {
       const random = randomSource(seed);
       const { rows } = resultsFor(seed);
       const [column] = rows.columns;
-      if (column === undefined) throw new Error('the result has generated columns');
+      if (column === undefined) {
+        throw new Error('the result has generated columns');
+      }
       expect(toolResult.safeParse({ ...rows, columns: [{ ...column, role: 'key' }] }).success).toBe(false);
       expect(toolResult.safeParse({ ...rows, kind: `${rows.kind}${random.key()}` }).success).toBe(false);
     });
@@ -96,22 +61,6 @@ for (const seed of SEEDS) {
       const { rows } = resultsFor(seed);
       expect(toolResult.safeParse({ ...rows, asOf: random.timestamp().slice(0, 19) }).success).toBe(false);
       expect(toolResult.safeParse({ ...rows, resultId: random.key() }).success).toBe(false);
-    });
-  });
-
-  describe(`resultShape (seed ${seed})`, () => {
-    it.each(KINDS)('gives the model what a %s result is, never a row value', (kind) => {
-      const results = resultsFor(seed);
-      const result: ToolResult = kind === 'rows' ? results.rows : results.summary;
-      expect(resultShape(result)).toEqual({
-        resultId: result.resultId,
-        kind: result.kind,
-        dataset: result.query.dataset,
-        columns: result.columns.map(({ key, type }) => ({ key, type })),
-        rowCount: result.rows.length,
-        totalRows: result.totalRows,
-        asOf: result.asOf,
-      });
     });
   });
 }

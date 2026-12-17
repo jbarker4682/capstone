@@ -3,7 +3,7 @@ import {
   A2UI_VERSION,
   componentDataPath,
   DEFAULT_PROMPT_MAX_LENGTH,
-  fieldMessageKeys,
+  FIELD_MESSAGE_KEYS,
   ROOT_COMPONENT_ID,
   type A2uiServerMessage,
   type ConversationSummary,
@@ -548,7 +548,7 @@ describe(`ChatPage (seed ${SEED})`, () => {
     const [, other] = fields;
     if (other === undefined) throw new Error('expected a second field');
     // One refusal by a shared key, one by a key only its default names
-    const fieldErrors = { [typedField.key]: { id: fieldMessageKeys.Contracts.Data.Fields.Required }, [other.key]: labelOf(source) };
+    const fieldErrors = { [typedField.key]: { id: FIELD_MESSAGE_KEYS.Contracts.Data.Fields.Required }, [other.key]: labelOf(source) };
     const prompt = wordsOf(source);
     const { send } = actionFetch(answerEvent(prompt, answer), [
       { status: 400, body: { error: 'invalid_input', fieldErrors } },
