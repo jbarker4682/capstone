@@ -90,7 +90,6 @@ export const COMMAND_RULES: readonly CommandRule<AccountKey>[] = [
   { words: ['e2e'], accounts: ['docker'] },
   { words: ['*:e2e'], accounts: ['docker'] },
   { words: ['*:e2e-real'], accounts: ['docker', 'ollama'] },
-  { words: ['ollama:resume'], accounts: ['docker'] },
   // Ollama; ollama:hydrate starts it and ollama:drain stops it, so neither needs it up (#297)
   { words: ['*:evals-live'], accounts: ['ollama'] },
 ];
