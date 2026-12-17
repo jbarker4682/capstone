@@ -1,21 +1,21 @@
 import {
   A2UI_VERSION,
+  bindingsFor,
   CHAT_CATALOG_ID,
   CURRENCY_PATH,
   formState,
-  isCatalogName,
-  partsOf,
+  isA2UIName,
   ROOT_COMPONENT_ID,
   stateBindingOf,
-  type A2uiServerMessage,
-  type CatalogComponent,
+  type A2UIResponse,
+  type A2UIServerMessage,
   type FormState,
   type PresentationPlan,
 } from 'runtime-agnostic-chat-contracts';
 import { buildPlanComponent, planComponentId, ROOT_LAYOUT, type SurfaceOptions } from './build-surface.ts';
 
 type AnsweredPlan = Extract<PresentationPlan, { outcome: 'answered' }>;
-type ComponentsMessage = Extract<A2uiServerMessage, { updateComponents: unknown }>;
+type ComponentsMessage = Extract<A2UIServerMessage, { updateComponents: unknown }>;
 type Component = ComponentsMessage['updateComponents']['components'][number];
 
 /** What the user did with one component's action in a turn, as `chat.turn_events` records it (ADR 0069). */
@@ -25,14 +25,14 @@ export interface ActionEvent {
   readonly payload: unknown;
 }
 
-const isComponents = (message: A2uiServerMessage): message is ComponentsMessage => 'updateComponents' in message;
+const isComponents = (message: A2UIServerMessage): message is ComponentsMessage => 'updateComponents' in message;
 
 // A component with state is live: only the live answer may show it editable
-const isLive = (component: Pick<Component, 'component'>): boolean => isCatalogName(component.component) && partsOf(component.component).state !== undefined;
+const isLive = (component: Pick<Component, 'component'>): boolean => isA2UIName(component.component) && bindingsFor(component.component).state !== undefined;
 
 // The property holding a component's children, by its entry; undefined for a component that has none
 const childrenKey = (component: Pick<Component, 'component'>): string | undefined =>
-  isCatalogName(component.component) ? partsOf(component.component).children : undefined;
+  isA2UIName(component.component) ? bindingsFor(component.component).children : undefined;
 
 // A component's children, read loosely: a layout being emptied is not yet one the catalog accepts
 function childrenOf(component: Component): string[] | undefined {
@@ -55,7 +55,7 @@ const underAny = (path: string | undefined, ids: ReadonlySet<string>): boolean =
  * empty goes too, since the page refuses a surface whose children name a missing component (chat-page
  * read-surface.ts, R9-C8); with the root gone, nothing is left to show.
  */
-function withoutLive(messages: readonly A2uiServerMessage[]): A2uiServerMessage[] {
+function withoutLive(messages: readonly A2UIServerMessage[]): A2UIServerMessage[] {
   const update = messages.find(isComponents);
   if (update === undefined) return [...messages];
   const live = new Set(update.updateComponents.components.filter(isLive).map((item) => item.id));
@@ -75,7 +75,7 @@ function withoutLive(messages: readonly A2uiServerMessage[]): A2uiServerMessage[
     dropped = emptied;
   }
   if (!kept.some((item) => item.id === ROOT_COMPONENT_ID)) return [];
-  return messages.flatMap((message): A2uiServerMessage[] => {
+  return messages.flatMap((message): A2UIServerMessage[] => {
     if (isComponents(message)) return [{ version: message.version, updateComponents: { ...message.updateComponents, components: kept } }];
     if ('updateDataModel' in message && underAny(message.updateDataModel.path, live)) return [];
     return [message];
@@ -92,11 +92,11 @@ export function actedStateOf(event: Pick<ActionEvent, 'kind' | 'payload'>): Form
   return parsed.success ? parsed.data : { status: 'submitted', values: {} };
 }
 
-const dataMessage = (surfaceId: string, path: string, value: unknown): A2uiServerMessage => ({ version: A2UI_VERSION, updateDataModel: { surfaceId, path, value } });
+const dataMessage = (surfaceId: string, path: string, value: unknown): A2UIServerMessage => ({ version: A2UI_VERSION, updateDataModel: { surfaceId, path, value } });
 
 // A surface with an empty root, for a turn whose stored answer was live components alone and so was stored as no
 // messages
-function emptySurface(surfaceId: string, currency: string): A2uiServerMessage[] {
+function emptySurface(surfaceId: string, currency: string): A2UIServerMessage[] {
   const root: Component = withChildren({ id: ROOT_COMPONENT_ID, component: ROOT_LAYOUT }, []);
   return [
     { version: A2UI_VERSION, createSurface: { surfaceId, catalogId: CHAT_CATALOG_ID } },
@@ -107,7 +107,7 @@ function emptySurface(surfaceId: string, currency: string): A2uiServerMessage[] 
 
 interface Restored {
   readonly id: string;
-  readonly component: CatalogComponent;
+  readonly component: A2UIResponse;
   /** Where its state goes, and that state. */
   readonly state: readonly [string, FormState] | undefined;
 }
@@ -119,19 +119,19 @@ interface Restored {
  * the page shows as the prompt alone.
  */
 export function historySurface(
-  messages: readonly A2uiServerMessage[],
+  messages: readonly A2UIServerMessage[],
   plan: AnsweredPlan | undefined,
   events: readonly ActionEvent[],
   surfaceId: string,
   options: SurfaceOptions,
-): A2uiServerMessage[] {
+): A2UIServerMessage[] {
   const stripped = withoutLive(messages);
   if (plan === undefined || events.length === 0) return stripped;
   const byComponent = new Map(events.map((event) => [event.componentId, event]));
   const restored = plan.components.flatMap((item, index): Restored[] => {
     const id = planComponentId(index);
     const event = byComponent.get(id);
-    if (event === undefined || partsOf(item.component).action === undefined) return [];
+    if (event === undefined || bindingsFor(item.component).action === undefined) return [];
     const built = buildPlanComponent(id, item, new Map(), plan.title, options);
     if (typeof built === 'string') return [];
     const binding = stateBindingOf(built.component);
@@ -141,7 +141,7 @@ export function historySurface(
   const order = plan.components.map((_item, index) => planComponentId(index));
   const rank = (id: string): number => (order.includes(id) ? order.indexOf(id) : order.length);
   const added = restored.map((item) => item.id);
-  return (stripped.length > 0 ? stripped : emptySurface(surfaceId, options.currency)).flatMap((message): A2uiServerMessage[] => {
+  return (stripped.length > 0 ? stripped : emptySurface(surfaceId, options.currency)).flatMap((message): A2UIServerMessage[] => {
     if (!isComponents(message)) return [message];
     const components = message.updateComponents.components.map((item) => {
       const children = item.id === ROOT_COMPONENT_ID ? childrenOf(item) : undefined;

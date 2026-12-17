@@ -1,20 +1,20 @@
 import {
+  A2UI_MESSAGES,
+  A2UI_REGISTRY,
   A2UI_VERSION,
+  a2uiResponses,
   a2uiServerMessage,
-  catalogComponents,
-  catalogMessages,
   CHAT_CATALOG_ID,
-  chatCatalog,
   childrenOf,
   componentDataPath,
   CURRENCY_PATH,
+  displaysAs,
   formatDefault,
-  isShowing,
-  measureMessageKeys,
+  MEASURE_MESSAGE_KEYS,
   planComponentName,
   ROOT_COMPONENT_ID,
-  type A2uiServerMessage,
-  type CatalogComponent,
+  type A2UIResponse,
+  type A2UIServerMessage,
   type Messages,
   type PlanComponent,
   type PlanComponentName,
@@ -28,8 +28,8 @@ import { buildSurface, measureKey, planComponentId, ROOT_LAYOUT, type SurfaceRes
 
 type Answered = Extract<PresentationPlan, { outcome: 'answered' }>;
 
-const RESULT_NAMES = planComponentName.options.filter((name) => isShowing(name, 'result'));
-const ACTION_NAMES = planComponentName.options.filter((name) => isShowing(name, 'action'));
+const RESULT_NAMES = planComponentName.options.filter((name) => displaysAs(name, 'result'));
+const ACTION_NAMES = planComponentName.options.filter((name) => displaysAs(name, 'action'));
 
 /** The text the composition point registered for a message key; the generated options register one for every column. */
 function registered(messages: Messages, id: string): string {
@@ -55,25 +55,25 @@ function measureColumn(result: SummaryResult, item: Measure, messages: Messages)
   const counted = item.fn === 'count';
   return {
     key: measureKey(item.fn, item.column),
-    label: { id: measureMessageKeys[item.fn], values: { column: columnLabel(measured, messages) } },
+    label: { id: MEASURE_MESSAGE_KEYS[item.fn], values: { column: columnLabel(measured, messages) } },
     type: counted ? 'integer' : measured.type,
     measure: counted ? null : measured.measure,
   };
 }
 
-function messagesOf(built: SurfaceResult): A2uiServerMessage[] {
+function messagesOf(built: SurfaceResult): A2UIServerMessage[] {
   if (!built.ok) throw new Error(built.issues.join('; '));
   return built.messages;
 }
 
-function componentsOf(messages: readonly A2uiServerMessage[]): CatalogComponent[] {
-  for (const message of messages) if ('updateComponents' in message) return catalogComponents.parse(message.updateComponents.components);
+function componentsOf(messages: readonly A2UIServerMessage[]): A2UIResponse[] {
+  for (const message of messages) if ('updateComponents' in message) return a2uiResponses.parse(message.updateComponents.components);
   throw new Error('no updateComponents message');
 }
 
-const shownAt = (messages: readonly A2uiServerMessage[], id: string): CatalogComponent | undefined => componentsOf(messages).find((item) => item.id === id);
+const shownAt = (messages: readonly A2UIServerMessage[], id: string): A2UIResponse | undefined => componentsOf(messages).find((item) => item.id === id);
 
-const dataAt = (messages: readonly A2uiServerMessage[], path: string): unknown =>
+const dataAt = (messages: readonly A2UIServerMessage[], path: string): unknown =>
   messages.flatMap((message) => ('updateDataModel' in message && message.updateDataModel.path === path ? [message.updateDataModel.value] : []))[0];
 
 describe.each(SEEDS)('buildSurface (seed %i)', (seed) => {
@@ -92,7 +92,7 @@ describe.each(SEEDS)('buildSurface (seed %i)', (seed) => {
   const id = planComponentId(0);
   const published = [...options.actions.values()];
   // The entries whose `accepts` takes the result
-  const showing = (result: ToolResult): PlanComponentName[] => RESULT_NAMES.filter((name) => isShowing(name, 'result') && chatCatalog[name].shows.accepts(result));
+  const showing = (result: ToolResult): PlanComponentName[] => RESULT_NAMES.filter((name) => displaysAs(name, 'result') && A2UI_REGISTRY[name].shows.accepts(result));
 
   it('builds each entry that shows a result from every result it accepts: the catalog, a root layout, the component, the currency', () => {
     for (const result of RESULTS) {
@@ -112,8 +112,8 @@ describe.each(SEEDS)('buildSurface (seed %i)', (seed) => {
 
   it('refuses a result an entry does not accept, saying what the entry needs', () => {
     for (const name of RESULT_NAMES) {
-      if (!isShowing(name, 'result')) continue;
-      const { accepts, needs } = chatCatalog[name].shows;
+      if (!displaysAs(name, 'result')) continue;
+      const { accepts, needs } = A2UI_REGISTRY[name].shows;
       for (const result of RESULTS.filter((item) => !accepts(item))) {
         const built = build([{ component: name, resultId: result.resultId }]);
         expect(built.ok ? '' : built.issues.join('; ')).toContain(needs);
@@ -246,9 +246,9 @@ describe.each(SEEDS)('buildSurface (seed %i)', (seed) => {
   it("formats a measure's label as its aggregate's text naming the column's registered text, from the catalog's messages alone", () => {
     const messages = messagesOf(build([{ component: 'Card', resultId: totals.resultId }]));
     const card = shownAt(messages, id);
-    const shown = card?.component === 'Card' ? card.measures.map((item) => formatDefault(item.label, catalogMessages)) : [];
+    const shown = card?.component === 'Card' ? card.measures.map((item) => formatDefault(item.label, A2UI_MESSAGES)) : [];
     const expected = totals.query.measures.map((item) =>
-      registered(catalogMessages, measureMessageKeys[item.fn]).replace('{column}', registered(options.messages, measuredColumn(totals, item).messageKey)),
+      registered(A2UI_MESSAGES, MEASURE_MESSAGE_KEYS[item.fn]).replace('{column}', registered(options.messages, measuredColumn(totals, item).messageKey)),
     );
     expect(shown).toEqual(expected);
   });

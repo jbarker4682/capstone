@@ -1,7 +1,7 @@
-import type { CatalogComponentOf } from 'runtime-agnostic-chat-contracts';
+import type { A2UIDataTableResponse } from 'runtime-agnostic-chat-contracts';
 
 /** One column of a `DataTable`, from the tool result's metadata (contracts/a2ui-catalog.md). */
-export type DataTableColumn = CatalogComponentOf<'DataTable'>['columns'][number];
+export type DataTableColumn = A2UIDataTableResponse['columns'][number];
 
 /**
  * What a value's text depends on: its type and unit, which a table column, a card measure and a Form field all carry.

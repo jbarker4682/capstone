@@ -1,4 +1,4 @@
-import { chatCatalog } from 'runtime-agnostic-chat-contracts';
+import { A2UI_REGISTRY } from 'runtime-agnostic-chat-contracts';
 import { generate, randomSource } from 'tools-test-isolated/generate';
 import { formatCell, formatDate, formatMoney, NO_VALUE, type DataTableColumn } from '../format-value.ts';
 import { viewRows, type BoundRow } from '../view-rows.ts';
@@ -6,7 +6,7 @@ import { viewRows, type BoundRow } from '../view-rows.ts';
 // Generated columns under keys no domain owns; the values are plain numbers, dates and words chosen for their order
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
-const COLUMN = chatCatalog.DataTable.schema.shape.columns.element;
+const COLUMN = A2UI_REGISTRY.DataTable.schema.shape.columns.element;
 
 describe.each(SEEDS)('table rows in client mode (seed %i)', (seed) => {
   const random = randomSource(seed);

@@ -435,7 +435,7 @@ One question and its answer, streamed (spec 012 contracts/http-api.md); the requ
   rules and the owner's `TIME_ZONE`. Labels are message descriptors (#328): a column's or field's is the
   `messageKey` its metadata carries, with the `en-US` text the composition point registered for it as
   `defaultMessage` (the bridge until the browser loads the domains' messages, #352); a key with none registered goes
-  alone. A measure's label is its aggregate's own key (`measureMessageKeys`), whose `column` value is the measured
+  alone. A measure's label is its aggregate's own key (`MEASURE_MESSAGE_KEYS`), whose `column` value is the measured
   column's label, a nested descriptor ("Total {column}"). No label is made from a column key. Every message is
   checked against the A2UI and catalog schemas before it can be streamed.
 - **Registered messages** (`cli.ts`, #328 point 4): one line merges the audit columns' `auditDefaultMessages`
@@ -472,7 +472,7 @@ MCP tools stay read-only. The request acts as the caller.
 
 ```mermaid
 sequenceDiagram
-  participant page as chat-page<br/>(FormView, action-client.ts)
+  participant page as chat-page<br/>(A2UIFormView, action-client.ts)
   participant actions as POST /actions<br/>(api/actions.ts)
   participant chat as chat_wrtr_lgn pool<br/>(turnSource, and a cancel's unit of work)
   participant orc as chat_fin_orc_lgn pool<br/>(withUnitOfWork, platform-shared-iam-data)

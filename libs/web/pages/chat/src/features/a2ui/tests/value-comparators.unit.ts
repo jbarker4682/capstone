@@ -1,4 +1,4 @@
-import { chatCatalog } from 'runtime-agnostic-chat-contracts';
+import { A2UI_REGISTRY } from 'runtime-agnostic-chat-contracts';
 import { generate, randomSource } from 'tools-test-isolated/generate';
 import { valueKindOf, type DataTableColumn } from '../format-value.ts';
 import { compareValues, type SortDirection } from '../value-comparators.ts';
@@ -7,7 +7,7 @@ import { compareValues, type SortDirection } from '../value-comparators.ts';
 // order
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
-const COLUMN = chatCatalog.DataTable.schema.shape.columns.element;
+const COLUMN = A2UI_REGISTRY.DataTable.schema.shape.columns.element;
 const pad = (value: number) => String(value).padStart(2, '0');
 const DIRECTIONS: readonly SortDirection[] = [1, -1];
 

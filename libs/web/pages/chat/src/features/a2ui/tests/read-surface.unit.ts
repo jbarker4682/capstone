@@ -1,17 +1,17 @@
 import {
+  A2UI_REGISTRY,
   A2UI_VERSION,
+  a2uiResponse,
   bindingOf,
-  catalogComponent,
+  bindingsFor,
   CHAT_CATALOG_ID,
-  chatCatalog,
   componentDataPath,
   CURRENCY_PATH,
-  isCatalogName,
-  partsOf,
+  isA2UIName,
   ROOT_COMPONENT_ID,
-  type CatalogBindingName,
-  type CatalogComponent,
-  type CatalogName,
+  type A2UIBindingName,
+  type A2UIName,
+  type A2UIResponse,
 } from 'runtime-agnostic-chat-contracts';
 import { generate, randomSource, type Override, type RandomSource } from 'tools-test-isolated/generate';
 import { readSurface, valueAt } from '../read-surface.ts';
@@ -22,12 +22,12 @@ import { readSurface, valueAt } from '../read-surface.ts';
 const SEEDS = [1, 2, 3, 4, 5, 6];
 const version = A2UI_VERSION;
 
-const NAMES: readonly CatalogName[] = Object.keys(chatCatalog).filter(isCatalogName);
-const LAYOUTS = NAMES.filter((name) => partsOf(name).children !== undefined);
-const LEAVES = NAMES.filter((name) => partsOf(name).children === undefined);
+const NAMES: readonly A2UIName[] = Object.keys(A2UI_REGISTRY).filter(isA2UIName);
+const LAYOUTS = NAMES.filter((name) => bindingsFor(name).children !== undefined);
+const LEAVES = NAMES.filter((name) => bindingsFor(name).children === undefined);
 
-function isBindingName(name: string): name is CatalogBindingName {
-  return NAMES.some((entry) => partsOf(entry).bindings.includes(name));
+function isBindingName(name: string): name is A2UIBindingName {
+  return NAMES.some((entry) => bindingsFor(entry).bindings.includes(name));
 }
 
 function freshKeys(random: RandomSource, taken: Iterable<string>): () => string {
@@ -40,21 +40,21 @@ function freshKeys(random: RandomSource, taken: Iterable<string>): () => string 
   };
 }
 
-function make(name: CatalogName, seed: number, overrides: Readonly<Record<string, Override>>): CatalogComponent {
-  return catalogComponent.parse(generate(chatCatalog[name].schema, { seed, overrides }));
+function make(name: A2UIName, seed: number, overrides: Readonly<Record<string, Override>>): A2UIResponse {
+  return a2uiResponse.parse(generate(A2UI_REGISTRY[name].schema, { seed, overrides }));
 }
 
 /** A component that lays out nothing, with this id, and each binding at its place under the id. */
-function leaf(name: CatalogName, seed: number, id: string): CatalogComponent {
+function leaf(name: A2UIName, seed: number, id: string): A2UIResponse {
   const overrides: Record<string, Override> = { '/id': () => id };
-  for (const binding of partsOf(name).bindings.filter(isBindingName)) overrides[`/${binding}`] = () => ({ path: componentDataPath(id, binding) });
+  for (const binding of bindingsFor(name).bindings.filter(isBindingName)) overrides[`/${binding}`] = () => ({ path: componentDataPath(id, binding) });
   return make(name, seed, overrides);
 }
 
 /** A layout component with this id over these children. */
-function layout(id: string, children: readonly string[], seed: number): CatalogComponent {
+function layout(id: string, children: readonly string[], seed: number): A2UIResponse {
   const name = randomSource(seed).pick(LAYOUTS);
-  const key = partsOf(name).children;
+  const key = bindingsFor(name).children;
   if (key === undefined) throw new TypeError(`${name} lays out no children`);
   return make(name, seed, { '/id': () => id, [`/${key}`]: () => [...children] });
 }
@@ -73,7 +73,7 @@ describe.each(SEEDS)('readSurface (seed %i)', (seed) => {
   const valid = components([root, ...leaves]);
 
   it('builds the components and the data model from valid messages, each binding read at its path', () => {
-    const bound = leaves.flatMap((item) => partsOf(item.component).bindings.map((binding) => ({ path: bindingOf(item, binding)?.path ?? '', value: random.word() })));
+    const bound = leaves.flatMap((item) => bindingsFor(item.component).bindings.map((binding) => ({ path: bindingOf(item, binding)?.path ?? '', value: random.word() })));
     const currency = random.word(3, 3).toUpperCase();
     const surface = readSurface([create, valid, ...bound.map(({ path, value }) => data(path, value)), data(CURRENCY_PATH, currency)]);
     expect(surface?.root).toEqual(root);

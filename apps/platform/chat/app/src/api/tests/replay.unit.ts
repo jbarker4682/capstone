@@ -1,5 +1,5 @@
 import type { TurnSource } from 'platform-shared-chat-data';
-import { chatCatalog, isShowing, planComponentName } from 'runtime-agnostic-chat-contracts';
+import { A2UI_REGISTRY, displaysAs, planComponentName } from 'runtime-agnostic-chat-contracts';
 import type { RowsResult, ToolResult } from 'runtime-agnostic-shared-data-contracts';
 import { generate } from 'tools-test-isolated/generate';
 import { z } from 'zod';
@@ -17,7 +17,7 @@ describe.each(SEEDS)('replay and answeredPlanOf (seed %i)', (seed) => {
   // The turn read two results but shows only the first, as a plan may
   const shown = rows('2026-11-14T10:00:00Z');
   const hidden = rows('2026-11-14T10:00:00Z');
-  const [shower] = planComponentName.options.filter((name) => isShowing(name, 'result') && chatCatalog[name].shows.accepts(shown));
+  const [shower] = planComponentName.options.filter((name) => displaysAs(name, 'result') && A2UI_REGISTRY[name].shows.accepts(shown));
   if (shower === undefined) throw new Error('nothing in the catalog shows rows');
   const plan: AnsweredPlan = { outcome: 'answered', title: random.word(), components: [{ component: shower, resultId: shown.resultId }] };
   const tool = fresh();

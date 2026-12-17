@@ -1,9 +1,9 @@
 import { renderToStaticMarkup } from 'react-dom/server';
-import { catalogMessageKeys, FIELD_MESSAGE_KEYS, RULE_MESSAGE_KEYS } from 'runtime-agnostic-chat-contracts';
+import { A2UI_MESSAGE_KEYS, FIELD_MESSAGE_KEYS, RULE_MESSAGE_KEYS } from 'runtime-agnostic-chat-contracts';
 import { surfaceMessageKeys } from '../../features/a2ui/components/Surface.tsx';
-import { cardMessageKeys } from '../../features/a2ui/components/views/CardView.tsx';
-import { dataTableMessageKeys } from '../../features/a2ui/components/views/DataTableView.tsx';
-import { formMessageKeys } from '../../features/a2ui/components/views/FormView.tsx';
+import { cardMessageKeys } from '../../features/a2ui/components/views/A2UICardView.tsx';
+import { dataTableMessageKeys } from '../../features/a2ui/components/views/A2UIDataTableView.tsx';
+import { formMessageKeys } from '../../features/a2ui/components/views/A2UIFormView.tsx';
 import { conversationMessageKeys } from '../../features/conversations/conversation-messages.ts';
 import { rowHistoryMessageKeys } from '../../features/history/RowHistory.tsx';
 import { questionBoxMessageKeys } from '../../features/turns/components/QuestionBox.tsx';
@@ -24,7 +24,7 @@ function keysOf(keys: unknown): string[] {
   return Object.values(keys).flatMap(keysOf);
 }
 
-// Each key from the export that owns it: every view's own, the shared checks' and the catalog's
+// Each key from the export that owns it: every view's own, the shared checks' and the registry's
 const KEYS = [
   formMessageKeys,
   dataTableMessageKeys,
@@ -33,7 +33,7 @@ const KEYS = [
   rowHistoryMessageKeys,
   conversationMessageKeys,
   questionBoxMessageKeys,
-  catalogMessageKeys,
+  A2UI_MESSAGE_KEYS,
   FIELD_MESSAGE_KEYS,
   RULE_MESSAGE_KEYS,
 ].flatMap(keysOf);

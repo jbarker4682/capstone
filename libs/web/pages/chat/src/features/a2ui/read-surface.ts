@@ -1,17 +1,17 @@
 import {
+  a2uiResponses,
   a2uiServerMessage,
-  catalogComponents,
   CHAT_CATALOG_ID,
   childrenOf,
   ROOT_COMPONENT_ID,
-  type A2uiServerMessage,
-  type CatalogComponent,
+  type A2UIResponse,
+  type A2UIServerMessage,
 } from 'runtime-agnostic-chat-contracts';
 
 /** One answer's components and data model, after every message passed validation. */
 export interface Surface {
-  readonly root: CatalogComponent;
-  readonly components: ReadonlyMap<string, CatalogComponent>;
+  readonly root: A2UIResponse;
+  readonly components: ReadonlyMap<string, A2UIResponse>;
   readonly data: unknown;
 }
 
@@ -55,7 +55,7 @@ function withValue(data: unknown, path: readonly string[], value: unknown, remov
 // A component has one place in the tree: each child is reached once from root, through every entry's children part,
 // so a component two layouts list is refused, and a cycle (which the catalog schema does not check) can't recurse
 // forever
-function reachable(components: ReadonlyMap<string, CatalogComponent>): boolean {
+function reachable(components: ReadonlyMap<string, A2UIResponse>): boolean {
   const seen = new Set<string>();
   const visit = (id: string): boolean => {
     if (seen.has(id)) return false;
@@ -72,7 +72,7 @@ function reachable(components: ReadonlyMap<string, CatalogComponent>): boolean {
  * surface, or leaves components that fail the catalog (FR-004): an invalid answer renders nothing.
  */
 export function readSurface(messages: readonly unknown[]): Surface | undefined {
-  const parsed: A2uiServerMessage[] = [];
+  const parsed: A2UIServerMessage[] = [];
   for (const message of messages) {
     const result = a2uiServerMessage.safeParse(message);
     if (!result.success) return undefined;
@@ -95,7 +95,7 @@ export function readSurface(messages: readonly unknown[]): Surface | undefined {
     if (target !== surfaceId || at === undefined) return undefined;
     data = withValue(data, at, value, value === undefined) ?? {};
   }
-  const checked = catalogComponents.safeParse([...components.values()]);
+  const checked = a2uiResponses.safeParse([...components.values()]);
   if (!checked.success) return undefined;
   const byId = new Map(checked.data.map((component) => [component.id, component]));
   const root = byId.get(ROOT_COMPONENT_ID);

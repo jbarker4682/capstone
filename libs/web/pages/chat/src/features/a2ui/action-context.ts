@@ -1,6 +1,6 @@
-import type { CatalogComponentOf } from 'runtime-agnostic-chat-contracts';
+import type { A2UIFormResponse } from 'runtime-agnostic-chat-contracts';
 
-export type FormComponent = CatalogComponentOf<'Form'>;
+export type FormComponent = A2UIFormResponse;
 export type FormField = FormComponent['fields'][number];
 /** What a control holds: text (a date, a text, a chosen value) or a number field's number. */
 export type FormValue = string | number;

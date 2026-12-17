@@ -9,9 +9,9 @@ import {
 } from 'platform-shared-service-providers';
 import {
   checkPlanAccepts,
+  PRESENTATION_PLAN_FORMAT,
   presentationPlan,
-  presentationPlanFormat,
-  type A2uiServerMessage,
+  type A2UIServerMessage,
   type PresentationPlan,
   type ProgressEvent,
   type TurnStatus,
@@ -47,7 +47,7 @@ export interface ToolCallRecord {
   readonly durationMs: number;
 }
 
-export type ViewResult = { readonly ok: true; readonly messages: A2uiServerMessage[] } | { readonly ok: false; readonly issues: string[] };
+export type ViewResult = { readonly ok: true; readonly messages: A2UIServerMessage[] } | { readonly ok: false; readonly issues: string[] };
 
 export interface TurnInput {
   readonly serviceProvider: ServiceProvider;
@@ -77,7 +77,7 @@ export interface TurnOutcome {
   /** Why a turn that isn't answered ended; a refusal's reason, or a fixed code. Never data. */
   readonly reason: string | null;
   readonly plan: PresentationPlan | undefined;
-  readonly messages: A2uiServerMessage[];
+  readonly messages: A2UIServerMessage[];
   /** The results the tools returned, by result id: the turn's snapshots. */
   readonly results: ReadonlyMap<string, ToolResult>;
   readonly steps: readonly StepRecord[];
@@ -147,7 +147,7 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
   const steps: StepRecord[] = [];
   const toolCalls: ToolCallRecord[] = [];
   const results = new Map<string, ToolResult>();
-  const end = (status: TurnStatus, reason: string | null, plan?: PresentationPlan, messages: A2uiServerMessage[] = []): TurnOutcome => ({
+  const end = (status: TurnStatus, reason: string | null, plan?: PresentationPlan, messages: A2UIServerMessage[] = []): TurnOutcome => ({
     status,
     reason,
     plan,
@@ -263,7 +263,7 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
   for (let attempt = 1; attempt <= PLAN_ATTEMPTS; attempt += 1) {
     let asked: Awaited<ReturnType<typeof ask>>;
     try {
-      asked = await ask([...base, ...retry], { format: presentationPlanFormat });
+      asked = await ask([...base, ...retry], { format: PRESENTATION_PLAN_FORMAT });
     } catch (error) {
       return failed(error);
     }

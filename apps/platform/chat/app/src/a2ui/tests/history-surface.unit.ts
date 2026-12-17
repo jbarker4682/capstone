@@ -1,17 +1,17 @@
 import {
+  A2UI_REGISTRY,
+  a2uiResponses,
   a2uiServerMessage,
-  catalogComponents,
+  bindingsFor,
   CHAT_CATALOG_ID,
-  chatCatalog,
   childrenOf,
   CURRENCY_PATH,
-  isShowing,
-  partsOf,
+  displaysAs,
   planComponentName,
   ROOT_COMPONENT_ID,
   stateBindingOf,
-  type A2uiServerMessage,
-  type CatalogComponent,
+  type A2UIResponse,
+  type A2UIServerMessage,
   type PlanComponent,
   type PresentationPlan,
 } from 'runtime-agnostic-chat-contracts';
@@ -25,26 +25,26 @@ import { actedStateOf, historySurface, type ActionEvent } from '../history-surfa
 type Answered = Extract<PresentationPlan, { outcome: 'answered' }>;
 
 // A live component is one whose entry has a state binding: only the live answer may show it editable
-const isLive = (item: Pick<CatalogComponent, 'component'>): boolean => partsOf(item.component).state !== undefined;
+const isLive = (item: Pick<A2UIResponse, 'component'>): boolean => bindingsFor(item.component).state !== undefined;
 
 // What the page checks before it renders (chat-page read-surface.ts): valid messages, every child a defined component,
 // no empty layout, exactly one root
-function componentsOf(messages: readonly A2uiServerMessage[]): CatalogComponent[] {
+function componentsOf(messages: readonly A2UIServerMessage[]): A2UIResponse[] {
   for (const message of messages) expect(a2uiServerMessage.safeParse(message).success).toBe(true);
   const update = messages.find((message) => 'updateComponents' in message);
   if (update === undefined || !('updateComponents' in update)) throw new Error('no updateComponents message');
-  return catalogComponents.parse(update.updateComponents.components);
+  return a2uiResponses.parse(update.updateComponents.components);
 }
 
-const rootChildren = (components: readonly CatalogComponent[]): readonly string[] => {
+const rootChildren = (components: readonly A2UIResponse[]): readonly string[] => {
   const root = components.find((item) => item.id === ROOT_COMPONENT_ID);
   return root === undefined ? [] : childrenOf(root);
 };
 
-const dataAt = (messages: readonly A2uiServerMessage[], path: string): unknown =>
+const dataAt = (messages: readonly A2UIServerMessage[], path: string): unknown =>
   messages.flatMap((message) => ('updateDataModel' in message && message.updateDataModel.path === path ? [message.updateDataModel.value] : []))[0];
 
-const dataUnder = (messages: readonly A2uiServerMessage[], id: string): unknown[] =>
+const dataUnder = (messages: readonly A2UIServerMessage[], id: string): unknown[] =>
   messages.flatMap((message) => ('updateDataModel' in message && message.updateDataModel.path?.startsWith(`/components/${id}/`) === true ? [message] : []));
 
 describe.each(SEEDS)('historySurface (seed %i)', (seed) => {
@@ -56,8 +56,8 @@ describe.each(SEEDS)('historySurface (seed %i)', (seed) => {
   const [published] = [...options.actions.values()];
   if (published === undefined) throw new Error('the fixture publishes no action');
   // The entries the plans name, read from the registry: one that shows these rows, one that shows an action
-  const [shower] = planComponentName.options.filter((name) => isShowing(name, 'result') && chatCatalog[name].shows.accepts(rows));
-  const [actor] = planComponentName.options.filter((name) => isShowing(name, 'action'));
+  const [shower] = planComponentName.options.filter((name) => displaysAs(name, 'result') && A2UI_REGISTRY[name].shows.accepts(rows));
+  const [actor] = planComponentName.options.filter((name) => displaysAs(name, 'action'));
   if (shower === undefined || actor === undefined) throw new Error('the catalog shows no rows or no action');
   const TABLE: PlanComponent = { component: shower, resultId: rows.resultId };
   const ACTING: PlanComponent = { component: actor, action: published.action.name };
@@ -65,14 +65,14 @@ describe.each(SEEDS)('historySurface (seed %i)', (seed) => {
   const payload = Object.fromEntries(published.columns.map((column) => [column.key, random.bool() ? random.word() : random.int(0, 999)]));
   const submitted = (componentId: string, sent: unknown = payload): ActionEvent => ({ componentId, kind: 'submitted', payload: sent });
 
-  function live(answered: Answered): A2uiServerMessage[] {
+  function live(answered: Answered): A2UIServerMessage[] {
     const built = buildSurface(surfaceId, answered, results, options);
     if (!built.ok) throw new Error(built.issues.join('; '));
     return built.messages;
   }
 
   // The state a component shows, at its own state binding
-  const stateOf = (messages: readonly A2uiServerMessage[], id: string): unknown => {
+  const stateOf = (messages: readonly A2UIServerMessage[], id: string): unknown => {
     const component = componentsOf(messages).find((item) => item.id === id);
     const binding = component === undefined ? undefined : stateBindingOf(component);
     return binding === undefined ? undefined : dataAt(messages, binding.path);

@@ -1,17 +1,20 @@
 import {
+  A2UI_REGISTRY,
   A2UI_VERSION,
-  catalogComponents,
+  a2uiResponses,
   CHAT_CATALOG_ID,
-  chatCatalog,
   componentDataPath,
   CURRENCY_PATH,
-  measureMessageKeys,
+  MEASURE_MESSAGE_KEYS,
   meResponse,
   ROOT_COMPONENT_ID,
   rowHistoryResponse,
-  type A2uiServerMessage,
+  type A2UICardResponse,
+  type A2UIColumnResponse,
+  type A2UIDataTableResponse,
+  type A2UIFormResponse,
+  type A2UIServerMessage,
   type AnswerEvent,
-  type CatalogComponentOf,
   type ConversationSummary,
   type ErrorEvent,
   type FormState,
@@ -33,10 +36,10 @@ export const NOW = '2026-11-14T12:00:00Z';
 /** A later time: a refreshed answer's, or a later change's. */
 export const LATER = '2026-11-15T09:00:00Z';
 
-export type DataTableComponent = CatalogComponentOf<'DataTable'>;
+export type DataTableComponent = A2UIDataTableResponse;
 export type DataTableColumn = DataTableComponent['columns'][number];
-export type CardComponent = CatalogComponentOf<'Card'>;
-export type FormComponent = CatalogComponentOf<'Form'>;
+export type CardComponent = A2UICardResponse;
+export type FormComponent = A2UIFormResponse;
 export type FormField = FormComponent['fields'][number];
 /** A column type, as a table column, a card measure and a form field carry it. */
 export type ValueType = FormField['type'];
@@ -44,7 +47,7 @@ export type ValueType = FormField['type'];
 export type Cell = string | number | null;
 export type Row = Readonly<Record<string, Cell>>;
 
-const FIELD = chatCatalog.Form.schema.shape.fields.element;
+const FIELD = A2UI_REGISTRY.Form.schema.shape.fields.element;
 
 /** Every column type, from the catalog's own field schema. */
 export const VALUE_TYPES: readonly ValueType[] = FIELD.shape.type.options;
@@ -125,7 +128,7 @@ export function fieldsOf(source: Generated): FormField[] {
 /** A Form for a published action of a fresh name, over these fields and rules, in one of the owner's time zones. */
 export function formOf(source: Generated, fields: readonly FormField[], rules: FormComponent['rules'] = []): FormComponent {
   const id = source.fresh();
-  return chatCatalog.Form.schema.parse({
+  return A2UI_REGISTRY.Form.schema.parse({
     id,
     component: 'Form',
     title: source.fresh(),
@@ -158,7 +161,7 @@ function tableOf(source: Generated, currency: string, options: TableOptions): Ta
   const name: DataTableColumn = { key: source.fresh(), label: labelOf(source), type: 'text', role: 'dimension', measure: null };
   const amount: DataTableColumn = { key: source.fresh(), label: labelOf(source), type: 'decimal', role: 'measure', measure: { unit: 'currency', currency } };
   const id = source.fresh();
-  const component = chatCatalog.DataTable.schema.parse({
+  const component = A2UI_REGISTRY.DataTable.schema.parse({
     id,
     component: 'DataTable',
     title: source.fresh(),
@@ -192,8 +195,8 @@ export function cardValuesOf(source: Generated, card: CardComponent, missing = t
 function cardOf(source: Generated, currency: string): CardAnswer {
   const { random } = source;
   const id = source.fresh();
-  const component = chatCatalog.Card.schema.parse(
-    generate(chatCatalog.Card.schema, {
+  const component = A2UI_REGISTRY.Card.schema.parse(
+    generate(A2UI_REGISTRY.Card.schema, {
       seed: source.seed(),
       overrides: {
         '/id': () => id,
@@ -202,7 +205,7 @@ function cardOf(source: Generated, currency: string): CardAnswer {
         // As the service labels a measure, by the catalog's key for one aggregate with the measured column's own label
         // nested in it, or by a key of its own
         '/measures/*/label': () =>
-          random.bool() ? { id: random.pick(Object.values(measureMessageKeys)), values: { column: labelOf(source) } } : labelOf(source),
+          random.bool() ? { id: random.pick(Object.values(MEASURE_MESSAGE_KEYS)), values: { column: labelOf(source) } } : labelOf(source),
         '/measures/*/measure': () => (random.bool() ? { unit: 'currency', currency } : null),
         '/values': () => ({ path: componentDataPath(id, 'values') }),
         '/asOf': () => ({ path: componentDataPath(id, 'asOf') }),
@@ -220,7 +223,7 @@ export interface Answer {
   readonly table: TableAnswer;
   readonly card: CardAnswer;
   readonly form: FormComponent | undefined;
-  readonly messages: readonly A2uiServerMessage[];
+  readonly messages: readonly A2UIServerMessage[];
 }
 
 export interface AnswerOptions extends TableOptions {
@@ -231,23 +234,23 @@ export interface AnswerOptions extends TableOptions {
 }
 
 /** A value set at a path of the surface's data model. */
-export function dataMessage(surfaceId: string, path: string, value: unknown): A2uiServerMessage {
+export function dataMessage(surfaceId: string, path: string, value: unknown): A2UIServerMessage {
   return { version: A2UI_VERSION, updateDataModel: { surfaceId, path, value } };
 }
 
 /** The messages that set a table's rows, as an answer or an action's reply sends them. */
-export function rowsMessages(answer: Pick<Answer, 'surfaceId' | 'table'>, rows: readonly Row[]): A2uiServerMessage[] {
+export function rowsMessages(answer: Pick<Answer, 'surfaceId' | 'table'>, rows: readonly Row[]): A2UIServerMessage[] {
   const { id } = answer.table.component;
   return [dataMessage(answer.surfaceId, componentDataPath(id, 'rows'), rows), dataMessage(answer.surfaceId, componentDataPath(id, 'totalRows'), rows.length)];
 }
 
 /** The message that sets a card's values. */
-export function valuesMessage(answer: Pick<Answer, 'surfaceId' | 'card'>, values: Readonly<Record<string, Cell>>): A2uiServerMessage {
+export function valuesMessage(answer: Pick<Answer, 'surfaceId' | 'card'>, values: Readonly<Record<string, Cell>>): A2UIServerMessage {
   return dataMessage(answer.surfaceId, componentDataPath(answer.card.component.id, 'values'), values);
 }
 
 /** The message that sets a Form's state: a live answer's, a `POST /actions` reply's, or history's. */
-export function formStateMessage(answer: Pick<Answer, 'surfaceId'>, form: FormComponent, state: FormState): A2uiServerMessage {
+export function formStateMessage(answer: Pick<Answer, 'surfaceId'>, form: FormComponent, state: FormState): A2UIServerMessage {
   return dataMessage(answer.surfaceId, componentDataPath(form.id, 'state'), state);
 }
 
@@ -260,10 +263,10 @@ export function answerOf(source: Generated, options: AnswerOptions): Answer {
   const { form } = options;
   const shown: readonly (DataTableComponent | CardComponent | FormComponent)[] =
     form === undefined ? [table.component, card.component] : [table.component, card.component, form];
-  const root: CatalogComponentOf<'Column'> = { id: ROOT_COMPONENT_ID, component: 'Column', children: shown.map((component) => component.id) };
-  const messages: A2uiServerMessage[] = [
+  const root: A2UIColumnResponse ={ id: ROOT_COMPONENT_ID, component: 'Column', children: shown.map((component) => component.id) };
+  const messages: A2UIServerMessage[] = [
     { version: A2UI_VERSION, createSurface: { surfaceId, catalogId: CHAT_CATALOG_ID } },
-    { version: A2UI_VERSION, updateComponents: { surfaceId, components: catalogComponents.parse([root, ...shown]) } },
+    { version: A2UI_VERSION, updateComponents: { surfaceId, components: a2uiResponses.parse([root, ...shown]) } },
     ...rowsMessages({ surfaceId, table }, table.rows),
     dataMessage(surfaceId, componentDataPath(table.component.id, 'asOf'), NOW),
     valuesMessage({ surfaceId, card }, card.values),

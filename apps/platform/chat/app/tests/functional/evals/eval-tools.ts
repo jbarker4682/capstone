@@ -3,7 +3,7 @@ import { finDatasets, listDataset, summarizeDataset } from 'platform-shared-fin-
 import { QueryRefusedError, withDataContext } from 'platform-shared-iam-data';
 import type { Database, Queryable } from 'platform-shared-postgres';
 import { FAKE_MODEL, type AgentInvocationType, type ClientResponse, type ServiceProviderClient } from 'platform-shared-service-providers';
-import { presentationPlanFormat } from 'runtime-agnostic-chat-contracts';
+import { PRESENTATION_PLAN_FORMAT } from 'runtime-agnostic-chat-contracts';
 import { datasetQuery, resultShape, summaryQuery, type ToolResult } from 'runtime-agnostic-shared-data-contracts';
 import { z } from 'zod';
 import type { DataTools, ToolOutcome } from '../../../src/agent/data-tools.ts';
@@ -111,7 +111,7 @@ export async function fingerprintOf(tools: DataTools, day: { readonly today: str
     DATE_MESSAGE: dateMessage(day.today, day.timeZone),
     PLAN_PROMPT,
     tools: await tools.list(new AbortController().signal),
-    format: presentationPlanFormat,
+    format: PRESENTATION_PLAN_FORMAT,
   };
   return createHash('sha256').update(JSON.stringify(shown)).digest('hex');
 }

@@ -13,7 +13,7 @@ import { axe } from 'tools-test-isolated';
 import { userEvent } from 'tools-test-isolated/browser';
 import { render } from 'tools-test-isolated/react';
 import { CHAT_PAGE_MESSAGES as chatPageMessages } from '../../src/container/constants.ts';
-import { formMessageKeys, FormView, type SendAction } from '../../src/features/a2ui/components/views/FormView.tsx';
+import { A2UIFormView, formMessageKeys, type SendAction } from '../../src/features/a2ui/components/views/A2UIFormView.tsx';
 import { formatCell } from '../../src/features/a2ui/format-value.ts';
 import { formatMessage, MessagesProvider } from '../../src/features/a2ui/messages.ts';
 import type { ActionResult } from '../../src/features/actions/action-client.ts';
@@ -72,7 +72,7 @@ async function formView(form: FormComponent, options: ViewOptions = {}) {
   const screen = await render(
     <DesignSystemRoot>
       <MessagesProvider value={{ ...chatPageMessages, ...options.messages }}>
-        <FormView
+        <A2UIFormView
           component={form}
           state={options.state ?? { status: 'pending' }}
           onAction={onAction}
@@ -189,7 +189,7 @@ const REFUSED = (() => {
   return [...Object.values(CONSTRAINT_CASES), ...Object.values(TYPE_CASES)].flatMap((cases) => cases(source)).map((refused) => ({ ...refused, form: formOf(source, [refused.field]) }));
 })();
 
-describe(`FormView (seed ${SEED})`, () => {
+describe(`A2UIFormView (seed ${SEED})`, () => {
   test('shows a control per field, labelled by its label, a value set offering exactly its values, then Submit and Cancel', async () => {
     const source = generated(SEED);
     const fields = fieldsOf(source);

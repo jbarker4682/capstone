@@ -5,7 +5,7 @@ import {
   DEFAULT_PROMPT_MAX_LENGTH,
   FIELD_MESSAGE_KEYS,
   ROOT_COMPONENT_ID,
-  type A2uiServerMessage,
+  type A2UIServerMessage,
   type ConversationSummary,
   type MessageDescriptor,
   type TurnView,
@@ -19,9 +19,9 @@ import { COLUMN_REM, GUTTER_REM, HISTORY_PANEL_REM, RAIL_TIER_FROM_REM, SHORT_WI
 import { CHAT_CLASS } from '../../src/chat-page-css.ts';
 import { CHAT_PAGE_MESSAGES as chatPageMessages } from '../../src/container/constants.ts';
 import { surfaceMessageKeys } from '../../src/features/a2ui/components/Surface.tsx';
-import { cardMessageKeys } from '../../src/features/a2ui/components/views/CardView.tsx';
-import { dataTableMessageKeys } from '../../src/features/a2ui/components/views/DataTableView.tsx';
-import { formMessageKeys } from '../../src/features/a2ui/components/views/FormView.tsx';
+import { cardMessageKeys } from '../../src/features/a2ui/components/views/A2UICardView.tsx';
+import { dataTableMessageKeys } from '../../src/features/a2ui/components/views/A2UIDataTableView.tsx';
+import { formMessageKeys } from '../../src/features/a2ui/components/views/A2UIFormView.tsx';
 import { formatAsOf, formatCell } from '../../src/features/a2ui/format-value.ts';
 import { formatMessage, type MessageValues } from '../../src/features/a2ui/messages.ts';
 import { PAGE_SIZE } from '../../src/features/a2ui/view-rows.ts';
@@ -429,7 +429,7 @@ describe(`ChatPage (seed ${SEED})`, () => {
   });
 
   // Well-formed messages only, so the catalog's checks are what refuse them
-  const BROKEN: readonly { readonly what: string; readonly broken: (answer: Answer, source: Generated) => A2uiServerMessage[] }[] = [
+  const BROKEN: readonly { readonly what: string; readonly broken: (answer: Answer, source: Generated) => A2UIServerMessage[] }[] = [
     {
       what: 'a component the catalog does not have',
       broken: (answer, source) => [
@@ -440,7 +440,7 @@ describe(`ChatPage (seed ${SEED})`, () => {
     {
       what: 'another catalog',
       broken: (answer, source) =>
-        answer.messages.map((message): A2uiServerMessage => ('createSurface' in message ? { ...message, createSurface: { ...message.createSurface, catalogId: `urn:${source.fresh()}` } } : message)),
+        answer.messages.map((message): A2UIServerMessage => ('createSurface' in message ? { ...message, createSurface: { ...message.createSurface, catalogId: `urn:${source.fresh()}` } } : message)),
     },
   ];
 

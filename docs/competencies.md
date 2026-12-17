@@ -340,7 +340,7 @@ Shared repository concepts and domain acronyms are defined in the [glossary](glo
 
 ### Chat catalog registry
 
-- **What:** `chatCatalog` has one entry per chat component (schema, what it shows, state, description). The service's
+- **What:** `A2UI_REGISTRY` has one entry per chat component (schema, what it shows, state, description). The service's
   builders and the page's views are keyed by entry: a missing one fails to compile, and no code checks a component name.
 - **Why:** The first build branched on component names and kept hand lists of what each one needs. With the registry a
   new component is one entry, one builder and one view, and the compiler names a missing one.
@@ -353,7 +353,7 @@ Shared repository concepts and domain acronyms are defined in the [glossary](glo
 
 ### Generic metadata-driven Form
 
-- **What:** One `FormView` renders any published action: controls from column metadata, the shared field and rule checks
+- **What:** One `A2UIFormView` renders any published action: controls from column metadata, the shared field and rule checks
   before sending, the service's refusals shown on their fields, and a read-only view once sent or cancelled.
 - **Why:** Forms must not depend on table or dataset names: fields, constraints and rules come from one metadata source,
   so adding an action does not couple the page to database tables.

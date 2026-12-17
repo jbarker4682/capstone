@@ -1,7 +1,7 @@
 import type { Messages, ProgressEvent } from 'runtime-agnostic-chat-contracts';
-import { cardMessages } from '../features/a2ui/components/views/CardView.tsx';
-import { dataTableMessages } from '../features/a2ui/components/views/DataTableView.tsx';
-import { formMessages } from '../features/a2ui/components/views/FormView.tsx';
+import { cardMessages } from '../features/a2ui/components/views/A2UICardView.tsx';
+import { dataTableMessages } from '../features/a2ui/components/views/A2UIDataTableView.tsx';
+import { formMessages } from '../features/a2ui/components/views/A2UIFormView.tsx';
 import { surfaceMessages } from '../features/a2ui/components/Surface.tsx';
 import { sharedMessages } from '../features/a2ui/messages.ts';
 import { conversationMessages } from '../features/conversations/conversation-messages.ts';

@@ -4,7 +4,7 @@ import { finDatasets } from 'platform-shared-fin-data';
 import { LOCAL_USER_ID, withDataContext } from 'platform-shared-iam-data';
 import { createLogger } from 'platform-shared-logging';
 import { sql, type Database } from 'platform-shared-postgres';
-import { componentDataPath, postActionResponse, type A2uiServerMessage, type FormAction, type PresentationPlan } from 'runtime-agnostic-chat-contracts';
+import { componentDataPath, postActionResponse, type A2UIServerMessage, type FormAction, type PresentationPlan } from 'runtime-agnostic-chat-contracts';
 import {
   FIELD_MESSAGE_KEYS,
   fieldRefusal,
@@ -208,11 +208,11 @@ async function withActions<T>(options: { tools: DataTools; orchestrator?: Databa
   }
 }
 
-function dataAt(messages: readonly A2uiServerMessage[], path: string): unknown {
+function dataAt(messages: readonly A2UIServerMessage[], path: string): unknown {
   return messages.find((message) => 'updateDataModel' in message && message.updateDataModel.path === path);
 }
 
-const stateOf = (messages: readonly A2uiServerMessage[]): unknown => dataAt(messages, componentDataPath(FORM, 'state'));
+const stateOf = (messages: readonly A2UIServerMessage[]): unknown => dataAt(messages, componentDataPath(FORM, 'state'));
 
 const logged = (logs: LogLineCapture, message: string) => logs.lines().find((line) => line['message'] === message);
 

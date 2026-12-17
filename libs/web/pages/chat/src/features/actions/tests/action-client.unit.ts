@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { A2UI_VERSION, FIELD_MESSAGE_KEYS, formAction, messageDescriptor, type A2uiServerMessage, type FormAction } from 'runtime-agnostic-chat-contracts';
+import { A2UI_VERSION, FIELD_MESSAGE_KEYS, formAction, messageDescriptor, type A2UIServerMessage, type FormAction } from 'runtime-agnostic-chat-contracts';
 import { generate, randomSource } from 'tools-test-isolated/generate';
 import { postAction } from '../action-client.ts';
 
@@ -8,7 +8,7 @@ import { postAction } from '../action-client.ts';
 const SEED = 1;
 const random = randomSource(SEED);
 const action: FormAction = formAction.parse(generate(formAction, { seed: SEED }));
-const update: A2uiServerMessage = { version: A2UI_VERSION, updateDataModel: { surfaceId: action.surfaceId, path: `/${random.key()}`, value: [] } };
+const update: A2UIServerMessage = { version: A2UI_VERSION, updateDataModel: { surfaceId: action.surfaceId, path: `/${random.key()}`, value: [] } };
 
 /** A fetch answering with one status and JSON body, recording what it was sent. */
 function answering(status: number, body: unknown) {

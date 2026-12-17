@@ -50,11 +50,12 @@ flowchart LR
   page --> convPath["features/conversations/conversation-path.ts<br/>(basePath/conversation id, pushState, popstate)"]
   page --> convs["features/conversations/conversation-client.ts<br/>(list, open, delete, refresh)"]
   convs -->|"session fetch: credentials same-origin, 401 to the host;<br/>refresh with x-amz-content-sha256"| convApi(["platform-chat-app<br/>/api/chat/conversations, /turns/:id/refresh"])
-  page --> surface["features/a2ui/Surface.tsx<br/>(view registry, one view per catalog entry;<br/>bindings resolved by the entry's parts)"]
-  surface --> read["features/a2ui/read-surface.ts<br/>(a2uiServerMessage, catalogComponents, CHAT_CATALOG_ID)"]
-  surface --> table["features/a2ui/DataTableView.tsx<br/>(client mode: view-rows.ts)"]
-  surface --> card["features/a2ui/CardView.tsx"]
-  surface --> form["features/a2ui/FormView.tsx<br/>(fields by metadata: action-context.ts;<br/>checks before sending: form-errors.ts)"]
+  page --> surface["features/a2ui/components/Surface.tsx<br/>(view registry, one view per registry entry;<br/>bindings resolved by bindingsFor)"]
+  surface --> read["features/a2ui/read-surface.ts<br/>(a2uiServerMessage, a2uiResponses, CHAT_CATALOG_ID)"]
+  surface --> column["features/a2ui/components/views/A2UIColumnView.tsx"]
+  surface --> table["features/a2ui/components/views/A2UIDataTableView.tsx<br/>(client mode: view-rows.ts)"]
+  surface --> card["features/a2ui/components/views/A2UICardView.tsx"]
+  surface --> form["features/a2ui/components/views/A2UIFormView.tsx<br/>(fields by metadata: action-context.ts;<br/>checks before sending: form-errors.ts)"]
   form -->|"fieldSchema, checkActionRules"| contracts(["runtime-agnostic-chat-contracts"])
   form -->|"onAction"| page
   page -->|"chatPageMessages, overridden by the messages prop"| messages["features/a2ui/messages.ts<br/>(formatMessage stand-in, MessagesProvider)"]
@@ -88,11 +89,12 @@ flowchart LR
 - `a2ui`: renders an answer only through chat's catalog (`CHAT_CATALOG_ID`, from `runtime-agnostic-chat-contracts`).
   Every message is checked, the catalog id must match, each component must be reached exactly once from `root`, and
   an answer that fails any check shows an error in its place and nothing else. `Surface.tsx` holds the view registry:
-  one design-system-based view per catalog entry, typed so an entry with no view fails to compile. It resolves each
-  component's bindings through its entry's parts before the view gets them, as A2UI's renderers do, so no view checks
+  one design-system-based view per registry entry (`components/views/A2UI*View.tsx`), typed so an entry with no view
+  fails to compile. It resolves each component's bindings through its entry's bindings (`bindingsFor`) before the
+  view gets them, as A2UI's renderers do, so no view checks
   a component name or reads a data path of its own (#222). A component whose state fails its schema shows "can't be
   shown" in its place; no state is made up.
-- `a2ui` forms (`FormView`, #222): a generic Form for any published action. It gets one control per field, chosen by
+- `a2ui` forms (`A2UIFormView`, #222): a generic Form for any published action. It gets one control per field, chosen by
   its metadata: a `Select` for a field with a value set, a `NumberField` for a decimal or integer, a `TextField`
   otherwise, with a text field capped at its `maxLength`. Each filled field goes in the action's context under its
   column key (a decimal as text; an empty field, or a number field's NaN, left out). Before sending it checks every
@@ -321,7 +323,7 @@ Conversation:
   an answer's "Data as of"). A saved turn with nothing to show is its question block and its time.
 - (15) Every table shows its count, such as "1-4 of 4 records" ("1-1 of 1 record" for one), plus "(filtered from
   N)" while its filter hides rows; Previous page and Next page show only when there is more than one page (the design
-  system's `Table`; `DataTableView` hands it the rows before the filter).
+  system's `Table`; `A2UIDataTableView` hands it the rows before the filter).
 
 Question box (`features/turns/QuestionBox.tsx`):
 
@@ -347,7 +349,7 @@ stop.
 ## Tests
 
 - Unit: `pnpm nx run chat-page:unit` (`src/tests/`, `src/features/*/tests/`): `ChatPage.unit.tsx`; in `a2ui`,
-  `DataTableView`, `action-context`, `format-value` (generated dates and times, a date keeping its day west of UTC),
+  `A2UIDataTableView`, `action-context`, `format-value` (generated dates and times, a date keeping its day west of UTC),
   `form-errors`, `messages` (nested descriptors, each aggregate's measure label from its template, elements placed
   by `formatMessageParts`), `read-surface`, `value-comparators` (exact decimals and large integers, dates, timestamps
   at mixed offsets by instant, missing and unreadable values last both ways) and `view-rows`; `action-client`;
@@ -419,7 +421,7 @@ docs/competencies.md.
 ### Implemented
 
 - **[Generic results rendering (presentational table)](../../../../docs/competencies.md#generic-results-rendering-presentational-table):**
-  - client-mode sort, filter and paging (spec 012, #216). Diagram: `DataTableView.tsx` above.
+  - client-mode sort, filter and paging (spec 012, #216). Diagram: `A2UIDataTableView.tsx` above.
   - values by kind through registries, no branch on a column's type: `VALUE_RENDERERS` (semantic `<data>` and
     `<time>`), `VALUE_COMPARATORS` (timestamps by instant) and `TABLE_COLUMN_HINTS`, shared by the table, the card, a
     sent Form (its amounts in the surface's currency, #243) and a row's history; the card's empty state and its error
@@ -431,7 +433,7 @@ docs/competencies.md.
   - the page side (spec 012, #216): progress, answer and error events, catalog-only rendering of `DataTable` and
     `Card`, one turn at a time, Resend. Diagram: `turn-client.ts`, `sse-parser.ts` and `Surface.tsx` above.
   - the interactive `Form` with live component sync: fields from column metadata, field errors from the service, and
-    the action's data applied to the same answer (spec 012, #217). Diagram: `FormView.tsx` and `action-client.ts`
+    the action's data applied to the same answer (spec 012, #217). Diagram: `A2UIFormView.tsx` and `action-client.ts`
     above.
 - **[Conversation history: reopen, refresh stale data, delete, row history](../../../../docs/competencies.md#conversation-history-reopen-refresh-stale-data-delete-row-history):**
   the conversation list, the open conversation in the URL, delete after confirmation, the stale notice with
@@ -452,9 +454,9 @@ docs/competencies.md.
   **[Action rules declared once on the schema](../../../../docs/competencies.md#action-rules-declared-once-on-the-schema):**
   the checks before sending (`checkActionRules` for the action's rules), the service's descriptor refusals, default
   and overridable labels, the confirm before discarding, the read-only sent and cancelled views, and the `409` notice
-  (spec 012, #222). Diagram: `FormView.tsx` above.
+  (spec 012, #222). Diagram: `A2UIFormView.tsx` above.
 - **[Chat catalog registry](../../../../docs/competencies.md#chat-catalog-registry):** the view registry in
-  `Surface.tsx`, on chat's catalog registry (#222). Diagram: `Surface.tsx` above.
+  `Surface.tsx`, on chat's A2UI registry (`A2UI_REGISTRY`, #222). Diagram: `Surface.tsx` above.
 - **[User-facing text as message descriptors](../../../../docs/competencies.md#user-facing-text-as-message-descriptors):**
   formatted by the `formatMessage` stand-in, with app overrides (#222). Diagram: `messages.ts` above.
 - **[Generated test data from a contract's own schema](../../../../docs/competencies.md#generated-test-data-from-a-contracts-own-schema)**

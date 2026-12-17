@@ -1,6 +1,6 @@
 import { createContext, createElement, Fragment, isValidElement, useContext, type ReactElement, type ReactNode } from 'react';
 import {
-  catalogMessages,
+  A2UI_MESSAGES,
   FIELD_MESSAGES,
   formatDefault,
   RULE_MESSAGES,
@@ -21,8 +21,8 @@ export type MessageValues = Readonly<Record<string, MessageValue>>;
 /** The values of a message that places elements: any message value, or an element put where its placeholder is. */
 type MessageParts = Readonly<Record<string, MessageValue | ReactElement>>;
 
-/** The messages every view may show besides its own: the shared checks' refusals and the catalog's own labels. */
-export const sharedMessages: Messages = { ...FIELD_MESSAGES, ...RULE_MESSAGES, ...catalogMessages };
+/** The messages every view may show besides its own: the shared checks' refusals and the registry's own labels. */
+export const sharedMessages: Messages = { ...FIELD_MESSAGES, ...RULE_MESSAGES, ...A2UI_MESSAGES };
 
 const MessagesContext = createContext<Messages>(sharedMessages);
 

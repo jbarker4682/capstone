@@ -1,11 +1,11 @@
-import { chatCatalog } from 'runtime-agnostic-chat-contracts';
+import { A2UI_REGISTRY } from 'runtime-agnostic-chat-contracts';
 import { generate, randomSource, type RandomSource } from 'tools-test-isolated/generate';
 import { actionContext, type FormField, type FormValue } from '../action-context.ts';
 
 // Generated fields of every column type, under keys no domain owns
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
-const FIELD = chatCatalog.Form.schema.shape.fields.element;
+const FIELD = A2UI_REGISTRY.Form.schema.shape.fields.element;
 const TYPES = FIELD.shape.type.options;
 
 // What each type's control holds: a number field a number, every other control text

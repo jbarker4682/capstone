@@ -1,11 +1,11 @@
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import {
-  catalogMessageKeys,
-  catalogMessages,
+  A2UI_MESSAGE_KEYS,
+  A2UI_MESSAGES,
   FIELD_MESSAGE_KEYS,
   FIELD_MESSAGES,
-  measureMessageKeys,
+  MEASURE_MESSAGE_KEYS,
   RULE_MESSAGE_KEYS,
   RULE_MESSAGES,
   type MessageDescriptor,
@@ -89,8 +89,8 @@ describe.each(SEEDS)('a measure label (seed %i)', (seed) => {
 
   // As the service sends one (#328): the aggregate's key, with the measured column's own label nested in it
   it("formats each aggregate's template with the column's label: the page's text for its key, else its default", () => {
-    for (const id of Object.values(measureMessageKeys)) {
-      const template = catalogMessages[id];
+    for (const id of Object.values(MEASURE_MESSAGE_KEYS)) {
+      const template = A2UI_MESSAGES[id];
       if (template === undefined) throw new Error(`no en-US template for ${id}`);
       const column = { id: fresh(), defaultMessage: fresh() };
       const pageText = fresh();
@@ -123,7 +123,7 @@ describe('sharedMessages', () => {
   const SOURCES: readonly (readonly [unknown, Messages])[] = [
     [FIELD_MESSAGE_KEYS, FIELD_MESSAGES],
     [RULE_MESSAGE_KEYS, RULE_MESSAGES],
-    [catalogMessageKeys, catalogMessages],
+    [A2UI_MESSAGE_KEYS, A2UI_MESSAGES],
   ];
 
   it("holds every shared check's and the catalog's message, as each states it", () => {

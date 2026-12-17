@@ -4,14 +4,14 @@ import { failureFields, QueryRefusedError, withDataContext, withUnitOfWork, type
 import type { Logger } from 'platform-shared-logging';
 import { DatabaseQueryError, type Database } from 'platform-shared-postgres';
 import {
+  A2UI_REGISTRY,
   A2UI_VERSION,
-  chatCatalog,
-  isShowing,
-  partsOf,
+  bindingsFor,
+  displaysAs,
   postActionRequest,
   postActionResponse,
   stateDataPath,
-  type A2uiServerMessage,
+  type A2UIServerMessage,
   type FormAction,
   type PlanComponent,
 } from 'runtime-agnostic-chat-contracts';
@@ -50,13 +50,13 @@ type Ids = { readonly traceId: string; readonly spanId: string };
 // The plan's component the action came from, under the id buildSurface gave it, must be one whose entry shows actions
 // of this one's kind, naming this action
 function sendsAction(item: PlanComponent | undefined, action: FormAction, published: PublishedAction): boolean {
-  if (item === undefined || !isShowing(item.component, 'action') || item.action !== action.name) return false;
-  return chatCatalog[item.component].shows.actionKinds.includes(published.action.kind);
+  if (item === undefined || !displaysAs(item.component, 'action') || item.action !== action.name) return false;
+  return A2UI_REGISTRY[item.component].shows.actionKinds.includes(published.action.kind);
 }
 
 // The ids of the plan's live components, whose state only this route's reply and history set
 const liveIds = (plan: AnsweredPlan): Set<string> =>
-  new Set(plan.components.flatMap((item, index) => (partsOf(item.component).state === undefined ? [] : [planComponentId(index)])));
+  new Set(plan.components.flatMap((item, index) => (bindingsFor(item.component).state === undefined ? [] : [planComponentId(index)])));
 
 // A refusal's field is `values.<key>`; its descriptor names the rule only, never the value. The server names the first
 // refused field; the component checks every field before sending, with the same rules
@@ -125,7 +125,7 @@ export function actionsRoute(options: ActionsRouteOptions): Route {
       }
 
       const path = stateDataPath(action.sourceComponentId, item.component);
-      const state: A2uiServerMessage[] =
+      const state: A2UIServerMessage[] =
         path === undefined
           ? []
           : [{ version: A2UI_VERSION, updateDataModel: { surfaceId: action.surfaceId, path, value: actedStateOf({ kind: submitted ? 'submitted' : 'cancelled', payload: action.context }) } }];
@@ -133,7 +133,7 @@ export function actionsRoute(options: ActionsRouteOptions): Route {
       // A cancel changed no data, so nothing is read again
       if (!submitted) return sendJson(response, 200, postActionResponse.parse({ messages: state }));
 
-      let siblings: A2uiServerMessage[] | undefined;
+      let siblings: A2UIServerMessage[] | undefined;
       let failure: unknown;
       let tools: DataTools | undefined;
       try {

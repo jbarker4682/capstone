@@ -1,20 +1,20 @@
 import {
+  A2UI_REGISTRY,
   A2UI_VERSION,
+  a2uiResponses,
   a2uiServerMessage,
-  catalogComponents,
   CHAT_CATALOG_ID,
-  chatCatalog,
   componentDataPath,
   CURRENCY_PATH,
-  isCatalogName,
-  isShowing,
-  measureMessageKeys,
+  displaysAs,
+  isA2UIName,
+  MEASURE_MESSAGE_KEYS,
   ROOT_COMPONENT_ID,
-  type A2uiServerMessage,
-  type CatalogComponent,
-  type CatalogComponentOf,
-  type CatalogName,
-  type CatalogNameShowing,
+  type A2UIName,
+  type A2UINameForRole,
+  type A2UIResponse,
+  type A2UIResponseOf,
+  type A2UIServerMessage,
   type FormState,
   type PlanComponent,
   type PresentationPlan,
@@ -23,14 +23,14 @@ import type { ColumnMetadata, Measure, MessageDescriptor, Messages, SummaryResul
 import type { Datasets, PublishedAction, PublishedActions } from '../published-actions.ts';
 
 type AnsweredPlan = Extract<PresentationPlan, { outcome: 'answered' }>;
-type ResultName = CatalogNameShowing<'result'>;
-type ActionName = CatalogNameShowing<'action'>;
-type LayoutName = CatalogNameShowing<'layout'>;
-type TableColumn = CatalogComponentOf<'DataTable'>['columns'][number];
-type CardMeasure = CatalogComponentOf<'Card'>['measures'][number];
+type ResultName = A2UINameForRole<'result'>;
+type ActionName = A2UINameForRole<'action'>;
+type LayoutName = A2UINameForRole<'layout'>;
+type TableColumn = A2UIResponseOf<'DataTable'>['columns'][number];
+type CardMeasure = A2UIResponseOf<'Card'>['measures'][number];
 type Row = Record<string, string | number | null>;
 
-export type SurfaceResult = { readonly ok: true; readonly messages: A2uiServerMessage[] } | { readonly ok: false; readonly issues: string[] };
+export type SurfaceResult = { readonly ok: true; readonly messages: A2UIServerMessage[] } | { readonly ok: false; readonly issues: string[] };
 
 /**
  * What every surface of the service is built from: amounts in `currency`, a rule's "today" in `timeZone`, and the
@@ -68,7 +68,7 @@ function columnLabel(column: ColumnMetadata, messages: Messages): MessageDescrip
 // A measure's label: its aggregate's own key, whose `{column}` is the measured column's label, formatted first (#328).
 // The data service lists every measured column; a result that did not gets the column's key as it is
 const measureLabel = (measure: Measure, measured: ColumnMetadata | undefined, messages: Messages): MessageDescriptor => ({
-  id: measureMessageKeys[measure.fn],
+  id: MEASURE_MESSAGE_KEYS[measure.fn],
   values: { column: measured === undefined ? measure.column : columnLabel(measured, messages) },
 });
 
@@ -123,8 +123,8 @@ function historySourceOf(result: ToolResult, datasets: Datasets): string | null 
 }
 
 /** One component, and the data model values it reads, by path. */
-export interface Built<Name extends CatalogName = CatalogName> {
-  readonly component: CatalogComponentOf<Name>;
+export interface Built<Name extends A2UIName = A2UIName> {
+  readonly component: A2UIResponseOf<Name>;
   readonly data: readonly (readonly [string, unknown])[];
 }
 
@@ -220,11 +220,11 @@ const LAYOUT_BUILDERS: { readonly [Name in LayoutName]: (id: string, children: r
   Column: (id, children) => ({ component: { id, component: 'Column', children: [...children] }, data: [] }),
 };
 
-const isLayout = (name: CatalogName): name is LayoutName => isShowing(name, 'layout');
+const isLayout = (name: A2UIName): name is LayoutName => displaysAs(name, 'layout');
 
 /** The layout every surface's root is: the catalog's first layout entry. */
 export const ROOT_LAYOUT: LayoutName = (() => {
-  const [first] = Object.keys(chatCatalog).filter(isCatalogName).filter(isLayout);
+  const [first] = Object.keys(A2UI_REGISTRY).filter(isA2UIName).filter(isLayout);
   if (first === undefined) throw new TypeError('the catalog has no layout component for a surface root');
   return first;
 })();
@@ -236,17 +236,17 @@ export const ROOT_LAYOUT: LayoutName = (() => {
 export function buildPlanComponent(id: string, item: PlanComponent, results: ReadonlyMap<string, ToolResult>, fallbackTitle: string, options: SurfaceOptions): Built | string {
   const name = item.component;
   const context: BuildContext = { id, title: item.title ?? fallbackTitle, options };
-  if (isShowing(name, 'action')) {
+  if (displaysAs(name, 'action')) {
     const published = item.action === undefined ? undefined : options.actions.get(item.action);
     if (published === undefined) return `${id}: action '${item.action ?? ''}' is not offered`;
-    const { actionKinds } = chatCatalog[name].shows;
+    const { actionKinds } = A2UI_REGISTRY[name].shows;
     if (!actionKinds.includes(published.action.kind)) return `${id}: '${published.action.name}' is not an action ${name} shows`;
     return ACTION_BUILDERS[name](context, published);
   }
-  if (isShowing(name, 'result')) {
+  if (displaysAs(name, 'result')) {
     const result = item.resultId === undefined ? undefined : results.get(item.resultId);
     if (result === undefined) return `${id}: resultId '${item.resultId ?? ''}' was not produced in this turn`;
-    const shows = chatCatalog[name].shows;
+    const shows = A2UI_REGISTRY[name].shows;
     if (!shows.accepts(result)) return `${id}: ${name} needs ${shows.needs}`;
     return RESULT_BUILDERS[name](context, result);
   }
@@ -271,11 +271,11 @@ export function buildSurface(surfaceId: string, plan: AnsweredPlan, results: Rea
     ROOT_COMPONENT_ID,
     built.map((item) => item.component.id),
   );
-  const components: CatalogComponent[] = [root.component, ...built.map((item) => item.component)];
-  const checked = catalogComponents.safeParse(components);
+  const components: A2UIResponse[] = [root.component, ...built.map((item) => item.component)];
+  const checked = a2uiResponses.safeParse(components);
   if (!checked.success) return { ok: false, issues: checked.error.issues.map((issue) => issue.message) };
-  const data = (path: string, value: unknown): A2uiServerMessage => ({ version: A2UI_VERSION, updateDataModel: { surfaceId, path, value } });
-  const messages: A2uiServerMessage[] = [
+  const data = (path: string, value: unknown): A2UIServerMessage => ({ version: A2UI_VERSION, updateDataModel: { surfaceId, path, value } });
+  const messages: A2UIServerMessage[] = [
     { version: A2UI_VERSION, createSurface: { surfaceId, catalogId: CHAT_CATALOG_ID } },
     { version: A2UI_VERSION, updateComponents: { surfaceId, components } },
     ...built.flatMap((item) => item.data.map(([path, value]) => data(path, value))),

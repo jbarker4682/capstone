@@ -1,5 +1,5 @@
 import type { TurnSource } from 'platform-shared-chat-data';
-import { presentationPlan, type A2uiServerMessage, type PresentationPlan } from 'runtime-agnostic-chat-contracts';
+import { presentationPlan, type A2UIServerMessage, type PresentationPlan } from 'runtime-agnostic-chat-contracts';
 import type { ToolResult } from 'runtime-agnostic-shared-data-contracts';
 import { buildSurface, type SurfaceOptions } from '../a2ui/build-surface.ts';
 import type { DataTools } from '../agent/data-tools.ts';
@@ -23,7 +23,7 @@ export function answeredPlanOf(source: TurnSource | undefined): AnsweredPlan | u
 
 export interface Replayed {
   /** The whole surface, rebuilt from the fresh results. */
-  readonly messages: A2uiServerMessage[];
+  readonly messages: A2UIServerMessage[];
   /** The newest fresh result's `asOf`; null when the plan names no result. */
   readonly asOf: string | null;
 }

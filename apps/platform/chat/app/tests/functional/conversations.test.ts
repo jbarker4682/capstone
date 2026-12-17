@@ -5,9 +5,9 @@ import { LOCAL_USER_ID, withDataContext } from 'platform-shared-iam-data';
 import { createLogger } from 'platform-shared-logging';
 import type { Database, Queryable } from 'platform-shared-postgres';
 import {
+  a2uiResponses,
   a2uiServerMessage,
   answerEvent,
-  catalogComponents,
   componentDataPath,
   errorEvent,
   getConversationResponse,
@@ -235,7 +235,7 @@ describe('Forms in history (ADR 0069, R9-C8)', () => {
   function shown(messages: readonly unknown[]) {
     const parsed = messages.map((message) => a2uiServerMessage.parse(message));
     const update = parsed.find((message) => 'updateComponents' in message);
-    const components = update !== undefined && 'updateComponents' in update ? catalogComponents.parse(update.updateComponents.components) : [];
+    const components = update !== undefined && 'updateComponents' in update ? a2uiResponses.parse(update.updateComponents.components) : [];
     const ids = new Set(components.map((item) => item.id));
     expect(components.filter((item) => item.id === ROOT_COMPONENT_ID)).toHaveLength(1);
     for (const item of components) {

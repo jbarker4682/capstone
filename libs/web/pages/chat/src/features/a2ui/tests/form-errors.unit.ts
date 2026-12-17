@@ -1,4 +1,4 @@
-import { chatCatalog, FIELD_MESSAGE_KEYS, fieldRefusal, fieldSchema, RULE_MESSAGE_KEYS, type MessageDescriptor } from 'runtime-agnostic-chat-contracts';
+import { A2UI_REGISTRY, FIELD_MESSAGE_KEYS, fieldRefusal, fieldSchema, RULE_MESSAGE_KEYS, type MessageDescriptor } from 'runtime-agnostic-chat-contracts';
 import { generate, randomSource, type RandomSource } from 'tools-test-isolated/generate';
 import type { FormComponent, FormField } from '../action-context.ts';
 import { formErrors } from '../form-errors.ts';
@@ -6,7 +6,7 @@ import { formErrors } from '../form-errors.ts';
 // Generated fields of any type and value set: the Form's check is the shared checks' (ADR 0069), for any action
 
 const SEEDS = [1, 2, 3, 4, 5, 6];
-const FIELD = chatCatalog.Form.schema.shape.fields.element;
+const FIELD = A2UI_REGISTRY.Form.schema.shape.fields.element;
 const REQUIRED: MessageDescriptor = { id: FIELD_MESSAGE_KEYS.Contracts.Data.Fields.Required };
 const AFTER_TODAY: MessageDescriptor = { id: RULE_MESSAGE_KEYS.Contracts.Data.Rules.MaxDate.AfterToday };
 

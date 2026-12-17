@@ -1,23 +1,24 @@
-import { Alert, vars } from 'design-system';
+import { Alert } from 'design-system';
 import type { ReactNode } from 'react';
 import {
   bindingOf,
+  bindingsFor,
   childrenOf,
   CURRENCY_PATH,
   formState,
-  partsOf,
   ROOT_COMPONENT_ID,
-  type CatalogComponent,
-  type CatalogComponentOf,
-  type CatalogName,
+  type A2UIName,
+  type A2UIResponse,
+  type A2UIResponseOf,
   type Messages,
 } from 'runtime-agnostic-chat-contracts';
 import type { LoadHistory } from '../../history/RowHistory.tsx';
 import { useFormatMessage } from '../messages.ts';
 import { readSurface, valueAt, type Surface as SurfaceModel } from '../read-surface.ts';
-import { CardView } from './views/CardView.tsx';
-import { DataTableView } from './views/DataTableView.tsx';
-import { FormView, type SendAction } from './views/FormView.tsx';
+import { A2UICardView } from './views/A2UICardView.tsx';
+import { A2UIColumnView } from './views/A2UIColumnView.tsx';
+import { A2UIDataTableView } from './views/A2UIDataTableView.tsx';
+import { A2UIFormView, type SendAction } from './views/A2UIFormView.tsx';
 
 /** The keys of the surface's own text, scoped as the owner's i18n design has them (#239). */
 export const surfaceMessageKeys = {
@@ -57,8 +58,8 @@ export interface SurfaceProps {
  * calls, child references, and actions before passing values to your element",
  * https://a2ui.org/guides/authoring-universal-components.md): no view reads the data model itself.
  */
-interface ViewProps<Name extends CatalogName> {
-  readonly component: CatalogComponentOf<Name>;
+interface ViewProps<Name extends A2UIName> {
+  readonly component: A2UIResponseOf<Name>;
   /** Each bound property's value in the data model, by property name, as the entry's parts name them. */
   readonly bound: Readonly<Record<string, unknown>>;
   /** Its children, rendered, for a component whose entry has a children part. */
@@ -69,41 +70,41 @@ interface ViewProps<Name extends CatalogName> {
   readonly loadHistory: LoadHistory | undefined;
 }
 
-type View<Name extends CatalogName> = (props: ViewProps<Name>) => ReactNode;
+type View<Name extends A2UIName> = (props: ViewProps<Name>) => ReactNode;
 
 function ComponentUnshowable() {
   const format = useFormatMessage();
   return <Alert tone="error">{format({ id: KEYS.ComponentUnshowable })}</Alert>;
 }
 
-// One view per catalog entry, each a design-system-based component; the mapped type makes an entry without a view fail
+// One view per registry entry, each a design-system-based component; the mapped type makes an entry without a view fail
 // to compile. A view states only its own component's properties
-const VIEWS: { readonly [Name in CatalogName]: View<Name> } = {
-  Column: ({ children }) => <div style={{ display: 'flex', flexDirection: 'column', gap: vars['space.3'] }}>{children}</div>,
+const VIEWS: { readonly [Name in A2UIName]: View<Name> } = {
+  Column: ({ children }) => <A2UIColumnView>{children}</A2UIColumnView>,
   DataTable: ({ component, bound, currency, asOf, loadHistory }) => (
-    <DataTableView component={component} rows={bound['rows']} boundAsOf={bound['asOf']} currency={currency} asOf={asOf} loadHistory={loadHistory} />
+    <A2UIDataTableView component={component} rows={bound['rows']} boundAsOf={bound['asOf']} currency={currency} asOf={asOf} loadHistory={loadHistory} />
   ),
-  Card: ({ component, bound, currency, asOf }) => <CardView component={component} values={bound['values']} boundAsOf={bound['asOf']} currency={currency} asOf={asOf} />,
+  Card: ({ component, bound, currency, asOf }) => <A2UICardView component={component} values={bound['values']} boundAsOf={bound['asOf']} currency={currency} asOf={asOf} />,
   // A state that fails its schema shows in the Form's place; no state is made up for it. A sent Form shows its amounts
   // in the surface's currency, as the table and the card do (#243)
   Form: ({ component, bound, onAction, currency }) => {
     const state = formState.safeParse(bound['state']);
-    return state.success ? <FormView component={component} state={state.data} onAction={onAction} currency={currency} /> : <ComponentUnshowable />;
+    return state.success ? <A2UIFormView component={component} state={state.data} onAction={onAction} currency={currency} /> : <ComponentUnshowable />;
   },
 };
 
-type Rendering = Omit<ViewProps<CatalogName>, 'component' | 'bound' | 'children'> & { readonly surface: SurfaceModel };
+type Rendering = Omit<ViewProps<A2UIName>, 'component' | 'bound' | 'children'> & { readonly surface: SurfaceModel };
 
-function isComponentOf<Name extends CatalogName>(component: CatalogComponent, name: Name): component is CatalogComponentOf<Name> {
+function isComponentOf<Name extends A2UIName>(component: A2UIResponse, name: Name): component is A2UIResponseOf<Name> {
   return component.component === name;
 }
 
 // The component rendered by its entry's view, with its bindings resolved through the entry's parts
-function renderAs<Name extends CatalogName>(name: Name, component: CatalogComponent, children: readonly ReactNode[], rendering: Rendering): ReactNode {
+function renderAs<Name extends A2UIName>(name: Name, component: A2UIResponse, children: readonly ReactNode[], rendering: Rendering): ReactNode {
   if (!isComponentOf(component, name)) return null;
   const { surface, ...shared } = rendering;
   const bound = Object.fromEntries(
-    partsOf(name).bindings.map((binding) => {
+    bindingsFor(name).bindings.map((binding) => {
       const at = bindingOf(component, binding);
       return [binding, at === undefined ? undefined : valueAt(surface.data, at.path)];
     }),

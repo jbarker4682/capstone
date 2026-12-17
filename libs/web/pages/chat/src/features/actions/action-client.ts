@@ -1,8 +1,8 @@
-import { errorBody, postActionResponse, type A2uiServerMessage, type FormAction, type MessageDescriptor } from 'runtime-agnostic-chat-contracts';
+import { errorBody, postActionResponse, type A2UIServerMessage, type FormAction, type MessageDescriptor } from 'runtime-agnostic-chat-contracts';
 import { postHeaders, type RequestFailure } from '../turns/turn-client.ts';
 
 export type ActionResult =
-  | { readonly kind: 'ok'; readonly messages: A2uiServerMessage[] }
+  | { readonly kind: 'ok'; readonly messages: A2UIServerMessage[] }
   /** The service refused the values: one refusal per field, keyed by the field's key, for the page to format (#239). */
   | { readonly kind: 'invalid'; readonly fieldErrors: Readonly<Record<string, MessageDescriptor>> }
   /** The Form was already sent or cancelled, here or in another tab (`409`). */

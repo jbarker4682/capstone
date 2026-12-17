@@ -5,7 +5,7 @@ import {
   type ClientResponse,
   type ServiceProviderClient,
 } from 'platform-shared-service-providers';
-import { chatCatalog, isShowing, planComponentName, type ProgressEvent } from 'runtime-agnostic-chat-contracts';
+import { A2UI_REGISTRY, displaysAs, planComponentName, type ProgressEvent } from 'runtime-agnostic-chat-contracts';
 import {
   aggregate,
   measure,
@@ -61,8 +61,8 @@ describe.each(SEEDS)('runTurn (seed %i)', (seed) => {
   });
   const surfaceId = z.uuid().parse(generate(z.uuid(), { seed: source.seed() }));
   // The entries the plans name, read from the registry: one that shows these rows, one that shows an action
-  const [shower] = planComponentName.options.filter((name) => isShowing(name, 'result') && chatCatalog[name].shows.accepts(RESULT));
-  const [actor] = planComponentName.options.filter((name) => isShowing(name, 'action'));
+  const [shower] = planComponentName.options.filter((name) => displaysAs(name, 'result') && A2UI_REGISTRY[name].shows.accepts(RESULT));
+  const [actor] = planComponentName.options.filter((name) => displaysAs(name, 'action'));
   const [published] = [...options.actions.values()];
   if (shower === undefined || actor === undefined || published === undefined) throw new Error('nothing to show these rows or an action with');
   // The read tool's name is the data service's; the loop checks none

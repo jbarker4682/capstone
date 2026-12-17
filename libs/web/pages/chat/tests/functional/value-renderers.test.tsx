@@ -1,12 +1,12 @@
 import { DesignSystemRoot } from 'design-system';
 import type { ReactNode } from 'react';
-import { chatCatalog, componentDataPath, rowHistoryResponse, type CatalogComponentOf, type MessageDescriptor } from 'runtime-agnostic-chat-contracts';
+import { A2UI_REGISTRY, componentDataPath, rowHistoryResponse, type A2UICardResponse, type MessageDescriptor } from 'runtime-agnostic-chat-contracts';
 import { axe } from 'tools-test-isolated';
 import { generate } from 'tools-test-isolated/generate';
 import { render } from 'tools-test-isolated/react';
 import { CHAT_PAGE_MESSAGES as chatPageMessages } from '../../src/container/constants.ts';
-import { cardMessageKeys, CardView } from '../../src/features/a2ui/components/views/CardView.tsx';
-import { DataTableView } from '../../src/features/a2ui/components/views/DataTableView.tsx';
+import { A2UICardView, cardMessageKeys } from '../../src/features/a2ui/components/views/A2UICardView.tsx';
+import { A2UIDataTableView } from '../../src/features/a2ui/components/views/A2UIDataTableView.tsx';
 import { formatAsOf, formatCell, NO_VALUE, valueKindOf, type DataTableColumn } from '../../src/features/a2ui/format-value.ts';
 import { formatMessage, MessagesProvider, type MessageValues } from '../../src/features/a2ui/messages.ts';
 import { TABLE_COLUMN_HINTS } from '../../src/features/a2ui/table-column-hints.ts';
@@ -24,7 +24,7 @@ import { texts } from '../support/form-input.ts';
 const SEED = 1;
 const CARD = cardMessageKeys.Components.Chat.A2ui.Card;
 const HISTORY = rowHistoryMessageKeys.Components.Chat.History;
-const COLUMN = chatCatalog.DataTable.schema.shape.columns.element;
+const COLUMN = A2UI_REGISTRY.DataTable.schema.shape.columns.element;
 
 const say = (descriptor: MessageDescriptor, values?: MessageValues): string => formatMessage(chatPageMessages, descriptor, values);
 
@@ -74,9 +74,9 @@ function valueElement(inside: Element | undefined): HTMLElement {
 }
 
 /** A card over the columns as its measures, as the service labels a summary's measures with their columns' labels. */
-function cardOf(source: Generated, columns: readonly DataTableColumn[]): CatalogComponentOf<'Card'> {
+function cardOf(source: Generated, columns: readonly DataTableColumn[]): A2UICardResponse {
   const id = source.fresh();
-  return chatCatalog.Card.schema.parse({
+  return A2UI_REGISTRY.Card.schema.parse({
     id,
     component: 'Card',
     title: source.fresh(),
@@ -121,7 +121,7 @@ describe(`value renderers (seed ${SEED})`, () => {
     const source = generated(SEED);
     const { currency, columns, value } = columnsOf(source);
     const id = source.fresh();
-    const component = chatCatalog.DataTable.schema.parse({
+    const component = A2UI_REGISTRY.DataTable.schema.parse({
       id,
       component: 'DataTable',
       title: source.fresh(),
@@ -132,7 +132,7 @@ describe(`value renderers (seed ${SEED})`, () => {
       asOf: { path: componentDataPath(id, 'asOf') },
     });
     const row = Object.fromEntries(columns.map((column) => [column.key, value(column)]));
-    const screen = await shown(<DataTableView component={component} rows={[row]} boundAsOf={undefined} currency={currency} asOf={null} />);
+    const screen = await shown(<A2UIDataTableView component={component} rows={[row]} boundAsOf={undefined} currency={currency} asOf={null} />);
     const headers = screen.getByRole('columnheader').elements();
     const cells = [...(screen.getByRole('row').elements()[1]?.children ?? [])];
     const hintsOf = (elements: readonly Element[]) => elements.map((element) => ({ numeric: element.hasAttribute('data-numeric'), nowrap: element.hasAttribute('data-nowrap') }));
@@ -153,7 +153,7 @@ describe(`the card's values (seed ${SEED})`, () => {
     const { currency, columns } = columnsOf(source);
     const component = cardOf(source, columns);
     const values = Object.fromEntries(component.measures.map((measure) => [measure.key, null]));
-    const screen = await shown(<CardView component={component} values={values} boundAsOf={NOW} currency={currency} asOf={null} />);
+    const screen = await shown(<A2UICardView component={component} values={values} boundAsOf={NOW} currency={currency} asOf={null} />);
     const card = screen.getByRole('article', { name: component.title, exact: true });
     await expect.element(card.getByText(say({ id: CARD.Empty }), { exact: true })).toBeVisible();
     expect(card.getByRole('definition').elements()).toEqual([]);
@@ -166,7 +166,7 @@ describe(`the card's values (seed ${SEED})`, () => {
     const component = cardOf(source, columns);
     const [missing] = columns;
     const values = Object.fromEntries(columns.map((column) => [column.key, column === missing ? null : value(column)]));
-    const screen = await shown(<CardView component={component} values={values} boundAsOf={NOW} currency={currency} asOf={null} />);
+    const screen = await shown(<A2UICardView component={component} values={values} boundAsOf={NOW} currency={currency} asOf={null} />);
     const card = screen.getByRole('article', { name: component.title, exact: true });
     await expect.poll(() => texts(card.getByRole('definition'))).toEqual(columns.map((column) => formatCell(column, values[column.key] ?? null, currency)));
     expect(texts(card.getByRole('term'))).toEqual(columns.map((column) => say(column.label)));
@@ -178,7 +178,7 @@ describe(`the card's values (seed ${SEED})`, () => {
     const { currency, columns, value } = columnsOf(source);
     const component = cardOf(source, columns);
     const values = Object.fromEntries(columns.map((column) => [column.key, value(column)]));
-    const screen = await shown(<CardView component={component} values={values} boundAsOf={undefined} currency={currency} asOf={NOW} />);
+    const screen = await shown(<A2UICardView component={component} values={values} boundAsOf={undefined} currency={currency} asOf={NOW} />);
     const card = screen.getByRole('article', { name: component.title, exact: true });
     await expect.element(card.getByText(say({ id: CARD.AsOf }, { asOf: formatAsOf(NOW) }), { exact: true })).toBeVisible();
   });
@@ -190,7 +190,7 @@ describe(`the card's values (seed ${SEED})`, () => {
   ])('shows its error in its place when its values are %s, not a record', async (_what, bound) => {
     const source = generated(SEED);
     const { currency, columns } = columnsOf(source);
-    const screen = await shown(<CardView component={cardOf(source, columns)} values={bound(source)} boundAsOf={NOW} currency={currency} asOf={null} />);
+    const screen = await shown(<A2UICardView component={cardOf(source, columns)} values={bound(source)} boundAsOf={NOW} currency={currency} asOf={null} />);
     // The whole alert text, as a screen reader announces it: the hidden "Error: " first
     await expect.element(screen.getByRole('alert')).toHaveTextContent(`Error: ${say({ id: CARD.Unshowable })}`);
     await expect.element(screen.getByRole('article')).not.toBeInTheDocument();
