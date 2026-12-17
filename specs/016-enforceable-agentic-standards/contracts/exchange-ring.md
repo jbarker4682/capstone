@@ -1,6 +1,6 @@
 # Contract: Three-Agent Adversarial Exchange Ring & Harness-Agnostic Hooks
 
-**Feature**: `016-enforceable-agentic-standards` | **Implements**: `FR-009`–`FR-012`, `K9`–`K11`
+**Feature**: `016-enforceable-agentic-standards` | **Implements**: `FR-009`–`FR-012`, `K9`–`K11`, `ADR 0108`
 
 ---
 
@@ -45,6 +45,21 @@ Ring: gemini claude grok
    - `00-charter.md`, `*-owner.md`, and `Status: moved` turns do not count toward the cap.
    - When the owner approves a stage or opens a new stage, the stage turn count resets to `0`.
 
+### 1.3 Spec Phase Plans, Step Execution & Pre-PR Branch Review (`ADR 0108`)
+
+1. **Phase plans (`$GOV_DIR/specs/<spec>/reviews/phase-<N>-plan/`):** Gemini writes `01-gemini.md` with `Ring: gemini claude grok`. Claude Code and Grok CLI critique it against the live repository, and the plan closes on 3 consecutive `Status: agreed` turns from the 3 distinct ring members.
+2. **Step execution (`$GOV_DIR/specs/<spec>/reviews/phase-<N>-execution/`):**
+   - Owner approval (`approve <code>`) of the agreed plan closes the critique stage and resets the turn count.
+   - Gemini hands over with a `Status: moved` turn in `phase-<N>-plan/` (accepted by `milestone finish` as a moved turn right after an agreed one). Execution then runs in a 2-agent folder with no `Ring:` header (`R = 1`).
+   - Each happy-path step is two `Status: agreed` turns: `From: gemini` `To: claude` assigns the step, and `From: claude` `To: gemini` reports it. These pairs do not count toward the 4-turn cap (§1.2 item 4).
+   - Grok CLI stays on standby and writes only when a turn's `To:` names `grok`. Any dispute opens a contention stage, where the 4-turn cap applies.
+3. **`milestone finish` on a spec's last phase or an `issue/<N>-<slug>` branch:** it commits, pushes, makes the `$GOV_DIR` records commit (covering `phase-<N>-plan/` and `phase-<N>-execution/`), closes the phase issue (spec phases) and runs `graphify update .`. It then stops without running `gh pr create`.
+4. **Pre-PR branch review (`$GOV_DIR/.../reviews/pre-pr-review/`):**
+   - Gemini writes `01-gemini.md` with `Ring: gemini claude grok`. Gemini and Grok CLI review `git diff <base>...HEAD` across every change in the branch. `<base>` is the PR target: `main` for a top-level spec or issue branch, or the parent branch for a stacked issue branch.
+   - Claude Code applies any agreed blocking fix as a new commit and re-runs `CI=true` verification. The new `HEAD` starts a new `Reviewed-Head` round in the same folder, which restarts the 4-turns-per-agent count. Earlier turns stay in the folder.
+   - The review closes when the last 3 non-owner turns are `Status: agreed` from the 3 ring members, each carrying `Reviewed-Head: <sha>` for the current `HEAD`.
+5. **`milestone pr`:** it posts a short plan (base, title, body, plus the records commit for `reviews/pre-pr-review/`). After owner approval it runs `gh pr create`, which the §2.3 guard checks.
+
 ---
 
 ## 2. Ring-Aware `gate-open.sh` & Multi-Digit Turn Handling (`FR-011`, `K10`)
@@ -78,6 +93,19 @@ For each exchange folder `$d`:
      - Require total non-`00-*` turn count `>= R`.
      - Take the last `R` numerically sorted non-`00-*` turn files: every one of those `R` files must have `Status: agreed` **and** its `^From: <agent>` header must belong to `RING_MEMBERS` with all `R` distinct ring members represented (`unique_from_count == R`).
      - If not yet satisfied (e.g., only 1 or 2 `Status: agreed` turns posted so far in a 3-agent ring), emit an open `turns` gate message naming how many ring members have agreed (`e.g., 1/3 ring members agreed; waiting on claude, grok`).
+
+### 2.3 Rung 5 Pre-PR Guard on `gh pr create` (`ADR 0108`)
+
+When `KIND=shell` and the command is `gh pr create` (or `gh api` POSTing to `/pulls`):
+
+1. **Folder lookup (the branch's own folder only):**
+   - Extract `gate-open.sh:64-74`'s first branch-to-folder lookup into one shared helper: `$GOV_DIR/specs/<NNN>-*` on `<NNN>-*` branches, and on `issue/*` branches the issue folder returned first by `find` at `gate-open.sh:74`.
+   - The guard never walks up to an enclosing parent spec. The open-gate `waiting()` loop at `:75-77` keeps its walk.
+2. **Deny unless all of these hold:**
+   - (a) that folder's own `reviews/pre-pr-review/` exists and declares `^Ring:` naming both `gemini` and `grok`;
+   - (b) `waiting()` on `reviews/pre-pr-review/` is empty;
+   - (c) the last `R` numerically sorted non-`00-*`, non-`*-owner.md` turns are all `Status: agreed`, come from all `R` distinct `Ring:` members, and each carries `^Reviewed-Head:[[:space:]]*([0-9a-f]{7,40})[[:space:]]*$`. Each stamp must resolve through `git -C "$top" rev-parse --verify "<sha>^{commit}"` to `git -C "$top" rev-parse HEAD`.
+3. **Owner turns:** a `*-owner.md` turn may come before or after those `R` agreed turns to record an owner answer. It never waives or replaces the `R` stamps.
 
 ---
 
@@ -124,6 +152,15 @@ Phase 3 extends `.agents/hooks/tests/run.sh` to assert:
 2. Grok CLI payloads (`GROK_WORKSPACE_ROOT` set) for `run_terminal_command`, `read_file` (`target_file`), `grep`, `list_dir`, `search_replace`, and `write` are gated identically across `deny-commands.sh`, `no-piped-filters.sh`, `no-raw-runs.sh`, `graphify-first.sh`, and `gate-open.sh`.
 3. `session-handoff.sh` emits `injectSteps` JSON (including `standing-rules.md`) for `AGENT=agy`, `{"systemMessage": ...}` JSON (including `standing-rules.md`) for `AGENT=grok`, and plain text (excluding `standing-rules.md`) for `AGENT=claude`.
 4. `gate-open.sh` 3-agent ring (`Ring: gemini claude grok` in `00-charter.md` and in `01-gemini.md`): blocks after 1/3 and 2/3 `agreed` turns, blocks on 3 `agreed` turns with duplicate `From:` (`gemini`, `claude`, `gemini`), clears on 3 distinct `agreed` turns (`gemini`, `claude`, `grok`), clears on single newest `Status: moved` or `*-owner.md`, preserves `R = 1` closure when no `Ring:` header exists, and sorts `09`, `10`, `11`, `99`, `100`, `101` numerically (`101` wins over `99`, `11a-notes.md` ignored).
+5. `gate-open.sh` pre-PR guard (§2.3) on `gh pr create` and `gh api` POST `/pulls`:
+   - refused: no `reviews/pre-pr-review/`;
+   - refused: a stacked `issue/*` branch whose parent spec folder has a closed `pre-pr-review` while the issue's own folder has none;
+   - refused: `Ring:` without `grok`;
+   - refused: partial agreement;
+   - refused: stale `Reviewed-Head` after a fix commit;
+   - refused: newest turn `*-owner.md` without `R` matching non-owner `Reviewed-Head` turns;
+   - allowed: newest turn `*-owner.md` after `R` matching non-owner `Reviewed-Head` turns;
+   - allowed: `Reviewed-Head` equal to `HEAD`.
 
 ---
 

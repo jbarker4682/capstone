@@ -17,8 +17,12 @@
 ## Summary
 
 Eliminate cross-tool agent-rule drift and manual prompt reliance by:
-1. Amending the Capstone Constitution (`v2.10.0 -> v2.11.0`) and `ADR 0050` in Phase 1 (`FR-004`, `FR-005`), then consolidating the locked 7-Rung Enforcement Ladder, 25-Term Shared Engineering Dictionary, 10 Core Pillars, and `78` shared standing rules into `docs/ai-workflow/standing-rules.md` and `docs/ai-workflow/owner-communication.md`, loaded from one canonical file across Antigravity, Claude Code CLI, Grok CLI, Cursor, Greptile, and `tools-review` (`critique-run`), while unifying the `14` shared workflow skills under `.agents/skills/` (`FR-001`–`FR-008`, [contracts/standing-rules-home.md](contracts/standing-rules-home.md)).
-2. Upgrading `.agents/hooks/{lib,gov,gate-open,approval,session-handoff}.sh` and adding `<repo>/.grok/hooks/capstone.json` so all three CLI harnesses enforce identical `PreToolUse` guards, single-injection `SessionStart` envelopes (`injectSteps` for Antigravity, `{"systemMessage":"..."}` for Grok CLI, `@`-include for Claude Code), numerically sorted `100+` multi-digit turn numbers, and `Ring:`-aware three-agent unanimous closure (`FR-009`–`FR-012`, [contracts/exchange-ring.md](contracts/exchange-ring.md)).
+1. Amending the Capstone Constitution (`v2.10.0 -> v2.11.0`) in Phase 1 and adding two ADR amendment records:
+   - `ADR 0107` amends `0050` (React and icon file names);
+   - `ADR 0108` amends `0021`, `0059`, `0060`, and `0066` (Gemini-led phase plans, 2-agent step execution, and the pre-PR Gemini + Grok branch review before `milestone pr`) (`FR-004`–`FR-006`).
+
+   Then consolidating the locked 7-Rung Enforcement Ladder, 25-Term Shared Engineering Dictionary, 10 Core Pillars, and `78` shared standing rules into `docs/ai-workflow/standing-rules.md` and `docs/ai-workflow/owner-communication.md`, loaded from one canonical file across Antigravity, Claude Code CLI, Grok CLI, Cursor, Greptile (which also loads `constitution.md` and gets a PR-scoped Rung 6 + ADR 0080 suppression directive), and `tools-review` (`critique-run`), while unifying the `14` shared workflow skills under `.agents/skills/` (`FR-001`–`FR-008`, [contracts/standing-rules-home.md](contracts/standing-rules-home.md)).
+2. Upgrading `.agents/hooks/{lib,gov,gate-open,approval,session-handoff}.sh` and adding `<repo>/.grok/hooks/capstone.json` so all three CLI harnesses enforce identical `PreToolUse` guards, single-injection `SessionStart` envelopes (`injectSteps` for Antigravity, `{"systemMessage":"..."}` for Grok CLI, `@`-include for Claude Code), numerically sorted `100+` multi-digit turn numbers, `Ring:`-aware three-agent unanimous closure, and the Rung 5 `gate-open.sh` guard that refuses `gh pr create` until the branch's own `reviews/pre-pr-review/` closes with `Reviewed-Head` matching `HEAD` (`FR-009`–`FR-012`, [contracts/exchange-ring.md](contracts/exchange-ring.md)).
 3. Extending existing `tools/lint` (`tools-lint`, zero new Nx projects or npm dependencies) with five built-in Rung 3a gates (`noInlineConfig`, `import-x/no-default-export`, `curly` + mechanical `eslint --fix`, non-`as const` assertion enforcement, and `switch-exhaustiveness-check`), seven custom Rung 3b AST rules (`capstone/*`), two Rung 4 fitness suites (`entry-point-symbols.unit.ts` using the TypeScript Compiler API and `deep-imports.unit.ts`), and ADR 0080 `eslint-suppressions.json` / `eslint-typed-suppressions.json` baselines, verified against all 23 paused Wave 2 audit BOM items (`FR-013`–`FR-024`, [contracts/enforcement-matrix.md](contracts/enforcement-matrix.md)).
 
 ---
@@ -43,7 +47,7 @@ flowchart LR
     CC["Claude Code (CLAUDE.md @-includes + .claude/skills symlink)"]
     GRK["Grok CLI (.grok/hooks/capstone.json systemMessage)"]
     CUR["Cursor (.cursor/rules/standing-rules.mdc pointer)"]
-    GRP["Greptile (.greptile/files.json + 2-line rules.md)"]
+    GRP["Greptile (.greptile/files.json + PR-scoped rules.md)"]
     REV["tools-review (tools/review/src/critique.ts critique-run bundle)"]
   end
 
@@ -157,10 +161,16 @@ docs/
 ├── README.md                            # Phase 6 (T020): snapshot counts if affected
 ├── competencies.md                      # Phase 6 (T020): enforceable standards & multi-agent governance rows
 ├── adrs/
-│   ├── README.md                        # Phase 1 (T002): ADR 0050 index row if updated
-│   ├── workspace-and-boundaries-000.md  # Phase 1 (T002): ADR 0050 effective-rule summary
-│   └── records/workspace-and-boundaries/
-│       └── 0050-file-names-follow-primary-export.md  # Phase 1 (T002): React PascalCase.tsx & <Name>Icon.tsx (Q2)
+│   ├── README.md                        # Phase 1 (T002, T002a): counts 12 -> 13 and 21 -> 22, rows 0107 and 0108
+│   ├── workspace-and-boundaries-000.md  # Phase 1 (T002): 0107 row and effective rule
+│   ├── ai-assisted-workflow-000.md      # Phase 1 (T002a): 0108 row and effective rule
+│   └── records/
+│       ├── workspace-and-boundaries/
+│       │   ├── 0050-file-names-follow-primary-export.md  # Phase 1 (T002): status "Accepted; amended by 0107"
+│       │   └── 0107-react-component-and-icon-filenames.md  # Phase 1 (T002): NEW, PascalCase.tsx & <Name>Icon.tsx (Q2)
+│       └── ai-assisted-workflow/
+│           ├── 0021, 0059, 0060, 0066 records  # Phase 1 (T002a): status "amended by 0108"
+│           └── 0108-gemini-led-phase-plans-and-pre-pr-branch-review.md  # Phase 1 (T002a): NEW workflow record
 └── ai-workflow/
     ├── standing-rules.md                # Phase 2 (T003): NEW canonical dictionary, 10 pillars, 73 rules
     ├── owner-communication.md           # Phase 2 (T004): K17 push rule + terminal layout sections
@@ -183,8 +193,8 @@ CLAUDE.md                                # Phase 2 (T006): @AGENTS.md + @docs/ai
 .grok/hooks/capstone.json                # Phase 3 (T009): NEW Grok-native SessionStart (new|load) & Pre/PostToolUse hooks
 .cursor/rules/standing-rules.mdc         # Phase 2 (T006): NEW 3-line pointer to docs/ai-workflow/standing-rules.md
 .greptile/
-├── files.json                           # Phase 2 (T006): adds docs/ai-workflow/standing-rules.md
-└── rules.md                             # Phase 2 (T006): reduced to 2-line enforcement pointer
+├── files.json                           # Phase 2 (T006): adds constitution.md and docs/ai-workflow/standing-rules.md
+└── rules.md                             # Phase 2 (T006): ~8-line PR-scoped Rung 6 + ADR 0080 suppression directive
 
 tools/
 ├── review/
@@ -229,12 +239,18 @@ tools/
 
 ## Implementation Phases Summary
 
-1. **Phase 1 — Foundational Governance & ADR Amendments (`T001`–`T002`):** Ratify Constitution v2.11.0 (`/speckit-constitution`) and amend `ADR 0050` (`PascalCase.tsx` components, `<Name>Icon.tsx` icons) in dedicated procedural changes.
-2. **Phase 2 — Single Shared Rules Home, Doc Reconciliation & Skills Unification (`T003`–`T007`):** Publish `docs/ai-workflow/standing-rules.md`, resolve `K1`–`K18` across `AGENTS.md` and `docs/ai-workflow/*.md`, consolidate `.agents/skills/` with `.claude/skills -> ../.agents/skills`, wire `CLAUDE.md` / Cursor / Greptile loaders, and update `tools/review/src/critique.ts`.
-3. **Phase 3 — Three-Agent Ring Gate & Harness-Agnostic Hooks (`T008`–`T011`):** Upgrade `.agents/hooks/{lib,gov,gate-open,approval,session-handoff}.sh`, add `.grok/hooks/capstone.json`, and expand `.agents/hooks/tests/run.sh`.
+1. **Phase 1 — Foundational Governance & ADR Amendments (`T001`, `T002`, `T002a`):** Ratify Constitution v2.11.0 (`/speckit-constitution`) and add two ADR amendment records in dedicated procedural changes:
+   - `ADR 0107` amends `0050` (`PascalCase.tsx` components, `<Name>Icon.tsx` icons).
+   - `ADR 0108` amends `0021`, `0059`, `0060`, and `0066` (Gemini-led phase plans, `phase-<N>-execution` step pairs, `milestone finish` -> `pre-pr-review` -> `milestone pr`).
+2. **Phase 2 — Single Shared Rules Home, Doc Reconciliation & Skills Unification (`T003`–`T007`):** Publish `docs/ai-workflow/standing-rules.md`, then:
+   - resolve `K1`–`K18` and record the `ADR 0108` workflow across `AGENTS.md` and `docs/ai-workflow/*.md`;
+   - consolidate `.agents/skills/` with `.claude/skills -> ../.agents/skills`, adding `milestone finish` stopping before the PR and the new `milestone pr`;
+   - wire the `CLAUDE.md`, Cursor and Greptile loaders, with Greptile loading `constitution.md` plus the PR-scoped directive;
+   - update `tools/review/src/critique.ts`.
+3. **Phase 3 — Three-Agent Ring Gate & Harness-Agnostic Hooks (`T008`–`T011`):** Upgrade `.agents/hooks/{lib,gov,gate-open,approval,session-handoff}.sh` (including the `gh pr create` pre-PR guard), add `.grok/hooks/capstone.json`, and expand `.agents/hooks/tests/run.sh` (including the 8 pre-PR guard cases).
 4. **Phase 4 — Built-In Rung 3a Static Lint Gates & Mechanical `curly` Autofix (`T012`–`T013`):** Activate `noInlineConfig`, `import-x/no-default-export`, `curly` (with mechanical `eslint --fix`), non-`as const` assertion checking, and `switch-exhaustiveness-check`.
 5. **Phase 5 — Custom Rung 3b AST Rules & Rung 4 Entry-Point Symbol Fitness Suite (`T014`–`T018`):** Implement and unit-test all seven `capstone/*` AST rules and `entry-point-symbols.unit.ts` / `deep-imports.unit.ts`, establishing ADR 0080 `eslint-suppressions.json` baselines for untouched legacy packages.
-6. **Phase 6 — Wave 2 Audit BOM Recall Validation & Competencies Close-Out (`T019`–`T021`):** Prove recall across the 23 Wave 2 BOM items, update `tools/lint` and `tools/review` READMEs, `docs/competencies.md`, `docs/README.md`, move Mermaid diagrams from `Drafts` to `AI`, and run full local `CI=true` verification.
+6. **Phase 6 — Wave 2 Audit BOM Recall Validation & Competencies Close-Out (`T019`–`T021`):** Prove recall across the 23 Wave 2 BOM items, update `tools/lint` and `tools/review` READMEs, `docs/competencies.md`, `docs/README.md`, move Mermaid diagrams from `Drafts` to `AI`, and run full local `CI=true` verification. Then close Phase 6 with `milestone finish`, run Spec 016's own `reviews/pre-pr-review/` (`Reviewed-Head` equal to `HEAD`), and open the PR with `milestone pr`.
 
 ---
 

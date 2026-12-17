@@ -54,6 +54,14 @@ bash .agents/hooks/tests/run.sh
   1. Grok tool names (`run_terminal_command`, `read_file` with `target_file`, `grep`, `list_dir`, `search_replace`, `write`) enforce every `PreToolUse` guard identically to Claude and Antigravity.
   2. `session-handoff.sh` emits `injectSteps` JSON (with `standing-rules.md`) for Antigravity, `{"systemMessage":"..."}` JSON (with `standing-rules.md`) for Grok CLI, and plain text (omitting `standing-rules.md` to avoid `CLAUDE.md` `@`-include duplication) for Claude Code.
   3. `gate-open.sh` blocks edits until 3 distinct ring members post consecutive `Status: agreed` turns when `Ring: gemini claude grok` is declared in `00-charter.md` or `01-*.md`, preserves single-turn `R = 1` closure when `Ring:` is absent, clears on a single newest `Status: moved` or `*-owner.md`, and sorts `09`..`101+` numerically ([contracts/exchange-ring.md](contracts/exchange-ring.md)).
+  4. `gate-open.sh` refuses `gh pr create` (and `gh api` POSTing to `/pulls`) unless the branch's own `reviews/pre-pr-review/` has closed for the current `HEAD`. The 8 cases in `contracts/exchange-ring.md` §4 item 5 cover:
+     - a missing folder;
+     - a stacked issue branch whose parent spec has a closed review but whose own folder has none;
+     - `Ring:` without `grok`;
+     - partial agreement;
+     - a stale `Reviewed-Head` after a fix commit;
+     - both newest-`*-owner.md` cases, refused and allowed;
+     - a matching `Reviewed-Head`.
 
 ---
 
@@ -83,6 +91,24 @@ Phase 6 proves recall against the 23 defects recorded on paused branch `issue/19
 
 1. `tools/lint/src/standards/tests/wave-2-bom-recall.unit.ts` feeds representative AST/TypeScript fixtures reproducing the syntactic and structural Wave 2 audit items (`R1`, `A1`–`A6`, `N1`, `N6`, `H1`–`H7`) into `createESLintConfig()` and the entry-point symbol-collision checker, asserting each triggers its expected rule ID (`capstone/no-cross-project-reexport`, `capstone/no-refactor-alias`, `capstone/no-filler-suffixes`, `capstone/interface-hygiene`, `capstone/role-layout-and-filename`, or Rung 4 symbol collision).
 2. If the owner also approves an optional read-only temporary worktree probe against `9d8b68e`, run `tools-lint` in check-only mode without modifying `issue/19-wave-2-runtime-agnostic` and clean up the temporary worktree immediately afterward.
+
+---
+
+## 6. Pre-PR Branch Review & `milestone pr` (Phase 6 Close-Out, `ADR 0108`)
+
+After §4.2, `bash .agents/hooks/tests/run.sh` and `graphify update .` pass, run `milestone finish` for Phase 6. On the spec's last phase it commits, pushes, makes the records commit and closes the phase issue, then stops without opening the PR.
+
+```bash
+git diff main...HEAD --stat
+```
+
+- **What & why:** Lists every file the branch changes against its PR base, the scope Gemini and Grok CLI review in `$GOV_DIR/specs/016-enforceable-agentic-standards/reviews/pre-pr-review/` (`Ring: gemini claude grok`). A blocking finding becomes a Claude Code fix commit with fresh `CI=true` verification, and the review runs again for the new `HEAD` ([contracts/exchange-ring.md](contracts/exchange-ring.md) §1.3).
+
+```bash
+git rev-parse HEAD
+```
+
+- **What & why:** Prints the commit the closing turns must name in `Reviewed-Head: <sha>`. When the last three non-owner turns are `Status: agreed` from `gemini`, `claude`, and `grok` with that stamp, `milestone pr` posts its PR plan. After the owner approves, it runs `gh pr create`, which the `gate-open.sh` pre-PR guard allows only for a matching stamp ([contracts/exchange-ring.md](contracts/exchange-ring.md) §2.3).
 
 ---
 
