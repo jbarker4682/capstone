@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 
-export interface TableColumn {
+export interface DataTableColumn {
   /**
    * Stable identifier matching the key in each row's `cells` record.
    * @example 'amount'
@@ -32,7 +32,7 @@ export interface TableColumn {
   sortable?: boolean;
 }
 
-export interface TableRow {
+export interface DataTableRow {
   /**
    * Map from column id to rendered cell content.
    */
@@ -45,7 +45,7 @@ export interface TableRow {
   id: string;
 }
 
-export interface TableSort {
+export interface DataTableSort {
   /**
    * Identifier of the currently sorted column.
    * @example 'spentOn'
@@ -60,7 +60,7 @@ export interface TableSort {
 }
 
 /** Which page is shown: `index` counts from 0, `total` is the number of rows across every page. */
-export interface TablePage {
+export interface DataTablePage {
   /**
    * Zero-based index of the current page.
    * @example 0
@@ -88,16 +88,16 @@ export interface TablePage {
 
 // Presentational (ADR 0042): every control reports a change and shows the value it is given; the caller owns the
 // data, the sort, the filter text, and the page
-export interface TableProps {
+export interface DataTableProps {
   /**
    * Ordered column definitions rendered in the table header and rows.
    */
-  columns: TableColumn[];
+  columns: DataTableColumn[];
 
   /**
    * Row records rendered in the table body.
    */
-  rows: TableRow[];
+  rows: DataTableRow[];
 
   /**
    * Visible heading shown above the table and linked as its accessible name.
@@ -119,7 +119,7 @@ export interface TableProps {
   /**
    * Pagination summary rendered beneath the table; paired with `onPageChange` to show previous/next controls.
    */
-  page?: TablePage;
+  page?: DataTablePage;
 
   /**
    * Identifier of the currently selected row when single-row selection is active.
@@ -130,7 +130,7 @@ export interface TableProps {
   /**
    * Active sort column and direction displayed in the table header.
    */
-  sort?: TableSort;
+  sort?: DataTableSort;
 
   /**
    * Callback invoked when the user edits the filter field text.
@@ -150,7 +150,7 @@ export interface TableProps {
   /**
    * Callback invoked when the user changes sort column or direction.
    */
-  onSortChange?: (sort: TableSort) => void;
+  onSortChange?: (sort: DataTableSort) => void;
 
   /**
    * Renders details for the selected row in a sibling panel that stacks beneath the table when space is tight (WCAG 1.4.10).

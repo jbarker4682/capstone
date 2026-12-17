@@ -315,7 +315,7 @@ Shared repository concepts and domain acronyms are defined in the [glossary](glo
 
 ### Generic results rendering (presentational table)
 
-- **What:** The design system's `Table` shows the rows it is given and reports sort, filter, page and row-selection
+- **What:** The design system's `DataTable` shows the rows it is given and reports sort, filter, page and row-selection
   changes; `chat-page` holds that state in the browser and shows each value through one registry keyed by its kind.
 - **Why:** The first design hard-coded columns and tables per operation. The goal is a UI that shows any dataset from
   its metadata; a table that fetched its own data would couple the component to the API.

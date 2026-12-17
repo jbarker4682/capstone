@@ -83,7 +83,6 @@
     "libs/design-system/src/components/Alert/types.ts": ["types"],
     "libs/design-system/src/components/RadioGroup/types.ts": ["types"],
     "libs/design-system/src/components/Select/types.ts": ["types"],
-    "libs/design-system/src/components/Table/types.ts": ["types"],
     "libs/design-system/src/index.ts": ["types"],
     "libs/design-system/tests/types/labels.tsx": ["exports"],
     "libs/design-system/tests/types/tokens.ts": ["exports"],

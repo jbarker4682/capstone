@@ -1,4 +1,4 @@
-import { Alert, Table, vars, type TableSort } from 'design-system';
+import { Alert, DataTable, vars, type DataTableSort } from 'design-system';
 import { useState } from 'react';
 import type { A2UIDataTableResponse, Messages } from 'runtime-agnostic-chat-contracts';
 import { z } from 'zod';
@@ -62,10 +62,10 @@ export function historySourceOf(component: Pick<A2UIDataTableViewProps['componen
   return source !== null && rows.length > 0 && rows.every((row) => typeof row['ref'] === 'string') ? source : undefined;
 }
 
-/** A client-mode table (ADR 0042): this container owns the sort, filter, page and selected row; `Table` only shows them. */
+/** A client-mode table (ADR 0042): this container owns the sort, filter, page and selected row; `DataTable` only shows them. */
 export function A2UIDataTableView({ component, rows: bound, boundAsOf, currency, asOf, loadHistory }: A2UIDataTableViewProps) {
   const format = useFormatMessage();
-  const [sort, setSort] = useState<TableSort>();
+  const [sort, setSort] = useState<DataTableSort>();
   const [filter, setFilter] = useState('');
   const [pageIndex, setPageIndex] = useState(0);
   const [selected, setSelected] = useState<string>();
@@ -77,7 +77,7 @@ export function A2UIDataTableView({ component, rows: bound, boundAsOf, currency,
   const source = loadHistory === undefined ? undefined : historySourceOf(component, rows);
   return (
     <div>
-      <Table
+      <DataTable
         title={component.title}
         // Each column laid out, and each value shown, by its kind's entry (#349)
         columns={component.columns.map((column) => ({

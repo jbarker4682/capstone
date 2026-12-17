@@ -1,4 +1,4 @@
-import { vars } from 'design-system';
+import { Column } from 'design-system';
 import type { ReactNode } from 'react';
 
 export interface A2UIColumnViewProps {
@@ -11,5 +11,5 @@ export interface A2UIColumnViewProps {
 
 /** A Column: its children stacked top to bottom. */
 export function A2UIColumnView({ children }: A2UIColumnViewProps) {
-  return <div style={{ display: 'flex', flexDirection: 'column', gap: vars['space.3'] }}>{children}</div>;
+  return <Column gap="space.3">{children}</Column>;
 }

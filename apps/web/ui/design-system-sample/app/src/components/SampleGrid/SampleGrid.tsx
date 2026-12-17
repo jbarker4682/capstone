@@ -98,7 +98,7 @@ export function SampleGrid() {
         <Note text={dialogNote} />
       </Card>
       <div style={FULL_WIDTH_STYLE}>
-        <Card level={2} title="Table">
+        <Card level={2} title="DataTable">
           <p style={MUTED_STYLE}>Sorting, filtering, paging, a selected row, and sideways scrolling when columns don&apos;t fit.</p>
           <SampleTable />
         </Card>

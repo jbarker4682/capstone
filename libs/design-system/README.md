@@ -13,12 +13,12 @@ No `.css` files: styles live in code, are added when components render, and are 
 ```mermaid
 flowchart LR
   json["tokens/(option)/*.tokens.json<br/>tokens/contrast.json"] -->|"design-tokens (Terrazzo):<br/>themes, contrast per option"| gen["src/generated/tokens.ts (vars)<br/>src/generated/systems/(option).ts"]
-  gen --> sheets["component style sheets<br/>(tableCss, cardCss, alertCss, ...)"]
+  gen --> sheets["component style sheets<br/>(DATA_TABLE_CSS, CARD_CSS, ALERT_CSS, ...)"]
   gen --> registry["option registry<br/>(systems.ts)"]
   registry --> root
   page(["html data-ds-system<br/>(set by the host)"]) -->|"usePageDesignSystem"| root
   app(["micro-frontend"]) --> root["DesignSystemRoot<br/>(Root.tsx)"]
-  root -->|"data-ds scope, theme, portal target"| comps["components<br/>(Button, Table, Card, Form, NavList, ...)"]
+  root -->|"data-ds scope, theme, portal target"| comps["components<br/>(Button, DataTable, Card, Form, NavList, ...)"]
   comps --> aria["react-aria-components"]
   comps -->|"useStyles(id, css)"| styles["acquireStyle / releaseStyle<br/>(styles.ts)"]
   sheets --> styles
@@ -81,12 +81,13 @@ Rules:
 | `Switch` | `children` (label) | `isSelected`/`defaultSelected`, `onChange`, `isDisabled` |
 | `Form` | `children` | `validationErrors` (server field errors, by field `name`), `onSubmit`, `validationBehavior`; its fields stack `space.4` apart |
 | `NumberField` | `label` | `currency` (ISO 4217, formats money), `minValue`, `value`/`defaultValue`, `onChange`, `name`, `description`, `errorMessage` |
-| `Table` | `title` (visible, names the table), `columns: { id, label, numeric?, nowrap?, sortable? }[]` (`numeric` right-aligns a column's values, `nowrap` keeps them on one line, as `data-numeric` and `data-nowrap` on its header and cells; headers always keep to one line, and other values wrap), `rows: { id, cells }[]` | `emptyState`; `sort` + `onSortChange` (sortable headers, `aria-sort`); `filter` + `onFilterChange` (a field labelled "Filter rows"); `page: { index, size, total, unfiltered? }`: the pager group under the table shows the range and count, "1-4 of 4 records" ("1-1 of 1 record", "0 of 0 records"), plus "(filtered from N)" while `unfiltered` is above `total`; with `onPageChange` and more than one page, Previous page and Next page beside it; `selectedRowId` + `onRowSelect(id \| undefined)` (one row at a time: click, Space or Enter selects it, again clears it); `renderRowDetails(id)` (row selection details, see below). The table scrolls inside its own area, sideways when wider than its column and down when taller than `max(12rem, 60dvh)`, on `theme.surface` with a border, so its rows keep their contrast inside a raised block; the header row sticks to the area's top, a row focused by arrowing up stops below it (scroll padding, WCAG 2.4.11), and focus rings are drawn inside rows, cells and headers. The grid's cells take focus, so the area adds no tab stop. Presentational: it reports each change and shows what it is given (ADR 0042) |
+| `DataTable` | `title` (visible, names the table), `columns: { id, label, numeric?, nowrap?, sortable? }[]` (`numeric` right-aligns a column's values, `nowrap` keeps them on one line, as `data-numeric` and `data-nowrap` on its header and cells; headers always keep to one line, and other values wrap), `rows: { id, cells }[]` | `emptyState`; `sort` + `onSortChange` (sortable headers, `aria-sort`); `filter` + `onFilterChange` (a field labelled "Filter rows"); `page: { index, size, total, unfiltered? }`: the pager group under the table shows the range and count, "1-4 of 4 records" ("1-1 of 1 record", "0 of 0 records"), plus "(filtered from N)" while `unfiltered` is above `total`; with `onPageChange` and more than one page, Previous page and Next page beside it; `selectedRowId` + `onRowSelect(id \| undefined)` (one row at a time: click, Space or Enter selects it, again clears it); `renderRowDetails(id)` (row selection details, see below). The table scrolls inside its own area, sideways when wider than its column and down when taller than `max(12rem, 60dvh)`, on `theme.surface` with a border, so its rows keep their contrast inside a raised block; the header row sticks to the area's top, a row focused by arrowing up stops below it (scroll padding, WCAG 2.4.11), and focus rings are drawn inside rows, cells and headers. The grid's cells take focus, so the area adds no tab stop. Presentational: it reports each change and shows what it is given (ADR 0042) |
 | `Card` | `title`, `children` | `level: 2 \| 3 \| 4`, `kicker`, `meta`; the body stacks its children `space.3` apart, so controls in it never touch |
 | `ConfirmDialog` | `title`, `message`, `confirmLabel`, `onConfirm`, and either `children` (the trigger) or `isOpen` + `onOpenChange` (opened by the caller, e.g. one dialog for a list's row buttons) | `cancelLabel`; Escape and Cancel close without acting; focus returns to the trigger, or to the element focused before it opened while that is still on the page |
 | `ProgressIndicator` | `label` | (indeterminate; still under reduced motion; its track is a tint of the text colour, so it shows on the surface and on a raised block) |
 | `Alert` | `tone: 'info' \| 'warning' \| 'error'`, `children` | `action: { label, onPress }`; tone shown by icon and a hidden word, `role="alert"` for errors, `status` otherwise |
 | `Stack` | `gap` (a space token, e.g. `'space.2'`), `children` | (vertical; children keep their own width) |
+| `Column` | `gap` (a space token, e.g. `'space.3'`), `children` | (vertical; children keep their own width) |
 | `Page` | `children` | (width up to `layout.page-width`, centred, `space.4` padding on every side: the top and bottom padding the host's `main` gave every page before #325) |
 | `NavList` | `label`, `items: { id, href, label, description?, current?, action? }[]` | `current` sets `aria-current="page"`; `description` (e.g. a `<time>`) is a second, smaller line under the label: it sits after the link, outside it, so the link's visible text and name stay exactly its label (WCAG 2.5.3, axe `label-content-name-mismatch`), and the link reads it through `aria-describedby`; the link's `::after` covers the whole item under its content and the description lets the pointer through, so the whole item stays the link's target and its focus ring rings the whole item; the description is `theme.text-muted`, taking the item's text colour on a hovered or current item, whose tint would put muted text under 4.5:1; an action button is named `<action> <item>`; `action.icon` makes it a 44px icon-only button, shown on a screen with hover only while its item is hovered or holds focus (always on touch screens), and `action.isDisabled`; vertical (the default), each item is a raised block (`theme.surface-raised`, `radius.md`, `space.3` apart, its link at least 44px tall, text at the start), hover lightens it, and the current item has an accent border and tint and a medium-weight link with no underline, so it is not shown by colour alone (WCAG 1.4.1); `orientation: 'horizontal'`: one row of tab-style links, 44px high, the current one underlined (page navigation, so links with `aria-current`, not ARIA tabs); `onNavigate(href)`: a plain primary click calls it instead of loading the page (client-side navigation), while a click with a modifier key (new tab or window) stays the browser's; `onPreload(href)`: called when a link is hovered or focused, so a client-side router can start loading its page (the host's tabs preload their app); in the full-height layout a vertical item keeps to one line, cut with an ellipsis, its full label in the link's `title` and accessible name, and below it items wrap, so the whole label stays readable at 400% zoom |
 | `MenuButton` | `label` (the trigger's content and name), `items: { id, label, onAction }[]` | `heading` (a line over the items, e.g. "Signed in as …"); `selected` (an item's id: the menu becomes a choice between its items, react-aria's single selection, so each item is a `menuitemradio` with `aria-checked`, and the selected one shows a check mark in a fixed space that keeps every label lined up; choosing an item still runs its `onAction`, and the check stays on the given id until the caller passes another, e.g. the host's local persona menu); without `selected` the items are plain `menuitem`s with no check; the trigger has `aria-haspopup` and `aria-expanded`, arrows move between items, Escape closes, focus returns to the trigger; the trigger's focus ring is drawn inside it, so a trigger flush with the window's edge (the host's name menu) shows the whole ring |
@@ -94,7 +95,7 @@ Rules:
 | `DesignSystemPicker` | (none) | `storage`; a `Select` over every design-system option, labelled "Design system (every page, saved in this browser)"; the choice switches every page and is kept in this browser (`chooseDesignSystem`, `applyStoredDesignSystem` at page load) |
 | `CheckIcon`, `ChevronDownIcon`, `ChevronLeftIcon`, `ChevronRightIcon`, `DashIcon`, `ErrorIcon`, `InfoIcon`, `PlusIcon`, `TrashIcon`, `WarningIcon` | (none) | decorative SVG icons (one file per icon), hidden from assistive technology, for icon-only buttons and component indicators |
 
-`Table` row selection details: with `renderRowDetails`, once a row is selected, a details panel,
+`DataTable` row selection details: with `renderRowDetails`, once a row is selected, a details panel,
 `<div role="group" aria-label="<title>: selected row">`, sits to the right of the table and wraps under it when the two
 don't fit (flex wrap, no media query), which meets WCAG 1.4.10 Reflow at 320 px. Beside the table it is as tall as the
 table's column, up to `max(12rem, 60dvh)` like the table's own area, on `theme.surface`, and scrolls inside that.
@@ -107,7 +108,7 @@ A selected row has `aria-selected`, a tinted background and a medium font weight
 `NavList`'s `onNavigate` uses react-aria `Link`'s `render` prop, so the anchor keeps every prop react-aria gives it.
 
 No component part is a landmark; `NavList` (a `nav`) and `CollapsiblePanel` (an `aside`) are whole page areas,
-each shown once on a page under its own name. The details panel and the `Table` pager (`<div role="group" aria-label="<title>
+each shown once on a page under its own name. The details panel and the `DataTable` pager (`<div role="group" aria-label="<title>
 pages">`) are named groups, and a `Card` is an `article` named by its title.
 
 A page can show many cards and tables with one title (a chat's answers), and landmarks are for the page's own areas,
@@ -117,7 +118,7 @@ each named once (axe's `landmark-unique`); a conversation with two answers repea
 Props types are exported (`ButtonProps`, …). There are no `className` or `style` props: every visual value
 comes from tokens. Missing labels and `className` are type errors.
 
-Card, Table and ConfirmDialog follow the structure of Nocturne, the organisation's Claude Design system (card
+Card, DataTable and ConfirmDialog follow the structure of Nocturne, the organisation's Claude Design system (card
 kicker/title/body/meta; dialog title/body/actions with Cancel first; uppercase muted table headers, right-aligned
 numbers). Colours and spacing stay on these tokens; adopting Nocturne's tokens is planned for the Storybook spec,
 and WCAG 2.2 AA wins wherever the two differ.
@@ -222,7 +223,7 @@ item's status and target. Diagrams: the one above and the architecture overview 
 - **[Design system with tokens (Terrazzo)](../../docs/competencies.md#design-system-with-tokens-terrazzo):** the
   components, styled only from the design tokens `tools-design-tokens` generates with Terrazzo.
 - **[Accessibility, WCAG 2.2 AA checked in tests (axe)](../../docs/competencies.md#accessibility-wcag-22-aa-checked-in-tests-axe):**
-  each component checked with axe in a real browser, in light and dark; `Card`, the `Table` pager and the details
+  each component checked with axe in a real browser, in light and dark; `Card`, the `DataTable` pager and the details
   panel are not landmarks, so a page with many answers passes `landmark-unique` (spec 012, #246). Diagram: "How it
   fits together" above (components).
 - **[Generic results rendering (presentational table)](../../docs/competencies.md#generic-results-rendering-presentational-table)**
@@ -236,19 +237,21 @@ item's status and target. Diagrams: the one above and the architecture overview 
   two options (ours and the Figma Community template), each checked for WCAG 2.2 AA in light and dark by the token
   build; roots follow the page's choice; `Stack` and `Page` layout primitives and a scoped reset (#309, spec 014;
   decision:
-  [ADR 0092](../../docs/adrs/records/frontend-and-federation/0092-design-system-options-chosen-at-run-time.md)).
+  [ADR 0092](../../docs/adrs/records/frontend-and-federation/0092-design-system-options-chosen-at-run-time.md));
+  the `Column` layout primitive and `Table` renamed `DataTable` (#19; decision:
+  [ADR 0108](../../docs/adrs/records/agent-chat-and-ai/0108-a2ui-layer-naming-symmetry-and-datatable.md)).
   Diagram: "How it fits together" above (option registry).
 - **[Demo layout: workspace tabs, name menu, full-height chat, showcase](../../docs/competencies.md#demo-layout-workspace-tabs-name-menu-full-height-chat-showcase):**
   - the demo layout's parts (#325): tab-style `NavList`, icon actions, `MenuButton`, `CollapsiblePanel`, a
-    caller-opened `ConfirmDialog`, sideways-scrolling `Table`, and the design-system picker moved into the library;
+    caller-opened `ConfirmDialog`, sideways-scrolling `DataTable`, and the design-system picker moved into the library;
     then the full-height layout (`DesignSystemRoot`'s full-height `page` and `fill`, `Page` padded on every side),
     the resizable `CollapsiblePanel` (window splitter, optional heading, toggle first) and one-line vertical
     `NavList` items; then the layout and style rules (#325, round 2): `TextArea` (grows to `maxRows`, Enter sends,
     `bare`), `Button`'s `iconOnly` and centred icons, `CollapsiblePanel`'s `action` and `BAR_HEIGHT`, raised vertical
-    `NavList` items, every `Table`'s record count and its own scroll area with a sticky header, the `MenuButton` focus
+    `NavList` items, every `DataTable`'s record count and its own scroll area with a sticky header, the `MenuButton` focus
     ring drawn inside, and the raised-surface contrast pairs (#262). Diagram: "How it fits together" above
     (`DesignSystemRoot`, components).
-  - the chat demo polish's design-system parts (#349, #350, #353): one-line `Table` headers and `nowrap` columns,
+  - the chat demo polish's design-system parts (#349, #350, #353): one-line `DataTable` headers and `nowrap` columns,
     the details panel only for a selected row; the splitter over the panel's border; `CollapsiblePanel`'s tiers
     (rail, then hidden, by the row's width, through container queries) and its drawer (a react-aria modal dialog);
     `NavList` item descriptions; `TextArea`'s `hideLabel`, bare padding and placeholder contrast; the `font.size.lg`
@@ -261,7 +264,7 @@ item's status and target. Diagrams: the one above and the architecture overview 
 ### Planned
 
 - **[Agnostic layers outside the Form path](../../docs/competencies.md#agnostic-layers-outside-the-form-path):** the
-  component tests on generated fixtures in place of the domain words they use (`Table`'s "Expenses" and "Lunch",
+  component tests on generated fixtures in place of the domain words they use (`DataTable`'s "Expenses" and "Lunch",
   `NavList`'s "Trip costs", `Card`'s "March spending"), #241.
 - **[Server-side table paging and virtualization](../../docs/competencies.md#server-side-table-paging-and-virtualization):**
   server-mode paging and virtualization for large tables, #97.

@@ -69,7 +69,8 @@ flowchart LR
   page -->|"loadHistory"| historyClient["features/history/history-client.ts<br/>(GET /datasets/:historySource/rows/:ref/history)"]
   rowHistory -.->|"loadHistory, from the page"| historyClient
   historyClient -->|"session fetch: credentials same-origin,<br/>401 to the host"| historyApi(["platform-chat-app<br/>/api/chat/datasets/:historySource/rows/:ref/history"])
-  table --> ds["design-system<br/>Table, Card, Alert"]
+  table --> ds["design-system<br/>DataTable, Column, Card, Alert"]
+  column --> ds
   card --> ds
   form --> dsForm["design-system<br/>Form, TextField, NumberField, Select"]
   page --> dsNav["design-system<br/>CollapsiblePanel (resizable, tiers, drawer,<br/>New Chat in its bar), ConfirmDialog"]
@@ -118,7 +119,7 @@ flowchart LR
   `updateDataModel` messages are appended to the turn's own, so `read-surface.ts` applies them in order and the
   answer's table and card update in place, without a new turn (live sync).
 - Tables run in client mode: the container holds the sort, filter and page over the rows it was given; the
-  design-system `Table` only shows them and reports changes (ADR 0042).
+  design-system `DataTable` only shows them and reports changes (ADR 0042).
 - `conversations`: the history panel (#325), the design system's `CollapsiblePanel` "Chat history", open by default,
   with no heading in its bar, lists the owner's conversations (`HistoryList.tsx`: `NavList` "Past conversations",
   most recent first, each title on one line in its own raised block, with when the conversation was started under it
@@ -228,7 +229,7 @@ flowchart LR
     numbers at any size, dates as their `YYYY-MM-DD` text, timestamps by instant (so mixed offsets sort by time, #344)
     and text by the reader's locale. A missing value, or one its kind cannot read, sorts last in both directions.
   - Laid out (`TABLE_COLUMN_HINTS`, `table-column-hints.ts`): numbers align at their end, and every kind but text keeps
-    to one line (the design system's `Table` `numeric` and `nowrap`), so a long text column wraps instead of crushing
+    to one line (the design system's `DataTable` `numeric` and `nowrap`), so a long text column wraps instead of crushing
     a date or an amount.
   - A card (#348) whose values are not a record shows its error in its place, as a table does. A summary with a value
     for none of its measures (an ungrouped total over no rows) says "No rows matched your question." once instead of
@@ -272,7 +273,7 @@ Whole page:
   an ellipsis (the conversation header, the Recent Conversations entries). Where it applies:
   - the question, text-response and A2UI blocks each scroll inside themselves, so a wide Card value, a Form or long
     unbroken text stays in its block;
-  - a table scrolls in its own area (the design system's `Table`): on the plain surface with a border, at most 60% of
+  - a table scrolls in its own area (the design system's `DataTable`): on the plain surface with a border, at most 60% of
     the window's height and never under 12rem, its header row sticky, and a row reached by the arrow keys stops
     below that header;
   - the question box's text area, past 8 lines;
@@ -323,7 +324,7 @@ Conversation:
   an answer's "Data as of"). A saved turn with nothing to show is its question block and its time.
 - (15) Every table shows its count, such as "1-4 of 4 records" ("1-1 of 1 record" for one), plus "(filtered from
   N)" while its filter hides rows; Previous page and Next page show only when there is more than one page (the design
-  system's `Table`; `A2UIDataTableView` hands it the rows before the filter).
+  system's `DataTable`; `A2UIDataTableView` hands it the rows before the filter).
 
 Question box (`features/turns/QuestionBox.tsx`):
 

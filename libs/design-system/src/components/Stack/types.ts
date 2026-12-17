@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react';
-import type { TokenId } from '../../generated/tokens.ts';
-
-type SpaceToken = Extract<TokenId, `space.${string}`>;
+import type { SpaceToken } from '../../types.ts';
 
 export interface StackProps {
   /**

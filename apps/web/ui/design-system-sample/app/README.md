@@ -32,7 +32,7 @@ flowchart LR
   shared React (`tests/shared.spec.ts`). Its space is reserved, so the samples under it do not move when it arrives.
 - The text area sample shows a bordered `TextArea` that grows with its text up to four lines, then scrolls, and a bare
   one in a raised box, as the chat's question box draws it, that sends its form on Enter (Shift+Enter adds a line).
-- The table holds 24 mock rows. The page owns their sort, filter, page and selected row, because `Table` only reports
+- The table holds 24 mock rows. The page owns their sort, filter, page and selected row, because `DataTable` only reports
   changes (ADR 0042), and passes the unfiltered count, so the pager reads "1-5 of 7 records (filtered from 24)" while
   the filter hides rows. Dates, money and counts are formatted in the reader's locale.
 - A muted last line, "Mounted at {basePath} (path {path})", shows the mount props, and `host-e2e` reads it.

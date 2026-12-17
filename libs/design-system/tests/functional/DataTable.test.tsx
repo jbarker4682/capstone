@@ -2,18 +2,18 @@ import { useState } from 'react';
 import { axe } from 'tools-test-isolated';
 import { page, userEvent } from 'tools-test-isolated/browser';
 import { render } from 'tools-test-isolated/react';
-import { DesignSystemRoot, Table, vars, type TableColumn, type TablePage, type TableRow, type Theme } from '../../src/index.ts';
+import { DataTable, DesignSystemRoot, vars, type DataTableColumn, type DataTablePage, type DataTableRow, type Theme } from '../../src/index.ts';
 
-const columns: TableColumn[] = [
+const columns: DataTableColumn[] = [
   { id: 'description', label: 'Description' },
   { id: 'amount', label: 'Amount', numeric: true },
 ];
 
-describe.each<Theme>(['light', 'dark'])('Table (%s)', (theme) => {
+describe.each<Theme>(['light', 'dark'])('DataTable(%s)', (theme) => {
   test('is named by its title, with headers and right-aligned numbers', async () => {
     const screen = await render(
       <DesignSystemRoot theme={theme}>
-        <Table title="Expenses" columns={columns} rows={[{ id: '1', cells: { description: 'Lunch', amount: '12.50' } }]} />
+        <DataTable title="Expenses" columns={columns} rows={[{ id: '1', cells: { description: 'Lunch', amount: '12.50' } }]} />
       </DesignSystemRoot>,
     );
     await expect.element(screen.getByRole('grid', { name: 'Expenses' })).toBeVisible();
@@ -27,7 +27,7 @@ describe.each<Theme>(['light', 'dark'])('Table (%s)', (theme) => {
   test('shows the empty state when there are no rows', async () => {
     const screen = await render(
       <DesignSystemRoot theme={theme}>
-        <Table title="Expenses" columns={columns} rows={[]} emptyState="No expenses yet" />
+        <DataTable title="Expenses" columns={columns} rows={[]} emptyState="No expenses yet" />
       </DesignSystemRoot>,
     );
     await expect.element(screen.getByText('No expenses yet')).toBeVisible();
@@ -35,15 +35,15 @@ describe.each<Theme>(['light', 'dark'])('Table (%s)', (theme) => {
   });
 });
 
-describe.each<Theme>(['light', 'dark'])('Table controls (%s)', (theme) => {
-  const sortable: TableColumn[] = columns.map((column) => ({ ...column, sortable: true }));
+describe.each<Theme>(['light', 'dark'])('DataTablecontrols (%s)', (theme) => {
+  const sortable: DataTableColumn[] = columns.map((column) => ({ ...column, sortable: true }));
   const rows = [{ id: '1', cells: { description: 'Lunch', amount: '12.50' } }];
 
   test('reports a sort chosen from a header, and shows the given sort as aria-sort', async () => {
     const onSortChange = vi.fn();
     const screen = await render(
       <DesignSystemRoot theme={theme}>
-        <Table title="Expenses" columns={sortable} rows={rows} sort={{ column: 'amount', direction: 'ascending' }} onSortChange={onSortChange} />
+        <DataTable title="Expenses" columns={sortable} rows={rows} sort={{ column: 'amount', direction: 'ascending' }} onSortChange={onSortChange} />
       </DesignSystemRoot>,
     );
     await expect.element(screen.getByRole('columnheader', { name: 'Amount' })).toHaveAttribute('aria-sort', 'ascending');
@@ -55,7 +55,7 @@ describe.each<Theme>(['light', 'dark'])('Table controls (%s)', (theme) => {
   test('a column without sortable, or a table without onSortChange, offers no sort', async () => {
     const screen = await render(
       <DesignSystemRoot theme={theme}>
-        <Table title="Expenses" columns={sortable} rows={rows} />
+        <DataTable title="Expenses" columns={sortable} rows={rows} />
       </DesignSystemRoot>,
     );
     await expect.element(screen.getByRole('columnheader', { name: 'Amount' })).not.toHaveAttribute('aria-sort');
@@ -65,7 +65,7 @@ describe.each<Theme>(['light', 'dark'])('Table controls (%s)', (theme) => {
     const onFilterChange = vi.fn();
     const screen = await render(
       <DesignSystemRoot theme={theme}>
-        <Table title="Expenses" columns={columns} rows={rows} filter="" onFilterChange={onFilterChange} />
+        <DataTable title="Expenses" columns={columns} rows={rows} filter="" onFilterChange={onFilterChange} />
       </DesignSystemRoot>,
     );
     await userEvent.type(screen.getByRole('textbox', { name: 'Filter rows' }), 'l');
@@ -77,19 +77,19 @@ describe.each<Theme>(['light', 'dark'])('Table controls (%s)', (theme) => {
 // Generated labels and values: the count, the pager and the scroll area hold for any table
 const word = () => crypto.randomUUID().slice(0, 8);
 
-function generated(rowCount: number): { title: string; columns: TableColumn[]; rows: TableRow[] } {
-  const shown: TableColumn[] = Array.from({ length: 3 }, () => ({ id: word(), label: word() }));
+function generated(rowCount: number): { title: string; columns: DataTableColumn[]; rows: DataTableRow[] } {
+  const shown: DataTableColumn[] = Array.from({ length: 3 }, () => ({ id: word(), label: word() }));
   const cells = () => Object.fromEntries(shown.map((column) => [column.id, word()]));
   return { title: word(), columns: shown, rows: Array.from({ length: rowCount }, () => ({ id: word(), cells: cells() })) };
 }
 
-describe.each<Theme>(['light', 'dark'])('Table count and pager (%s)', (theme) => {
+describe.each<Theme>(['light', 'dark'])('DataTablecount and pager (%s)', (theme) => {
   /** A generated table showing `shownPage`, and its pager group's text (the text the e2e helpers read too). */
-  async function renderCounted(rowCount: number, shownPage: TablePage, onPageChange?: (index: number) => void) {
+  async function renderCounted(rowCount: number, shownPage: DataTablePage, onPageChange?: (index: number) => void) {
     const { title, columns: shown, rows } = generated(rowCount);
     const screen = await render(
       <DesignSystemRoot theme={theme}>
-        <Table title={title} columns={shown} rows={rows} page={shownPage} {...(onPageChange !== undefined && { onPageChange })} />
+        <DataTable title={title} columns={shown} rows={rows} page={shownPage} {...(onPageChange !== undefined && { onPageChange })} />
       </DesignSystemRoot>,
     );
     const pager = screen.getByRole('group', { name: `${title} pages` });
@@ -143,7 +143,7 @@ describe.each<Theme>(['light', 'dark'])('Table count and pager (%s)', (theme) =>
   });
 });
 
-const detailRows: TableRow[] = [
+const detailRows: DataTableRow[] = [
   { id: 'r1', cells: { description: 'Lunch', amount: '12.50' } },
   { id: 'r2', cells: { description: 'Taxi', amount: '30.00' } },
 ];
@@ -153,7 +153,7 @@ function SelectableTable({ theme, onRowSelect }: { theme: Theme; onRowSelect: (i
   const [selected, setSelected] = useState<string>();
   return (
     <DesignSystemRoot theme={theme}>
-      <Table
+      <DataTable
         title="Expenses"
         columns={columns}
         rows={detailRows}
@@ -168,7 +168,7 @@ function SelectableTable({ theme, onRowSelect }: { theme: Theme; onRowSelect: (i
   );
 }
 
-describe.each<Theme>(['light', 'dark'])('Table row details (%s)', (theme) => {
+describe.each<Theme>(['light', 'dark'])('DataTablerow details (%s)', (theme) => {
   test('a click or the keyboard selects one row, which is marked selected and shows its details beside the table; none show before', async () => {
     const onRowSelect = vi.fn();
     const screen = await render(<SelectableTable theme={theme} onRowSelect={onRowSelect} />);
@@ -191,7 +191,7 @@ describe.each<Theme>(['light', 'dark'])('Table row details (%s)', (theme) => {
   test('without onRowSelect no row is selectable and no details panel is shown', async () => {
     const screen = await render(
       <DesignSystemRoot theme={theme}>
-        <Table title="Expenses" columns={columns} rows={detailRows} />
+        <DataTable title="Expenses" columns={columns} rows={detailRows} />
       </DesignSystemRoot>,
     );
     await expect.element(screen.getByRole('row', { name: /Taxi/ })).not.toHaveAttribute('aria-selected');
@@ -199,7 +199,7 @@ describe.each<Theme>(['light', 'dark'])('Table row details (%s)', (theme) => {
   });
 });
 
-describe('Table row details layout', () => {
+describe('DataTablerow details layout', () => {
   test('sits to the right of the table, as tall as its column, when there is room, and under it on a narrow screen (WCAG 1.4.10)', async () => {
     const screen = await render(<SelectableTable theme="light" onRowSelect={() => undefined} />);
     const grid = screen.getByRole('grid', { name: 'Expenses' });
@@ -221,25 +221,25 @@ describe('Table row details layout', () => {
   });
 });
 
-/** The box the grid scrolls in, the `ds-table-scroll` wrapper around it. */
+/** The box the grid scrolls in, the `ds-data-table-scroll` wrapper around it. */
 function scrollBoxOf(grid: Element): HTMLElement {
-  const box = grid.closest('.ds-table-scroll');
+  const box = grid.closest('.ds-data-table-scroll');
   if (!(box instanceof HTMLElement)) throw new Error('the grid has no scroll box');
   return box;
 }
 
-describe('Table width', () => {
+describe('DataTablewidth', () => {
   // Generated labels and values: the scroll box must hold any table wider than its column, whatever it shows
   const word = () => crypto.randomUUID().slice(0, 8);
 
   test('a table wider than its box scrolls sideways inside the box, which stays within its column', async () => {
     const title = word();
-    const wide: TableColumn[] = Array.from({ length: 12 }, () => ({ id: word(), label: `${word()} ${word()}` }));
-    const rows: TableRow[] = Array.from({ length: 3 }, () => ({ id: word(), cells: Object.fromEntries(wide.map((column) => [column.id, `${word()} ${word()} ${word()}`])) }));
+    const wide: DataTableColumn[] = Array.from({ length: 12 }, () => ({ id: word(), label: `${word()} ${word()}` }));
+    const rows: DataTableRow[] = Array.from({ length: 3 }, () => ({ id: word(), cells: Object.fromEntries(wide.map((column) => [column.id, `${word()} ${word()} ${word()}`])) }));
     const screen = await render(
       <DesignSystemRoot theme="light">
         <div style={{ width: '20rem' }} data-testid="column">
-          <Table title={title} columns={wide} rows={rows} />
+          <DataTable title={title} columns={wide} rows={rows} />
         </div>
       </DesignSystemRoot>,
     );
@@ -255,7 +255,7 @@ describe('Table width', () => {
     const title = word();
     // A date-like value with spaces to break at under a header narrower than it, so only nowrap keeps it on one line;
     // and a long text under a multi-word header
-    const shown: TableColumn[] = [
+    const shown: DataTableColumn[] = [
       { id: word(), label: word(), nowrap: true },
       { id: word(), label: `${word()} ${word()} ${word()}` },
     ];
@@ -267,7 +267,7 @@ describe('Table width', () => {
     const screen = await render(
       <DesignSystemRoot theme="light">
         <div style={{ width: '24rem' }}>
-          <Table title={title} columns={shown} rows={[{ id: word(), cells: { [dateColumn.id]: date, [textColumn.id]: text } }]} />
+          <DataTable title={title} columns={shown} rows={[{ id: word(), cells: { [dateColumn.id]: date, [textColumn.id]: text } }]} />
         </div>
       </DesignSystemRoot>,
     );
@@ -285,7 +285,7 @@ function linesOf(element: Element): number {
   return new Set([...range.getClientRects()].map((box) => Math.round(box.top))).size;
 }
 
-describe('Table scroll area', () => {
+describe('DataTablescroll area', () => {
   // A window shorter than the long table, so its rows scroll inside the table's own area
   let before = { width: 0, height: 0 };
   beforeEach(async () => {
@@ -300,7 +300,7 @@ describe('Table scroll area', () => {
     const { title, columns: shown, rows } = generated(40);
     const screen = await render(
       <DesignSystemRoot theme="light">
-        <Table title={title} columns={shown} rows={rows} />
+        <DataTable title={title} columns={shown} rows={rows} />
         <div data-testid="probe" style={{ background: vars['theme.surface'], width: vars['border.width'] }} />
       </DesignSystemRoot>,
     );

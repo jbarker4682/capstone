@@ -1,13 +1,13 @@
-import type { TablePage } from '../../types.ts';
+import type { DataTablePage } from '../../types.ts';
 
 export interface PagerProps {
   /**
    * Pagination window metadata shown in the pager summary and navigation controls.
    */
-  page: TablePage;
+  page: DataTablePage;
 
   /**
-   * Table title used to label the pagination control group.
+   * DataTable title used to label the pagination control group.
    * @example 'Expenses'
    */
   title: string;

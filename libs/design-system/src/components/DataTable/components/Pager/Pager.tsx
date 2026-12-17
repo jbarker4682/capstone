@@ -10,7 +10,7 @@ export function Pager({ title, page, onPageChange }: PagerProps) {
   const turn = page.total > page.size ? onPageChange : undefined;
 
   return (
-    <div role="group" aria-label={`${title} pages`} className="ds-table-pager">
+    <div role="group" aria-label={`${title} pages`} className="ds-data-table-pager">
       {turn && (
         <Button variant="secondary" isDisabled={page.index <= 0} onPress={() => turn(page.index - 1)}>
           Previous page

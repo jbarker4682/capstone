@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react';
 import type { DESIGN_SYSTEMS } from './constants.ts';
+import type { TokenId } from './generated/tokens.ts';
 
 /**
  * One design-system option: `tools-design-tokens` generates it from the library's `tokens/<key>/` folder
@@ -30,6 +31,12 @@ export interface DesignSystemOption {
  * @example 'capstone'
  */
 export type DesignSystemKey = keyof typeof DESIGN_SYSTEMS;
+
+/**
+ * A spacing token ID, the gap a layout primitive (`Stack`, `Column`) puts between its children.
+ * @example 'space.3'
+ */
+export type SpaceToken = Extract<TokenId, `space.${string}`>;
 
 /**
  * CSS custom property declarations (`--*`) for a style rule.

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Table, type TableSort } from 'design-system';
+import { DataTable, type DataTableSort } from 'design-system';
 import { COLUMNS, PAGE_SIZE } from './constants.ts';
 import { compare } from './functions/compare.ts';
 import { matches } from './functions/matches.ts';
@@ -7,7 +7,7 @@ import { MOCK_ROWS } from './mocks/constants.ts';
 
 // The table only reports changes (ADR 0042), so the page owns the sort, filter, page and selection, as chat-page does
 export function SampleTable() {
-  const [sort, setSort] = useState<TableSort>({ column: 'due', direction: 'ascending' });
+  const [sort, setSort] = useState<DataTableSort>({ column: 'due', direction: 'ascending' });
   const [filter, setFilter] = useState('');
   const [pageIndex, setPageIndex] = useState(0);
   const [selectedRowId, setSelectedRowId] = useState<string | undefined>('bravo');
@@ -29,7 +29,7 @@ export function SampleTable() {
   }));
 
   return (
-    <Table
+    <DataTable
       title={`Mock records, ${MOCK_ROWS.length} rows`}
       columns={COLUMNS}
       rows={rows}

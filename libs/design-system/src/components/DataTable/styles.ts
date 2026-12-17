@@ -4,7 +4,7 @@ import { preferences } from '../../functions/preferences.ts';
 import { styleSheet } from '../../functions/style-sheet.ts';
 import { vars } from '../../generated/tokens.ts';
 
-const TABLE = '[data-ds] .ds-table';
+const DATA_TABLE = '[data-ds] .ds-data-table';
 
 // The table scrolls inside its own area, on the surface wherever it sits (a raised answer block too), so its rows keep
 // their contrast pairs. The header row sticks to the area's top: separate borders, since a collapsed border is the
@@ -15,9 +15,9 @@ const TABLE = '[data-ds] .ds-table';
 // so a long text column wraps instead of crushing them, and the area scrolls sideways once the one-line columns alone
 // are wider than it. The details panel shows only for a selected row: beside the table it is as tall as the table's
 // column, up to the scroll area's own cap, and scrolls inside that
-export const TABLE_CSS = styleSheet(
+export const DATA_TABLE_CSS = styleSheet(
   {
-    [TABLE]: {
+    [DATA_TABLE]: {
       width: '100%',
       borderCollapse: 'separate',
       borderSpacing: 0,
@@ -25,16 +25,16 @@ export const TABLE_CSS = styleSheet(
       fontSize: vars['font.size.md'],
       color: vars['theme.text'],
     },
-    [`${TABLE}-title`]: {
+    [`${DATA_TABLE}-title`]: {
       fontFamily: vars['font.family.sans'],
       fontWeight: vars['font.weight.medium'],
       color: vars['theme.text'],
       marginBottom: vars['space.2'],
     },
-    [`${TABLE}-filter`]: {
+    [`${DATA_TABLE}-filter`]: {
       marginBottom: vars['space.2'],
     },
-    [`${TABLE}-scroll`]: {
+    [`${DATA_TABLE}-scroll`]: {
       overflow: 'auto',
       maxHeight: 'max(12rem, 60dvh)',
       scrollPaddingTop: `calc(1lh + 2 * ${vars['space.2']} + ${vars['border.width']})`,
@@ -42,7 +42,7 @@ export const TABLE_CSS = styleSheet(
       border: `${vars['border.width']} solid ${vars['theme.border']}`,
       borderRadius: vars['radius.md'],
     },
-    [`${TABLE}-header`]: {
+    [`${DATA_TABLE}-header`]: {
       position: 'sticky',
       top: 0,
       zIndex: LAYER.inPage,
@@ -57,40 +57,40 @@ export const TABLE_CSS = styleSheet(
       color: vars['theme.text-muted'],
       borderBottom: `${vars['border.width']} solid ${vars['theme.border']}`,
     },
-    [`${TABLE}-header[data-allows-sorting]`]: {
+    [`${DATA_TABLE}-header[data-allows-sorting]`]: {
       cursor: 'pointer',
     },
-    [`${TABLE}-sort`]: {
+    [`${DATA_TABLE}-sort`]: {
       marginInlineStart: vars['space.1'],
     },
-    [`${TABLE}-cell`]: {
+    [`${DATA_TABLE}-cell`]: {
       padding: vars['space.2'],
       borderBottom: `${vars['border.width']} solid ${vars['theme.border']}`,
     },
-    [`${TABLE}-cell[data-nowrap]`]: {
+    [`${DATA_TABLE}-cell[data-nowrap]`]: {
       whiteSpace: 'nowrap',
     },
-    [`${TABLE}-row:last-child .ds-table-cell`]: {
+    [`${DATA_TABLE}-row:last-child .ds-data-table-cell`]: {
       borderBottom: 0,
     },
-    [`${TABLE}-row[data-hovered]`]: {
+    [`${DATA_TABLE}-row[data-hovered]`]: {
       background: `color-mix(in srgb, ${vars['theme.text']} 4%, transparent)`,
     },
-    [`${TABLE}-row[data-selected]`]: {
+    [`${DATA_TABLE}-row[data-selected]`]: {
       background: `color-mix(in srgb, ${vars['theme.accent']} 12%, transparent)`,
       fontWeight: vars['font.weight.medium'],
     },
-    [`${TABLE}-layout`]: {
+    [`${DATA_TABLE}-layout`]: {
       display: 'flex',
       flexWrap: 'wrap',
       alignItems: 'stretch',
       gap: vars['space.4'],
     },
-    [`${TABLE}-main`]: {
+    [`${DATA_TABLE}-main`]: {
       flex: '1 1 32rem',
       minWidth: 0,
     },
-    [`${TABLE}-details`]: {
+    [`${DATA_TABLE}-details`]: {
       flex: '0 1 22rem',
       minWidth: 0,
       maxHeight: 'max(12rem, 60dvh)',
@@ -104,20 +104,20 @@ export const TABLE_CSS = styleSheet(
       color: vars['theme.text'],
     },
     '@media (forced-colors: active)': {
-      [`${TABLE}-row[data-selected]`]: {
+      [`${DATA_TABLE}-row[data-selected]`]: {
         background: 'Highlight',
         color: 'HighlightText',
       },
     },
-    [`${TABLE}-header[data-numeric], ${TABLE}-cell[data-numeric]`]: {
+    [`${DATA_TABLE}-header[data-numeric], ${DATA_TABLE}-cell[data-numeric]`]: {
       textAlign: 'end',
       fontVariantNumeric: 'tabular-nums',
     },
-    [`${TABLE}-empty`]: {
+    [`${DATA_TABLE}-empty`]: {
       padding: vars['space.3'],
       color: vars['theme.text-muted'],
     },
-    [`${TABLE}-pager`]: {
+    [`${DATA_TABLE}-pager`]: {
       display: 'flex',
       alignItems: 'center',
       gap: vars['space.2'],
@@ -127,14 +127,14 @@ export const TABLE_CSS = styleSheet(
       color: vars['theme.text-muted'],
     },
   },
-  focusRing(`${TABLE}-row`),
-  focusRing(`${TABLE}-cell`),
-  focusRing(`${TABLE}-header`),
+  focusRing(`${DATA_TABLE}-row`),
+  focusRing(`${DATA_TABLE}-cell`),
+  focusRing(`${DATA_TABLE}-header`),
   {
-    [`${TABLE}-row[data-focus-visible], ${TABLE}-cell[data-focus-visible], ${TABLE}-header[data-focus-visible]`]: {
+    [`${DATA_TABLE}-row[data-focus-visible], ${DATA_TABLE}-cell[data-focus-visible], ${DATA_TABLE}-header[data-focus-visible]`]: {
       outlineOffset: `calc(-1 * ${vars['focus.width']})`,
     },
   },
-  preferences(`${TABLE}-row`),
-  preferences(`${TABLE}-header`),
+  preferences(`${DATA_TABLE}-row`),
+  preferences(`${DATA_TABLE}-header`),
 );
