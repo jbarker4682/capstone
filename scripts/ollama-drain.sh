@@ -49,13 +49,31 @@ docker_ok() {
   docker info >/dev/null 2>&1
 }
 
-# Running container IDs: name substring match and/or publish OLLAMA_HOST port.
+# Host ports a running container actually publishes (HostPort side of the mapping).
+container_host_ports() {
+  docker inspect -f '{{range $p, $confs := .NetworkSettings.Ports}}{{range $confs}}{{if .}}{{.HostPort}}{{"\n"}}{{end}}{{end}}{{end}}' "$1" 2>/dev/null     | sed '/^$/d'
+}
+
+# Running IDs that publish the OLLAMA_HOST port on the host (handles 11435:11434 remaps).
+containers_on_host_port() {
+  local want id hp
+  want="$(ollama_host_port)"
+  while IFS= read -r id; do
+    [[ -z "$id" ]] && continue
+    while IFS= read -r hp; do
+      if [[ "$hp" == "$want" ]]; then
+        printf '%s\n' "$id"
+        break
+      fi
+    done < <(container_host_ports "$id")
+  done < <(docker ps -q 2>/dev/null || true)
+}
+
+# Running container IDs: name substring match and/or host-port match for OLLAMA_HOST.
 discovered_containers() {
-  local port
-  port="$(ollama_host_port)"
   {
     docker ps -q --filter "name=${NAME_FILTER}" 2>/dev/null || true
-    docker ps -q --filter "publish=${port}" 2>/dev/null || true
+    containers_on_host_port
   } | sed '/^$/d' | sort -u
 }
 
@@ -97,7 +115,7 @@ unload_models() {
 }
 
 stop_containers() {
-  local id name ids
+  local id name ids failed=0
   if [[ "$STOP_CONTAINER" != "1" ]]; then
     log "leaving Docker containers running (OLLAMA_DRAIN_STOP_CONTAINER=${STOP_CONTAINER})"
     return 0
@@ -109,7 +127,7 @@ stop_containers() {
 
   ids="$(discovered_containers)"
   if [[ -z "$ids" ]]; then
-    log "no running containers match name=${NAME_FILTER} or publish=$(ollama_host_port)"
+    log "no running containers match name=${NAME_FILTER} or host port $(ollama_host_port)"
     return 0
   fi
 
@@ -117,9 +135,14 @@ stop_containers() {
     [[ -z "$id" ]] && continue
     name="$(container_name "$id")"
     log "stopping container ${name} (${id})"
-    docker stop "$id" >/dev/null || log "failed to stop ${name} (${id})"
-    log "container ${name} stopped"
+    if docker stop "$id" >/dev/null; then
+      log "container ${name} stopped"
+    else
+      log "failed to stop ${name} (${id})"
+      failed=1
+    fi
   done <<< "$ids"
+  return "$failed"
 }
 
 stop_windows() {
@@ -153,7 +176,7 @@ stop_keeper() {
 }
 
 main() {
-  local before after
+  local before after stop_rc=0
   before="$(gpu_mem)"
   [[ -n "$before" ]] && log "GPU memory before: ${before}"
 
@@ -163,7 +186,7 @@ main() {
 
   # ollama ps can be empty while a runner is still resident; stopping matching
   # containers releases that VRAM when Docker holds the server.
-  stop_containers
+  stop_containers || stop_rc=$?
 
   if [[ "$STOP_WINDOWS" == "1" ]]; then
     stop_windows
@@ -172,6 +195,7 @@ main() {
   after="$(gpu_mem)"
   [[ -n "$after" ]] && log "GPU memory after: ${after}"
   log "start the model server again with: pnpm ollama:hydrate"
+  return "$stop_rc"
 }
 
 main "$@"
