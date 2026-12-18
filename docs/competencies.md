@@ -1531,7 +1531,7 @@ Shared repository concepts and domain acronyms are defined in the [glossary](glo
 
 - **What:** Features are specified with Spec Kit before code; Grok, Gemini and a blind Claude critique each plan, a
   three-model consult takes open design questions, and Greptile reviews every pull request. The checks are code in
-  `tools-review`, run from skills in `.claude/skills`.
+  `tools-review`, run from skills in `.agents/skills`.
 - **Why:** AI agents write the code: without fixed rules they guess APIs, widen scope and edit files nobody approved,
   and a reviewer from the author's own model family tends to share its blind spots.
 - **Status:** Built

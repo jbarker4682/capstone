@@ -1,6 +1,6 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { critiqueSkip, critiqueVerify } from '../../src/critique.ts';
+import { critiqueRun, critiqueSkip, critiqueVerify } from '../../src/critique.ts';
 import { addRound, ARTIFACTS, artifactHash, field, parseRecord, renderRecord, type Hashes } from '../../src/record.ts';
 import { CONSTITUTION_VERSION, createRepositories, testIo } from './git-fixtures.ts';
 
@@ -91,6 +91,19 @@ describe('the critique commands across the capstone and governance repositories'
     expect(t.out).toEqual([]);
     expect(existsSync(join(t.governance, SPEC))).toBe(false);
   });
+
+  // The baseline files every round sends, edited in capstone without a commit: testIo shuts bws, post and claude, so a
+  // run that got past the check would fail on them instead.
+  it.each(['docs/ai-workflow/standing-rules.md', '.specify/memory/constitution.md'])(
+    'critique-run refuses %s with uncommitted changes in capstone before any seat is called',
+    async (baseline) => {
+      const t = setup();
+      t.write(t.capstone, baseline, '# Edited, never committed\n');
+      expect(await critiqueRun(SPEC, t.io)).toBe(1);
+      expect(t.err).toEqual([`commit the artifacts first: ${baseline}`]);
+      expect(t.out).toEqual([]);
+    },
+  );
 
   it('critique-verify --update-status writes the status in a governance repository that has no commit yet', async () => {
     const t = setup();

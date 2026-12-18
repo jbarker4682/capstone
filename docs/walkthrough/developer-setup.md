@@ -414,7 +414,7 @@ enforces. Read these before working with an agent:
   - the approval check (`approval.sh`);
   - the login check (`login-check.sh`, [tools-login](../../tools/login/README.md));
   - the session hand-off (`session-handoff.sh`).
-- **The milestone skill** (`.claude/skills/milestone/SKILL.md`): one GitHub issue and one commit per spec phase, one
+- **The milestone skill** (`.agents/skills/milestone/SKILL.md`): one GitHub issue and one commit per spec phase, one
   branch and one squash-merged pull request per spec, and one issue branch and pull request for any other change.
 - **Reviews**: Grok, Gemini and a blind Claude critique each spec before its phases start; Gemini reviews each phase
   plan through an exchange of turn files; Greptile reviews each pull request; SonarQube Cloud's quality gate is part of

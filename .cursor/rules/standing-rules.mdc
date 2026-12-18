@@ -1,0 +1,8 @@
+---
+description: Capstone shared engineering dictionary, 10 Core Pillars, and standing rules
+alwaysApply: true
+---
+
+Read and enforce `docs/ai-workflow/standing-rules.md` alongside `AGENTS.md` and `docs/ai-workflow/owner-communication.md` on every task.
+Where a short rule summary and a dictionary entry in `docs/ai-workflow/standing-rules.md` differ in detail, the dictionary entry governs.
+Never duplicate standing rules under `.cursor/rules/`; propose rule updates directly to `docs/ai-workflow/standing-rules.md`.

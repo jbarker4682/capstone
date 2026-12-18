@@ -36,6 +36,7 @@ export function createRepositories() {
   write(capstone, '.gitignore', '.governance/\nnode_modules/\n');
   write(capstone, 'node_modules/sample/notes.md', '# Installed, never committed\n');
   write(capstone, '.specify/memory/constitution.md', `# Constitution\n\n**Version**: ${CONSTITUTION_VERSION} | **Ratified**: x\n`);
+  write(capstone, 'docs/ai-workflow/standing-rules.md', '# Standing Rules\n');
   commit(capstone);
   return { capstone, governance, env, git, write, commit };
 }

@@ -1,7 +1,7 @@
 # Owner communication: gates and reports
 
-How both agents (Claude Code and Gemini in Antigravity) wait while a gate is open, and how they write any message
-that asks the owner to decide. It is for anyone who directs the agents or reads their reports.
+How the agents (Gemini in Antigravity, Claude Code and Grok CLI) wait while a gate is open, and how they write any
+message that asks the owner to decide. It is for anyone who directs the agents or reads their reports.
 
 Decisions:
 
@@ -51,8 +51,9 @@ Every message that asks the owner to decide (a plan, a triage, a consult or revi
 4. **Blocking findings in full**, each with the four triage tests shown.
 5. **Notes, one line each**, naming the test that fails.
 6. **Contention records** for every dispute, with proof.
-7. **One push** when the agent stops to wait after a process of more than a few minutes: what finished, whether it
-   passed, and what the owner needs to do.
+7. **One push** whenever the agent stops to wait on the owner (a question, an approval, or the end of a process of
+   more than a few minutes): what finished, whether it passed, and what the owner needs to do. None during a quick
+   back-and-forth while the owner is at the terminal.
 
 **Issue and PR numbers.** In every message to the owner (chat, plan, table, follow-up list, push), an issue or PR
 number comes after a short plain description of what it covers, in parentheses: "the login check (#288)", never a
@@ -121,10 +122,62 @@ A contention is never dropped silently: an agent that changes its mind says so i
 - Send the same short message through both channels: the `notify` MCP tool or the `notify` command, and (Claude Code)
   the `PushNotification` tool. A push that fails is reported in the agent's chat, and the exchange's `STATUS` file
   records it ([agent-exchange.md](agent-exchange.md)).
-- One push per finished task or stop, never per step; none for quick back-and-forth.
+- One push every time the agent stops to wait on the owner (a question or an approval, not only after a long run),
+  never per step; none during a quick back-and-forth while the owner is at the terminal.
 - In an exchange, push only in the cases agent-exchange.md lists: an agreed plan ready for approval, an owner-only
   question, an unresolvable contention, a finding that changes the phase plan or spec, and the failure cases.
+- Keep the `notify` title plain ASCII (no em dashes or other characters outside Latin-1): `ntfy` sends the title as
+  an HTTP header, which is Latin-1 encoded.
 - No secrets or repo content beyond a summary.
+
+---
+
+## Message layout and terminal rendering
+
+The owner reads in three terminals and on the phone, and each renders Markdown differently. These rules apply to chat
+replies, owner questions, exchange turn files and plan files, alongside the reporting card above.
+
+### Shared (every agent)
+
+- **File references:** plain-text relative `path:line`, with no `file://` (OSC 8) links and no bold around paths, so
+  integrated editor and remote terminals open the file on click instead of failing on `file://` URI handlers.
+- **Structure:** Terms first, then Where we are, then each decision recapped so it stands on its own; every code, file
+  and phase named gets a plain-words explanation where it is first used; directions last.
+- **Spacing:** a multi-part section such as Assessment or Proposed fix gets its own spaced paragraphs, never one
+  cramped bullet.
+- **Phone-scannable:** owner questions are short and self-contained enough to read on a phone. The owner can send an
+  `approve <code>` line from the phone (Remote Control), but not a `!` shell command: hold any owner-run command until
+  the owner is back at a terminal, and say so in one line.
+- **Editors on WSL:** open the repository through a lowercase remote authority,
+  `vscode-remote://wsl+<lowercase-distro>/<path>`; an uppercase distro name leaves extension webviews blank.
+
+### Claude Code CLI
+
+- Indented follow-up text starts two spaces past the parent item's first letter (column 4 under a bullet, column 5
+  under a number), with a blank line before and after it.
+- Hard wrap at 150 characters.
+- Paths, commit hashes and approval codes go on their own indented follow-up line under the bullet that explains them.
+- A command the owner should run is given as `! <command>`, pasted as one string: the `!` prefix runs it in the
+  session's shell.
+
+### Antigravity CLI
+
+- Use `###` and `####` headings and separate paragraphs one blank line apart instead of `-` items longer than one line:
+  the renderer joins the paragraphs inside a list item and drops the blank lines between items. Short one-line bullets
+  are fine; `path:line` references, hashes and codes go in their own paragraph.
+- No hard wrap: the terminal wraps to the window width.
+- Wrap every `<...>` placeholder in backticks, or the Markdown parser strips it as an HTML tag.
+- No Markdown tables: use a fenced Unicode box-drawing table at most 95 columns wide, with `├───┼───┤` borders between
+  every row, or headings and paragraphs for narrative comparisons.
+- Shell commands: in Antigravity's local terminal, press `!` by itself on an empty prompt box to switch to shell mode,
+  then paste the command without the `!`. Pasting `! <command>` as one string, or sending it through Remote Control,
+  submits it as chat text to the agent.
+
+### Grok CLI
+
+- Plain relative `path:line` references, backticked `<...>` placeholders, and headings and paragraphs spaced one blank
+  line apart.
+- Exchange turn files carry every header line and the status line explicitly ([agent-exchange.md](agent-exchange.md#turn-files)).
 
 ---
 

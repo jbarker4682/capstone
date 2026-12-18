@@ -4,6 +4,7 @@ import { dirname, join } from 'node:path';
 import { run, type Io } from './cli.ts';
 import type { RunResult } from './exec.ts';
 import { MAX_HIGH_FINDINGS_PER_SEAT, PRIOR_ROUNDS_HEADING } from './prompt.ts';
+import { manifestOf } from './quote-check.ts';
 import { field, gitBlobHash, parseRecord } from './record.ts';
 import { fakeVault, TOOLING_ENV, TOOLING_TOKEN } from './tests/fake-vault.unit.ts';
 
@@ -18,6 +19,9 @@ const PARENT_ENV = {
   USER: 'owner',
   GITHUB_TOKEN: 'secret',
 };
+
+const STANDING_RULES = 'docs/ai-workflow/standing-rules.md';
+const CONSTITUTION = '.specify/memory/constitution.md';
 
 const GROK_URL = 'https://api.x.ai/v1/responses';
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
@@ -91,7 +95,10 @@ function setup(spec = '008-sample') {
   const governance = join(root, '.governance');
   mkdirSync(governance);
   mkdirSync(join(root, '.specify/memory'), { recursive: true });
-  writeFileSync(join(root, '.specify/memory/constitution.md'), '# Constitution\n\n**Version**: 1.7.0 | **Ratified**: x\n');
+  writeFileSync(join(root, CONSTITUTION), '# Constitution\n\n**Version**: 1.7.0 | **Ratified**: x\n');
+  // The shared standing rules every round sends after the constitution (spec 016 FR-008).
+  mkdirSync(join(root, 'docs/ai-workflow'), { recursive: true });
+  writeFileSync(join(root, STANDING_RULES), '# Standing Rules\n');
   // The reviewers' keys in the developer's Bitwarden tooling project, read through a fake bws (ADR 0089)
   const vault = fakeVault({ XAI_API_KEY: KEYS.Grok, GEMINI_API_KEY: KEYS.Gemini });
   const dirArg = `specs/${spec}`;
@@ -311,6 +318,7 @@ describe('critique-run', () => {
         '=== plan.md (1 lines) ===\n1→# Plan',
         '=== tasks.md (1 lines) ===\n1→# Tasks',
         '=== constitution.md (3 lines) ===\n1→# Constitution\n2→\n3→**Version**: 1.7.0 | **Ratified**: x',
+        `=== ${STANDING_RULES} (1 lines) ===\n1→# Standing Rules`,
       ].join('\n\n') + '\n',
     );
     expect(existsSync(join(t.recordDir, 'critique.md.lock'))).toBe(false);
@@ -318,7 +326,7 @@ describe('critique-run', () => {
     const record = parseRecord(t.record());
     expect(field(record, 'Reviewer')).toBe('Grok (xAI API), Gemini (Google Interactions API), Claude (claude -p, subscription), via tools-review');
     expect(field(record, 'Model')).toBe('Grok: grok-4.7 (effort high), 1 attempt; Gemini: gemini-4-argon (effort high), 1 attempt; Claude: claude-opus-5-5 (effort high), 1 attempt');
-    expect(field(record, 'Inputs')).toBe('spec.md, plan.md, tasks.md (full text inline), constitution 1.7.0');
+    expect(field(record, 'Inputs')).toBe(`spec.md, plan.md, tasks.md, ${STANDING_RULES} (full text inline), constitution 1.7.0`);
     expect(record.hashes['plan.md']).toBe(gitBlobHash('# Plan\n'));
     expect(record.rounds[0]?.text).toContain('Grok: Grok summary. Gemini: Gemini summary. Claude: Claude summary.');
     expect(record.rounds[0]?.findings).toEqual([
@@ -354,11 +362,11 @@ describe('critique-run', () => {
     expect(await run(['critique-run', t.dirArg], t.io)).toBe(0);
 
     const headings = t.userMessage(t.sentTo(GEMINI_URL)[0]).split('\n').filter((line) => line.startsWith('=== '));
-    expect(headings).toEqual(['spec.md', 'plan.md', 'tasks.md', ...DESIGN_FILES, 'constitution.md'].map((name) => `=== ${name} (${name === 'constitution.md' ? 3 : 1} lines) ===`));
+    expect(headings).toEqual(['spec.md', 'plan.md', 'tasks.md', ...DESIGN_FILES, 'constitution.md', STANDING_RULES].map((name) => `=== ${name} (${name === 'constitution.md' ? 3 : 1} lines) ===`));
     const record = parseRecord(t.record());
     expect(Object.keys(record.hashes)).toEqual(['spec.md', 'plan.md', 'tasks.md', ...DESIGN_FILES]);
     expect(record.hashes['contracts/a.md']).toBe(gitBlobHash('# A\n'));
-    expect(field(record, 'Inputs')).toBe('spec.md, plan.md, tasks.md, data-model.md, contracts/a.md, contracts/b.md (full text inline), constitution 1.7.0');
+    expect(field(record, 'Inputs')).toBe(`spec.md, plan.md, tasks.md, data-model.md, contracts/a.md, contracts/b.md, ${STANDING_RULES} (full text inline), constitution 1.7.0`);
   });
 
   it('numbers every line of a long file', async () => {
@@ -375,6 +383,38 @@ describe('critique-run', () => {
     t.state.dirty.add('contracts/a.md');
     expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
     expect(t.err).toEqual(['commit the artifacts first: contracts/a.md']);
+  });
+
+  it.each([CONSTITUTION, STANDING_RULES])('refuses an uncommitted %s before any seat is called', async (baseline) => {
+    const t = setup();
+    t.state.dirty.add(baseline);
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual([`commit the artifacts first: ${baseline}`]);
+    expect(t.requests).toEqual([]);
+    expect(t.state.claudeCalls).toEqual([]);
+  });
+
+  it.each([CONSTITUTION, STANDING_RULES])('refuses a missing %s before any seat is called', async (baseline) => {
+    const t = setup();
+    rmSync(join(t.root, baseline));
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(1);
+    expect(t.err).toEqual([`commit the artifacts first: ${baseline}`]);
+    expect(t.requests).toEqual([]);
+    expect(t.state.claudeCalls).toEqual([]);
+  });
+
+  it('lets a finding cite the standing rules within their lines but keeps them out of the artifact hashes', async () => {
+    const t = setup();
+    // The line count the bundle gives the file, so the out-of-range citation starts one line past it.
+    const lineCount = manifestOf([{ name: STANDING_RULES, text: readFileSync(join(t.root, STANDING_RULES), 'utf8') }]).get(STANDING_RULES)?.length ?? 0;
+    const grok = grokReply(answer([finding('Inside', STANDING_RULES, 1, lineCount), finding('Outside', STANDING_RULES, lineCount + 1, lineCount + 2)]));
+    t.state.reply = (reviewer) => (reviewer === 'Grok' ? grok : (VALID[reviewer] ?? new Error('unknown reviewer')));
+    expect(await run(['critique-run', t.dirArg], t.io)).toBe(0);
+
+    const record = parseRecord(t.record());
+    expect(record.rounds[0]?.findings.map((one) => one.location)).toEqual([`${STANDING_RULES}:1-${lineCount}`, 'spec.md:1-1', 'tasks.md:1-1']);
+    expect(t.err).toEqual([`Grok finding "Outside" rejected: cites ${STANDING_RULES}:${lineCount + 1}-${lineCount + 2}, but the file has ${lineCount} lines`]);
+    expect(Object.keys(record.hashes)).toEqual(['spec.md', 'plan.md', 'tasks.md']);
   });
 
   it('refuses a tracked design document deleted without a commit', async () => {
@@ -659,7 +699,7 @@ describe('critique-run', () => {
     }
     expect(t.err).toEqual(['Grok finding "Cites the record" rejected: cites critique.md, which is not in the bundle']);
     const record = parseRecord(t.record());
-    expect(field(record, 'Inputs')).toBe('spec.md, plan.md, tasks.md (full text inline), prior resolutions (rounds 1), constitution 1.7.0');
+    expect(field(record, 'Inputs')).toBe(`spec.md, plan.md, tasks.md, ${STANDING_RULES} (full text inline), prior resolutions (rounds 1), constitution 1.7.0`);
     expect(Object.keys(record.hashes)).toEqual(['spec.md', 'plan.md', 'tasks.md']);
     const runRecord: unknown = JSON.parse(readFileSync(join(t.governance, RUN, 'run.json'), 'utf8'));
     expect(runRecord).toMatchObject({ prior_rounds: [1] });

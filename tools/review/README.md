@@ -61,12 +61,12 @@ Exit codes: `0` pass, `1` a check failed (one line per reason on stderr), `2` us
 
 ## How the skills call it
 
-- `/review-critique <spec-dir>` (`.claude/skills/review-critique/SKILL.md`): `critique-run`, then
+- `/review-critique <spec-dir>` (`.agents/skills/review-critique/SKILL.md`): `critique-run`, then
   resolutions, then `critique-verify --update-status`.
-- `milestone` (`.claude/skills/milestone/SKILL.md`): `critique-verify` in `start` and `finish`;
+- `milestone` (`.agents/skills/milestone/SKILL.md`): `critique-verify` in `start` and `finish`;
   `pr-check` and `pr-findings` in `review`; `pr-check` in `merge`, whose SHA goes to
   `gh pr merge --match-head-commit`.
-- `/consult` (`.claude/skills/consult/SKILL.md`): `new` drafts the consult folder, `run` runs `consult-run`,
+- `/consult` (`.agents/skills/consult/SKILL.md`): `new` drafts the consult folder, `run` runs `consult-run`,
   `read` reports the synthesis.
 - `.claude/settings.json` denies agents both skip commands; the owner runs them with `!`.
 

@@ -12,6 +12,11 @@ import { bundleSizes, sha256, withRunFolder } from './with-run-folder.ts';
 // Checks and messages: specs/008-ai-review-agents/contracts/review-cli.md
 
 const SEVERITIES = ['critical', 'high', 'medium', 'low'];
+// Sent with every round as citable context, never hashed into the record: a round must not run on uncommitted copies
+// of them (spec 016 FR-008).
+const CONSTITUTION = '.specify/memory/constitution.md';
+const STANDING_RULES = 'docs/ai-workflow/standing-rules.md';
+const BASELINE_FILES = [CONSTITUTION, STANDING_RULES] as const;
 // "Note (rule 4): …", "Note (rule 4 and rule 3): …", "Contention (reviews/round-3-contentions-grok.md, R3-C5): …",
 // "Contention (reviews/round-3-contentions-grok.md, R3-C10), partly: …". The four rules are numbered 1 to 4.
 const KEPT_REASON = /^(Note \(rule [1-4](?: and rule [1-4])*\): |Contention \([^,()]+\.md, R\d+-C\d+\)[,:] )/;
@@ -132,7 +137,7 @@ function locationProblem(manifest: Manifest, finding: GrokFinding): string | und
   return undefined;
 }
 
-async function uncommitted(io: Io, dir: string): Promise<string[]> {
+async function uncommitted(io: Io, dir: string, capstoneRoot?: string): Promise<string[]> {
   // A design document deleted from the working folder is no longer on disk, so git names it too: the index
   // holds an unstaged deletion, HEAD a staged one. -z keeps names unquoted (core.quotePath).
   const names = (output: string) => output.split('\0').filter((name) => name.endsWith('.md'));
@@ -143,6 +148,14 @@ async function uncommitted(io: Io, dir: string): Promise<string[]> {
     const missing = !existsSync(join(dir, name));
     if (missing || (await git(io, ['status', '--porcelain', '--', name], dir)) !== '') {
       problems.push(`commit the artifacts first: ${name}`);
+    }
+  }
+  if (capstoneRoot !== undefined) {
+    for (const baseline of BASELINE_FILES) {
+      const missing = !existsSync(join(capstoneRoot, baseline));
+      if (missing || (await git(io, ['status', '--porcelain', '--', baseline], capstoneRoot)) !== '') {
+        problems.push(`commit the artifacts first: ${baseline}`);
+      }
     }
   }
   return problems;
@@ -165,7 +178,7 @@ function specNumber(dir: string): number | undefined {
 // The constitution version a spec is checked against: the nearest .specify/memory/constitution.md above it.
 function currentConstitutionVersion(dir: string): string | undefined {
   for (let folder = dir; ; folder = dirname(folder)) {
-    const file = join(folder, '.specify/memory/constitution.md');
+    const file = join(folder, CONSTITUTION);
     if (existsSync(file)) return /\*\*Version\*\*: (\S+)/.exec(readFileSync(file, 'utf8'))?.[1];
     if (dirname(folder) === folder) return undefined;
   }
@@ -253,7 +266,7 @@ function priorRunData(prior: PriorRounds): { prior_rounds?: number[] } {
 // The round's Inputs line; constitution <version> stays last, where critique-verify reads it.
 function inputsLine(names: string[], prior: PriorRounds, constitutionVersion: string): string {
   const sent = prior.numbers.length === 0 ? '' : `, prior resolutions (rounds ${prior.numbers.join(', ')})`;
-  return `${names.join(', ')} (full text inline)${sent}, constitution ${constitutionVersion}`;
+  return `${[...names, STANDING_RULES].join(', ')} (full text inline)${sent}, constitution ${constitutionVersion}`;
 }
 
 // At most MAX_HIGH_FINDINGS_PER_SEAT critical or high findings from one seat: critical first, then high, each in
@@ -285,17 +298,18 @@ function seatFindings(io: Io, manifest: Manifest, one: Answered): { kept: Array<
 type Opened = { ok: true; place: RecordFolder } | { ok: false; problems: string[] };
 
 // Before critique-run or critique-skip reads or writes anything: where the record lives, which fails fast without a
-// governance root, then the artifacts, which must be committed in capstone.
-async function openRecord(io: Io, dir: string): Promise<Opened> {
+// governance root, then the artifacts, which must be committed in capstone; a round also sends the baseline files,
+// so critique-run checks those too, while critique-skip sends nothing and does not.
+async function openRecord(io: Io, dir: string, checkBaselines = false): Promise<Opened> {
   const place = await recordFolder(io, dir);
   if (!place.ok) return { ok: false, problems: [place.problem] };
-  const problems = await uncommitted(io, dir);
+  const problems = await uncommitted(io, dir, checkBaselines ? place.capstoneRoot : undefined);
   return problems.length > 0 ? { ok: false, problems } : { ok: true, place };
 }
 
 // critique-run adds a round to the record its repository holds, so the record must be committed there too.
 async function openRecordForRound(io: Io, dir: string): Promise<Opened> {
-  const opened = await openRecord(io, dir);
+  const opened = await openRecord(io, dir, true);
   if (!opened.ok) return opened;
   const problem = await uncommittedRecord(io, opened.place);
   return problem === undefined ? opened : { ok: false, problems: [problem] };
@@ -338,7 +352,8 @@ export async function critiqueRun(dirArg: string, io: Io, choice: ReviewChoice =
   const names = specArtifacts(dir);
   const files = [
     ...names.map((name) => ({ name, text: readFileSync(join(dir, name), 'utf8') })),
-    { name: 'constitution.md', text: readFileSync(join(capstoneRoot, '.specify/memory/constitution.md'), 'utf8') },
+    { name: 'constitution.md', text: readFileSync(join(capstoneRoot, CONSTITUTION), 'utf8') },
+    { name: STANDING_RULES, text: readFileSync(join(capstoneRoot, STANDING_RULES), 'utf8') },
   ];
   const sent: Hashes = Object.fromEntries(files.filter((file) => names.includes(file.name)).map((file) => [file.name, artifactHash(file.name, file.text)]));
   const head = await git(io, ['rev-parse', 'HEAD'], dir);

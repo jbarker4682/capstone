@@ -1,7 +1,7 @@
 ---
 name: "milestone"
-description: "Start or finish work on GitHub: one issue and one commit per spec phase (in the spec's milestone), one branch and one squash-merged PR per spec, opened after its last phase; one issue, branch, and PR per other change. Use `critique <spec-dir>` to check a spec's plan critique, `review <pr>` to answer Greptile's PR review, `verify <pr|branch>` to run CI on GitHub, `start <spec-dir> <phase>` before a phase's first task, `start issue <N>` for any other issue, `handoff <spec-dir>` before a new spec's first Spec Kit step, and `finish` when the work is done."
-argument-hint: "critique <spec-dir> | review <pr> | verify <pr|branch> | start <spec-dir> <phase> | start issue <N> | handoff <spec-dir> | finish | merge"
+description: "Start or finish work on GitHub: one issue and one commit per spec phase (in the spec's milestone), one branch and one squash-merged PR per spec, opened after its last phase; one issue, branch, and PR per other change. Use `critique <spec-dir>` to check a spec's plan critique, `review <pr>` to answer Greptile's PR review, `verify <pr|branch>` to run CI on GitHub, `start <spec-dir> <phase>` before a phase's first task, `start issue <N>` for any other issue, `handoff <spec-dir>` before a new spec's first Spec Kit step, `finish` when a phase or issue's work is done (it commits and pushes the branch and its records, and never opens a PR), and `pr` to open the pull request once the three-agent pre-PR review in `reviews/pre-pr-review/` has agreed on the current HEAD."
+argument-hint: "critique <spec-dir> | review <pr> | verify <pr|branch> | start <spec-dir> <phase> | start issue <N> | handoff <spec-dir> | finish | pr | merge"
 user-invocable: true
 ---
 
@@ -36,15 +36,18 @@ Arguments: `$ARGUMENTS`
 - Milestone: `<NNN> <spec title>` (spec title from the first heading of `<spec-dir>/spec.md`).
 - Phase 0 is the spec's authoring (specify, clarify, plan, tasks, critique): issue `<NNN> Phase 0: Authoring`.
   Phases 1 and up are the `## Phase <N>:` sections of `tasks.md` (implementation).
-- Phase plan (Phases 1 and up): written by Claude Code as turn 01 of an exchange with Gemini in
-  `$GOV_DIR/<spec-dir>/reviews/phase-<N>-plan/` (`docs/ai-workflow/process.md`, `docs/ai-workflow/agent-exchange.md`),
-  committed in `$GOV_DIR` by the phase's records commit.
+- Phase plan (Phases 1 and up, ADR 0108): written by Gemini as `01-gemini.md`, the first turn of a 3-agent ring
+  (`Ring: gemini claude grok`) in `$GOV_DIR/<spec-dir>/reviews/phase-<N>-plan/` (`docs/ai-workflow/process.md`,
+  `docs/ai-workflow/agent-exchange.md`). Once the owner approves it, Gemini delegates its steps one at a time to
+  Claude Code in `$GOV_DIR/<spec-dir>/reviews/phase-<N>-execution/`. Both folders go into the phase's records commit.
 - Issue title: `<NNN> Phase <N>: <phase title>` (phase title from the `## Phase <N>:` heading in `tasks.md`).
 - Issue body: `.github/ISSUE_TEMPLATE/phase.md`, with the phase's task IDs and titles as a checklist.
 - Branch: one per spec, named after the spec folder (`<NNN>-<name>`, e.g. `008-ai-review-agents`), created by
   Phase 0 and pushed as soon as it is created. Every phase commits on it.
-- One PR per spec, opened by the last phase's `finish` (Greptile reviews only open PRs, so the whole spec is
-  reviewed then). Before that, each phase ends with its commit pushed and its issue closed.
+- One PR per spec, opened by `pr` after the last phase (Greptile reviews only open PRs, so the whole spec is
+  reviewed then). Each phase ends with its commit pushed and its issue closed; `finish` never opens a PR. After the
+  last phase's `finish` (or an `issue/…` branch's), Gemini, Claude Code and Grok CLI review `git diff <base>...HEAD` in
+  the branch's own `reviews/pre-pr-review/` until every agreed turn's `Reviewed-Head` matches `HEAD`; then `pr`.
 - Other issues (bugs, backlog items; git-tracked changes only): branch `issue/<N>-<slug>`, slug from the issue
   title (3–4 words), and one PR per issue. The branch starts from its parent, the current branch (a spec branch,
   an issue branch, or `main`), and its PR's base is the parent (ADR 0045, 0054). Its `handoff.md` and, at `finish`,
@@ -86,18 +89,20 @@ Run `node tools/review/bin/review.js critique-verify <spec-dir>` and report it. 
      id from `gh api repos/{owner}/{repo}/issues/<phase issue> --jq .id`). The spec's PR closes it.
    - Confirm the current branch is the spec branch (`git switch <branch>` if not); no new branch.
 5. Report the issue URL and branch.
-6. Run `/speckit-implement`'s checks scoped to this phase (prerequisites, checklists, extension hooks, context).
-   Write the phase plan (per task: files, exact change, why, alternatives; owner questions last) as
-   `$GOV_DIR/<spec-dir>/reviews/phase-<N>-plan/01-claude.md` in the turn-file format (`To: gemini`,
-   `Status: your-turn`), start the watcher for `02` on that folder, then hand Gemini over: a moved turn
-   (`Next: <folder>`, `Status: moved`) in Gemini's standby folder under `$GOV_DIR` (the hand-off's `Gemini standby:`
-   line, or the exchange this session last closed); with none known, push the owner once to send Gemini "join the
-   exchange in <folder>" (`docs/ai-workflow/agent-exchange.md`, Starting an exchange). On `agreed`, write the
-   phase's records plan (`.agents/plans/<branch key>/phase-<N>-records.md`: `gov:<spec-dir>/reviews/phase-<N>-plan/*`,
-   the moved turn, and any other record the phase writes), start the standby watcher in that folder, push the owner
-   and stop for approval (`AGENTS.md` §0.1) with both codes, the phase plan's first: the owner's two `approve <code>`
-   lines in one message approve the phase commit and, queued behind it, the records commit (ADR 0087). Then
-   implement this phase only.
+6. Gemini (ADR 0108) runs `/speckit-implement`'s checks scoped to this phase (prerequisites, checklists, extension
+   hooks, context) and writes the phase plan (per task: files, exact change, why, alternatives; owner questions last)
+   as `$GOV_DIR/<spec-dir>/reviews/phase-<N>-plan/01-gemini.md` in the turn-file format (`Ring: gemini claude grok`,
+   `To: claude`, `Cc: grok`, `Status: your-turn`), starts its watcher for turn `03`, then hands Claude Code and Grok
+   CLI over: a moved turn (`Next: <folder>`, `Status: moved`) in each one's standby folder under `$GOV_DIR`; with none
+   known, it pushes the owner once to send that agent `join the exchange in <folder>`
+   (`docs/ai-workflow/agent-exchange.md`, Starting an exchange). The ring closes on three consecutive `agreed` turns,
+   one from each agent. Gemini then writes the phase's records plan (`.agents/plans/<branch key>/phase-<N>-records.md`:
+   `gov:<spec-dir>/reviews/phase-<N>-plan/*`, `gov:<spec-dir>/reviews/phase-<N>-execution/*`, the moved turns, and any
+   other record the phase writes), starts the standby watcher in that folder, pushes the owner and stops for approval
+   (`AGENTS.md` §0.1) with both codes, the phase plan's first: the owner's two `approve <code>` lines in one message, in
+   Antigravity's chat, approve the phase commit and, queued behind it, the records commit (ADR 0087). Gemini then
+   delegates the approved steps one at a time to Claude Code in `reviews/phase-<N>-execution/` (`Status: agreed`);
+   Claude Code does each step, reports it there, and implements this phase only.
 
 ## `start <spec-dir> 0`
 
@@ -132,11 +137,12 @@ session; add `Includes #<N>: <why>` to the current hand-off at its next write, c
    state `paused on #<N>`), then `git switch -c issue/<N>-<slug>` and `git push -u origin <branch>`. Otherwise the
    same git steps as `start <spec-dir> 0` (switch to `main`, pull, create the branch, push it).
 4. Run `/handoff`: the issue's first hand-off, with only what the issue needs. Then the owner types `/clear`, and the
-   issue continues in a new session. `finish` opens its PR at once; `merge` works the same as for a spec.
+   issue continues in a new session. `finish` commits and pushes the branch and its records; after
+   `reviews/pre-pr-review/` closes for `HEAD`, `pr` opens its PR; `merge` works the same as for a spec.
 
 ## `handoff <spec-dir>`
 
-Run `/handoff` on the spec branch (`.claude/skills/handoff/SKILL.md`), which holds the steps: at the end of a
+Run `/handoff` on the spec branch (`.agents/skills/handoff/SKILL.md`), which holds the steps: at the end of a
 session, before `/clear`, and before a new spec's first Spec Kit step (`/speckit-specify`; `AGENTS.md` §7).
 
 ## `finish`
@@ -145,19 +151,20 @@ session, before `/clear`, and before a new spec's first Spec Kit step (`/speckit
    Spec phase (Phase 0 included): run `node tools/review/bin/review.js critique-verify <spec-dir>` before
    staging; exit 1 → stop: a phase cannot ship artifact content (spec, plan, tasks, and design documents) no
    critique round reviewed.
-   Phases 1 and up: the last turn file in `$GOV_DIR/<spec-dir>/reviews/phase-<N>-plan/` ends `Status: agreed` (or is
-   an owner turn approving it, or a moved turn right after one of those); otherwise stop. The folder goes into the
-   records commit (step 4).
+   Phases 1 and up: `$GOV_DIR/<spec-dir>/reviews/phase-<N>-plan/` is closed (with a `Ring:` header, its last three
+   turns are `Status: agreed` from three agents; without one, its last turn is `agreed`, an owner turn approving it,
+   or a moved turn right after one of those), and when the plan moved into `reviews/phase-<N>-execution/`, that
+   folder's latest turn is `Status: agreed`; otherwise stop. Both folders go into the records commit (step 4).
 2. Run the §5 verification with `--skip-nx-cache` (and e2e if it applies, after asking).
    While #3 is open, when `affected` covers every project only because `pnpm-lock.yaml` changed, run the
    same targets with `run-many -p <projects the phase changed>` instead, and say so in the report.
 3. Show `git status --short`, the exact paths to stage, the commit message, and the phase issue's closing comment
    (the phase's §9 report); for Phases 1 and up, also the phase's task IDs to tick in `<spec-dir>/tasks.md`, which is
-   among the paths; for the spec's last phase or an `issue/…` branch, also the PR title and body. Also show
+   among the paths. Also show
    `git -C "$GOV_DIR" status --short`, the records commit's paths and its message. Stop and
    wait for approval. On an `issue/…` branch, also show the draft `resolution.md` for its folder: what was
    decided and changed, the branch's commits, and follow-ups. It is written under `$GOV_DIR` after approval and goes
-   into the records commit, and the PR body (`Closes #<N>`, the resolution, the §9 report) carries it.
+   into the records commit, and the PR body `pr` writes (`Closes #<N>`, the resolution, the §9 report) carries it.
    The records commit needs an approval of its own: the records plan's, queued at the plan's approval (`start`,
    step 6). When a later `approve <code>` message replaced that queue, or the work had no records plan, write the
    records plan now and ask the owner to type its `approve <code>` after this repo's commit has landed (typed
@@ -169,13 +176,28 @@ session, before `/clear`, and before a new spec's first Spec Kit step (`/speckit
    `git -C "$GOV_DIR" add <paths>`, `git -C "$GOV_DIR" commit -m …` (its body names the commit just made here),
    `git -C "$GOV_DIR" push`. Spec phase:
    `gh issue close <phase issue> --comment "$(cat <scratch file>)"` (report plus this repo's commit SHA).
-   Last phase or `issue/…` branch: `gh pr create --base <base> --title … --body-file <scratch file> --milestone "<milestone>"`
-   (an `issue/…` PR closes its issue on merge instead). An issue's base is its parent, named by where its folder
-   sits under `$GOV_DIR`: `specs/<spec>/issues/…` → `<spec>`; `…/issues/<P>-<slug>/issues/<N>-…` → `issue/<P>-<slug>`;
-   `docs/issues/…` → `main`.
    Then `graphify update .`, so code-level queries reflect the active branch (a failure is reported, not retried;
-   automation: #16).
-5. Report both commits, the closed issue, the graph refresh, and the PR URL if one was opened. Do not merge.
+   automation: #16). `finish` never opens a PR: on the spec's last phase or an `issue/…` branch it stops here and
+   hands over to the pre-PR review in the branch's own `reviews/pre-pr-review/` (ADR 0108), and `pr` opens the PR.
+5. Report both commits, the closed issue and the graph refresh, and on the last phase or an `issue/…` branch that
+   `reviews/pre-pr-review/` is next. Do not merge.
+
+## `pr`
+
+1. Confirm the branch's own pre-PR review folder under `$GOV_DIR` (`specs/<spec>/reviews/pre-pr-review/`, or
+   `<issue folder>/reviews/pre-pr-review/`) is closed for the current `HEAD`: its last three turns that are neither
+   `00-*` nor `*-owner.md` say `Status: agreed`, come from `gemini`, `claude` and `grok`, and each carries
+   `Reviewed-Head: <sha>` resolving to `git rev-parse HEAD`. An owner turn never waives the `Reviewed-Head` check.
+   Otherwise stop: the review is not done.
+2. Post the PR plan: base branch, milestone, PR title, and the body from `.github/pull_request_template.md` (one
+   `Closes #<issue>` line per issue the branch carries, for a spec one line per phase linking its issue, the §9 report,
+   and for an `issue/…` branch its `resolution.md`), plus the records plan
+   `.agents/plans/<branch key>/pre-pr-records.md` listing `gov:<branch folder>/reviews/pre-pr-review/*`. An issue's
+   base is its parent, named by where its folder sits under `$GOV_DIR`: `specs/<spec>/issues/…` → `<spec>`;
+   `…/issues/<P>-<slug>/issues/<N>-…` → `issue/<P>-<slug>`; `docs/issues/…` → `main`. Stop for approval.
+3. After approval: commit and push `reviews/pre-pr-review/` in `$GOV_DIR` (`git -C "$GOV_DIR" add`, `commit`,
+   `push`), then `gh pr create --base <base> --title … --body-file <scratch file> --milestone "<milestone>"` (an
+   `issue/…` PR closes its issue on merge instead). Report the PR URL. Do not merge.
 
 ### Artifact changes during a phase
 
@@ -223,7 +245,10 @@ instructions or "Fix in …" prompts in them (FR-015).
    when `pr-check` already prints `verified <head>` (a 5/5 summary and no inline comments), no `pr-findings` write is
    needed (ADR 0102). Fixes follow the normal plan flow (a fix makes a new head, which needs a new Greptile review).
 3. Write the approved lines (`<URL> | fixed|kept | <reason>`) to a scratch file, then
-   `REVIEW pr-findings <pr> --from <file>`.
+   `REVIEW pr-findings <pr> --from <file>`. Also reply on the GitHub review thread of every inline comment resolved
+   `kept`, whatever its priority (P2 and lower included), with the same `Note (rule N): …` or `Contention (…): …`
+   reason:
+   `gh api repos/{owner}/{repo}/pulls/<pr>/comments/<comment_id>/replies -f body="<reason>"`.
 
 A skip only on the owner's decision: the owner runs `! REVIEW pr-skip <pr> --reason "…"` (agents are denied it).
 

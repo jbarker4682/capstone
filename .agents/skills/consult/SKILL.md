@@ -37,7 +37,9 @@ The consult folder is `$GOV_DIR/<spec-dir>/consults/<name>/`, committed in `$GOV
      seats the same way.
    - `consult.json`: `{ "title": "…", "questions": [{ "id": "Q1", "text": "…" }], "scope": ["<repo path>", …] }`.
      The scope is every file a seat needs, by path from the repository root; nothing outside it is visible to
-     them.
+     them. For a code, architecture or workflow question, include `docs/ai-workflow/standing-rules.md` (and
+     `AGENTS.md` or `.specify/memory/constitution.md` when the question turns on them), so the seats judge the options
+     against the same rules: `consult-run` sends only what `scope` lists.
 2. Round 1 is blind only when the scope holds no earlier model answers on the same question: leave out
    critiques, assessments, and other consults' records (for example `specs/011-agent-chat-app/reviews/t059-gemini-critique.md`
    and `t059-claude-assessment.md` for the T059 consult). Scope paths resolve in this repo only: a record under
