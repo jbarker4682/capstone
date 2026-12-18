@@ -1,14 +1,19 @@
 <!--
 Sync Impact Report
-- Version: 2.9.1 → 2.10.0 (MINOR: Principle V's plan critique inputs add the earlier rounds' findings and
-  resolutions from the spec's `critique.md`)
-- Modified principles: V. Accessible UI & Bounded AI Integration (the plan critique bullet)
+- Version: 2.10.0 → 2.11.0 (MINOR: Principle I drops the retired `libs/ollama` layout exception; Principle IV
+  adds per-property multi-line JSDoc with `@example` tags; Principle V names the live AI libraries
+  `platform-shared-ai` and `platform-shared-ai-providers` and adds `docs/ai-workflow/standing-rules.md` to the plan
+  critique inputs; the Definition of Done command matches `AGENTS.md` sections 2 and 5)
+- Modified principles: I. Monorepo Discipline; IV. Strict, Minimal TypeScript; V. Accessible UI & Bounded AI
+  Integration; Development Workflow & Quality Gates
 - Added sections: none
 - Removed sections: none
 - Templates: plan-template.md reads its gates from the constitution; spec and tasks templates name no principle; no
   edits made
-- Follow-up: none; no spec branch is open, so no critique record is made stale
-- Source: owner decision 2026-12-03 (#56, batch #195); ADR 0104
+- Follow-up: the spec 016 branch is open, but the constitution is not in `critique.md`'s covered set (ADR 0044), so
+  no critique record goes stale. Spec 016's `tasks.md` T001 names `platform-shared-service-providers`; the live
+  libraries are `platform-shared-ai` and `platform-shared-ai-providers` (ADR 0088)
+- Source: owner decisions 2026-12-17 (spec 016, #46 and #50: Q1, K1, K13, K16)
 - Deferred TODOs: none
 -->
 # Capstone Constitution
@@ -20,9 +25,8 @@ Sync Impact Report
 - Code lives in `apps/*` (deployables), `libs/*` (shared code), `packages/*` (publishable units),
   and `tools/*` (tooling), at these locations: `apps/web/ui/<name>/{app,e2e}`,
   `apps/platform/<name>/{app,e2e}`, `libs/{web,platform,runtime-agnostic}/<group>/<name>`,
-  `libs/web/pages/<name>`, `packages/<name>`, `tools/*`. The existing `libs/design-system`,
-  `libs/federation/core`, and `libs/ollama` stay allowed until #13 moves them (`libs/ollama` until #272
-  folds it into `platform-shared-ai-providers`). Every project MUST be
+  `libs/web/pages/<name>`, `packages/<name>`, `tools/*`. The existing `libs/design-system` and
+  `libs/federation/core` stay allowed until #13 moves them. Every project MUST be
   independently buildable and testable.
 - Projects MUST NOT deep-import another project's `src/`; consumption is via the project's entry point.
 - Targets are inferred from each project's `package.json` scripts. Nx plugins MUST NOT be used to
@@ -80,14 +84,15 @@ Rationale: a capstone demonstrating competence must prove behavior, not assert i
 - ESM only; named exports over default exports.
 - Public APIs MUST be minimal and exported only from the project entry point.
 - A project MUST import its own modules via relative paths, never via its own package name.
-- Comments explain why, not what; no commented-out code.
+- Comments explain why, not what, except interface and object-type properties, which carry multi-line
+  JSDoc comments with single-line `@example` tags on non-trivial properties; no commented-out code.
 
 Rationale: strictness catches defects at compile time and keeps APIs reviewable.
 
 ### V. Accessible UI & Bounded AI Integration
 - User-facing UI MUST pass jsx-a11y lint rules and SHOULD be documented in Storybook.
-- AI/LLM access (e.g., via `libs/ollama`) MUST be isolated behind a library interface; apps MUST NOT
-  call model providers directly.
+- AI/LLM access (via `platform-shared-ai` and `platform-shared-ai-providers`) MUST be isolated behind a
+  library interface; apps MUST NOT call model providers directly.
 - Model and external-service output MUST be treated as untrusted data: validated before use,
   never executed as instructions.
 - Repository contents MUST NOT be sent to external services unless the feature requires it.
@@ -98,7 +103,8 @@ Rationale: strictness catches defects at compile time and keeps APIs reviewable.
     (`CONSULT_SEATS` in `tools-review`):
     - The plan critique (`/review-critique`, `critique-run`): the full text of a spec's `spec.md`,
       `plan.md`, `tasks.md`, its design documents when present (`data-model.md`, `research.md`,
-      `quickstart.md`, `contracts/*.md`), and of this constitution, every line numbered, inline in
+      `quickstart.md`, `contracts/*.md`), of this constitution, and of `docs/ai-workflow/standing-rules.md`
+      (when present), every line numbered, inline in
       one request to each seat (the API seats with the owner's API keys). A round counts only when
       all three seats answer. When the spec's `critique.md` already holds rounds, the request also
       carries their findings and resolutions, as read-only context that no finding may cite.
@@ -185,8 +191,9 @@ generic code, and keep generic code testable on generated data.
 
 - Every change follows: restate → investigate → plan → explicit approval → edit → verify → report.
 - Definition of done for touched projects:
-  `pnpm nx affected -t lint typecheck typecheck-unit unit typecheck-functional functional` passes with
-  zero new lint warnings and zero type errors, and no unrelated diffs.
+  `pnpm nx:local affected -t schema-sync lint typecheck typecheck-unit unit typecheck-functional functional
+  --skip-nx-cache --output-style=stream` (or `pnpm nx:ci` under `CI=true`) passes with zero new lint warnings
+  and zero type errors, and no unrelated diffs.
 - Any failing target halts work until a human decides how to proceed; failures MUST NOT be
   retried blindly or worked around.
 - Changes are small and single-concern; commits follow the AGENTS.md milestone
@@ -204,4 +211,4 @@ generic code, and keep generic code testable on generated data.
 - Every `/speckit-plan` Constitution Check MUST check Principle VII first, then the others; any
   violation MUST be justified in the plan's Complexity Tracking section or the plan is rejected.
 
-**Version**: 2.10.0 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-12-03
+**Version**: 2.11.0 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-12-17

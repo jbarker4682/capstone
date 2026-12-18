@@ -1,6 +1,7 @@
 # 0050. Source file names take the hyphenated name of their primary export
 
-- Status: Accepted
+- Status: Accepted; amended by [0107](0107-react-component-and-icon-filenames.md) (React component `PascalCase.tsx`
+  and icon `<Name>Icon.tsx` file names)
 - Date: 2026-11-05
 - Source: owner rule during spec 011 implementation (#125)
 

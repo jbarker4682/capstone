@@ -21,7 +21,7 @@ records.
 | Module boundaries | Every project has exactly one `scope:*`, `type:*` and `runtime:*` tag in its `package.json` `nx.tags`, and an import is allowed only when the rule table in `tools-lint` (`src/boundaries/rules.ts`) allows it in every dimension. Cycles fail lint, both between projects and between files inside a project. | [0026](records/workspace-and-boundaries/0026-module-boundaries.md) | None |
 | Publishable packages | Each package is built by `build package` into its own `dist/` and is MIT; everything else stays `UNLICENSED`. `pnpm nx release --dry-run --yes` is the one release command, and the dry run never contacts a registry. | [0027](records/workspace-and-boundaries/0027-package-standards-and-license.md) | None |
 | Runtime tags | The `runtime:*` tag in a project's `package.json` (`runtime:browser`, `runtime:node` or `runtime:agnostic`) is the single declaration of where the project runs. `tools-lint` reads the tag and refuses, in runtime source, every Node or browser global that runtime lacks, and `build package` takes its Rolldown platform from the tag. | [0030](records/workspace-and-boundaries/0030-runtime-tag-declares-environment.md) | None |
-| Source file names | Each source file created on or after 2026-11-05 takes the kebab-case name of its primary export (for example `valueSchema` in `value-schema.ts`), and its unit test takes the same name, `tests/<name>.unit.ts`. | [0050](records/workspace-and-boundaries/0050-file-names-follow-primary-export.md) | None |
+| Source file names | Each source file created on or after 2026-11-05 takes the name of its primary export: a React component module `PascalCase.tsx` (`Button.tsx`), an icon module, one icon per file, `<Name>Icon.tsx` (`CheckIcon.tsx`), and every other module kebab-case (`valueSchema` in `value-schema.ts`). Fixed role files (`index.ts`, `types.ts`, `constants.ts`, `styles.ts`, `functions.ts`, `cli.ts`, `main.tsx`, `mount.tsx`) keep their names, and a unit test takes its module's name, `tests/<FileName>.unit.ts`. | [0050](records/workspace-and-boundaries/0050-file-names-follow-primary-export.md) | Amended by [0107](records/workspace-and-boundaries/0107-react-component-and-icon-filenames.md) (React component `PascalCase.tsx` and icon `<Name>Icon.tsx` file names) |
 
 ---
 
@@ -40,7 +40,8 @@ records.
 | [0026](records/workspace-and-boundaries/0026-module-boundaries.md) | Module boundaries: tags, a rule table, and cycle checks in lint | Accepted | 2026-10-23 |
 | [0027](records/workspace-and-boundaries/0027-package-standards-and-license.md) | Package standards: built output, checks, dry-run release, and MIT | Accepted | 2026-10-23 |
 | [0030](records/workspace-and-boundaries/0030-runtime-tag-declares-environment.md) | The runtime tag declares where a project runs: browser, node, or agnostic | Accepted | 2026-10-26 |
-| [0050](records/workspace-and-boundaries/0050-file-names-follow-primary-export.md) | Source file names take the hyphenated name of their primary export | Accepted | 2026-11-05 |
+| [0050](records/workspace-and-boundaries/0050-file-names-follow-primary-export.md) | Source file names take the hyphenated name of their primary export | Accepted; amended by 0107 | 2026-11-05 |
+| [0107](records/workspace-and-boundaries/0107-react-component-and-icon-filenames.md) | React component modules use `PascalCase.tsx` and icon modules use `<Name>Icon.tsx`; all other source files stay kebab-case | Accepted | 2026-12-17 |
 
 ---
 

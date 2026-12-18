@@ -2,7 +2,9 @@
 
 - Status: Accepted; refined by [0045](0045-side-issues-branch-from-the-spec-branch.md) (where issue branches start);
   amended by [0060](0060-one-spec-workflow.md) (phase plans reviewed through an exchange) and
-  [0065](../cloud-and-delivery/0065-github-actions-ci-and-cd.md) (merges wait for the required `verify` check, no admin bypass)
+  [0065](../cloud-and-delivery/0065-github-actions-ci-and-cd.md) (merges wait for the required `verify` check, no admin bypass);
+  amended by [0108](0108-gemini-led-phase-plans-and-pre-pr-branch-review.md) (pre-PR branch review before
+  `milestone pr` opens the pull request)
 - Date: 2026-10-23 (first version 2026-10-20)
 - Source: `.claude/skills/milestone/SKILL.md`; `AGENTS.md` §4; 3e8c348;
   [spec 008](../../../../specs/008-ai-review-agents/plan.md) (d9dde23)

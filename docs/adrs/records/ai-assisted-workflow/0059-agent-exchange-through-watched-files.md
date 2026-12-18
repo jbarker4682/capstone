@@ -5,7 +5,9 @@
   phase plan goes through an exchange; hand-off channel) and by [0061](0061-exchange-standby-and-hand-over.md)
   (standby and moved turns: the owner no longer relays the start of an exchange) and by
   [0066](0066-agent-gates-and-rules-card.md) (the exchange also carries implementation questions; a waiting
-  exchange is a gate the hook enforces)
+  exchange is a gate the hook enforces); amended by
+  [0108](0108-gemini-led-phase-plans-and-pre-pr-branch-review.md) (three-agent `Ring:` closure, two-agent execution
+  folder, and pre-PR branch review)
 - Date: 2026-11-11
 - Source: #155; owner decisions of 2026-11-10 (stop-and-push cases, agreed plans stop for approval, 30-minute
   silence timeout)
