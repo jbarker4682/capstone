@@ -1,6 +1,6 @@
 ---
-name: "handoff"
-description: "End a session so the next one can continue it: commit and push all uncommitted work, then write the current branch's hand-off under the governance root, $GOV_DIR (a spec branch's specs/<spec>/handoff.md, an issue branch's issues/<N>-<slug>/handoff.md), and commit and push it there. Run it before /clear; after /clear a SessionStart hook points the new session at the hand-off. Gathers the state read-only, copies every draft in full, and writes and commits only after the owner approves."
+name: "session-end-handoff"
+description: "End a session so the next one can continue it: commit and push all uncommitted work, then write the current branch's hand-off under the governance root, $GOV_DIR (a spec branch's specs/<spec>/handoff.md, an issue branch's issues/<N>-<slug>/handoff.md), and commit and push it there. Run it before /clear; after /clear the session-start-handoff hook points the new session at the hand-off. Gathers the state read-only, copies every draft in full, and writes and commits only after the owner approves."
 user-invocable: true
 ---
 
@@ -98,5 +98,5 @@ continues in its own session.
      `git -C "$GOV_DIR" add <paths>`, `git -C "$GOV_DIR" commit`, `git -C "$GOV_DIR" push`.
    A failing git hook or push: stop and report (`AGENTS.md` §0.2).
 5. Report both commits, then tell the owner: type `/clear`, then any message (`go`). The SessionStart hook
-   (`.agents/hooks/session-handoff.sh`, run by both agents) names this branch's hand-off and, from its stamp, the
+   (`.agents/hooks/session-start-handoff.sh`, run by all three agents) names this branch's hand-off and, from its stamp, the
    commits since it; the session starts by reading it.

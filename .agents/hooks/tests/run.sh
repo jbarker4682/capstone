@@ -5,6 +5,8 @@
 set -u
 # A developer's own governance root must not reach the fixtures; the cases that need one set it themselves.
 unset CAPSTONE_GOVERNANCE_DIR
+# Grok CLI sets GROK_WORKSPACE_ROOT for its hooks (lib.sh reads it as AGENT=grok); the grok cases set it themselves.
+unset GROK_WORKSPACE_ROOT
 H=$(cd "$(dirname "$0")/.." && pwd)
 REPO=$(cd "$H/../.." && pwd)
 export TMPDIR
@@ -26,6 +28,13 @@ payload() {
     agy:search) jq -cn --arg v "$3" --arg c "$c" '{conversationId: "t", cwd: $c, toolCall: {name: "grep_search", args: ({Query: "x"} + (if $v == "" then {} else {SearchPath: $v} end))}}' ;;
     agy:write) jq -cn --arg v "$3" --arg c "$c" '{conversationId: "t", cwd: $c, toolCall: {name: "write_file", args: {Path: $v, Content: "x"}}}' ;;
     agy:edit) jq -cn --arg v "$3" --arg c "$c" '{conversationId: "t", cwd: $c, toolCall: {name: "edit_file", args: {Path: $v, Target: "a", Replacement: "b"}}}' ;;
+    # Grok CLI: Claude Code's input shape with its own tool names (spec 016 contracts/exchange-ring.md §3.1)
+    grok:shell) jq -cn --arg v "$3" --arg c "$c" '{session_id: "t", cwd: $c, tool_name: "run_terminal_command", tool_input: {command: $v}}' ;;
+    grok:read) jq -cn --arg v "$3" --arg c "$c" '{session_id: "t", cwd: $c, tool_name: "read_file", tool_input: {target_file: $v}}' ;;
+    grok:search) jq -cn --arg v "$3" --arg c "$c" '{session_id: "t", cwd: $c, tool_name: "grep", tool_input: ({pattern: "x"} + (if $v == "" then {} else {path: $v} end))}' ;;
+    grok:list) jq -cn --arg v "$3" --arg c "$c" '{session_id: "t", cwd: $c, tool_name: "list_dir", tool_input: {target_directory: $v}}' ;;
+    grok:write) jq -cn --arg v "$3" --arg c "$c" '{session_id: "t", cwd: $c, tool_name: "write", tool_input: {target_file: $v, content: "x"}}' ;;
+    grok:edit) jq -cn --arg v "$3" --arg c "$c" '{session_id: "t", cwd: $c, tool_name: "search_replace", tool_input: {file_path: $v, old_string: "a", new_string: "b"}}' ;;
   esac
 }
 
@@ -34,9 +43,10 @@ decision() {
   local agent=$1
   shift
   local out code
-  out=$("$H"/"$@" 2>/dev/null)
+  # Grok CLI starts its hooks with GROK_WORKSPACE_ROOT set, and reads replies as Claude Code does
+  if [ "$agent" = grok ]; then out=$(GROK_WORKSPACE_ROOT=/ "$H"/"$@" 2>/dev/null); else out=$("$H"/"$@" 2>/dev/null); fi
   code=$?
-  if [ "$agent" = claude ]; then
+  if [ "$agent" != agy ]; then
     case $code in 0) echo allow ;; 2) echo deny ;; *) echo "error($code)" ;; esac
   else
     printf '%s' "$out" | jq -r '.decision // "none"' 2>/dev/null || echo "bad-json"
@@ -63,7 +73,7 @@ rr=$TMPDIR/rr
 mkdir -p "$rr/specs/012-x/critique-runs" "$rr/libs" "$rr/.governance/specs/012-x/critique-runs"
 git -C "$rr" init -q
 
-for agent in claude agy; do
+for agent in claude agy grok; do
   # deny-commands.sh
   while IFS='|' read -r expect cmd; do
     [ -n "$expect" ] || continue
@@ -176,7 +186,9 @@ allow|search|docs/adrs
 allow|shell|git status
 allow|shell|graphify query "who calls x"
 CASES
-  payload "$agent" shell 'graphify query "who calls x"' | "$H"/graphify-first.sh mark > /dev/null
+  # The mark is per agent and session: Grok CLI's hook runs with GROK_WORKSPACE_ROOT set (empty: another agent)
+  payload "$agent" shell 'graphify query "who calls x"' |
+    GROK_WORKSPACE_ROOT=$([ "$agent" = grok ] && echo /) "$H"/graphify-first.sh mark > /dev/null
   check "$agent" allow 'graphify gate after mark: read source' graphify-first.sh gate < <(payload "$agent" read /repo/libs/web/x/src/a.ts)
 
   # no-raw-runs.sh: run in the throwaway repo above.
@@ -217,6 +229,23 @@ allow|shell|ls .governance/specs
 allow|shell|sed -n 1p .governance/specs/012-x/critique-runs/round-1.json
 CASES
 done
+# Grok CLI's own tools: list_dir names its folder in target_directory, and grep's file filter is include.
+check grok deny 'no-raw-runs: list_dir into critique-runs' no-raw-runs.sh < <(PCWD=$rr payload grok list specs/012-x/critique-runs)
+check grok allow 'no-raw-runs: list_dir elsewhere' no-raw-runs.sh < <(PCWD=$rr payload grok list specs)
+check grok deny 'no-raw-runs: grep include into critique-runs' no-raw-runs.sh < <(jq -cn --arg c "$rr" '{session_id: "t", cwd: $c, tool_name: "grep", tool_input: {pattern: "x", include: "specs/012-x/critique-runs/*"}}')
+
+# .grok/hooks/capstone.json runs the same hook commands as .claude/settings.json (contracts/exchange-ring.md §3.3),
+# under a top-level "hooks", starting the session hook on new and loaded sessions. Claude Code's UserPromptSubmit
+# (approval.sh record) has no Grok CLI counterpart there.
+total=$((total + 1))
+grok_cmds=$(jq -c '[.hooks[][].hooks[].command] | unique' "$REPO/.grok/hooks/capstone.json" 2>/dev/null)
+claude_cmds=$(jq -c '.hooks | del(.UserPromptSubmit) | [.[][].hooks[].command] | unique' "$REPO/.claude/settings.json" 2>/dev/null)
+if [ -n "$grok_cmds" ] && [ "$grok_cmds" = "$claude_cmds" ] &&
+  [ "$(jq -r '.hooks.SessionStart[0].matcher' "$REPO/.grok/hooks/capstone.json")" = 'new|load' ]; then
+  echo "ok    grok   .grok/hooks/capstone.json runs the same commands as .claude/settings.json"
+else
+  echo "FAIL  grok   .grok/hooks/capstone.json: $grok_cmds vs $claude_cmds"; fails=$((fails + 1))
+fi
 
 # login-check.sh: hands the command line to the login-check bin and turns its exit code into allow or deny (#288,
 # ADR 0086). LOGIN_CHECK_BIN points at stand-in scripts here, so no real check runs.
@@ -286,7 +315,9 @@ fixture() {
   git -C "$fx" -c user.email=t@t -c user.name=t commit -q --allow-empty -m init
   # The approval check applies in a checkout that carries the approval hook (ADR 0072). A write inside the governance
   # root is checked for the checkout that holds the hook being run, so fixture cases run this copy of the hooks.
-  cp "$H"/approval.sh "$H"/gate-open.sh "$H"/lib.sh "$H"/gov.sh "$fx/.agents/hooks/"
+  # session-start-handoff.sh too: started inside the fixture's governance root, it finds the checkout from its own
+  # location, which must be the fixture's
+  cp "$H"/approval.sh "$H"/gate-open.sh "$H"/lib.sh "$H"/gov.sh "$H"/session-start-handoff.sh "$fx/.agents/hooks/"
   gx=${CAPSTONE_GOVERNANCE_DIR:-.governance}
   case "$gx" in /*) ;; *) gx=$(realpath -m -- "$fx/$gx") ;; esac
   shift
@@ -313,7 +344,9 @@ fixture() {
         printf '# w\n\n```files\n*\n```\n' > "$fx/.agents/plans/$key/w.md"
         (cd "$fx" && "$H"/approval.sh approve "$("$H"/approval.sh code "$fx/.agents/plans/$key/w.md")") > /dev/null ;;
       gov-staged) echo x > "$gx/specs/013-demo/handoff.md"; git -C "$gx" add specs/013-demo/handoff.md ;;
-      gov-staged-turn) echo x > "$gx/specs/013-demo/reviews/t/02-gemini.md"; git -C "$gx" add specs/013-demo/reviews/t/02-gemini.md ;;
+      # A turn with no Status: line would hold its exchange open (ADR 0109): a real one ends agreed
+      gov-staged-turn) printf 'Turn: 02\nFrom: gemini\nTo: claude\n\nStatus: agreed\n' > "$gx/specs/013-demo/reviews/t/02-gemini.md"
+        git -C "$gx" add specs/013-demo/reviews/t/02-gemini.md ;;
       gov-staged-other) mkdir -p "$gx/docs"; echo x > "$gx/docs/b.md"; git -C "$gx" add docs/b.md ;;
       gov-committed) git -C "$gx" -c user.email=t@t -c user.name=t commit -q --allow-empty -m records ;;
       owner-approved) printf 'Turn: 01\nFrom: claude\nTo: gemini\n\nStatus: agreed\n' > "$gx/specs/013-demo/reviews/t/01-claude.md"
@@ -334,7 +367,7 @@ fixture() {
 }
 check_gate() { # check_gate <expect> <branch> <states, comma-separated> <kind> <value; @ is the repo folder>
   local agent hooks=$fx/.agents/hooks value=${5//@/$fx}   # GATE_CWD: the agent's working directory, the repo folder by default
-  for agent in claude agy; do
+  for agent in claude agy grok; do
     fixture "$2" ${3//,/ }
     H=$hooks check "$agent" "$1" "gate-open [$3] $4: ${5%%$'\n'*}" gate-open.sh < <(PCWD=${GATE_CWD:-$fx} payload "$agent" "$4" "$value")
   done
@@ -716,22 +749,24 @@ out=$(cd "$fx" && "$H"/approval.sh approve deadbeef 2>&1)
 total=$((total + 1))
 case "$out" in *"the governance root $fx/.governance is missing"*) echo "ok    approval: missing default .governance with owner approvals is named" ;; *) echo "FAIL  approval: missing default .governance not named: $out"; fails=$((fails + 1)) ;; esac
 
-# session-handoff.sh and the governance root: the hand-off kept there, its Capstone-Commit line, clean external-clone
+# session-start-handoff.sh and the governance root: the hand-off kept there, its Capstone-Commit line, clean external-clone
 # degradation when .governance/ is absent with no approvals, and loud warnings when an owner checkout misses it.
 card() { # card <agent>: the session card for the fixture checkout
   if [ "$1" = claude ]; then
-    CLAUDE_PROJECT_DIR=$fx "$H"/session-handoff.sh <<< '{"session_id": "t", "source": "startup"}'
+    CLAUDE_PROJECT_DIR=$fx "$H"/session-start-handoff.sh <<< '{"session_id": "t", "source": "startup"}'
+  elif [ "$1" = grok ]; then
+    GROK_WORKSPACE_ROOT=$fx "$H"/session-start-handoff.sh <<< '{"session_id": "t", "source": "startup"}' | jq -r '.systemMessage'
   else
-    jq -cn --arg r "$fx" '{conversationId: "t", workspacePaths: [$r]}' | "$H"/session-handoff.sh | jq -r '.injectSteps[0].systemMessage.systemMessage'
+    jq -cn --arg r "$fx" '{conversationId: "t", workspacePaths: [$r]}' | "$H"/session-start-handoff.sh | jq -r '.injectSteps[0].systemMessage.systemMessage'
   fi
 }
 c_expect() { # c_expect <agent> <label> <yes|no> <text the card must (not) hold> <card>
   local got=no
   case "$5" in *"$4"*) got=yes ;; esac
   total=$((total + 1))
-  if [ "$got" = "$3" ]; then printf 'ok    %-6s %s\n' "$1" "session-handoff: $2"; else printf 'FAIL  %-6s session-handoff: %s; the card: %s\n' "$1" "$2" "$5"; fails=$((fails + 1)); fi
+  if [ "$got" = "$3" ]; then printf 'ok    %-6s %s\n' "$1" "session-start-handoff: $2"; else printf 'FAIL  %-6s session-start-handoff: %s; the card: %s\n' "$1" "$2" "$5"; fails=$((fails + 1)); fi
 }
-for agent in claude agy; do
+for agent in claude agy grok; do
   fixture 013-demo gov
   printf '# Hand-off: spec 013, demo\nCapstone-Commit: %s\n' "$(git -C "$fx" rev-parse HEAD)" > "$gx/specs/013-demo/handoff.md"
   q_commit
@@ -770,6 +805,43 @@ for agent in claude agy; do
   out=$(CAPSTONE_GOVERNANCE_DIR=$TMPDIR/gov-none card "$agent")
   c_expect "$agent" 'a warning for a governance root that is not there' yes "Warning: CAPSTONE_GOVERNANCE_DIR names $TMPDIR/gov-none" "$out"
   c_expect "$agent" 'and the rules card after it' yes 'Rules card' "$out"
+
+  # The 0.0a bullet, and standing-rules.md once for Antigravity and Grok CLI, never for Claude Code (CLAUDE.md loads
+  # it there)
+  fixture 013-demo gov
+  mkdir -p "$fx/docs/ai-workflow"
+  printf '# Standing rules marker\n' > "$fx/docs/ai-workflow/standing-rules.md"
+  out=$(card "$agent")
+  c_expect "$agent" 'the minimalism (0.0a) bullet' yes '- Minimalism (0.0a): fewest projects' "$out"
+  n=$(grep -c 'Standing rules marker' <<< "$out")
+  case "$agent" in claude) want=0 ;; *) want=1 ;; esac
+  total=$((total + 1))
+  if [ "$n" = "$want" ]; then printf 'ok    %-6s %s\n' "$agent" "session-start-handoff: standing-rules.md sent $want time(s)"
+  else printf 'FAIL  %-6s session-start-handoff: standing-rules.md sent %s times, expected %s\n' "$agent" "$n" "$want"; fails=$((fails + 1)); fi
+done
+# Each agent's reply format: Antigravity's injectSteps, Grok CLI's {systemMessage}, Claude Code's plain text.
+fixture 013-demo gov
+total=$((total + 3))
+out=$(jq -cn --arg r "$fx" '{conversationId: "t", workspacePaths: [$r]}' | "$H"/session-start-handoff.sh)
+if jq -e '.injectSteps[0].systemMessage.systemMessage | contains("Rules card")' <<< "$out" > /dev/null 2>&1; then echo "ok    agy    session-start-handoff: injectSteps reply"; else echo "FAIL  agy    session-start-handoff reply: $out"; fails=$((fails + 1)); fi
+out=$(GROK_WORKSPACE_ROOT=$fx "$H"/session-start-handoff.sh <<< '{"session_id": "t"}')
+if jq -e '(.systemMessage | contains("Rules card")) and (keys == ["systemMessage"])' <<< "$out" > /dev/null 2>&1; then echo "ok    grok   session-start-handoff: systemMessage reply"; else echo "FAIL  grok   session-start-handoff reply: $out"; fails=$((fails + 1)); fi
+out=$(CLAUDE_PROJECT_DIR=$fx "$H"/session-start-handoff.sh <<< '{"session_id": "t"}')
+if ! jq -e . <<< "$out" > /dev/null 2>&1 && [[ $out == *'Rules card'* ]]; then echo "ok    claude session-start-handoff: plain-text reply"; else echo "FAIL  claude session-start-handoff reply: $out"; fails=$((fails + 1)); fi
+
+# A session started inside the governance root, with no project variable and no workspace or cwd in its input: the
+# card is the capstone checkout's (branch 013-demo, its hand-off, commits and gates), not the governance repository's
+# (main). The fixture's copy runs, so the checkout it finds from its own location is the fixture.
+for agent in claude agy; do
+  fixture 013-demo gov gov-your-turn
+  printf '# Hand-off: spec 013, demo\nCapstone-Commit: %s\n' "$(git -C "$fx" rev-parse HEAD)" > "$gx/specs/013-demo/handoff.md"
+  q_commit
+  if [ "$agent" = claude ]; then in='{"session_id": "t"}'; else in='{"conversationId": "t"}'; fi
+  out=$(cd "$gx" && unset CLAUDE_PROJECT_DIR GROK_WORKSPACE_ROOT && "$fx"/.agents/hooks/session-start-handoff.sh <<< "$in")
+  [ "$agent" = agy ] && out=$(jq -r '.injectSteps[0].systemMessage.systemMessage' <<< "$out" 2>/dev/null)
+  c_expect "$agent" 'from .governance: the checkout branch hand-off' yes '.governance/specs/013-demo/handoff.md (written against commit' "$out"
+  c_expect "$agent" 'from .governance: the commits since it' yes ' next' "$out"
+  c_expect "$agent" 'from .governance: the checkout gates' yes 'waits on 01-claude.md (Status: your-turn)' "$out"
 done
 # .githooks/pre-commit refuses staged governance archive paths inside capstone (spec 015, T024a).
 for gov_rel in specs/013-demo/handoff.md specs/013-demo/critique.md specs/013-demo/reviews/t/01-claude.md docs/issues/9-x/handoff.md consults/c1/brief.md; do
@@ -790,15 +862,228 @@ done
 # The card lists the same gates when the hook is started the way Antigravity starts it: relative to .agents/.
 fixture 013-demo open your-turn
 total=$((total + 1))
-out=$(cd "$H/.." && jq -cn --arg r "$fx" '{conversationId: "t", workspacePaths: [$r]}' | ./hooks/session-handoff.sh | jq -r '.injectSteps[0].systemMessage.systemMessage')
-case "$out" in *"Open gates:"*"critique is open"*"exchange"*) echo "ok    agy    session-handoff card lists the gates" ;; *) echo "FAIL  agy session-handoff card: $out"; fails=$((fails + 1)) ;; esac
+out=$(cd "$H/.." && jq -cn --arg r "$fx" '{conversationId: "t", workspacePaths: [$r]}' | ./hooks/session-start-handoff.sh | jq -r '.injectSteps[0].systemMessage.systemMessage')
+case "$out" in *"Open gates:"*"critique is open"*"exchange"*) echo "ok    agy    session-start-handoff card lists the gates" ;; *) echo "FAIL  agy session-start-handoff card: $out"; fails=$((fails + 1)) ;; esac
 
-# session-handoff.sh: well-formed reply in both formats, with the rules card.
+# session-start-handoff.sh: well-formed reply in both formats, with the rules card.
 total=$((total + 2))
-out=$(CLAUDE_PROJECT_DIR=$REPO "$H"/session-handoff.sh <<< '{"session_id": "t", "source": "startup"}')
-case "$out" in *"Rules card"*"Pluggable by injection first"*"Open gates:"*) echo "ok    claude session-handoff" ;; *) echo "FAIL  claude session-handoff: $out"; fails=$((fails + 1)) ;; esac
-out=$(jq -cn --arg r "$REPO" '{conversationId: "t", workspacePaths: [$r]}' | "$H"/session-handoff.sh)
-if printf '%s' "$out" | jq -e 'has("injectSteps") or . == {}' > /dev/null 2>&1; then echo "ok    agy    session-handoff"; else echo "FAIL  agy session-handoff: $out"; fails=$((fails + 1)); fi
+out=$(CLAUDE_PROJECT_DIR=$REPO "$H"/session-start-handoff.sh <<< '{"session_id": "t", "source": "startup"}')
+case "$out" in *"Rules card"*"Pluggable by injection first"*"Open gates:"*) echo "ok    claude session-start-handoff" ;; *) echo "FAIL  claude session-start-handoff: $out"; fails=$((fails + 1)) ;; esac
+out=$(jq -cn --arg r "$REPO" '{conversationId: "t", workspacePaths: [$r]}' | "$H"/session-start-handoff.sh)
+if printf '%s' "$out" | jq -e 'has("injectSteps") or . == {}' > /dev/null 2>&1; then echo "ok    agy    session-start-handoff"; else echo "FAIL  agy session-start-handoff: $out"; fails=$((fails + 1)); fi
+
+# Exchange rings and turn order (spec 016, contracts/exchange-ring.md §2.2): turns sort by number (09 < 10 < 100), a
+# 00-* charter is not a turn, and a folder with a Ring: line closes only on agreed turns from every ring member in a
+# row. Each case builds reviews/r/ in the fixture's governance root and lists the gates.
+r_turn() { # r_turn <file name> <from> <status> [Ring: members]: one turn of reviews/r/
+  local d=$gx/specs/013-demo/reviews/r
+  mkdir -p "$d"
+  { printf 'Turn: x\nFrom: %s\nTo: x\n' "$2"; [ -n "${4:-}" ] && printf 'Ring: %s\n' "$4"; printf '\nStatus: %s\n' "$3"; } > "$d/$1"
+}
+r_expect() { # r_expect <label> <expected gate line, or none>
+  local listed want=$2
+  listed=$("$H"/gate-open.sh list "$fx")
+  [ "$want" = none ] && want=""
+  total=$((total + 1))
+  if [ "$listed" = "$want" ]; then echo "ok    gate-open ring: $1"; else echo "FAIL  gate-open ring: $1: got [$listed], expected [$want]"; fails=$((fails + 1)); fi
+}
+ring='gemini claude grok'
+r_open="The exchange gov:specs/013-demo/reviews/r/"
+r_tail="it clears when all 3 ring members agree consecutively, or the exchange is moved."
+fixture 013-demo gov; r_turn 01-gemini.md gemini agreed "$ring"
+r_expect '1/3 agreed' "$r_open has 1/3 ring members agreed (waiting on claude grok); $r_tail"
+r_turn 02-claude.md claude agreed
+r_expect '2/3 agreed' "$r_open has 2/3 ring members agreed (waiting on grok); $r_tail"
+r_turn 03-gemini.md gemini agreed
+r_expect 'three agreed turns with a repeated member' "$r_open has 2/3 ring members agreed (waiting on grok); $r_tail"
+fixture 013-demo gov; r_turn 01-gemini.md gemini agreed "$ring"; r_turn 02-claude.md claude agreed; r_turn 03-grok.md grok agreed
+r_expect 'three distinct members agreed' none
+fixture 013-demo gov; r_turn 00-charter.md gemini your-turn "$ring"; r_turn 01-gemini.md gemini agreed; r_turn 02-claude.md claude agreed
+r_expect 'the ring from 00-charter.md, which is not a turn' "$r_open has 2/3 ring members agreed (waiting on grok); $r_tail"
+r_turn 03-grok.md grok agreed
+r_expect 'a charter ring closes on three distinct agreed turns' none
+fixture 013-demo gov; r_turn 01-gemini.md gemini agreed "$ring"; r_turn 02-claude.md claude moved
+r_expect 'a moved turn closes it' none
+fixture 013-demo gov; r_turn 01-gemini.md gemini agreed "$ring"; r_turn 02-owner.md owner your-turn
+r_expect 'an owner turn closes it' none
+fixture 013-demo gov; r_turn 01-gemini.md gemini agreed "$ring"; r_turn 02-claude.md claude your-turn
+r_expect 'your-turn waits' "$r_open waits on 02-claude.md (Status: your-turn); it clears when the exchange is agreed or moved, or the owner answers."
+fixture 013-demo gov; r_turn 01-claude.md claude agreed
+r_expect 'no Ring: line, agreed closes it' none
+fixture 013-demo gov; r_turn 01-claude.md claude done
+r_expect 'no Ring: line, another status fails closed' "$r_open waits on 01-claude.md (Status: done); it clears when the exchange is agreed or moved, or the owner answers."
+fixture 013-demo gov; r_turn 01-gemini.md gemini agreed 'gemini Claude'
+r_expect 'a malformed Ring: line fails closed' "$r_open waits on 01-gemini.md (its Ring: line is malformed); it clears when the exchange is agreed or moved, or the owner answers."
+fixture 013-demo gov; r_turn 99-claude.md claude agreed; r_turn 100-gemini.md gemini your-turn
+r_expect 'turn 100 is newer than 99' "$r_open waits on 100-gemini.md (Status: your-turn); it clears when the exchange is agreed or moved, or the owner answers."
+fixture 013-demo gov; r_turn 99-claude.md claude your-turn; r_turn 101-gemini.md gemini agreed; r_turn 11a-notes.md claude your-turn
+r_expect 'turn 101 wins over 99, and 11a-notes.md is not a turn' none
+fixture 013-demo gov; r_turn 00-charter.md gemini your-turn "$ring"
+r_expect 'a folder with only a charter has no turn to wait on' none
+for n in 09 10 11 99 100 101; do r_turn "$n-claude.md" claude agreed; done
+r_turn 101-claude.md claude your-turn
+r_expect 'the newest of 09 to 101 is 101' "$r_open waits on 101-claude.md (Status: your-turn); it clears when the exchange is agreed or moved, or the owner answers."
+
+# approval.sh from inside the governance root, and plan files numbered past 99 (a 00-* charter is never a plan).
+fixture 013-demo gov
+printf 'Turn: 100\n\n```files\nsrc/*\n```\n\nStatus: agreed\n' > "$gx/specs/013-demo/reviews/t/100-claude.md"
+printf 'Ring: gemini claude grok\n\n```files\nsrc/*\n```\n' > "$gx/specs/013-demo/reviews/t/00-charter.md"
+code=$("$fx"/.agents/hooks/approval.sh code "$gx/specs/013-demo/reviews/t/100-claude.md" 2>&1)
+total=$((total + 1))
+if [[ $code =~ ^[0-9a-f]{8}$ ]]; then echo "ok    approval code: turn 100 is a plan file"; else echo "FAIL  approval code: turn 100: $code"; fails=$((fails + 1)); fi
+out=$("$fx"/.agents/hooks/approval.sh code "$gx/specs/013-demo/reviews/t/00-charter.md" 2>&1)
+total=$((total + 1))
+case "$out" in *'a plan file is'*) echo "ok    approval code: a 00-* charter is not a plan file" ;; *) echo "FAIL  approval code: 00-charter.md: $out"; fails=$((fails + 1)) ;; esac
+(cd "$gx" && "$fx"/.agents/hooks/approval.sh approve "$code") > /dev/null 2>&1
+total=$((total + 1))
+if [ "$(jq -r .plan "$fx/.agents/approvals/013-demo.json" 2>/dev/null)" = gov:specs/013-demo/reviews/t/100-claude.md ]; then
+  echo "ok    approval: approve run inside the governance root records for the checkout"
+else echo "FAIL  approval: approve inside the governance root recorded nothing for the checkout"; fails=$((fails + 1)); fi
+rm -f "$fx/.agents/approvals/013-demo.json" "$fx/.agents/approvals/013-demo.spent"
+jq -cn --arg c "$gx" --arg p "approve $code" '{session_id: "t", cwd: $c, prompt: $p}' | "$fx"/.agents/hooks/approval.sh record > /dev/null 2>&1
+total=$((total + 1))
+if [ -f "$fx/.agents/approvals/013-demo.json" ]; then echo "ok    approval: record with a cwd inside the governance root records for the checkout"
+else echo "FAIL  approval: record with a cwd inside the governance root recorded nothing"; fails=$((fails + 1)); fi
+
+# Consensus approval (ADR 0109): with no owner record, a closed three-agent plan of the branch's own folder covers the
+# paths its files block lists and a commit in either repository, while each HEAD is still the one it was written
+# against; never a protected path, an unnamed write, more than three rounds, or an escalated turn.
+c_fixture() { # c_fixture <files block> [agent turns, default 3]: reviews/c/ ends on three agreed turns, gemini, claude
+  # and grok; the newest holds the files block and both Base-Head stamps. C_ESC=yes|none on the second-to-last turn;
+  # C_RING replaces the Ring: line.
+  local files=$1 n=${2:-3} i who st esc head ghead d
+  local -a m=(gemini claude grok)
+  fixture 013-demo gov
+  g_commit
+  d=$gx/specs/013-demo/reviews/c
+  mkdir -p "$d"
+  head=$(git -C "$fx" rev-parse HEAD)
+  ghead=$(git -C "$gx" rev-parse HEAD)
+  for ((i = 1; i <= n; i++)); do
+    who=${m[(i - 1) % 3]}
+    if [ "$i" -gt $((n - 3)) ]; then st=agreed; else st=your-turn; fi
+    esc='Escalation-Required: no'
+    if [ "$i" = $((n - 1)) ]; then case "${C_ESC:-}" in yes) esc='Escalation-Required: yes' ;; none) esc='' ;; esac; fi
+    {
+      printf 'Turn: %02d\nFrom: %s\nTo: x\n' "$i" "$who"
+      [ "$i" = 1 ] && printf 'Ring: %s\n' "${C_RING:-gemini claude grok}"
+      [ -n "$esc" ] && printf '%s\n' "$esc"
+      [ "$i" = "$n" ] && printf 'Base-Head: %s\nGov-Base-Head: %s\n\n```files\n%s\n```\n' "$head" "$ghead" "$files"
+      printf '\nStatus: %s\n' "$st"
+    } > "$d/$(printf '%02d' "$i")-$who.md"
+  done
+}
+cs_expect() { # cs_expect <label> <yes|no> <target>
+  local got
+  "$H"/approval.sh check "$fx" "$3" > /dev/null 2>&1 && got=yes || got=no
+  total=$((total + 1))
+  if [ "$got" = "$2" ]; then echo "ok    consensus: $1: $3 $got"; else echo "FAIL  consensus: $1: $3 expected $2, got $got"; fails=$((fails + 1)); fi
+}
+narrow=$'src/*\ngov:specs/013-demo/handoff.md'
+c_fixture "$narrow"
+cs_expect 'a listed path' yes src/a.ts
+cs_expect 'a listed governance path' yes gov:specs/013-demo/handoff.md
+cs_expect 'a path the plan does not list' no docs/b.md
+cs_expect 'a governance path it does not list' no gov:specs/013-demo/critique.md
+cs_expect 'a commit' yes --commit
+cs_expect 'a governance commit' yes --gov-commit
+cs_expect 'files the command does not name' no --unknown
+q_commit
+cs_expect 'after a commit moves HEAD' no src/a.ts
+cs_expect 'after a commit moves HEAD, a second commit' no --commit
+cs_expect 'after a commit moves HEAD, the governance commit' yes --gov-commit
+g_commit
+cs_expect 'after a governance commit' no gov:specs/013-demo/handoff.md
+c_fixture '*'
+for p in .githooks/pre-commit .agents/skills/milestone/SKILL.md .agents/exchange/wait-turn.sh .agents/plugins/x/y .mcp.json \
+  .cursor/rules/standing-rules.mdc docs/ai-workflow/owner-communication.md tools/review/src/critique.ts .grok/config.toml \
+  ai.config.json .specify/memory/constitution.md docs/adrs/README.md AGENTS.md CLAUDE.md docs/ai-workflow/standing-rules.md \
+  .agents/hooks/gate-open.sh .agents/hooks.json .agents/bin/approve .claude/settings.json .greptile/files.json nx.json \
+  pnpm-workspace.yaml pnpm-lock.yaml package.json libs/x/package.json apps/x/app/project.json tsconfig.json \
+  tsconfig.base.json .github/workflows/ci.yml; do
+  cs_expect 'a protected path, even under *' no "$p"
+done
+cs_expect 'an unprotected path under *' yes docs/b.md
+C_ESC=yes c_fixture "$narrow"
+cs_expect 'a turn with Escalation-Required: yes' no src/a.ts
+C_ESC=none c_fixture "$narrow"
+cs_expect 'a turn with no Escalation-Required line' no src/a.ts
+c_fixture "$narrow" 9
+cs_expect 'three rounds (nine turns)' yes src/a.ts
+c_fixture "$narrow" 10
+cs_expect 'more than three rounds (ten turns)' no src/a.ts
+C_RING='gemini claude' c_fixture "$narrow"
+cs_expect 'a ring without grok' no src/a.ts
+c_fixture "$narrow"
+sed -i 's/^Base-Head: .*/Base-Head: 0123456789abcdef0123456789abcdef01234567/' "$gx/specs/013-demo/reviews/c/03-grok.md"
+cs_expect 'a Base-Head that is not HEAD' no src/a.ts
+cs_expect 'and the governance path still' yes gov:specs/013-demo/handoff.md
+c_fixture "$narrow"
+sed -i 's/^Gov-Base-Head: .*/Gov-Base-Head: 0123456789abcdef0123456789abcdef01234567/' "$gx/specs/013-demo/reviews/c/03-grok.md"
+cs_expect 'a Gov-Base-Head that is not the governance HEAD' no gov:specs/013-demo/handoff.md
+# Through gate-open.sh: the plan covers the writes and commits it lists, in each agent's format, and no protected path.
+for agent in claude agy grok; do
+  c_fixture "$narrow"
+  H=$fx/.agents/hooks check "$agent" allow 'gate-open consensus: a listed write' gate-open.sh < <(PCWD=$fx payload "$agent" write "$fx/src/a.ts")
+  H=$fx/.agents/hooks check "$agent" deny 'gate-open consensus: an unlisted write' gate-open.sh < <(PCWD=$fx payload "$agent" write "$fx/docs/b.md")
+  H=$fx/.agents/hooks check "$agent" deny 'gate-open consensus: a write it cannot name' gate-open.sh < <(PCWD=$fx payload "$agent" shell 'python3 - < x.py')
+  echo x > "$gx/specs/013-demo/handoff.md"
+  git -C "$gx" add specs/013-demo/handoff.md
+  H=$fx/.agents/hooks check "$agent" allow 'gate-open consensus: a governance commit of listed files' gate-open.sh < <(PCWD=$fx payload "$agent" shell 'git -C .governance commit -m records')
+  c_fixture '*'
+  H=$fx/.agents/hooks check "$agent" deny 'gate-open consensus: a protected path' gate-open.sh < <(PCWD=$fx payload "$agent" write "$fx/AGENTS.md")
+done
+
+# The pre-PR guard (ADR 0108, 0109) on gh pr create and gh api POST to repos/<owner>/<repo>/pulls: refused until the
+# branch's own reviews/pre-pr-review/ has closed with every ring member's agreed turn stamped with HEAD and with
+# Ledger-Reviewed: yes, and the branch's auto-approved-ledger.md is written.
+p_turn() { # p_turn <file> <from> <status>: P_RING sets turn 01's Ring:, P_RH its Reviewed-Head (HEAD), P_LR (- none)
+  { printf 'Turn: x\nFrom: %s\nTo: x\n' "$2"
+    [ "${1##*/}" = 01-gemini.md ] && printf 'Ring: %s\n' "${P_RING:-gemini claude grok}"
+    printf 'Reviewed-Head: %s\n' "${P_RH:-$(git -C "$fx" rev-parse HEAD)}"
+    [ "${P_LR:-yes}" = - ] || printf 'Ledger-Reviewed: %s\n' "${P_LR:-yes}"
+    printf '\nStatus: %s\n' "$3"; } > "$1"
+}
+p_setup() { # p_setup <governance folder>: a closed review there on HEAD, and its ledger (P_LEDGER=none|empty)
+  local d=$1/reviews/pre-pr-review
+  mkdir -p "$d"
+  p_turn "$d/01-gemini.md" gemini agreed
+  p_turn "$d/02-claude.md" claude agreed
+  p_turn "$d/03-grok.md" grok agreed
+  case "${P_LEDGER:-full}" in none) ;; empty) : > "$1/reviews/auto-approved-ledger.md" ;; *) echo '# Ledger' > "$1/reviews/auto-approved-ledger.md" ;; esac
+}
+p_check() { # p_check <expect> <label> <branch> <setup, run after the fixture>
+  local agent cmd
+  for agent in claude agy grok; do
+    for cmd in 'gh pr create --fill' 'gh api repos/o/r/pulls -f title=x'; do
+      fixture "$3" gov
+      eval "$4"
+      H=$fx/.agents/hooks check "$agent" "$1" "pre-pr [$2] $cmd" gate-open.sh < <(PCWD=$fx payload "$agent" shell "$cmd")
+    done
+  done
+}
+sp='$gx/specs/013-demo'
+p_check deny 'no pre-pr-review' 013-demo ':'
+p_check deny 'a stacked issue branch, only the parent spec reviewed' issue/9-x "mkdir -p \"$sp/issues/9-x\"; p_setup \"$sp\""
+p_check deny 'a Ring: without grok' 013-demo "P_RING='gemini claude' p_setup \"$sp\""
+p_check deny 'partial agreement' 013-demo "p_setup \"$sp\"; p_turn \"$sp/reviews/pre-pr-review/03-grok.md\" grok your-turn"
+p_check deny 'a stale Reviewed-Head after a fix commit' 013-demo "p_setup \"$sp\"; q_commit"
+p_check deny 'an owner turn newest, too few agent turns' 013-demo "p_setup \"$sp\"; rm \"$sp/reviews/pre-pr-review/03-grok.md\"; printf 'From: owner\n\nStatus: your-turn\n' > \"$sp/reviews/pre-pr-review/03-owner.md\""
+p_check allow 'an owner turn after the agreed turns' 013-demo "p_setup \"$sp\"; printf 'From: owner\n\nStatus: your-turn\n' > \"$sp/reviews/pre-pr-review/04-owner.md\""
+p_check allow 'Reviewed-Head is HEAD' 013-demo "p_setup \"$sp\""
+p_check allow 'an issue branch reviewed in its own folder' issue/9-x "p_setup \"$sp/issues/9-x\""
+p_check deny 'no ledger' 013-demo "P_LEDGER=none p_setup \"$sp\""
+p_check deny 'an empty ledger' 013-demo "P_LEDGER=empty p_setup \"$sp\""
+p_check deny 'a turn without Ledger-Reviewed: yes' 013-demo "P_LR=- p_setup \"$sp\""
+for agent in claude agy grok; do
+  fixture 013-demo gov
+  for cmd in 'gh api repos/o/r/pulls/42/comments/99/replies -f body=kept' 'gh api repos/o/r/pulls' 'gh pr view 5' 'gh api -X GET repos/o/r/pulls -f state=open'; do
+    H=$fx/.agents/hooks check "$agent" allow "pre-pr: not a pull request creation: $cmd" gate-open.sh < <(PCWD=$fx payload "$agent" shell "$cmd")
+  done
+  for cmd in 'gh --repo o/r pr create --fill' 'gh api --method post /repos/o/r/pulls?x=1 --input body.json'; do
+    H=$fx/.agents/hooks check "$agent" deny "pre-pr: a creation with flags: $cmd" gate-open.sh < <(PCWD=$fx payload "$agent" shell "$cmd")
+  done
+done
 
 rm -rf "$TMPDIR"
 echo "$((total - fails))/$total passed"

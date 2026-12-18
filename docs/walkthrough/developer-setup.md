@@ -413,7 +413,7 @@ enforces. Read these before working with an agent:
   - open gates (`gate-open.sh`);
   - the approval check (`approval.sh`);
   - the login check (`login-check.sh`, [tools-login](../../tools/login/README.md));
-  - the session hand-off (`session-handoff.sh`).
+  - the session hand-off (`session-start-handoff.sh`).
 - **The milestone skill** (`.agents/skills/milestone/SKILL.md`): one GitHub issue and one commit per spec phase, one
   branch and one squash-merged pull request per spec, and one issue branch and pull request for any other change.
 - **Reviews**: Grok, Gemini and a blind Claude critique each spec before its phases start; Gemini reviews each phase

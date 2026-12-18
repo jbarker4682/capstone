@@ -13,6 +13,8 @@ Decisions:
 - [ADR 0066](../adrs/records/ai-assisted-workflow/0066-agent-gates-and-rules-card.md): gates and the rules card.
 - [ADR 0108](../adrs/records/ai-assisted-workflow/0108-gemini-led-phase-plans-and-pre-pr-branch-review.md):
   Gemini-led phase plans in a 3-agent ring, 2-agent step execution, and the pre-PR branch review.
+- [ADR 0109](../adrs/records/ai-assisted-workflow/0109-consensus-auto-approval-and-handoff-disambiguation.md):
+  consensus approval of a closed 3-agent plan, the auto-approved changes ledger, and ring closure by number and member.
 
 In short:
 
@@ -40,7 +42,10 @@ flowchart TD
   P --> T
   T -- agreed --> C{R consecutive agreed turns from distinct agents?}
   C -- no --> P
-  C -- yes --> A[Push: agreed plan ready for owner approval]
+  C -- yes --> E{"Every closing turn Escalation-Required: no, at most 3 rounds, no protected path?"}
+  E -- yes --> CA["Consensus approval: work goes on, each change added to reviews/auto-approved-ledger.md"]
+  E -- no --> A[Push: agreed plan ready for owner approval]
+  CA --> SB
   T -- needs-owner --> O[Push: the owner question, recapped]
   P -. 30 min with no next turn .-> X[The waiting agent pushes: peer silent]
   A --> SB[Every agent goes on standby in this folder]
@@ -59,7 +64,7 @@ flowchart TD
 | --- | --- | --- | --- |
 | `reviews/phase-<N>-plan/` | 3-agent ring (`Ring: gemini claude grok`), Gemini writes `01-gemini.md` | Gemini, Claude Code, Grok CLI in rotation | three consecutive `agreed` turns, one from each agent |
 | `reviews/phase-<N>-execution/` | 2-agent exchange (no `Ring:`) | Gemini delegates a step, Claude Code reports it; Grok CLI only when a turn's `To:` names it | the last step report is `agreed` |
-| `reviews/pre-pr-review/` | 3-agent ring reviewing `git diff <base>...HEAD` after `milestone finish` | Gemini, Claude Code, Grok CLI | three consecutive `agreed` turns, each with a `Reviewed-Head` matching `HEAD` |
+| `reviews/pre-pr-review/` | 3-agent ring reviewing `git diff <base>...HEAD` after `milestone finish` | Gemini, Claude Code, Grok CLI | three consecutive `agreed` turns, each with a `Reviewed-Head` matching `HEAD` and `Ledger-Reviewed: yes` |
 | any other review or question folder | 2-agent exchange, or a ring when its first turn declares one | the agents it names | one agreed turn (2-agent) or `R` (ring) |
 
 Placeholders in the folder names are written in backticks in Markdown and `#lt;...#gt;` in Mermaid labels.
@@ -107,14 +112,28 @@ session resumes from the hand-off's standby lines, or from its own latest turn f
 - **Blind round 1:** when the ring is chartered blind, turns `01` to `03` are written without reading each other;
   turn `04` is the first to answer all three.
 - **Closure:** a ring closes only on `R` consecutive `Status: agreed` turns from `R` distinct agents. One agent's
-  `agreed` never closes a ring alone.
+  `agreed` never closes a ring alone. `.agents/hooks/gate-open.sh` orders turns by number (`09`, `10`, `100`), skips
+  `00-*` files, and treats a newest owner or `moved` turn as closing. A turn with no `Status:` line or an unknown one,
+  or a malformed `Ring:` line, keeps the exchange open.
 - **Turn cap:** at most 4 turns per agent per stage (12 in a 3-agent ring, 8 in a 2-agent exchange) without closing.
   `00-charter.md`, `*-owner.md` and `Status: moved` turns do not count. The owner's approval of a plan starts a new
   stage, and in `reviews/pre-pr-review/` a fix commit that moves `HEAD` starts a new count.
 - **Execution pairs:** happy-path step turns in `reviews/phase-<N>-execution/` (Gemini delegates, Claude Code reports,
   both `Status: agreed`) do not count toward the cap.
 - **Pre-PR review:** each agent's turn in `reviews/pre-pr-review/` carries `Reviewed-Head: <sha>`, the commit it
-  reviewed; the ring closes only when all three agreed turns name the current `HEAD`.
+  reviewed, and `Ledger-Reviewed: yes` once it has read the branch's `reviews/auto-approved-ledger.md`; the ring
+  closes only when all three agreed turns name the current `HEAD` and carry that line, and `gate-open.sh` refuses
+  `gh pr create` until then.
+- **Consensus approval (ADR 0109):** a closed phase-plan ring approves the plan's own changes without the owner when:
+  - it has at most three rounds (at most `3R` turns, not counting owner and `moved` turns);
+  - each of its closing `R` turns carries `Escalation-Required: no`;
+  - the newest closing turn with a `files` block carries `Base-Head: <sha>` (this repository's `HEAD`) and
+    `Gov-Base-Head: <sha>` (the governance root's `HEAD`) as of the time it was written.
+
+  The plan then covers the paths its `files` block lists and commits, while each stamp still matches its `HEAD`, but
+  never a protected path (`is_protected_path()` in `.agents/hooks/approval.sh`). An agent writes
+  `Escalation-Required: yes` when the plan changes what an ADR, the constitution or a mandatory directive says; the
+  owner then approves it as before.
 
 ---
 
@@ -125,7 +144,9 @@ session resumes from the hand-off's standby lines, or from its own latest turn f
   start with a dot.
 - Header lines: `Turn: NN`, `From: <agent>`, `To: <agent>` (the agent that answers this turn), `Cc: <agent>` (the third
   agent in a ring), `Ring: <agents>` (the first turn of a ring), `Re: <previous file>`; a moved turn adds
-  `Next: <folder>`, and a pre-PR review turn adds `Reviewed-Head: <sha>`.
+  `Next: <folder>`, and a pre-PR review turn adds `Reviewed-Head: <sha>` and `Ledger-Reviewed: yes`. A phase-plan
+  turn adds `Escalation-Required: yes|no`, and the closing turn that holds the plan's `files` block adds
+  `Base-Head: <sha>` and `Gov-Base-Head: <sha>` (ADR 0109).
 - An agent woken by a turn whose `To:` line names another agent does not answer it (wake-up rule above).
 - Body: a `## Terms` section when the turn introduces terms, then one entry per point in the contention-record format
   (claim, contention, proof with URL and quoted line or code and run data, requested change, outcome). An example is
@@ -207,6 +228,8 @@ The owner answers in any agent's chat.
   ([process.md](process.md#stages)). Antigravity's and Claude Code's prompt hooks both write the shared approval record
   `.agents/approvals/<branch>.json`, so the approval covers Claude Code's edits while it waits on standby for Gemini's
   first step in `reviews/phase-<N>-execution/` (AGENTS.md sections 0.1 and 3.1, ADR 0072).
+- **A plan under consensus approval (ADR 0109):** no owner step; Gemini delegates the first step at once, and each
+  change goes into the branch's `reviews/auto-approved-ledger.md`.
 - An owner turn is never approval to edit.
 
 ---
@@ -228,9 +251,10 @@ The owner answers in any agent's chat.
 
 - Each agent writes only turn files in the exchange folder, and needs no approval to write them. Every other edit,
   in this repository or under the governance root, still needs a plan and the owner's `approve <code>` record
-  (ADR 0072).
-- While the newest turn of an exchange of the current spec, or of the current issue branch's folder or a folder
-  enclosing it, says `your-turn` or `needs-owner` (an owner turn excepted), `.agents/hooks/gate-open.sh` refuses
+  (ADR 0072), or consensus approval from a closed three-agent plan (ADR 0109).
+- While an exchange of the current spec, or of the current issue branch's folder or a folder enclosing it, is open
+  (its newest turn says `your-turn` or `needs-owner`, or a ring's members have not all agreed in a row; an owner turn
+  excepted), `.agents/hooks/gate-open.sh` refuses
   every edit outside exchange turn files, and every commit, in that checkout and in its governance root.
 - No agent commits while an exchange is open. Turn files are committed only in the governance repository, never
   in this one: once the exchange ends, Claude Code commits the exchange folder there with the records commit, and a
@@ -249,5 +273,6 @@ The owner answers in any agent's chat.
 - **Standby:** an untimed watch (`timeout 0`) kept on a closed exchange folder so a new turn or moved turn wakes the
   peer without owner relay.
 
-Workflow terms (including **Ring** and **Reviewed-Head**) are defined in [AI-assisted workflow](README.md#terms);
+Workflow terms (including **Ring**, **Reviewed-Head**, **Consensus approval** and **Auto-approved changes ledger**)
+are defined in [AI-assisted workflow](README.md#terms);
 shared repository terms are in the [glossary](../glossary.md).

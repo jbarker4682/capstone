@@ -123,6 +123,11 @@ rules, a flowchart and a sequence diagram: [process.md](process.md).
 - On a spec's last phase `milestone finish` stops before the pull request: the three agents review the whole branch in
   `reviews/pre-pr-review/` until each agreed turn's `Reviewed-Head` matches `HEAD`, then `milestone pr` opens it
   ([ADR 0108](../adrs/records/ai-assisted-workflow/0108-gemini-led-phase-plans-and-pre-pr-branch-review.md)).
+- A phase plan the three agents close, with no protected path and no turn marked `Escalation-Required: yes`, needs no
+  owner `approve <code>`: the hooks accept its changes and commits (consensus approval), each is recorded in the
+  branch's `reviews/auto-approved-ledger.md`, and after `milestone finish` Gemini opens the next phase's plan without
+  waiting for the owner. The pre-PR review checks the ledger (`Ledger-Reviewed: yes`), and `milestone pr` shows it to
+  the owner in full. Rules, hooks, ADRs, dependencies, Nx projects and CI stay behind the owner's approval ([ADR 0109](../adrs/records/ai-assisted-workflow/0109-consensus-auto-approval-and-handoff-disambiguation.md)).
 - The skill is `.agents/skills/milestone/SKILL.md` (Cursor: `.cursor/commands/milestone.md`).
 
 ---
@@ -202,12 +207,17 @@ live once here:
   `$GOV_DIR/specs/<spec>/reviews/<topic>/` ([agent-exchange.md](agent-exchange.md)).
 - **Agent hook:** a shell guard in `.agents/hooks/` run before or after a tool call or prompt to enforce gates,
   approvals, and deny rules ([ADR 0058](../adrs/records/ai-assisted-workflow/0058-repo-agent-settings-tracked.md)).
+- **Auto-approved changes ledger:** `$GOV_DIR/<branch folder>/reviews/auto-approved-ledger.md`, the record of every
+  change made under consensus approval; the pre-PR review checks it and `milestone pr` shows it ([ADR 0109](../adrs/records/ai-assisted-workflow/0109-consensus-auto-approval-and-handoff-disambiguation.md)).
 - **Approval code / approval queue:** the 8-hex prefix of a plan file's SHA-256 hash; typing `approve <code>` on its
   own line records an owner approval, and several such lines queue in order, one per commit
   ([ADR 0072](../adrs/records/ai-assisted-workflow/0072-owner-approval-records.md),
   [ADR 0087](../adrs/records/ai-assisted-workflow/0087-approve-lines-and-approval-queue.md)).
 - **Blind seat:** an independent reviewer model that answers a critique or consult round without seeing the other
   reviewers' answers first.
+- **Consensus approval:** the hooks' cover for a change that the branch's closed three-agent plan lists, in place of an
+  owner `approve <code>`; never for a protected path (`is_protected_path()` in `.agents/hooks/approval.sh`), a turn
+  marked `Escalation-Required: yes`, or a ring past three rounds ([ADR 0109](../adrs/records/ai-assisted-workflow/0109-consensus-auto-approval-and-handoff-disambiguation.md)).
 - **Consult:** a multi-model design question put to Grok, Gemini, and a blind Claude through `tools/review`
   ([ADR 0051](../adrs/records/ai-assisted-workflow/0051-multi-model-design-consult.md)).
 - **Contention record:** a documented conflict between models' claims, with both positions quoted and verbatim proof,
@@ -224,7 +234,8 @@ live once here:
   repository—hand-offs, exchange turns, critique runs, consults, checklists, and issue notes.
 - **Hand-off:** the per-branch `handoff.md` written under `$GOV_DIR` at a session boundary, stamped with
   `Capstone-Commit: <sha>`, so the next session resumes cleanly
-  ([ADR 0054](../adrs/records/ai-assisted-workflow/0054-hand-off-per-branch.md)).
+  ([ADR 0054](../adrs/records/ai-assisted-workflow/0054-hand-off-per-branch.md)). The `/session-end-handoff` skill
+  writes it, and the `session-start-handoff.sh` hook points the next session to it ([ADR 0109](../adrs/records/ai-assisted-workflow/0109-consensus-auto-approval-and-handoff-disambiguation.md)).
 - **Milestone workflow:** the GitHub issue, branch, commit, and squash-PR lifecycle enforced by
   `.agents/skills/milestone/` ([ADR 0021](../adrs/records/ai-assisted-workflow/0021-milestone-workflow.md)).
 - **`milestone pr`:** the milestone step that opens a branch's pull request, only after the pre-PR review ring has
@@ -232,11 +243,12 @@ live once here:
 - **Reviewed-Head:** the header of a pre-PR review turn naming the commit its agent reviewed; the ring closes only
   when every agreed turn's `Reviewed-Head` matches `HEAD`.
 - **Ring:** a 3-agent exchange whose first turn declares its agents in speaking order (`Ring: gemini claude grok`);
-  it closes on three consecutive agreed turns from three agents ([agent-exchange.md](agent-exchange.md#three-agent-rings)).
+  it closes on three consecutive agreed turns from three different agents
+  ([agent-exchange.md](agent-exchange.md#three-agent-rings)).
 - **Records commit / records plan:** the companion commit in `$GOV_DIR` (`capstone-governance-logs`) holding a phase's
   governance records, approved by a plan file listing `gov:` paths and stamped with `Capstone-Commit: <sha>`.
-- **Rules card:** the compact summary of hard rules, reporting format, and open gates printed by `session-handoff.sh`
-  at session start ([ADR 0066](../adrs/records/ai-assisted-workflow/0066-agent-gates-and-rules-card.md)).
+- **Rules card:** the compact summary of hard rules, reporting format, and open gates printed by
+  `.agents/hooks/session-start-handoff.sh` at session start ([ADR 0066](../adrs/records/ai-assisted-workflow/0066-agent-gates-and-rules-card.md)).
 - **Skill:** an on-demand instruction folder (`.agents/skills/<name>/`, reached by Claude Code through the
   `.claude/skills` symlink) loaded when a task matches its trigger.
 - **Standing rules:** the shared engineering dictionary, enforcement ladder and A-class rules in

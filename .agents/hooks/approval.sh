@@ -7,6 +7,10 @@
 #   approval.sh approve <code>      one approval from the owner's terminal (.agents/bin/approve), for this checkout
 #   approval.sh check <top> <path>  for gate-open.sh: exit 0 when the branch's record is valid and lists <path>
 #   approval.sh check <top> --commit       exit 0 when the branch's record is valid; otherwise both print why, exit 1
+#   approval.sh check <top> --gov-commit | --unknown   the same, for a commit in the governance root or for files the
+#                                   command does not name. Without a record that covers it, check falls back to a
+#                                   closed three-agent plan of the branch (ADR 0109; check_consensus), which never
+#                                   covers --unknown or a protected path.
 # A plan file is an exchange turn file (specs/**/reviews/*/NN-*.md, docs/issues/**/reviews/*/NN-*.md, under the
 # governance root or, until spec 015's T024a, still in this checkout) or .agents/plans/<branch key>/*.md, holding
 # exactly one fenced block whose info string is "files": the repo paths or globs the plan may change, a path under
@@ -43,11 +47,14 @@ files_block() {
 
 # is_plan_location <top> <plan name: a path relative to top, or gov:<path> under the governance root>
 is_plan_location() {
-  local key
+  local key p
   key=$(branch_key "$1")
   case "$2" in
     .agents/plans/"$key"/*.md) [ -n "$key" ] ;;
-    gov:specs/*/reviews/*/[0-9][0-9]-*.md | gov:docs/issues/*/reviews/*/[0-9][0-9]-*.md) return 0 ;;
+    gov:specs/*/reviews/*/*.md | gov:docs/issues/*/reviews/*/*.md)
+      # A turn file (turn 01 and up, any number of digits); a 00-* charter is not a plan
+      p=$(turn_prefix "${2##*/}") || return 1
+      [ "$((10#$p))" -ge 1 ] ;;
     *) return 1 ;;
   esac
 }
@@ -59,8 +66,10 @@ plans() {
   key=$(branch_key "$top")
   [ -n "$key" ] && [ -d "$top/.agents/plans/$key" ] && find "$top/.agents/plans/$key" -maxdepth 1 -type f -name '*.md'
   gov_dir "$top"
+  # Turn files numbered 01 and up, with any number of digits (a 00-* charter is not a plan)
   [ -d "$GOV_DIR" ] &&
-    find "$GOV_DIR/specs" "$GOV_DIR/docs/issues" -name critique-runs -prune -o -type f -path '*/reviews/*/[0-9][0-9]-*.md' -print 2>/dev/null
+    find "$GOV_DIR/specs" "$GOV_DIR/docs/issues" -name critique-runs -prune -o -type f -path '*/reviews/*/*' \
+      -regextype posix-extended -regex '.*/[0-9]{2,}-[^/]+\.md' ! -regex '.*/0+-[^/]*' -print 2>/dev/null
 }
 
 # plan_name <top> <plan file>: the name a record gives the plan: gov:<path> under the governance root, else the path
@@ -276,7 +285,8 @@ check() {
     [ "$(gov_head)" = "$(jq -r '.govHead' "$rec" 2>/dev/null)" ] ||
       { echo "the approval of $plan was used by a commit in the governance root"; return 1; }
   fi
-  [ "$target" = --commit ] && return 0
+  # A commit in either repository, or a write the command does not name: the owner's valid record covers it, as before
+  case "$target" in --commit | --gov-commit | --unknown) return 0 ;; esac
   while IFS= read -r g; do
     [ -n "$g" ] || continue
     # A gov: path is covered only by a gov: glob, and a repo path only by a repo glob: * crosses /, so a glob such
@@ -289,6 +299,115 @@ check() {
     [[ $target == $g ]] && return 0
   done < <(jq -r '.files[]' "$rec" 2>/dev/null)
   echo "$target is not in the files block of the approved plan $plan"
+  return 1
+}
+
+# is_protected_path <path relative to the capstone checkout>: true for the paths a consensus plan never covers, so
+# only the owner's approve <code> does (ADR 0109): the constitution, ADRs, the agents' directives, hooks, skills,
+# exchange and review tooling, agent and MCP settings, dependency manifests, Nx and TypeScript root settings, and CI.
+is_protected_path() {
+  case "$1" in
+    .specify/memory/constitution.md | \
+    docs/adrs/* | \
+    AGENTS.md | CLAUDE.md | \
+    docs/ai-workflow/standing-rules.md | \
+    docs/ai-workflow/owner-communication.md | \
+    .agents/hooks/* | .agents/hooks.json | .agents/bin/* | \
+    .agents/skills/* | .agents/exchange/* | .agents/plugins/* | \
+    .claude/settings.json | \
+    .grok/* | \
+    .greptile/* | \
+    .githooks/* | \
+    .cursor/rules/* | \
+    .mcp.json | \
+    tools/review/* | \
+    ai.config.json | \
+    nx.json | pnpm-workspace.yaml | pnpm-lock.yaml | \
+    package.json | */package.json | */project.json | \
+    tsconfig.json | tsconfig.*.json | \
+    .github/workflows/*)
+      return 0 ;;
+  esac
+  return 1
+}
+
+# check_consensus <top> <path relative to top | gov:<path> | --commit | --gov-commit | --unknown>: exit 0 when an
+# exchange of the branch's own governance folder is a closed three-agent plan that covers the target (ADR 0109): its
+# Ring: names gemini, claude and grok; its last RING_SIZE agent turns are agreed, one per member, each with
+# Escalation-Required: no, within three rounds; and the newest of them that holds a files block was written against
+# the current HEAD of the repository the target is in (Base-Head, or Gov-Base-Head for the governance root), and
+# lists the target. Never a protected path, and never a write the command does not name.
+check_consensus() {
+  local top=$1 target=$2 own d n i f st plan_turn stamp want g
+  local -a turns agents seen
+  [ "$target" = --unknown ] && return 1
+  case "$target" in --* | gov:*) ;; *) is_protected_path "$target" && return 1 ;; esac
+  gov_dir "$top"
+  [ -d "$GOV_DIR" ] || return 1
+  own=$(branch_gov_folder "$top" | head -n 1)
+  [ -n "$own" ] || return 1
+  for d in "$own"/reviews/*/; do
+    [ -d "$d" ] || continue
+    read_ring "$d" || continue
+    [[ " ${RING_MEMBERS[*]} " == *" gemini "* && " ${RING_MEMBERS[*]} " == *" claude "* && " ${RING_MEMBERS[*]} " == *" grok "* ]] || continue
+    mapfile -t turns < <(sorted_turns "$d" | awk -F '\t' '$1 >= 1 { print $2 }')
+    n=${#turns[@]}
+    [ "$n" -gt 0 ] || continue
+    st=$(grep -E '^Status: ' "${turns[n - 1]}" | tail -n 1 | tr -d '\r')
+    case "$st" in 'Status: your-turn' | 'Status: needs-owner') continue ;; esac
+    # The agents' turns: trailing moved turns (a hand-over to another folder) and owner turns are not agreement
+    while [ "$n" -gt 0 ] && [ "$(grep -E '^Status: ' "${turns[n - 1]}" | tail -n 1 | tr -d '\r')" = 'Status: moved' ]; do
+      n=$((n - 1))
+    done
+    agents=()
+    for ((i = 0; i < n; i++)); do
+      f=${turns[i]}
+      case "$f" in *-owner.md) continue ;; esac
+      [ "$(grep -E '^Status: ' "$f" | tail -n 1 | tr -d '\r')" = 'Status: moved' ] && continue
+      agents+=("$f")
+    done
+    n=${#agents[@]}
+    # At most three rounds: an exchange that needed more is the owner's to approve
+    { [ "$n" -ge "$RING_SIZE" ] && [ "$n" -le $((3 * RING_SIZE)) ]; } || continue
+    seen=()
+    plan_turn=""
+    for ((i = n - RING_SIZE; i < n; i++)); do
+      f=${agents[i]}
+      [ "$(grep -E '^Status: ' "$f" | tail -n 1 | tr -d '\r')" = 'Status: agreed' ] || continue 2
+      grep -qE '^Escalation-Required:[[:space:]]*no[[:space:]]*$' "$f" || continue 2
+      g=$(grep -m 1 -E '^From:' "$f" | tr -d '\r')
+      [[ $g =~ ^From:[[:space:]]*([a-z][a-z0-9-]*)[[:space:]]*$ ]] || continue 2
+      g=${BASH_REMATCH[1]}
+      [[ " ${RING_MEMBERS[*]} " == *" $g "* && " ${seen[*]} " != *" $g "* ]] || continue 2
+      seen+=("$g")
+      g=$(files_block "$f") && [ -n "$g" ] && plan_turn=$f
+    done
+    [ -n "$plan_turn" ] || continue
+    # The plan was written against the current commit of the repository the target is in
+    case "$target" in
+      gov:* | --gov-commit)
+        want=$(gov_head)
+        stamp=$(grep -m 1 -E '^Gov-Base-Head:' "$plan_turn" | tr -d '\r')
+        [[ $stamp =~ ^Gov-Base-Head:[[:space:]]*([0-9a-fA-F]{7,40})[[:space:]]*$ ]] || continue
+        [ -n "$want" ] && [ "$(git -C "$GOV_DIR" rev-parse --verify -q "${BASH_REMATCH[1]}^{commit}")" = "$want" ] || continue ;;
+      *)
+        want=$(git -C "$top" rev-parse --verify -q HEAD)
+        stamp=$(grep -m 1 -E '^Base-Head:' "$plan_turn" | tr -d '\r')
+        [[ $stamp =~ ^Base-Head:[[:space:]]*([0-9a-fA-F]{7,40})[[:space:]]*$ ]] || continue
+        [ -n "$want" ] && [ "$(git -C "$top" rev-parse --verify -q "${BASH_REMATCH[1]}^{commit}")" = "$want" ] || continue ;;
+    esac
+    case "$target" in --commit | --gov-commit) return 0 ;; esac
+    while IFS= read -r g; do
+      [ -n "$g" ] || continue
+      # As in check: a gov: path only by a gov: glob, a repo path only by a repo glob
+      case "$target" in
+        gov:*) case "$g" in gov:*) ;; *) continue ;; esac ;;
+        *) case "$g" in gov:*) continue ;; esac ;;
+      esac
+      # shellcheck disable=SC2053 # g is a glob from the plan's files block
+      [[ $target == $g ]] && return 0
+    done < <(files_block "$plan_turn")
+  done
   return 1
 }
 
@@ -310,10 +429,21 @@ case "${1:-}" in
     code_of "$plan"
     echo ;;
   approve)
-    top=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "approve: run it inside the checkout" >&2; exit 1; }
+    # Run from inside the governance root, git would name the governance repository: the approval belongs to the
+    # capstone checkout that holds this script
+    top=$(cd "$here/../.." && pwd -P)
+    gov_dir "$top"
+    if ! in_gov "$(realpath -m -- "$PWD")"; then
+      top=$(git rev-parse --show-toplevel 2>/dev/null) || { echo "approve: run it inside the checkout" >&2; exit 1; }
+    fi
     approve "$top" "${2:-}" ;;
   check)
-    check "${2:-}" "${3:-}" ;;
+    # The owner's record first (ADR 0072, 0087); without one that covers the target, a closed three-agent plan of
+    # the branch (ADR 0109). Its refusal reason is the owner record's.
+    why=$(check "${2:-}" "${3:-}") && exit 0
+    check_consensus "${2:-}" "${3:-}" && exit 0
+    echo "$why"
+    exit 1 ;;
   record)
     GUARD_FAIL_OPEN=1
     . "$here/lib.sh"
@@ -338,12 +468,17 @@ case "${1:-}" in
     [ ${#codes[@]} -gt 0 ] || reply ''
     base=$(field '.cwd // ""')
     [ -n "$base" ] || base=${REPO:-$PWD}
-    top=$(git -C "$base" rev-parse --show-toplevel 2>/dev/null) || reply ''
+    # A session working inside the governance root approves for the capstone checkout that holds this script
+    top=$(cd "$here/../.." && pwd -P)
+    gov_dir "$top"
+    if ! in_gov "$(realpath -m -- "$base")"; then
+      top=$(git -C "$base" rev-parse --show-toplevel 2>/dev/null) || reply ''
+    fi
     out=$(approve_codes "$top" "${codes[@]}") && reply "$out"
     # Antigravity repeats the same last message before every model call; tell the agent only on the first.
     [ "$AGENT" = agy ] && [ "$(field '.invocationNum // 1')" != 1 ] && reply ''
     reply "$out" ;;
   *)
-    echo "usage: approval.sh code <plan file> | record | approve <code> | check <top> <path|--commit>" >&2
+    echo "usage: approval.sh code <plan file> | record | approve <code> | check <top> <path|--commit|--gov-commit|--unknown>" >&2
     exit 1 ;;
 esac

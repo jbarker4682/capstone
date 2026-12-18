@@ -32,20 +32,58 @@ here=$(cd "$(dirname "$0")" && pwd)
 # waiting <root> <prefix> <turn folder/>...: a turns gate for each exchange folder whose newest turn waits on a turn.
 # The message names the folder relative to <root>, after <prefix> (gov: for the governance root).
 waiting() {
-  local root=$1 prefix=$2 d f last st
+  local root=$1 prefix=$2 d f last st n i from name rc
+  local -a turns agreed missing
   shift 2
   for d in "$@"; do
     [ -d "$d" ] || continue
-    last=""
-    for f in "$d"[0-9][0-9]-*.md; do [ -e "$f" ] && last=$f; done
+    d=${d%/}/
+    name=$prefix${d#"$root"/}
+    # Turns in number order (09 < 10 < 100); the 00-* charter is not a turn
+    mapfile -t turns < <(sorted_turns "$d" | awk -F '\t' '$1 >= 1 { print $2 }')
+    n=${#turns[@]}
+    [ "$n" -gt 0 ] || continue
+    last=${turns[n - 1]}
     # An owner turn is the owner's answer (agent-exchange.md), so the owner is no longer waited on; it always says
     # your-turn, so it is not read as a gate. It never approves an edit: that takes an approval record (ADR 0072).
-    case "$last" in '' | *-owner.md) continue ;; esac
+    case "$last" in *-owner.md) continue ;; esac
     st=$(grep -E '^Status: ' "$last" | tail -n 1 | tr -d '\r')
+    [ "$st" = 'Status: moved' ] && continue
     case "$st" in
       'Status: your-turn' | 'Status: needs-owner')
-        printf 'turns\tThe exchange %s waits on %s (%s); it clears when the exchange is agreed or moved, or the owner answers.\n' "$prefix${d#"$root"/}" "${last##*/}" "$st" ;;
+        printf 'turns\tThe exchange %s waits on %s (%s); it clears when the exchange is agreed or moved, or the owner answers.\n' "$name" "${last##*/}" "$st"
+        continue ;;
     esac
+    read_ring "$d"
+    rc=$?
+    if [ "$rc" = 1 ]; then
+      # No Ring: line, a two-agent exchange: agreed closes it; any other status (or none) fails closed
+      [ "$st" = 'Status: agreed' ] && continue
+      printf 'turns\tThe exchange %s waits on %s (%s); it clears when the exchange is agreed or moved, or the owner answers.\n' "$name" "${last##*/}" "${st:-no Status line}"
+      continue
+    fi
+    if [ "$rc" = 2 ]; then
+      printf 'turns\tThe exchange %s waits on %s (%s); it clears when the exchange is agreed or moved, or the owner answers.\n' "$name" "${last##*/}" 'its Ring: line is malformed'
+      continue
+    fi
+    # A ring closes on its last RING_SIZE turns: each agreed, none the owner's, one from every ring member. Count the
+    # members whose agreement ends the exchange, newest first, for the message.
+    agreed=()
+    for ((i = n - 1; i >= 0 && i >= n - RING_SIZE; i--)); do
+      f=${turns[i]}
+      case "$f" in *-owner.md) break ;; esac
+      [ "$(grep -E '^Status: ' "$f" | tail -n 1 | tr -d '\r')" = 'Status: agreed' ] || break
+      from=$(grep -m 1 -E '^From:' "$f" | tr -d '\r')
+      [[ $from =~ ^From:[[:space:]]*([a-z][a-z0-9-]*)[[:space:]]*$ ]] || break
+      from=${BASH_REMATCH[1]}
+      [[ " ${RING_MEMBERS[*]} " == *" $from "* ]] || break
+      [[ " ${agreed[*]} " == *" $from "* ]] && break
+      agreed+=("$from")
+    done
+    [ "${#agreed[@]}" = "$RING_SIZE" ] && continue
+    missing=()
+    for from in "${RING_MEMBERS[@]}"; do [[ " ${agreed[*]} " == *" $from "* ]] || missing+=("$from"); done
+    printf 'turns\tThe exchange %s has %d/%d ring members agreed (waiting on %s); it clears when all %d ring members agree consecutively, or the exchange is moved.\n' "$name" "${#agreed[@]}" "$RING_SIZE" "${missing[*]}" "$RING_SIZE"
   done
 }
 
@@ -62,16 +100,16 @@ gates() {
   b=$(git -C "$top" branch --show-current 2>/dev/null)
   case "$b" in
     [0-9][0-9][0-9]-*)
-      for spec in "$GOV_DIR"/specs/"${b%%-*}"-*/; do
-        [ -d "$spec" ] || continue
-        spec=${spec%/}
+      while IFS= read -r spec; do
+        [ -n "$spec" ] || continue
         grep -qx -- '- \*\*Status\*\*: open' "$spec/critique.md" 2>/dev/null &&
           printf 'specs\tThe %s critique is open (critique.md Status: open); it clears when every finding is resolved and critique-verify --update-status passes, or the owner skips the round.\n' "gov:${spec#"$GOV_DIR"/}"
         waiting "$GOV_DIR" gov: "$spec"/reviews/*/ "$spec"/issues/*/reviews/*/
-      done ;;
+      done < <(branch_gov_folder "$top") ;;
     issue/*)
-      # The issue's folder (as session-handoff.sh finds its hand-off), then each folder enclosing it up to its spec.
-      d=$(find "$GOV_DIR/specs" "$GOV_DIR/docs/issues" -name critique-runs -prune -o -type d -path "*/issues/${b#issue/}" -print 2>/dev/null | head -n 1)
+      # The issue's folder (as session-start-handoff.sh finds its hand-off), then each folder enclosing it up to its
+      # spec.
+      d=$(branch_gov_folder "$top")
       while [ -n "$d" ]; do
         waiting "$GOV_DIR" gov: "$d"/reviews/*/
         case "$d" in "$GOV_DIR"/specs/[0-9][0-9][0-9]-*/*) d=$(dirname "$d") ;; *) d="" ;; esac
@@ -205,6 +243,56 @@ git_commit() { # git_commit <simple command>: when it is a git commit, the check
   done < <(git -C "$top" diff --cached --name-only 2>/dev/null; [ "$all" = all ] && git -C "$top" diff --name-only 2>/dev/null)
 }
 
+gh_pr_create() { # gh_pr_create <simple command>: when it opens a pull request, a "?pre-pr|<dir>" target (ADR 0108)
+  # gh pr create, or gh api POSTing to the pulls collection: repos/<owner>/<repo>/pulls exactly, so a reply on a
+  # review comment (.../pulls/<pr>/comments/<id>/replies) is not one. Global flags may come before pr or api.
+  local i sub="" x ep="" method="" body=0
+  quoted_words "${1%%$'\n'*}"
+  for ((i = 0; i < ${#QW[@]}; i++)); do [ "${QW[i]##*/}" = gh ] && break; done
+  for ((i = i + 1; i < ${#QW[@]}; i++)); do
+    case "${QW[i]}" in
+      -R | --repo | --hostname) i=$((i + 1)) ;;
+      -*) ;;
+      *) sub=${QW[i]}; break ;;
+    esac
+  done
+  case "$sub" in
+    pr)
+      for ((i = i + 1; i < ${#QW[@]}; i++)); do
+        case "${QW[i]}" in
+          -R | --repo) i=$((i + 1)) ;;
+          -*) ;;
+          create) targets+=("?pre-pr|$base"); return 0 ;;
+          *) return 0 ;;
+        esac
+      done ;;
+    api)
+      for ((i = i + 1; i < ${#QW[@]}; i++)); do
+        x=${QW[i]}
+        case "$x" in
+          -X | --method) i=$((i + 1)); method=${QW[i]:-} ;;
+          -X?*) method=${x#-X} ;;
+          --method=*) method=${x#--method=} ;;
+          -f | -F | --field | --raw-field | --input) i=$((i + 1)); body=1 ;;
+          -f?* | -F?* | --field=* | --raw-field=* | --input=*) body=1 ;;
+          -H | --header | -q | --jq | -t | --template | -p | --preview | --hostname | --cache) i=$((i + 1)) ;;
+          -*) ;;
+          *) [ -z "$ep" ] && ep=$x ;;
+        esac
+      done
+      ep=${ep#/}
+      ep=${ep%%\?*}
+      [[ $ep =~ ^repos/[^/]+/[^/]+/pulls$ ]] || return 0
+      # gh api sends GET unless a method is named or a field or input body is given (then POST)
+      if [ -n "$method" ]; then
+        [ "${method^^}" = POST ] || return 0
+      else
+        [ "$body" = 1 ] || return 0
+      fi
+      targets+=("?pre-pr|$base") ;;
+  esac
+}
+
 segment() { # segment <simple command> <has heredoc 0|1>
   local -a w args=() files=()
   local n i x t vn vv cmd="" inplace=0 script=0 skip=0
@@ -283,6 +371,8 @@ segment() { # segment <simple command> <has heredoc 0|1>
       if [ "$2" = 1 ]; then unknown; else for x in "${args[@]}"; do [ "$x" = - ] && unknown; done; fi ;;
     git)
       git_commit "$1" ;;
+    gh)
+      gh_pr_create "$1" ;;
   esac
 }
 
@@ -313,10 +403,62 @@ fi
 # checkout: asked for that target's checkout, git names the governance repository, which carries no approval hook,
 # and every write and commit there would pass.
 cap=$(cd "$here/../.." && pwd -P)
+
+# check_pre_pr <dir>: refuses opening a pull request from the checkout that holds <dir> until the branch's own
+# reviews/pre-pr-review/ exchange (never a parent spec's) has closed on the current HEAD (ADR 0108), and the
+# branch's auto-approved changes ledger is written and every closing turn says it was reviewed (ADR 0109).
+check_pre_pr() {
+  local probe top own pr n i f from rh head
+  local -a turns seen
+  local why='Blocked: a pull request opens only after the three-agent pre-PR review (ADR 0108, 0109):'
+  probe=$(realpath -m -- "$1")
+  gov_dir "$cap"
+  if in_gov "$probe"; then
+    top=$cap
+  else
+    top=$(git -C "$probe" rev-parse --show-toplevel 2>/dev/null) || deny "$why the checkout of $1 cannot be resolved."
+    gov_dir "$top"
+  fi
+  gov_missing "$top" && deny "$why $GOV_MISSING_MSG, so the review cannot be read."
+  own=$(branch_gov_folder "$top" | head -n 1)
+  pr=$own/reviews/pre-pr-review/
+  { [ -n "$own" ] && [ -d "$pr" ]; } || deny "$why this branch's governance folder has no reviews/pre-pr-review/."
+  read_ring "$pr" || deny "$why gov:${pr#"$GOV_DIR"/} has no valid Ring: line."
+  [[ " ${RING_MEMBERS[*]} " == *" gemini "* && " ${RING_MEMBERS[*]} " == *" grok "* ]] ||
+    deny "$why the Ring: line of gov:${pr#"$GOV_DIR"/} does not name both gemini and grok."
+  [ -z "$(waiting "$GOV_DIR" gov: "$pr")" ] || deny "$why gov:${pr#"$GOV_DIR"/} is still open."
+  # The last RING_SIZE turns that are not the owner's: each agreed, one per ring member, each stamped with the
+  # commit it reviewed, which must be HEAD, and each saying the ledger was reviewed
+  mapfile -t turns < <(sorted_turns "$pr" | awk -F '\t' '$1 >= 1 { print $2 }' | grep -v -- '-owner\.md$')
+  n=${#turns[@]}
+  [ "$n" -ge "$RING_SIZE" ] || deny "$why gov:${pr#"$GOV_DIR"/} has fewer than $RING_SIZE agent turns."
+  head=$(git -C "$top" rev-parse --verify -q HEAD)
+  seen=()
+  for ((i = n - RING_SIZE; i < n; i++)); do
+    f=${turns[i]}
+    [ "$(grep -E '^Status: ' "$f" | tail -n 1 | tr -d '\r')" = 'Status: agreed' ] || deny "$why ${f##*/} is not agreed."
+    from=$(grep -m 1 -E '^From:' "$f" | tr -d '\r')
+    [[ $from =~ ^From:[[:space:]]*([a-z][a-z0-9-]*)[[:space:]]*$ ]] || deny "$why ${f##*/} has no From: line."
+    from=${BASH_REMATCH[1]}
+    [[ " ${RING_MEMBERS[*]} " == *" $from "* && " ${seen[*]} " != *" $from "* ]] ||
+      deny "$why the last $RING_SIZE turns are not one from each ring member."
+    seen+=("$from")
+    rh=$(grep -m 1 -E '^Reviewed-Head:' "$f" | tr -d '\r')
+    [[ $rh =~ ^Reviewed-Head:[[:space:]]*([0-9a-fA-F]{7,40})[[:space:]]*$ ]] || deny "$why ${f##*/} has no Reviewed-Head: line."
+    [ "$(git -C "$top" rev-parse --verify -q "${BASH_REMATCH[1]}^{commit}")" = "$head" ] ||
+      deny "$why ${f##*/} reviewed ${BASH_REMATCH[1]}, not HEAD ${head:0:7}; review the new commits first."
+    grep -qE '^Ledger-Reviewed:[[:space:]]*yes[[:space:]]*$' "$f" || deny "$why ${f##*/} does not say Ledger-Reviewed: yes."
+  done
+  [ -s "$own/reviews/auto-approved-ledger.md" ] ||
+    deny "$why gov:${own#"$GOV_DIR"/}/reviews/auto-approved-ledger.md is missing or empty."
+  return 0
+}
+
 declare -A open=()
 for t in "${targets[@]}"; do
   case "$t" in
     '?commit-unresolved|'*) deny "Blocked: git commit targets a directory with an unresolved shell variable, so gate-open.sh cannot verify its gates or staged files (ADR 0066, ADR 0072). Pass a literal path (such as .governance) or assign the variable in the same command." ;;
+    '?pre-pr|'*) check_pre_pr "${t#*|}"; continue ;;
     '?commit|'*) kind=commit; d=${t#*|}; label='a commit' ;;
     '?|'*) kind=unknown; d=${t#*|}; label='files this command does not name (python reading stdin, or sed -i without a file)' ;;
     *) kind=path; d=$(dirname "$t"); label=$t
@@ -324,7 +466,9 @@ for t in "${targets[@]}"; do
   esac
   gov_dir "$cap"
   if [ "$kind" = path ]; then probe=$t; else probe=$(realpath -m -- "$d"); fi
+  ingov=0
   if in_gov "$probe"; then
+    ingov=1
     top=$cap
     [ "$kind" = path ] && label=$(gov_label "$t")
     [ "$kind" = commit ] && label='a commit in the governance root'
@@ -370,7 +514,13 @@ for t in "${targets[@]}"; do
   # Under the governance root only exchange turn files need no approval; critique.md, hand-offs and every other
   # record there are listed in an approved plan's files block as gov:<path>.
   [ "$kind" = path ] && gov_turn "$label" && continue
-  case "$kind" in path) arg=$label ;; *) arg=--commit ;; esac
+  # The approval check tells a governance commit and an unnamed write apart: a consensus plan (ADR 0109) can cover a
+  # commit, never files the command does not name
+  case "$kind" in
+    path) arg=$label ;;
+    commit) if [ "$ingov" = 1 ]; then arg=--gov-commit; else arg=--commit; fi ;;
+    *) arg=--unknown ;;
+  esac
   why=$("$here"/approval.sh check "$top" "$arg") ||
     deny "Blocked: $why (ADR 0072). This call would write $label. Post the plan as a plan file ending in a files block, with its code (.agents/hooks/approval.sh code <plan file>); the owner approves by typing approve <code>."
 done

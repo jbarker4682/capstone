@@ -3,6 +3,7 @@
 #   Claude Code:  JSON on stdin with session_id, tool_name, tool_input; allow = exit 0, block = message on stderr + exit 2.
 #   Antigravity:  JSON on stdin with conversationId, toolCall {name, args}; reply is JSON on stdout
 #                 ({"decision": "allow" | "deny", "reason"} before a tool, {} after it).
+#   Grok CLI:     Claude Code's input and replies, told apart by GROK_WORKSPACE_ROOT (spec 016 contracts/exchange-ring.md §3.1).
 
 # The governance root helpers (spec 015): definitions only, so nothing runs before the input checks below.
 . "$(dirname "${BASH_SOURCE[0]}")/gov.sh"
@@ -36,29 +37,37 @@ if [ "$(field 'has("toolCall") or has("conversationId")')" = true ]; then
   CMD=$(field '.toolCall.args.CommandLine // .toolCall.args.command // ""')
   PATH_ARG=$(field '.toolCall.args.Path // .toolCall.args.AbsolutePath // .toolCall.args.SearchPath // .toolCall.args.SearchDirectory // ""')
   ERR=$(field '.error // ""')
-  REPO=$(field '.workspacePaths[0] // ""')
+  REPO=$(field '.workspacePaths[0] // .cwd // ""')
   # The owner's last message, on every PreInvocation (it stays the same across the model calls that follow it).
   PROMPT=$(field '.lastUserInput // ""')
 else
-  AGENT=claude
+  # Grok CLI sends Claude Code's input shape and sets GROK_WORKSPACE_ROOT for its hooks (spec 016 research.md §4).
+  if [ -n "${GROK_WORKSPACE_ROOT:-}" ]; then AGENT=grok; else AGENT=claude; fi
   SID=$(field '.session_id // "unknown"')
   TOOL=$(field '.tool_name // ""')
   CMD=$(field '.tool_input.command // ""')
-  PATH_ARG=$(field '.tool_input.file_path // .tool_input.notebook_path // .tool_input.path // ""')
-  # Claude Code runs PostToolUse only after a tool succeeds.
+  # Grok CLI's own tools name their path target_file (read_file, search_replace, write) or target_directory (list_dir).
+  PATH_ARG=$(field '.tool_input.file_path // .tool_input.notebook_path // .tool_input.path // .tool_input.target_file // .tool_input.target_directory // ""')
+  # Both run PostToolUse only after a tool succeeds.
   ERR=""
-  REPO=${CLAUDE_PROJECT_DIR:-}
+  if [ "$AGENT" = grok ]; then
+    REPO=${GROK_WORKSPACE_ROOT:-${CLAUDE_PROJECT_DIR:-$(field '.cwd // ""')}}
+  else
+    REPO=${CLAUDE_PROJECT_DIR:-$(field '.cwd // ""')}
+  fi
   # UserPromptSubmit's submitted text.
   PROMPT=$(field '.prompt // ""')
 fi
+[ -n "$REPO" ] || REPO=$(git rev-parse --show-toplevel 2>/dev/null || true)
 
-# The kind of tool, named the same way for both agents.
+# The kind of tool, named the same way for all three agents.
 case "$TOOL" in
-  Bash | run_command) KIND=shell ;;
+  Bash | run_command | run_terminal_command) KIND=shell ;;
   Read | read_file | view_file) KIND=read ;;
-  Grep | Glob | grep_search | find_by_name) KIND=search ;;
+  Grep | Glob | grep_search | find_by_name | grep | list_dir) KIND=search ;;
   # Antigravity's file-writing tools as its transcripts name them (2026-11-12): write_file and edit_file, both with Path.
-  Write | Edit | MultiEdit | NotebookEdit | write_file | edit_file) KIND=write ;;
+  # Grok CLI's: search_replace and write.
+  Write | Edit | MultiEdit | NotebookEdit | write_file | edit_file | search_replace | write) KIND=write ;;
   *) KIND=other ;;
 esac
 
