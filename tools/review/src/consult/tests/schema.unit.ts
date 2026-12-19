@@ -1,4 +1,4 @@
-import { parseConsultAnswer } from '../consult-schema.ts';
+import { parseConsultAnswer } from '../schema.ts';
 
 function finding(change: Record<string, unknown> = {}): Record<string, unknown> {
   return {

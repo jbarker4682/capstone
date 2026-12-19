@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { critiqueRun, critiqueSkip, critiqueVerify } from '../../src/critique.ts';
-import { addRound, ARTIFACTS, artifactHash, field, parseRecord, renderRecord, type Hashes } from '../../src/record.ts';
+import { critiqueRun, critiqueSkip, critiqueVerify } from '../../src/critique/run.ts';
+import { addRound, ARTIFACTS, artifactHash, field, parseRecord, renderRecord, type Hashes } from '../../src/critique/record.ts';
 import { CONSTITUTION_VERSION, createRepositories, testIo } from './git-fixtures.ts';
 
 // What real Git adds to the unit tests: the artifacts are checked in capstone and the record in the governance

@@ -2,9 +2,9 @@ import { execFileSync } from 'node:child_process';
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { addRound, field, gitBlobHash, parseRecord, renderRecord, roundReviewers, setStatus, skipRecord, type NewRound } from './record.ts';
+import { addRound, field, gitBlobHash, parseRecord, renderRecord, roundReviewers, setStatus, skipRecord, type NewRound } from '../record.ts';
 
-const fixture = readFileSync(join(import.meta.dirname, '../tests/unit/fixtures/critique-008-round5.md'), 'utf8');
+const fixture = readFileSync(join(import.meta.dirname, '../../../tests/unit/fixtures/critique-008-round5.md'), 'utf8');
 
 const hashes = { 'spec.md': 'a'.repeat(40), 'plan.md': 'b'.repeat(40), 'tasks.md': 'c'.repeat(40) };
 

@@ -1,6 +1,6 @@
 import { existsSync, realpathSync, statSync } from 'node:fs';
 import { isAbsolute, join, relative, resolve, sep } from 'node:path';
-import type { Io } from './cli.ts';
+import type { Io } from './review-cli.ts';
 
 // The governance root (specs/015-docs-by-audience/contracts/governance-logs-layout.md, sections 1 and 2): the checkout
 // of the private governance repository, where critique records and consult folders live. Spec artifacts, the

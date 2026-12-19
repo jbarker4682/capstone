@@ -1,12 +1,12 @@
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { ATTEMPTS, failedFields, failedSummary, metaJson, OK_FIELDS, okSummary, retryDecision, tokens, type AttemptSummary, type Failure, type Parsed } from './ask-reviewer.ts';
-import type { Io } from './cli.ts';
-import type { RunResult } from './exec.ts';
-import type { Prompt } from './prompt.ts';
-import type { AnswerFormat, Billed, Usage } from './reviewers.ts';
-import { openAttempt, sha256, type AttemptFolder } from './with-run-folder.ts';
+import { ATTEMPTS, failedFields, failedSummary, metaJson, OK_FIELDS, okSummary, retryDecision, tokens, type AttemptSummary, type Failure, type Parsed } from '../api-attempt.ts';
+import type { Io } from '../../review-cli.ts';
+import type { RunResult } from '../../exec.ts';
+import type { Prompt } from '../../critique/prompt.ts';
+import type { AnswerFormat, Billed, Usage } from '../reviewers.ts';
+import { openAttempt, sha256, type AttemptFolder } from '../../run-folder.ts';
 
 // The consult's Claude seat (#130): a fresh `claude -p` on the owner's subscription, blind to the session that
 // runs the consult. Checked live on claude 2.1.317 (2026-11-05): with these flags the first event lists no tools

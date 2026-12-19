@@ -1,6 +1,6 @@
-import type { LabeledFinding, LabeledPosition, LabeledResponse, RoundRecord } from './consult-record.ts';
-import type { ConsultQuestion } from './consult-prompt.ts';
-import type { Anchor, Severity } from './consult-schema.ts';
+import type { LabeledFinding, LabeledPosition, LabeledResponse, RoundRecord } from './record.ts';
+import type { ConsultQuestion } from './prompt.ts';
+import type { Anchor, Severity } from './schema.ts';
 
 // The consult's synthesis, computed by code, not by a model: a model merging the answers would be a fourth
 // opinion that can drop items (ADR 0047). The owner decides.

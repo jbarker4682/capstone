@@ -1,10 +1,10 @@
 import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
-import { askClaude } from '../ask-claude.ts';
-import type { Parsed } from '../ask-reviewer.ts';
-import type { Io } from '../cli.ts';
-import type { RunResult } from '../exec.ts';
+import { askClaude } from '../claude-harness.ts';
+import type { Parsed } from '../../api-attempt.ts';
+import type { Io } from '../../../review-cli.ts';
+import type { RunResult } from '../../../exec.ts';
 
 type Call = { command: string; args: readonly string[]; cwd: string; env: NodeJS.ProcessEnv; input: string | undefined; cwdExisted: boolean };
 

@@ -1,13 +1,13 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
-import type { Parsed } from './ask-reviewer.ts';
-import type { Io } from './cli.ts';
-import { CONSULT_SEATS, seatsWith, type Seat, type SeatAnswer, type SeatChoice } from './consult-seats.ts';
-import { git, notRepository, recordFolder, uncommittedRecord, type RecordFolder } from './governance-root.ts';
+import type { Parsed } from '../vendors/api-attempt.ts';
+import type { Io } from '../review-cli.ts';
+import { CONSULT_SEATS, seatsWith, type Seat, type SeatAnswer, type SeatChoice } from '../consult/seats.ts';
+import { git, notRepository, recordFolder, uncommittedRecord, type RecordFolder } from '../governance-root.ts';
 import { buildPrompt, MAX_HIGH_FINDINGS_PER_SEAT, OUTPUT_SCHEMA, type Prompt } from './prompt.ts';
-import { manifestOf, type Manifest } from './quote-check.ts';
+import { manifestOf, type Manifest } from '../quote-check.ts';
 import { addRound, artifactHash, ARTIFACTS, DESIGN_DOCUMENTS, field, parseRecord, renderRecord, roundReviewers, setStatus, skipRecord, specArtifacts, type Hashes, type ParsedRecord, type Round } from './record.ts';
-import { bundleSizes, sha256, withRunFolder } from './with-run-folder.ts';
+import { bundleSizes, sha256, withRunFolder } from '../run-folder.ts';
 
 // Checks and messages: specs/008-ai-review-agents/contracts/review-cli.md
 

@@ -1,15 +1,15 @@
 {
-  "src/consult-schema.ts": {
+  "src/consult/schema.ts": {
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     }
   },
-  "src/pr.ts": {
+  "src/pr-review.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     }
   },
-  "src/reviewers.ts": {
+  "src/vendors/reviewers.ts": {
     "@typescript-eslint/no-duplicate-type-constituents": {
       "count": 1
     }

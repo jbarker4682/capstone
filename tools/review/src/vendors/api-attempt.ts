@@ -1,10 +1,10 @@
 import type { IncomingHttpHeaders } from 'node:http';
 import { relative } from 'node:path';
-import type { Io } from './cli.ts';
-import type { Sink } from './exec.ts';
-import type { Prompt } from './prompt.ts';
+import type { Io } from '../review-cli.ts';
+import type { Sink } from '../exec.ts';
+import type { Prompt } from '../critique/prompt.ts';
 import { classifyHttpFailure, IDLE_MS, parseReply, readApiKey, requestBody, type AnswerFormat, type Billed, type Reviewer, type Usage } from './reviewers.ts';
-import { errorFields, openAttempt, sha256, type AttemptFolder } from './with-run-folder.ts';
+import { errorFields, openAttempt, sha256, type AttemptFolder } from '../run-folder.ts';
 
 // Shared by critique-run and consult-run: one API reviewer's answer, with retries.
 

@@ -1,4 +1,4 @@
-import type { Anchor, ConsultAnswer, ConsultFinding, ConsultPosition, ConsultResponse } from './consult-schema.ts';
+import type { Anchor, ConsultAnswer, ConsultFinding, ConsultPosition, ConsultResponse } from './consult/schema.ts';
 
 // The bundle's files by path, each as its lines (the original text, without the `n→` prefixes the prompt adds).
 export type Manifest = ReadonlyMap<string, readonly string[]>;

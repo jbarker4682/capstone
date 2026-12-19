@@ -1,9 +1,9 @@
 import { tmpdir } from 'node:os';
-import { askClaude, claudeEnv, type ClaudeAnswer } from './ask-claude.ts';
-import { askReviewer, type Answer, type Parsed } from './ask-reviewer.ts';
-import type { Io } from './cli.ts';
-import type { Prompt } from './prompt.ts';
-import { GEMINI_INTERACTIONS, GROK, readApiKey, type AnswerFormat, type Reviewer } from './reviewers.ts';
+import { askClaude, claudeEnv, type ClaudeAnswer } from '../vendors/anthropic/claude-harness.ts';
+import { askReviewer, type Answer, type Parsed } from '../vendors/api-attempt.ts';
+import type { Io } from '../review-cli.ts';
+import type { Prompt } from '../critique/prompt.ts';
+import { GEMINI_INTERACTIONS, GROK, readApiKey, type AnswerFormat, type Reviewer } from '../vendors/reviewers.ts';
 
 export type SeatPreflight = { ok: true; claudeVersion?: string | undefined } | { ok: false; problem: string };
 

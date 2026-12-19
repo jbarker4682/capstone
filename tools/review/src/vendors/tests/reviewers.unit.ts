@@ -1,8 +1,8 @@
-import { CONSULT_SCHEMA } from '../consult-schema.ts';
-import { CONSULT_SEATS } from '../consult-seats.ts';
-import { OUTPUT_SCHEMA } from '../prompt.ts';
+import { CONSULT_SCHEMA } from '../../consult/schema.ts';
+import { CONSULT_SEATS } from '../../consult/seats.ts';
+import { OUTPUT_SCHEMA } from '../../critique/prompt.ts';
 import { classifyHttpFailure, GEMINI_INTERACTIONS, GROK, parseReply, readApiKey, requestBody } from '../reviewers.ts';
-import { fakeVault, TOOLING_ENV } from './fake-vault.unit.ts';
+import { fakeVault, TOOLING_ENV } from '../../tests/mocks/fake-vault.mock.ts';
 
 // The streamed Interactions API reply as Google sent it to the #130 probe: thought summaries, the answer in text
 // deltas, then interaction.completed with the model, status and usage.

@@ -1,4 +1,4 @@
-import type { Parsed } from './ask-reviewer.ts';
+import type { Parsed } from '../vendors/api-attempt.ts';
 
 // The answer every consult seat gives, each round (issue #130). Citations are an anchor plus a verbatim quote,
 // checked by quote-check.ts. No minLength or $schema: Gemini ignores the first and the APIs differ on the second,

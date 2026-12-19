@@ -1,10 +1,10 @@
 import { parseArgs } from 'node:util';
-import { consultRun, MAX_ROUNDS } from './consult-run.ts';
-import { CONSULT_SEATS } from './consult-seats.ts';
-import { critiqueRun, critiqueSkip, critiqueVerify } from './critique.ts';
+import { consultRun, MAX_ROUNDS } from './consult/run.ts';
+import { CONSULT_SEATS } from './consult/seats.ts';
+import { critiqueRun, critiqueSkip, critiqueVerify } from './critique/run.ts';
 import { runBws, type BwsRun } from 'tools-secrets';
 import { postRequest, runProcess, type Poster, type Runner } from './exec.ts';
-import { prCheck, prFindings, prSkip } from './pr.ts';
+import { prCheck, prFindings, prSkip } from './pr-review.ts';
 
 export type Io = {
   cwd: string;

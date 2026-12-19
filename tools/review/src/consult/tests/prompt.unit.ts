@@ -1,4 +1,4 @@
-import { consultPrompt } from '../consult-prompt.ts';
+import { consultPrompt } from '../prompt.ts';
 
 describe('consultPrompt', () => {
   it('sends the earlier rounds\' checked items as compact JSON', () => {

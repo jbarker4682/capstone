@@ -1,8 +1,8 @@
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Io } from '../cli.ts';
-import { bundleSizes, openAttempt, withRunFolder, type Host, type RunOptions } from '../with-run-folder.ts';
+import type { Io } from '../review-cli.ts';
+import { bundleSizes, openAttempt, withRunFolder, type Host, type RunOptions } from '../run-folder.ts';
 
 const PID = 4242;
 

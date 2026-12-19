@@ -1,5 +1,5 @@
-import type { LabeledFinding, LabeledPosition, LabeledResponse } from './consult-record.ts';
-import { lineCount, numberedFiles, type Prompt, type PromptFile } from './prompt.ts';
+import type { LabeledFinding, LabeledPosition, LabeledResponse } from './record.ts';
+import { lineCount, numberedFiles, type Prompt, type PromptFile } from '../critique/prompt.ts';
 
 export type ConsultQuestion = { id: string; text: string };
 

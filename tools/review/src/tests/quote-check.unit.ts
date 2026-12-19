@@ -1,4 +1,4 @@
-import type { ConsultAnswer, ConsultFinding, ConsultResponse } from '../consult-schema.ts';
+import type { ConsultAnswer, ConsultFinding, ConsultResponse } from '../consult/schema.ts';
 import { anchorProblem, checkAnswer, findingProblem, manifestOf } from '../quote-check.ts';
 
 const manifest = manifestOf([

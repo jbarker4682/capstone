@@ -1,4 +1,4 @@
-import { run, type Io } from './cli.ts';
+import { run, type Io } from '../review-cli.ts';
 
 function fakeIo(): Io & { errors: string[] } {
   const errors: string[] = [];

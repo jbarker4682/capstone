@@ -1,12 +1,12 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { run, type Io } from './cli.ts';
-import type { RunResult } from './exec.ts';
-import { MAX_HIGH_FINDINGS_PER_SEAT, PRIOR_ROUNDS_HEADING } from './prompt.ts';
-import { manifestOf } from './quote-check.ts';
-import { field, gitBlobHash, parseRecord } from './record.ts';
-import { fakeVault, TOOLING_ENV, TOOLING_TOKEN } from './tests/fake-vault.unit.ts';
+import { run, type Io } from '../../review-cli.ts';
+import type { RunResult } from '../../exec.ts';
+import { MAX_HIGH_FINDINGS_PER_SEAT, PRIOR_ROUNDS_HEADING } from '../prompt.ts';
+import { manifestOf } from '../../quote-check.ts';
+import { field, gitBlobHash, parseRecord } from '../record.ts';
+import { fakeVault, TOOLING_ENV, TOOLING_TOKEN } from '../../tests/mocks/fake-vault.mock.ts';
 
 type Request = { url: string; headers: Record<string, string>; body: string; idleMs: number };
 

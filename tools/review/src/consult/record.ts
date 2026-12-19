@@ -1,7 +1,7 @@
-import type { AttemptSummary } from './ask-reviewer.ts';
-import type { ConsultFinding, ConsultPosition, ConsultResponse } from './consult-schema.ts';
-import type { Note, Rejection } from './quote-check.ts';
-import type { Usage } from './reviewers.ts';
+import type { AttemptSummary } from '../vendors/api-attempt.ts';
+import type { ConsultFinding, ConsultPosition, ConsultResponse } from './schema.ts';
+import type { Note, Rejection } from '../quote-check.ts';
+import type { Usage } from '../vendors/reviewers.ts';
 
 // One round of a consult as round-<n>.json records it (#130): who answered, what passed the quote check, and
 // what was rejected and why. Items carry the anonymous label of the seat that wrote them; `labels` maps each

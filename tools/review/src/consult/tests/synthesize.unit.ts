@@ -1,5 +1,5 @@
-import type { AttemptSummary } from '../ask-reviewer.ts';
-import type { LabeledFinding, LabeledPosition, LabeledResponse, RoundRecord } from '../consult-record.ts';
+import type { AttemptSummary } from '../../vendors/api-attempt.ts';
+import type { LabeledFinding, LabeledPosition, LabeledResponse, RoundRecord } from '../record.ts';
 import { debateItems, latestResponses, openDisagreement, renderSynthesis, standing, type Group } from '../synthesize.ts';
 
 function finding(id: string, label: string, round: number, change: Partial<LabeledFinding> = {}): LabeledFinding {

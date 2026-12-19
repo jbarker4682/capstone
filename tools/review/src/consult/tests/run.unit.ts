@@ -2,12 +2,12 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Io } from '../cli.ts';
-import type { RoundRecord } from '../consult-record.ts';
-import { consultRun, labelledSeats } from '../consult-run.ts';
-import type { ConsultAnswer, ConsultFinding, ConsultResponse } from '../consult-schema.ts';
-import type { RunResult } from '../exec.ts';
-import { fakeVault, TOOLING_ENV } from './fake-vault.unit.ts';
+import type { Io } from '../../review-cli.ts';
+import type { RoundRecord } from '../record.ts';
+import { consultRun, labelledSeats } from '../run.ts';
+import type { ConsultAnswer, ConsultFinding, ConsultResponse } from '../schema.ts';
+import type { RunResult } from '../../exec.ts';
+import { fakeVault, TOOLING_ENV } from '../../tests/mocks/fake-vault.mock.ts';
 
 const GROK_URL = 'https://api.x.ai/v1/responses';
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';

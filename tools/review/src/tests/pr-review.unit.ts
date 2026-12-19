@@ -1,10 +1,10 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { run, type Io } from './cli.ts';
+import { run, type Io } from '../review-cli.ts';
 
 // PR #36's real Greptile comments (`gh api … --paginate --slurp`): one summary of 86f2eaa and three inline comments.
-const fixtures = join(import.meta.dirname, '../tests/unit/fixtures');
+const fixtures = join(import.meta.dirname, '../../tests/unit/fixtures');
 const ISSUE_COMMENTS = readFileSync(join(fixtures, 'pr-36-issue-comments.json'), 'utf8');
 const REVIEW_COMMENTS = readFileSync(join(fixtures, 'pr-36-review-comments.json'), 'utf8');
 // PR #36's summary is 5/5, which needs no answer (ADR 0102); this copy scores 4, so its summary does.

@@ -1,10 +1,5 @@
 {
-  "src/ask-claude.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/ask-reviewer.ts": {
+  "src/consult/run.ts": {
     "complexity": {
       "count": 1
     },
@@ -12,15 +7,17 @@
       "count": 1
     }
   },
-  "src/consult-run.ts": {
+  "src/consult/synthesize.ts": {
     "complexity": {
-      "count": 1
-    },
-    "max-params": {
       "count": 1
     }
   },
-  "src/critique.ts": {
+  "src/critique/record.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/critique/run.ts": {
     "complexity": {
       "count": 1
     },
@@ -33,27 +30,30 @@
       "count": 1
     }
   },
-  "src/pr.ts": {
+  "src/pr-review.ts": {
     "max-params": {
       "count": 1
     }
   },
-  "src/record.ts": {
+  "src/vendors/anthropic/claude-harness.ts": {
     "complexity": {
       "count": 1
     }
   },
-  "src/reviewers.ts": {
+  "src/vendors/api-attempt.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/vendors/reviewers.ts": {
     "complexity": {
       "count": 3
     },
     "max-params": {
       "count": 2
-    }
-  },
-  "src/synthesize.ts": {
-    "complexity": {
-      "count": 1
     }
   }
 }

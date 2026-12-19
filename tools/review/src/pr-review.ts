@@ -1,7 +1,7 @@
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
-import type { Io } from './cli.ts';
+import type { Io } from './review-cli.ts';
 
 // Checks and messages: specs/008-ai-review-agents/contracts/review-cli.md
 

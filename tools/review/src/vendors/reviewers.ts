@@ -1,5 +1,5 @@
 import { readToolSecret, TOOLING_PROJECT, type BwsRun } from 'tools-secrets';
-import type { Prompt } from './prompt.ts';
+import type { Prompt } from '../critique/prompt.ts';
 
 // Each plan reviewer is a model from another family than the author's, reached through its provider's API
 // with every file inline (ADR 0047). grok's CLI cut large prompts (#53) and often answered from the file names
