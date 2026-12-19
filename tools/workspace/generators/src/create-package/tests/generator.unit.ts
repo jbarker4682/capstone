@@ -18,11 +18,11 @@ interface Manifest {
   repository: Record<string, string>;
   type: string;
   exports: Record<string, Record<string, string>>;
-  types: string;
+  types?: string;
   sideEffects: boolean;
   engines?: Record<string, string>;
   files: string[];
-  publishConfig: Record<string, string>;
+  publishConfig: { access: string; exports: Record<string, Record<string, string>>; types: string };
   scripts: Record<string, string>;
   nx: { tags: string[]; targets: Record<string, { outputs?: string[] }> };
   dependencies?: Record<string, string>;
@@ -56,12 +56,25 @@ describe('createPackageGenerator', () => {
       expect(pkg.private).toBeUndefined();
       expect(pkg.repository).toEqual({ ...REPOSITORY, directory: 'packages/retry' });
       expect(pkg.type).toBe('module');
-      expect(pkg.exports).toEqual({ '.': { types: './dist/index.d.ts', default: './dist/index.js' } });
-      expect(pkg.types).toBe('./dist/index.d.ts');
       expect(pkg.sideEffects).toBe(false);
       expect(pkg.files).toEqual(['dist']);
-      expect(pkg.publishConfig).toEqual({ access: 'public' });
       expect(pkg.dependencies).toBeUndefined();
+    });
+
+    // Workspace consumers, including tool bins run by plain Node, read the source; pnpm pack swaps in the
+    // publishConfig fields, so the published manifest names only dist/ (ADR 0110)
+    it('reads from source in the workspace and publishes dist/ through publishConfig', async () => {
+      await generate();
+      const pkg = manifest();
+      expect(pkg.exports).toEqual({
+        '.': { '@capstone/source': './src/index.ts', types: './.out-tsc/index.d.ts', default: './src/index.ts' },
+      });
+      expect(pkg.types).toBeUndefined();
+      expect(pkg.publishConfig).toEqual({
+        access: 'public',
+        exports: { '.': { types: './dist/index.d.ts', default: './dist/index.js' } },
+        types: './dist/index.d.ts',
+      });
     });
 
     it('runs the package build, checks, and dry-run publish', async () => {

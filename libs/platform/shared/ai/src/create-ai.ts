@@ -1,5 +1,5 @@
 import { readSetting, type Env, type Setting } from 'runtime-agnostic-shared-config';
-import type { ModelClient, ProviderAdapter, ProviderModel, ProviderSetup } from 'runtime-agnostic-shared-model-contracts';
+import type { ModelClient, ProviderAdapter, ProviderSetup, ServedModel } from 'runtime-agnostic-shared-model-contracts';
 import type { SecretSource } from 'runtime-agnostic-shared-secret-contracts';
 
 // The AI library (ADR 0088): it picks a provider by AI_PROVIDER, then one of the models that provider lists by
@@ -17,7 +17,7 @@ export interface Ai {
 /** A valid provider and model choice, before the process hands in what the client needs at run time. */
 export interface AiChoice {
   readonly provider: string;
-  readonly model: ProviderModel;
+  readonly model: ServedModel;
   readonly setup: ProviderSetup;
 }
 

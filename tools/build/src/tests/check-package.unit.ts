@@ -1,7 +1,7 @@
 import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { attwProblems, checkPackage, relevantProblems, typeProblem, type CheckRunners } from '../check-package.ts';
+import { attwProblems, checkPackage, packedTarball, relevantProblems, typeProblem, type CheckRunners } from '../check-package.ts';
 
 let dir: string;
 
@@ -104,6 +104,18 @@ describe('relevantProblems', () => {
     expect(relevantProblems([subpath], { exports: { '.': './dist/index.js', './sub': './dist/sub.js' } })).toEqual([
       subpath,
     ]);
+  });
+});
+
+describe('packedTarball', () => {
+  it('picks the tarball pnpm pack wrote, ignoring other files', () => {
+    writeFileSync(join(dir, 'notes.txt'), '');
+    writeFileSync(join(dir, 'jrb-capstone-demo-0.0.0.tgz'), '');
+    expect(packedTarball(dir)).toBe(join(dir, 'jrb-capstone-demo-0.0.0.tgz'));
+  });
+
+  it('refuses a folder with no tarball', () => {
+    expect(() => packedTarball(dir)).toThrow('pnpm pack wrote no tarball');
   });
 });
 

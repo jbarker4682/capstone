@@ -286,7 +286,7 @@ flowchart TD
   dc["runtime-agnostic-shared-data-contracts"]
   ai["platform-shared-ai"]
   providers["platform-shared-ai-providers"]
-  models["runtime-agnostic-shared-ai-models"]
+  models["@jrb-capstone/ai-models"]
   secrets["platform-shared-secrets"]
   mc["runtime-agnostic-shared-model-contracts"]
   schema["tools-schema"]
@@ -323,6 +323,7 @@ flowchart TD
   ai --> mc
   providers --> mc
   providers --> models
+  mc --> models
   schema -. "generates migrations + ERD (schema sync)" .-> fin
   schema -. "generates migrations + ERD" .-> iam
   schema -. "generates migrations + ERD" .-> chatdata
@@ -331,7 +332,9 @@ flowchart TD
 Every dependency between the projects drawn, as `pnpm nx graph` lists it; logging, tracing, telemetry, the chat and
 telemetry contracts, the settings reader, the secret contracts and the tools projects other than `tools-schema` are
 left out. The provider adapters in `platform-shared-ai-providers` implement `ModelClient` from
-`runtime-agnostic-shared-model-contracts`, each for the model modules in `runtime-agnostic-shared-ai-models` it serves.
+`runtime-agnostic-shared-model-contracts`, each for the language models it serves, which come from the published
+package `@jrb-capstone/ai-models` (`packages/ai-models`,
+[ADR 0110](../adrs/records/agent-chat-and-ai/0110-shared-ai-models-package-and-language-model-contract.md)).
 
 Each service holds only the logins it needs:
 

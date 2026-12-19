@@ -1,4 +1,4 @@
-import { claudeHaiku55 } from 'runtime-agnostic-shared-ai-models';
+import { CLAUDE_HAIKU_5_5 } from '@jrb-capstone/ai-models';
 import { nonEmpty, readSetting, type Setting } from 'runtime-agnostic-shared-config';
 import type { ProviderAdapter } from 'runtime-agnostic-shared-model-contracts';
 import { createBedrockModelClient } from './create-bedrock-model-client.ts';
@@ -9,14 +9,14 @@ export const BEDROCK_REGION: Setting<string> = { name: 'AWS_REGION', parse: nonE
 /** Amazon Bedrock's Converse API. Claude Haiku 5.5 runs on the US cross-Region inference profile. */
 export const bedrockProvider: ProviderAdapter = {
   models: {
-    'claude-haiku-5-5': { spec: claudeHaiku55, id: 'us.anthropic.claude-haiku-5-5' },
+    'claude-haiku-5-5': { model: CLAUDE_HAIKU_5_5, id: 'us.anthropic.claude-haiku-5-5' },
   },
   configure(env) {
     const region = readSetting(env, BEDROCK_REGION);
     if ('error' in region) {return { errors: [region.error] };}
     return {
       createClient: ({ model, timeoutMs }) =>
-        createBedrockModelClient({ model: model.id, timeoutMs, region: region.value, disableThinking: model.spec.disableThinking }),
+        createBedrockModelClient({ model: model.id, timeoutMs, region: region.value, disableThinking: model.model.disableThinking }),
     };
   },
 };

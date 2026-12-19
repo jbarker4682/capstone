@@ -26,6 +26,7 @@
     ]
   },
   "dependencies": {
+    "@jrb-capstone/ai-models": "workspace:*",
     "runtime-agnostic-shared-config": "workspace:*",
     "runtime-agnostic-shared-secret-contracts": "workspace:*"
   },

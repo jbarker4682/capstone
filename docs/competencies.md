@@ -1618,9 +1618,10 @@ Shared repository concepts and domain acronyms are defined in the [glossary](glo
   account's Bedrock quotas are zero.
 - **Status:** Built
 - **Read more:** [ADR 0088](adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md) ·
+  [ADR 0110](adrs/records/agent-chat-and-ai/0110-shared-ai-models-package-and-language-model-contract.md) ·
   [platform-shared-ai](../libs/platform/shared/ai/README.md#competencies) ·
   [platform-shared-ai-providers](../libs/platform/shared/ai-providers/README.md#competencies) ·
-  [runtime-agnostic-shared-ai-models](../libs/runtime-agnostic/shared/ai-models/README.md#competencies) ·
+  [@jrb-capstone/ai-models](../packages/ai-models/README.md#competencies) ·
   [runtime-agnostic-shared-model-contracts](../libs/runtime-agnostic/shared/model-contracts/README.md#competencies)
 
 ### Generated replies versioned under the audit standard

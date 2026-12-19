@@ -51,11 +51,11 @@ flowchart LR
   bedrock --> awsSdk["AWS SDK<br/>BedrockRuntimeClient"] --> converse[("Bedrock Converse API")]
   claude --> anthropicSdk["@anthropic-ai/sdk"] --> messagesApi[("Claude Messages API")]
   claude -.->|"key per request, by ANTHROPIC_API_KEY_SECRET"| secrets["SecretSource<br/>(handed in by createAi)"]
-  subgraph models["model modules (runtime-agnostic-shared-ai-models)"]
-    qwen["qwen-3-6"]
-    fake["fake-model"]
-    haiku["claude-haiku-5-5"]
+  subgraph models["language models (@jrb-capstone/ai-models)"]
+    qwen["QWEN_3_6"]
+    haiku["CLAUDE_HAIKU_5_5"]
   end
+  fake["FAKE_MODEL<br/>(src/ollama/ollama-provider.ts)"]
   ollama -.->|"serves"| qwen
   ollama -.->|"serves"| fake
   bedrock -.->|"serves"| haiku
@@ -74,12 +74,14 @@ flowchart LR
 |---|---|
 | `providers` | the registry: `ollama`, `bedrock` and `claude-api`, each a `ProviderAdapter`; a process hands it to `selectAi` |
 
-Each `ProviderAdapter` has a `models` table, keyed by the `AI_MODEL` value that picks each model, holding the model
-module (`spec`) and the provider's own id for it (`id`), and `configure(env)`, which reads the provider's settings and
-returns `createClient(context)` or every settings error.
+Each `ProviderAdapter` has a `models` table, keyed by the `AI_MODEL` value that picks each model, holding a
+`ServedModel`: the `LanguageModel` from `@jrb-capstone/ai-models` (`model`) and the provider's own id for it (`id`);
+and `configure(env)`, which reads the provider's settings and returns `createClient(context)` or every settings error.
 
-`ModelClient`, its message, request, response and tool types, `ProviderAdapter`, and the four `Model*Error` classes
-are in `runtime-agnostic-shared-model-contracts`; import them from there.
+`ModelClient`, its message, request, response and tool types, `ProviderAdapter`, `ServedModel`, and the four
+`Model*Error` classes are in `runtime-agnostic-shared-model-contracts`; import them from there, and `LanguageModel`
+and the models from `@jrb-capstone/ai-models`
+([ADR 0110](../../../../docs/adrs/records/agent-chat-and-ai/0110-shared-ai-models-package-and-language-model-contract.md)).
 
 ```ts
 import { createAi, selectAi } from 'platform-shared-ai';
@@ -115,9 +117,10 @@ Ollama locally and in tests.
 
 - **Setting:** `OLLAMA_HOST`, an `http:` or `https:` URL, required: without it `configure` refuses to start, naming
   it.
-- **Models:** `qwen3.6:27b` (model module `qwen-3-6`) and `fake-model` (model module `fake-model`), each under the
-  same id. `fake-model` is what `tools-test-e2e`'s fake Ollama server (`fake-ollama`) answers to, so end-to-end runs
-  use this adapter with `AI_PROVIDER=ollama`, `AI_MODEL=fake-model` and no test double in the service.
+- **Models:** `qwen3.6:27b` (`QWEN_3_6`) and `fake-model` (`FAKE_MODEL`), each under the same id. `fake-model` is
+  what `tools-test-e2e`'s fake Ollama server (`fake-ollama`) answers to, so end-to-end runs use this adapter with
+  `AI_PROVIDER=ollama`, `AI_MODEL=fake-model` and no test double in the service. `FAKE_MODEL` is declared in
+  `src/ollama/ollama-provider.ts` rather than in `@jrb-capstone/ai-models`, so no test model is published.
 - **Client:** `createModelClient({ host, model, timeoutMs })` wraps the official `ollama` package. The client's
   non-streamed `chat` takes no signal, so the timeout and the caller's signal ride on the `fetch` it is given.
 
@@ -162,7 +165,7 @@ Amazon Bedrock's Converse API.
   error rather than a failure at the first call. The demo runs in `us-east-1`.
 - **Credentials:** the AWS SDK's default credential chain: the Lambda role on AWS, `AWS_PROFILE` or the environment
   locally. The adapter reads no secret itself.
-- **Model:** `claude-haiku-5-5` (model module `claude-haiku-5-5`) as the US cross-Region inference profile
+- **Model:** `claude-haiku-5-5` (`CLAUDE_HAIKU_5_5`) as the US cross-Region inference profile
   `us.anthropic.claude-haiku-5-5`.
 - **Client:** `createBedrockModelClient({ model, timeoutMs, region, disableThinking })`, one `BedrockRuntimeClient`
   per client; it also takes `endpoint`, `maxTokens` (default 4096) and `maxAttempts`, which tests set.
@@ -228,7 +231,7 @@ quotas are zero (#272).
   Locally `bws run` sets `ANTHROPIC_API_KEY` in the environment; on AWS the setting names the Secrets Manager secret.
 - **Key:** read through the injected `SecretSource` (from `createAi`) before each request: the SDK calls the
   adapter's `apiKey` function before every request, so a rotated key is used without a restart.
-- **Model:** `claude-haiku-5-5` (model module `claude-haiku-5-5`) under the id `claude-haiku-5-5`.
+- **Model:** `claude-haiku-5-5` (`CLAUDE_HAIKU_5_5`) under the id `claude-haiku-5-5`.
 - **Client:** `createAnthropicModelClient({ model, baseURL, timeoutMs, disableThinking, apiKey })`; it also takes
   `maxTokens` (default 4096) and `maxRetries` (the SDK's default, 2, when left out), which tests set. `baseURL` is
   required: the provider always passes `CLAUDE_API_URL` (`https://api.anthropic.com`), so `ANTHROPIC_BASE_URL` in
@@ -342,6 +345,7 @@ There is no live check for the Claude API or Ollama adapters.
 - **Decisions:**
   [ADR 0076](../../../../docs/adrs/records/agent-chat-and-ai/0076-one-model-client-with-ollama-and-bedrock-adapters.md) (one model client),
   [ADR 0088](../../../../docs/adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md) (providers and models),
+  [ADR 0110](../../../../docs/adrs/records/agent-chat-and-ai/0110-shared-ai-models-package-and-language-model-contract.md) (the models package),
   [ADR 0089](../../../../docs/adrs/records/security-and-auth/0089-secrets-off-the-file-system.md) (the secret source),
   [ADR 0063](../../../../docs/adrs/records/observability/0063-tracing-manual-spans-and-browser-relay.md) (tracing) and
   [ADR 0079](../../../../docs/adrs/records/observability/0079-browser-web-vitals-and-gen-ai-spans.md) (`gen_ai` spans).
@@ -403,7 +407,8 @@ overview in that file.
 ## Terms
 
 - **Provider adapter & model module:** each provider adapter (`claude-api`, `bedrock`, `ollama`) implements
-  `ModelClient` and declares the model modules it serves, which hold provider-independent model rules (ADR 0088).
+  `ModelClient` and declares the model modules it serves, the `LanguageModel`s of `@jrb-capstone/ai-models`, which hold
+  provider-independent model rules (ADR 0088, ADR 0110).
 
 Shared repository terms are defined in the [glossary](../../../../docs/glossary.md) and
 [agent chat architecture](../../../../docs/architecture/agent-chat.md#terms).

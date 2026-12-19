@@ -3,7 +3,9 @@
 This folder holds the repository's publishable packages: code built to be installed from a package registry by
 projects outside the repository. It is for a developer who adds a package or wants to use one.
 
-No package exists yet: the folder holds only this README.
+| Package | What it holds |
+|---|---|
+| [`@jrb-capstone/ai-models`](ai-models/README.md) | the AI language models (`LanguageModel`) that the chat service's provider adapters and the tools share ([ADR 0110](../docs/adrs/records/agent-chat-and-ai/0110-shared-ai-models-package-and-language-model-contract.md)) |
 
 ---
 
@@ -14,7 +16,13 @@ No package exists yet: the folder holds only this README.
   ([ADR 0024](../docs/adrs/records/workspace-and-boundaries/0024-repository-license.md),
   [ADR 0027](../docs/adrs/records/workspace-and-boundaries/0027-package-standards-and-license.md)).
 - **Output.** A package builds into its own `{projectRoot}/dist/`, the npm convention.
-- **Dependencies.** A package may depend only on published packages, never on a workspace library or app.
+- **Two manifests in one.** Inside the workspace a package is read from source, as a library is: its `exports` point
+  at `src/index.ts` (with the `@capstone/source` condition for editors) and at the declarations its `typecheck` writes
+  to `.out-tsc/`, so a tool run with plain `node` needs no build first. Its `publishConfig` holds the published
+  `exports` and `types`, into `dist/`, which `pnpm pack` writes into the packed manifest in their place
+  ([ADR 0110](../docs/adrs/records/agent-chat-and-ai/0110-shared-ai-models-package-and-language-model-contract.md)).
+- **Dependencies.** A package may depend only on published packages, never on a workspace library or app. Apps,
+  libraries and tools may all depend on a package.
 
 ---
 
@@ -24,7 +32,7 @@ No package exists yet: the folder holds only this README.
   with its `LICENSE`, `README.md` and first API report
   ([tools-workspace-generators](../tools/workspace/generators/README.md)).
 - **Build and check:** `build package` writes `dist/` (one ESM `index.js` and its `index.d.ts`), and `check-package`
-  checks the built package ([tools-build](../tools/build/README.md)).
+  checks the built package, the types against the tarball `pnpm pack` writes ([tools-build](../tools/build/README.md)).
 - **Release:** `pnpm nx release --dry-run --yes` prints each package's next version, changelog entry and packed files,
   and changes nothing. Real publishing is not enabled yet ([tools-deploy](../tools/deploy/README.md)).
 

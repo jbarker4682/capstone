@@ -7,18 +7,25 @@
   "type": "module",
   "exports": {
     ".": {
-      "types": "./dist/index.d.ts",
-      "default": "./dist/index.js"
+      "@capstone/source": "./src/index.ts",
+      "types": "./.out-tsc/index.d.ts",
+      "default": "./src/index.ts"
     }
   },
-  "types": "./dist/index.d.ts",
   "sideEffects": false,<% if (runtime !== 'browser') { %>
   "engines": {
     "node": ">=22"
   },<% } %>
   "files": ["dist"],
   "publishConfig": {
-    "access": "public"
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "types": "./dist/index.d.ts"
   },
   "scripts": {
     "lint": "eslint .",
