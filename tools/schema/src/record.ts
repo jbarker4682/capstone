@@ -43,9 +43,9 @@ export function sha256(text: string): string {
 }
 
 function isJson(value: unknown): value is Json {
-  if (value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') return true;
-  if (Array.isArray(value)) return value.every((item) => isJson(item));
-  if (typeof value !== 'object') return false;
+  if (value === null || typeof value === 'string' || typeof value === 'number' || typeof value === 'boolean') {return true;}
+  if (Array.isArray(value)) {return value.every((item) => isJson(item));}
+  if (typeof value !== 'object') {return false;}
   return Object.values(value).every((item) => isJson(item));
 }
 
@@ -54,31 +54,31 @@ function isObject(value: unknown): value is { [key: string]: unknown } {
 }
 
 function list(value: unknown, where: string): readonly unknown[] {
-  if (!Array.isArray(value)) throw new TypeError(`${where} is not a list`);
+  if (!Array.isArray(value)) {throw new TypeError(`${where} is not a list`);}
   return value;
 }
 
 function narrowHelpers(value: unknown, where: string): RecordedHelper[] {
   return list(value, where).map((item, index) => {
     const at = `${where}[${index}]`;
-    if (!isObject(item) || typeof item['sha256'] !== 'string') throw new TypeError(`${at} needs a key and sha256`);
+    if (!isObject(item) || typeof item['sha256'] !== 'string') {throw new TypeError(`${at} needs a key and sha256`);}
     return { key: narrowKey(item['key'], at), sha256: item['sha256'] };
   });
 }
 
 function narrowRows(value: unknown, where: string, field: string): LookupRow[] {
   return list(value, `${where}.${field}`).map((row) => {
-    if (!isLookupRow(row)) throw new TypeError(`${where} has a lookup row without string key and value`);
+    if (!isLookupRow(row)) {throw new TypeError(`${where} has a lookup row without string key and value`);}
     return { key: row.key, value: row.value };
   });
 }
 
 function narrowTable(value: unknown, index: number): RecordedTable {
   const where = `${RECORD_FILE}: tables[${index}]`;
-  if (!isObject(value)) throw new TypeError(`${where} is not an object`);
+  if (!isObject(value)) {throw new TypeError(`${where} is not an object`);}
   const { name, columns, other, createdIn, helpers, lookupRows, retiredLookupRows } = value;
-  if (typeof name !== 'string' || typeof createdIn !== 'string') throw new TypeError(`${where} needs string name and createdIn`);
-  if (!Array.isArray(columns) || !isJson(other)) throw new TypeError(`${where} needs columns and other`);
+  if (typeof name !== 'string' || typeof createdIn !== 'string') {throw new TypeError(`${where} needs string name and createdIn`);}
+  if (!Array.isArray(columns) || !isJson(other)) {throw new TypeError(`${where} needs columns and other`);}
   const narrowed = columns.map((column: unknown) => {
     if (!isObject(column) || typeof column['name'] !== 'string' || !isJson(column['definition'])) {
       throw new TypeError(`${where} has a column without name and definition`);
@@ -108,7 +108,7 @@ function narrowMigrations(value: unknown): RecordedMigration[] {
 /** Parses the record's text; checked here because the file is read back from disk. */
 export function parseRecord(text: string): DomainRecord {
   const parsed: unknown = JSON.parse(text);
-  if (!isObject(parsed)) throw new TypeError(`${RECORD_FILE} is not an object`);
+  if (!isObject(parsed)) {throw new TypeError(`${RECORD_FILE} is not an object`);}
   return {
     migrations: narrowMigrations(parsed['migrations']),
     helpers: narrowHelpers(parsed['helpers'], `${RECORD_FILE}: helpers`),
@@ -127,7 +127,7 @@ export async function readRecord(migrationsFolder: string): Promise<DomainRecord
   try {
     return parseRecord(await readFile(join(migrationsFolder, RECORD_FILE), 'utf8'));
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return EMPTY_RECORD;
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {return EMPTY_RECORD;}
     throw error;
   }
 }

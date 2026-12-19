@@ -34,19 +34,19 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function parseToolCalls(raw: unknown, label: string): FakeToolCall[] {
-  if (!Array.isArray(raw) || raw.length === 0) throw new Error(`fake-ollama: ${label}.toolCalls must be a non-empty list`);
+  if (!Array.isArray(raw) || raw.length === 0) {throw new Error(`fake-ollama: ${label}.toolCalls must be a non-empty list`);}
   return raw.map((call: unknown, index) => {
     const at = `${label}.toolCalls[${index}]`;
-    if (!isRecord(call) || typeof call['name'] !== 'string' || call['name'] === '') throw new Error(`fake-ollama: ${at}.name must be text`);
+    if (!isRecord(call) || typeof call['name'] !== 'string' || call['name'] === '') {throw new Error(`fake-ollama: ${at}.name must be text`);}
     const args = call['arguments'];
-    if (!isRecord(args)) throw new Error(`fake-ollama: ${at}.arguments must be an object`);
+    if (!isRecord(args)) {throw new Error(`fake-ollama: ${at}.arguments must be an object`);}
     return { name: call['name'], arguments: args };
   });
 }
 
 function parseToolReply(raw: Record<string, unknown>, label: string): FakeReply {
   const { content, delayMs } = raw;
-  if (content !== undefined && typeof content !== 'string') throw new Error(`fake-ollama: ${label}.content must be text`);
+  if (content !== undefined && typeof content !== 'string') {throw new Error(`fake-ollama: ${label}.content must be text`);}
   if (delayMs !== undefined && (typeof delayMs !== 'number' || delayMs < 0)) {
     throw new Error(`fake-ollama: ${label}.delayMs must be a number of milliseconds`);
   }
@@ -58,8 +58,8 @@ function parseToolReply(raw: Record<string, unknown>, label: string): FakeReply 
 }
 
 function parseReply(raw: unknown, label: string): FakeReply {
-  if (typeof raw === 'string') return raw;
-  if (isRecord(raw) && 'toolCalls' in raw) return parseToolReply(raw, label);
+  if (typeof raw === 'string') {return raw;}
+  if (isRecord(raw) && 'toolCalls' in raw) {return parseToolReply(raw, label);}
   if (isRecord(raw) && typeof raw['delayMs'] === 'number' && raw['delayMs'] >= 0 && typeof raw['content'] === 'string') {
     return { delayMs: raw['delayMs'], content: raw['content'] };
   }
@@ -67,10 +67,10 @@ function parseReply(raw: unknown, label: string): FakeReply {
 }
 
 export function parseReplies(raw: unknown): FakeReplies {
-  if (!isRecord(raw) || !isRecord(raw['replies'])) throw new Error('fake-ollama: expected { "replies": { ... }, "default": ... }');
+  if (!isRecord(raw) || !isRecord(raw['replies'])) {throw new Error('fake-ollama: expected { "replies": { ... }, "default": ... }');}
   const replies: Record<string, FakeReply[]> = {};
   for (const [prompt, list] of Object.entries(raw['replies'])) {
-    if (!Array.isArray(list) || list.length === 0) throw new Error(`fake-ollama: replies for '${prompt}' must be a non-empty list`);
+    if (!Array.isArray(list) || list.length === 0) {throw new Error(`fake-ollama: replies for '${prompt}' must be a non-empty list`);}
     replies[prompt] = list.map((reply: unknown, index) => parseReply(reply, `replies['${prompt}'][${index}]`));
   }
   return { replies, default: parseReply(raw['default'], 'default') };
@@ -83,11 +83,11 @@ const RESULT_ID = /"resultId"\s*:\s*"([^"\\]+)"/g;
 
 /** The distinct `resultId` values in a request's message texts, in the order they first appear. */
 function resultIds(body: unknown): string[] {
-  if (!isRecord(body) || !Array.isArray(body['messages'])) return [];
+  if (!isRecord(body) || !Array.isArray(body['messages'])) {return [];}
   const ids = new Set<string>();
   for (const message of body['messages']) {
-    if (!isRecord(message) || typeof message['content'] !== 'string') continue;
-    for (const [, id] of message['content'].matchAll(RESULT_ID)) if (id !== undefined) ids.add(id);
+    if (!isRecord(message) || typeof message['content'] !== 'string') {continue;}
+    for (const [, id] of message['content'].matchAll(RESULT_ID)) {if (id !== undefined) {ids.add(id);}}
   }
   return [...ids];
 }
@@ -101,9 +101,9 @@ function bindResults(content: string, ids: readonly string[]): string {
 // The app retries with the earlier reply and the errors appended, so the first user message names the conversation
 // across attempts (critique R2-C8)
 function firstUserMessage(body: unknown): string | undefined {
-  if (!isRecord(body) || !Array.isArray(body['messages'])) return undefined;
+  if (!isRecord(body) || !Array.isArray(body['messages'])) {return undefined;}
   for (const message of body['messages']) {
-    if (isRecord(message) && message['role'] === 'user' && typeof message['content'] === 'string') return message['content'];
+    if (isRecord(message) && message['role'] === 'user' && typeof message['content'] === 'string') {return message['content'];}
   }
   return undefined;
 }
@@ -128,7 +128,7 @@ export function createFakeOllama(replies: FakeReplies): Server {
   const attempts = new Map<string, number>();
   const pick = (prompt: string | undefined): FakeReply => {
     const list = prompt === undefined ? undefined : replies.replies[prompt];
-    if (prompt === undefined || list === undefined) return replies.default;
+    if (prompt === undefined || list === undefined) {return replies.default;}
     const attempt = attempts.get(prompt) ?? 0;
     attempts.set(prompt, attempt + 1);
     return list[Math.min(attempt, list.length - 1)] ?? replies.default;
@@ -166,8 +166,8 @@ export function createFakeOllama(replies: FakeReplies): Server {
             }),
           );
         };
-        if (delayMs === 0) send();
-        else setTimeout(send, delayMs);
+        if (delayMs === 0) {send();}
+        else {setTimeout(send, delayMs);}
       },
       () => response.writeHead(400, { 'content-type': 'application/json' }).end('{"error":"invalid JSON"}'),
     );
@@ -182,9 +182,9 @@ export function main(): void {
       strict: true,
       allowPositionals: false,
     });
-    if (values.replies === undefined) throw new Error('usage: fake-ollama --replies <file.json> [--port <n>]');
+    if (values.replies === undefined) {throw new Error('usage: fake-ollama --replies <file.json> [--port <n>]');}
     const port = values.port === undefined ? DEFAULT_PORT : Number(values.port);
-    if (!Number.isInteger(port) || port <= 0) throw new Error(`fake-ollama: --port must be a port number, not ${values.port}`);
+    if (!Number.isInteger(port) || port <= 0) {throw new Error(`fake-ollama: --port must be a port number, not ${values.port}`);}
     const replies = parseReplies(JSON.parse(readFileSync(resolve(values.replies), 'utf8')));
     createFakeOllama(replies).listen(port, '127.0.0.1', () => console.log(`fake-ollama at http://127.0.0.1:${port}`));
   } catch (error) {

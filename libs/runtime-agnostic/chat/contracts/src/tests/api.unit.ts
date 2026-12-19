@@ -84,7 +84,7 @@ describe.each(SEEDS)('HTTP API bodies (seed %i)', (seed) => {
     const { lastName: _lastName, ...noLastName } = me;
     const { login: _login, ...noLogin } = me;
     const { title: _title, ...untitled } = me;
-    for (const partial of [unnamed, noLastName, noLogin, untitled]) expect(meResponse.safeParse(partial).success).toBe(false);
+    for (const partial of [unnamed, noLastName, noLogin, untitled]) {expect(meResponse.safeParse(partial).success).toBe(false);}
   });
 
   it('takes the sign-in code exchange and nothing else, so no token rides along', () => {

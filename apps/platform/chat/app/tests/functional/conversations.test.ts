@@ -187,7 +187,7 @@ test('an expense’s history lists its changes oldest first; another owner’s, 
       ['updated', ref],
     ]);
     expect(events[1]?.changes).toEqual([{ column: 'amount', before: '12.50', after: '14.00' }]);
-    for (const other of [theirs, unknown, malformed]) expect((await read(root, historyOf('expenses', other))).status).toBe(404);
+    for (const other of [theirs, unknown, malformed]) {expect((await read(root, historyOf('expenses', other))).status).toBe(404);}
   });
   // The refusal is logged with the request's trace and its reason, never the ref the caller sent (FR-020)
   expect(logs.lines()).toContainEqual(
@@ -239,9 +239,9 @@ describe('Forms in history (ADR 0069, R9-C8)', () => {
     const ids = new Set(components.map((item) => item.id));
     expect(components.filter((item) => item.id === ROOT_COMPONENT_ID)).toHaveLength(1);
     for (const item of components) {
-      if (item.component !== 'Column') continue;
+      if (item.component !== 'Column') {continue;}
       expect(item.children.length).toBeGreaterThan(0);
-      for (const child of item.children) expect(ids.has(child)).toBe(true);
+      for (const child of item.children) {expect(ids.has(child)).toBe(true);}
     }
     const state = parsed.flatMap((message) => ('updateDataModel' in message && message.updateDataModel.path === componentDataPath(FORM, 'state') ? [message.updateDataModel.value] : []));
     return { components: components.map((item) => item.component), state: state[0] };
@@ -258,7 +258,7 @@ describe('Forms in history (ADR 0069, R9-C8)', () => {
   test('a Form the user has not acted on reopens and refreshes as the rest of its turn', async () => {
     const answer = await formTurn();
     expect(shown(answer.turn.messages).components).toEqual(['Column', 'DataTable', 'Form']);
-    for (const view of await reopenedAndRefreshed(answer.turn, answer.conversation.id)) expect(view).toEqual({ components: ['Column', 'DataTable'], state: undefined });
+    for (const view of await reopenedAndRefreshed(answer.turn, answer.conversation.id)) {expect(view).toEqual({ components: ['Column', 'DataTable'], state: undefined });}
   });
 
   test.each<[FormAction['kind'], (context: Record<string, unknown>) => unknown]>([

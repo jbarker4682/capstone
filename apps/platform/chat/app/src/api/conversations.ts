@@ -47,9 +47,9 @@ export function oldestSnapshots(turns: readonly TurnRow[]): Map<string, string> 
   const oldest = new Map<string, string>();
   for (const result of turns.flatMap((turn) => turn.results)) {
     const dataset = datasetOf(result);
-    if (dataset === undefined) continue;
+    if (dataset === undefined) {continue;}
     const current = oldest.get(dataset);
-    if (current === undefined || Date.parse(result.asOf) < Date.parse(current)) oldest.set(dataset, result.asOf);
+    if (current === undefined || Date.parse(result.asOf) < Date.parse(current)) {oldest.set(dataset, result.asOf);}
   }
   return oldest;
 }
@@ -95,18 +95,18 @@ export function conversationsRoutes(options: ConversationsRouteOptions): Route[]
     withDataContext(database, { userId: ownerId, appId: APP_ID, appVersion, ...ids }, work);
   const notFound = <T>(work: Promise<T>): Promise<T | undefined> =>
     work.catch((error: unknown) => {
-      if (error instanceof ConversationNotFoundError) return undefined;
+      if (error instanceof ConversationNotFoundError) {return undefined;}
       throw error;
     });
 
   // The newest change per dataset since its oldest snapshot, read as the owner sees the change rows
   async function latestChanges(ownerId: string, ids: Ids, oldest: ReadonlyMap<string, string>): Promise<Map<string, string>> {
     const latest = new Map<string, string>();
-    if (oldest.size === 0) return latest;
+    if (oldest.size === 0) {return latest;}
     await inContext(await options.reader(), ownerId, ids, async (tx) => {
       for (const [dataset, since] of oldest) {
         const last = (await options.changesSince(tx, { dataset, since })).at(-1);
-        if (last !== undefined) latest.set(dataset, last.at);
+        if (last !== undefined) {latest.set(dataset, last.at);}
       }
     });
     return latest;
@@ -126,7 +126,7 @@ export function conversationsRoutes(options: ConversationsRouteOptions): Route[]
       path: '/conversations/:id',
       handler: async (_request, response, { caller, params, ids }) => {
         const saved = await notFound(inContext(await options.database(), caller.userId, ids, (tx) => getConversation(tx, params['id'] ?? '')));
-        if (saved === undefined) return sendJson(response, 404, { error: 'not_found' });
+        if (saved === undefined) {return sendJson(response, 404, { error: 'not_found' });}
         const latest = await latestChanges(caller.userId, ids, oldestSnapshots(saved.turns));
         sendJson(response, 200, getConversationResponse.parse({ conversation: saved.conversation, turns: staleTurns(saved.turns, latest, options.surface) }));
       },
@@ -137,7 +137,7 @@ export function conversationsRoutes(options: ConversationsRouteOptions): Route[]
       handler: async (_request, response, { caller, params, ids }) => {
         // The change row is the database's: its trigger writes it in this transaction, with this request's trace
         const deleted = await notFound(inContext(await options.database(), caller.userId, ids, (tx) => softDeleteConversation(tx, params['id'] ?? '').then(() => true)));
-        if (deleted === undefined) return sendJson(response, 404, { error: 'not_found' });
+        if (deleted === undefined) {return sendJson(response, 404, { error: 'not_found' });}
         response.writeHead(204);
         response.end();
       },

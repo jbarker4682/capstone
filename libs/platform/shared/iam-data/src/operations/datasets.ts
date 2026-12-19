@@ -74,13 +74,13 @@ export function isRecordTable(value: unknown): value is PgTable {
 
 function keyOf(table: PgTable, column: PgColumn): string {
   const key = Object.entries(getTableColumns(table)).find(([, item]) => item === column)?.[0];
-  if (key === undefined) throw new TypeError(`${getTableName(table)} has no column ${column.name}`);
+  if (key === undefined) {throw new TypeError(`${getTableName(table)} has no column ${column.name}`);}
   return key;
 }
 
 function columnOf(table: PgTable, key: string): PgColumn {
   const column = getTableColumns(table)[key];
-  if (column === undefined) throw new TypeError(`${getTableName(table)} has no column ${key}`);
+  if (column === undefined) {throw new TypeError(`${getTableName(table)} has no column ${key}`);}
   return column;
 }
 
@@ -95,7 +95,7 @@ export function datasetPlanOf(table: PgTable): DatasetPlan {
   const joins: Join[] = [];
   for (const { key, column, value } of columnRoles(table)) {
     const meta = metadata.get(key);
-    if (meta === undefined) continue;
+    if (meta === undefined) {continue;}
     if (value === undefined) {
       columns.set(key, { key, meta, expr: column });
       continue;
@@ -129,7 +129,7 @@ export function datasetPlanOf(table: PgTable): DatasetPlan {
 function actorReference(table: PgTable): ValueReference {
   const created = columnRoles(table).find((info) => info.key === 'createdByUserId');
   const reference = valueReference(created?.value);
-  if (reference === undefined) throw new TypeError(`${getTableName(table)}: createdByUserId has no value column to show`);
+  if (reference === undefined) {throw new TypeError(`${getTableName(table)}: createdByUserId has no value column to show`);}
   return reference;
 }
 
@@ -138,7 +138,7 @@ function deletedAtOf(table: PgTable): PgColumn | undefined {
 }
 
 function valueReference(value: PgColumn | undefined): ValueReference | undefined {
-  if (value === undefined) return undefined;
+  if (value === undefined) {return undefined;}
   const target = value.table;
   return { table: target, key: recordInfo(target).primaryKey, value, deletedAt: deletedAtOf(target) };
 }

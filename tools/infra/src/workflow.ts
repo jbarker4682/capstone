@@ -54,13 +54,13 @@ function fail(file: string, message: string): never {
 
 function optionalString(map: YamlMap, key: string, file: string): string | undefined {
   const value = map[key];
-  if (value === undefined || typeof value === 'string') return value;
+  if (value === undefined || typeof value === 'string') {return value;}
   return fail(file, `'${key}' must be a string`);
 }
 
 function optionalMap(map: YamlMap, key: string, file: string): YamlMap | undefined {
   const value = map[key];
-  if (value === undefined || isYamlMap(value)) return value;
+  if (value === undefined || isYamlMap(value)) {return value;}
   return fail(file, `'${key}' must be a mapping`);
 }
 
@@ -69,7 +69,7 @@ function requiredMap(map: YamlMap, key: string, file: string): YamlMap {
 }
 
 function parseStep(raw: unknown, file: string): WorkflowStep {
-  if (!isYamlMap(raw)) return fail(file, 'every step must be a mapping');
+  if (!isYamlMap(raw)) {return fail(file, 'every step must be a mapping');}
   return {
     id: optionalString(raw, 'id', file),
     name: optionalString(raw, 'name', file),
@@ -84,9 +84,9 @@ function parseStep(raw: unknown, file: string): WorkflowStep {
 }
 
 function parseJob(raw: unknown, file: string): WorkflowJob {
-  if (!isYamlMap(raw)) return fail(file, 'every job must be a mapping');
+  if (!isYamlMap(raw)) {return fail(file, 'every job must be a mapping');}
   const steps = raw['steps'];
-  if (!Array.isArray(steps)) return fail(file, "every job needs a 'steps' list");
+  if (!Array.isArray(steps)) {return fail(file, "every job needs a 'steps' list");}
   return {
     if: optionalString(raw, 'if', file),
     needs: raw['needs'],
@@ -102,7 +102,7 @@ function parseJob(raw: unknown, file: string): WorkflowJob {
 /** Reads `.github/workflows/<file>` from the workspace root. */
 export function readWorkflow(file: string): Workflow {
   const document: unknown = parse(readFileSync(join(WORKSPACE_ROOT, '.github', 'workflows', file), 'utf8'));
-  if (!isYamlMap(document)) return fail(file, 'expected a mapping at the top level');
+  if (!isYamlMap(document)) {return fail(file, 'expected a mapping at the top level');}
   const jobs = requiredMap(document, 'jobs', file);
   return {
     document,
@@ -119,8 +119,8 @@ export function jobOf(workflow: Workflow, name: string): WorkflowJob {
 
 /** Every string value anywhere in a parsed YAML value (mapping keys excluded). */
 export function stringValues(value: unknown): string[] {
-  if (typeof value === 'string') return [value];
-  if (Array.isArray(value)) return value.flatMap((item: unknown) => stringValues(item));
-  if (isYamlMap(value)) return Object.values(value).flatMap((item) => stringValues(item));
+  if (typeof value === 'string') {return [value];}
+  if (Array.isArray(value)) {return value.flatMap((item: unknown) => stringValues(item));}
+  if (isYamlMap(value)) {return Object.values(value).flatMap((item) => stringValues(item));}
   return [];
 }

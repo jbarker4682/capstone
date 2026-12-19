@@ -22,7 +22,7 @@ const RESULT_CASES: [PlanComponentName, ResultCase, boolean][] = RESULT_SHOWN.fl
 
 function first<T>(items: readonly T[]): T {
   const [item] = items;
-  if (item === undefined) throw new RangeError('expected at least one item');
+  if (item === undefined) {throw new RangeError('expected at least one item');}
   return item;
 }
 
@@ -30,7 +30,7 @@ function freshKeys(random: RandomSource): () => string {
   const used = new Set<string>();
   return () => {
     let key = random.key();
-    while (used.has(key)) key = random.key();
+    while (used.has(key)) {key = random.key();}
     used.add(key);
     return key;
   };

@@ -7,8 +7,8 @@ describe('the composition module', () => {
   it('names only registry keys in its rules, and every account has a fix', () => {
     const keys = Object.keys(ACCOUNTS);
     const named = COMMAND_RULES.flatMap((rule) => (typeof rule.accounts === 'function' ? rule.accounts([]) : rule.accounts));
-    for (const account of named) expect(keys).toContain(account);
-    for (const account of Object.values(ACCOUNTS)) expect(account.fix.say).not.toBe('');
+    for (const account of named) {expect(keys).toContain(account);}
+    for (const account of Object.values(ACCOUNTS)) {expect(account.fix.say).not.toBe('');}
   });
 
   it('writes an Nx target rule once for both of Nx forms', () => {
@@ -23,7 +23,7 @@ describe('the composition module', () => {
   it('never checks an account before the command that fixes it', () => {
     for (const [key, account] of Object.entries(ACCOUNTS)) {
       const fix = 'command' in account.fix ? account.fix.command : undefined;
-      if (fix !== undefined) expect(keysFor(fix.join(' '))).not.toContain(key);
+      if (fix !== undefined) {expect(keysFor(fix.join(' '))).not.toContain(key);}
     }
   });
 

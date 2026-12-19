@@ -110,7 +110,7 @@ describe('deploy', () => {
 
   it('names the step and project that failed', () => {
     const run = vi.fn((bin: string) => {
-      if (bin === 'release') throw new Error('exit 1');
+      if (bin === 'release') {throw new Error('exit 1');}
     });
     expect(() => deploy({ projectDir, workspaceRoot: root, config: config(), projects: PROJECTS, run })).toThrow(
       'e2e-deploy: release fixtures/registry.json failed: exit 1',

@@ -61,27 +61,27 @@ export function createAppServer({ logger, resolveCaller, routes = DEFAULT_ROUTES
     const name = match?.kind === 'found' ? `${method} ${match.path}` : method;
     const attributes = { 'http.request.method': method, ...(path !== undefined && { 'url.path': path }) };
     const handled = inSpan(name, { kind: 'server', attributes, parent: request.headers }, (span) => {
-      if (span.traceparent !== undefined) response.setHeader(TRACEPARENT_HEADER, span.traceparent);
+      if (span.traceparent !== undefined) {response.setHeader(TRACEPARENT_HEADER, span.traceparent);}
       // Inside the span, so they are its ids when tracing runs; made here once, so the catch below names the trace the
       // route wrote its rows with, tracing off too
       const ids = traceIds();
       // Everything logged while handling this request carries its ID (research R8)
       return withRequestContext(id, async () => {
         try {
-          if (match === undefined) sendJson(response, 400, { error: 'invalid_input' });
-          else await dispatch({ request, response, match, route: name, ids, resolveCaller, logger });
+          if (match === undefined) {sendJson(response, 400, { error: 'invalid_input' });}
+          else {await dispatch({ request, response, match, route: name, ids, resolveCaller, logger });}
         } catch (error) {
           // A data error no route handled: the failure fields only, since its message may quote a value (FR-020)
           logger.error('request failed', { traceId: ids.traceId, ...failureFields(error) });
-          if (!response.headersSent) sendJson(response, 500, { error: 'internal' });
+          if (!response.headersSent) {sendJson(response, 500, { error: 'internal' });}
           // A response that already started cannot carry the error; end it so the client is not left waiting
-          else if (!response.writableEnded) response.destroy();
+          else if (!response.writableEnded) {response.destroy();}
         }
         // The span covers the whole response; a destroyed one counts as finished too
         await finished(response).catch(() => undefined);
         span.setAttributes({ 'http.response.status_code': response.statusCode });
         // The HTTP semantic conventions mark a server span failed for a 5xx only, with the status as its type
-        if (response.statusCode >= 500) span.fail(String(response.statusCode));
+        if (response.statusCode >= 500) {span.fail(String(response.statusCode));}
         logger.info('request', { method: request.method, path: path ?? request.url, status: response.statusCode });
       });
     });
@@ -104,7 +104,7 @@ interface Dispatch {
 
 // A matched public route runs as it is; anything else needs a caller before it gets its 404, 405 or handler
 async function dispatch({ request, response, match, route, ids, resolveCaller, logger }: Dispatch): Promise<void> {
-  if (match.kind === 'found' && 'public' in match.route) return match.route.handler(request, response, { params: match.params, ids });
+  if (match.kind === 'found' && 'public' in match.route) {return match.route.handler(request, response, { params: match.params, ids });}
   const resolved = await resolveCaller(request);
   if (!resolved.ok) {
     const { error, reason, login } = resolved.refusal;
@@ -115,7 +115,7 @@ async function dispatch({ request, response, match, route, ids, resolveCaller, l
     return sendJson(response, status, { error });
   }
   response.setHeader('cache-control', PRIVATE_CACHE_CONTROL);
-  if (match.kind === 'not-found') return sendJson(response, 404, { error: 'not_found' });
+  if (match.kind === 'not-found') {return sendJson(response, 404, { error: 'not_found' });}
   if (match.kind === 'method-not-allowed') {
     response.setHeader('allow', match.allow.join(', '));
     return sendJson(response, 405, { error: 'invalid_input' });

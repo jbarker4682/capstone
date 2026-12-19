@@ -22,7 +22,7 @@ export function copySample(sample: string, name: string): string {
   cpSync(join(fixtures, sample), dir, { recursive: true });
   // Copies sit one folder deeper than the samples
   const config = join(dir, 'build.config.ts');
-  if (existsSync(config)) edit(config, (text) => text.replace("'../../src/index.ts'", "'../../../src/index.ts'"));
+  if (existsSync(config)) {edit(config, (text) => text.replace("'../../src/index.ts'", "'../../../src/index.ts'"));}
   return dir;
 }
 

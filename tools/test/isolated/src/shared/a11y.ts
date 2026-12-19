@@ -7,7 +7,7 @@ export type AxeRunner = (target: Element | string, options?: RunOptions) => Prom
 
 // Without a DOM, axe-core fails with a bare ReferenceError; surface how to fix it instead.
 function assertDom(): void {
-  if (typeof document === 'undefined') throw new Error(DOM_REQUIRED);
+  if (typeof document === 'undefined') {throw new Error(DOM_REQUIRED);}
 }
 
 // jsdom has no layout engine, so color-contrast results are unreliable there (same default as vi-axe).
@@ -24,7 +24,7 @@ function mergeOptions(...options: (RunOptions | undefined)[]): RunOptions {
 
 async function run(target: Element | string, options: RunOptions): Promise<AxeResults> {
   assertDom();
-  if (typeof target !== 'string') return axeCore.run(target, options);
+  if (typeof target !== 'string') {return axeCore.run(target, options);}
 
   const container = document.createElement('div');
   container.innerHTML = target;

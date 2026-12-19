@@ -56,21 +56,21 @@ export function createAppServer({ logger, routes = DEFAULT_ROUTES, flush }: AppS
       // Everything logged while handling this request carries its ID (research R8)
       withRequestContext(id, async () => {
         try {
-          if (path === undefined) sendJson(response, 400, { error: 'bad request' });
-          else if (handler) await handler(request, response);
-          else sendJson(response, 404, { error: 'not found' });
+          if (path === undefined) {sendJson(response, 400, { error: 'bad request' });}
+          else if (handler) {await handler(request, response);}
+          else {sendJson(response, 404, { error: 'not found' });}
         } catch (error) {
           // The failure fields only, since a message may quote a value (FR-020); with tracing on, the logger adds the
           // span's ids
           logger.error('request failed', { ...failureFields(error) });
-          if (!response.headersSent) sendJson(response, 500, { error: 'internal error' });
+          if (!response.headersSent) {sendJson(response, 500, { error: 'internal error' });}
           // A response that already started cannot carry the error; end it so the client is not left waiting
-          else if (!response.writableEnded) response.destroy();
+          else if (!response.writableEnded) {response.destroy();}
         }
         // The span covers the whole response; a destroyed one counts as finished too
         await finished(response).catch(() => undefined);
         span.setAttributes({ 'http.response.status_code': response.statusCode });
-        if (response.statusCode >= 500) span.fail(String(response.statusCode));
+        if (response.statusCode >= 500) {span.fail(String(response.statusCode));}
         logger.info('request', { method: request.method, path: path ?? request.url, status: response.statusCode });
       }),
     );

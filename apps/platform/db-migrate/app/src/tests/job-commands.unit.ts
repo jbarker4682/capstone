@@ -3,7 +3,7 @@ import { COMMANDS, commandsUsing, isCommand, JOB_COMMANDS } from '../job-command
 describe('the command registry', () => {
   it('lists every registered command once, in the registry order', () => {
     expect(COMMANDS).toEqual(Object.keys(JOB_COMMANDS));
-    for (const command of COMMANDS) expect(isCommand(command)).toBe(true);
+    for (const command of COMMANDS) {expect(isCommand(command)).toBe(true);}
   });
 
   it.each([['drop'], ['secrets-init'], ['toString'], ['constructor'], [''], [undefined], [1], [null]])('refuses %j, which it does not register', (value) => {

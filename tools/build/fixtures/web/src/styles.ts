@@ -32,14 +32,14 @@ function addStyle(container: Element, id: string, css: string): void {
 export function useStyles(id: string, css: string): void {
   const container = useContext(StyleHost);
   useInsertionEffect(() => {
-    if (container) addStyle(container, id, css);
+    if (container) {addStyle(container, id, css);}
   }, [container, id, css]);
 }
 
 export function removeStyles(container: Element): void {
   for (const [id, containers] of users) {
     containers.delete(container);
-    if (containers.size > 0) continue;
+    if (containers.size > 0) {continue;}
     elements.get(id)?.remove();
     elements.delete(id);
     users.delete(id);

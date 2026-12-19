@@ -17,9 +17,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 function at(value: unknown, ...path: readonly (string | number)[]): unknown {
   let node = value;
   for (const key of path) {
-    if (typeof key === 'number' && Array.isArray(node)) node = node[key];
-    else if (typeof key === 'string' && isRecord(node)) node = node[key];
-    else return undefined;
+    if (typeof key === 'number' && Array.isArray(node)) {node = node[key];}
+    else if (typeof key === 'string' && isRecord(node)) {node = node[key];}
+    else {return undefined;}
   }
   return node;
 }
@@ -30,7 +30,7 @@ function events(body: string): { readonly event: string; readonly data: unknown 
     const lines = block.split('\n');
     const event = lines.find((line) => line.startsWith('event: '))?.slice('event: '.length);
     const data = lines.find((line) => line.startsWith('data: '))?.slice('data: '.length);
-    if (event === undefined || data === undefined) return [];
+    if (event === undefined || data === undefined) {return [];}
     const parsed: unknown = JSON.parse(data);
     return [{ event, data: parsed }];
   });

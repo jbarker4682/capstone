@@ -1,7 +1,7 @@
 // By the browser's clock: morning from midnight, afternoon from noon, evening from 6 PM
 function partOfDay(hour: number): string {
-  if (hour >= 18) return 'evening';
-  if (hour >= 12) return 'afternoon';
+  if (hour >= 18) {return 'evening';}
+  if (hour >= 12) {return 'afternoon';}
   return 'morning';
 }
 

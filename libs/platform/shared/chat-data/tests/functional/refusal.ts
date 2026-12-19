@@ -6,6 +6,6 @@ export async function refusalCode(promise: Promise<unknown>): Promise<string | u
     () => undefined,
     (thrown: unknown) => thrown,
   );
-  if (!(error instanceof DatabaseQueryError)) throw new Error('expected a DatabaseQueryError');
+  if (!(error instanceof DatabaseQueryError)) {throw new Error('expected a DatabaseQueryError');}
   return error.code;
 }

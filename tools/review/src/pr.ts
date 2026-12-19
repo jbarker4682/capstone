@@ -24,7 +24,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 async function gh(io: Io, args: string[]): Promise<string> {
   const result = await io.run('gh', args, { cwd: io.cwd, env: io.env });
-  if (result.code !== 0) throw new Error(`gh ${args.join(' ')} failed: ${result.stderr.trim()}`);
+  if (result.code !== 0) {throw new Error(`gh ${args.join(' ')} failed: ${result.stderr.trim()}`);}
   return result.stdout;
 }
 
@@ -39,7 +39,7 @@ async function readPr(io: Io, pr: string): Promise<Pr> {
 // `--slurp` wraps the pages in one array, so the output is an array of pages.
 async function botComments(io: Io, path: string): Promise<Comment[]> {
   const pages: unknown = JSON.parse(await gh(io, ['api', path, '--paginate', '--slurp']));
-  if (!Array.isArray(pages)) throw new Error(`gh api ${path}: unexpected output`);
+  if (!Array.isArray(pages)) {throw new Error(`gh api ${path}: unexpected output`);}
   return pages
     .flat()
     .filter(isRecord)
@@ -63,7 +63,7 @@ function sectionText(body: string, heading: string): string | undefined {
 export function replaceSection(body: string, heading: string, content: string): string {
   const block = `## ${heading}\n\n${content.trim()}\n`;
   const section = sections(body).find((s) => s.heading === heading);
-  if (section === undefined) return `${body.replace(/\n*$/, '')}\n\n${block}`;
+  if (section === undefined) {return `${body.replace(/\n*$/, '')}\n\n${block}`;}
   const rest = body.slice(section.end);
   return body.slice(0, section.start) + block + (rest === '' ? '' : `\n${rest}`);
 }
@@ -71,7 +71,7 @@ export function replaceSection(body: string, heading: string, content: string): 
 // Greptile edits its summary in place on each review, so answers count only for the commit they were written at.
 function answers(body: string, head: string): Set<string> {
   const lines = (sectionText(body, FINDINGS) ?? '').split('\n').map((line) => line.trim());
-  if (!lines.includes(`Answered at ${head}`)) return new Set();
+  if (!lines.includes(`Answered at ${head}`)) {return new Set();}
   return new Set(lines.map((line) => ANSWER.exec(line)?.[1]).filter((url) => url !== undefined));
 }
 
@@ -85,8 +85,8 @@ type Status = { label: string; ok: boolean };
 // A 5/5 summary needs no answer of its own; each inline comment still does, because the score is not a list of open
 // findings (ADR 0102).
 function itemStatus(item: { url: string; kind: string }, answered: Set<string>, summaryIsFive: boolean): Status {
-  if (answered.has(item.url)) return { label: 'answered', ok: true };
-  if (item.kind === 'summary' && summaryIsFive) return { label: '5/5, no answer needed', ok: true };
+  if (answered.has(item.url)) {return { label: 'answered', ok: true };}
+  if (item.kind === 'summary' && summaryIsFive) {return { label: '5/5, no answer needed', ok: true };}
   return { label: 'unanswered', ok: false };
 }
 

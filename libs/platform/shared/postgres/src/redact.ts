@@ -6,9 +6,9 @@ export function redact(text: string, url: string): string {
   } catch {
     return text;
   }
-  if (encoded === '') return text;
+  if (encoded === '') {return text;}
   const forms = new Set([encoded, decodeURIComponent(encoded)]);
   let result = text;
-  for (const form of forms) result = result.replaceAll(form, '***');
+  for (const form of forms) {result = result.replaceAll(form, '***');}
   return result;
 }

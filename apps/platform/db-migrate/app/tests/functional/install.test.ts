@@ -52,7 +52,7 @@ import {
 
 function text(row: unknown, key: string): string {
   const value: unknown = typeof row === 'object' && row !== null ? Reflect.get(row, key) : undefined;
-  if (typeof value !== 'string') throw new TypeError(`expected text in column ${key}`);
+  if (typeof value !== 'string') {throw new TypeError(`expected text in column ${key}`);}
   return value;
 }
 
@@ -178,7 +178,7 @@ describe('install', () => {
       sql`SELECT p.login, p.user_id::text AS user_id FROM iam.user_profiles p JOIN iam.users u ON u.id = p.user_id WHERE p.deleted_at IS NULL AND u.deleted_at IS NULL`,
       (row) => ({ login: text(row, 'login'), userId: text(row, 'user_id') }),
     );
-    for (const persona of PERSONA_LOGINS) expect(profiles).toContainEqual({ login: persona, userId: personaOf(persona).userId });
+    for (const persona of PERSONA_LOGINS) {expect(profiles).toContainEqual({ login: persona, userId: personaOf(persona).userId });}
   });
 
   // Here, not in iam-data, since iam cannot import the domains that declare access (fin depends on iam); the job
@@ -192,11 +192,11 @@ describe('install', () => {
       (row) => ({ role: text(row, 'role_id'), kind: text(row, 'kind') }),
     );
     expect(assignable.size).toBeGreaterThan(0);
-    for (const role of assignable) expect(liveRoles).toContain(role);
+    for (const role of assignable) {expect(liveRoles).toContain(role);}
     for (const role of liveRoles.filter((key) => !assignable.has(key))) {
       expect(new Set(holders.filter((holder) => holder.role === role).map((holder) => holder.kind))).toEqual(new Set(['system']));
     }
-    for (const { role } of holders.filter((holder) => holder.kind === 'person')) expect(assignable.has(role)).toBe(true);
+    for (const { role } of holders.filter((holder) => holder.kind === 'person')) {expect(assignable.has(role)).toBe(true);}
     // fin is the only domain declaring access today
     expect(new Set(ROLE_KEYS)).toEqual(assignable);
   });
@@ -307,7 +307,7 @@ describe('install as an admin that is not a superuser', () => {
     build = await mkdtemp(join(tmpdir(), 'db-migrate-rds-build-'));
     await writeFile(join(build, 'package.json'), JSON.stringify({ version: APP_VERSION }));
     await mkdir(join(build, 'migrations'));
-    for (const domain of INSTALLED_DOMAINS) await symlink(domain.migrations, join(build, 'migrations', domain.name));
+    for (const domain of INSTALLED_DOMAINS) {await symlink(domain.migrations, join(build, 'migrations', domain.name));}
     // ADMIN on the orchestrator groups too: the bootstrap grants each to its tenant's orchestrator login
     rdsAdmin = await createRdsLikeAdmin({ groups: [...TENANT_GROUPS, ...TENANT_ORCHESTRATIONS.map(({ group }) => group)] });
     // A new password for each of the tenant's logins, generated here as the developer's Bitwarden project holds them

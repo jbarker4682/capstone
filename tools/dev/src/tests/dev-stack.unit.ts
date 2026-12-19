@@ -92,7 +92,7 @@ describe('the stack plan', () => {
     expect(first.platform.map((app) => app.service)).toEqual(['data-mcp', 'chat']);
 
     const chat = first.web[0];
-    if (chat === undefined) throw new Error('missing chat plan');
+    if (chat === undefined) {throw new Error('missing chat plan');}
     mkdirSync(join(cdn, chat.id, chat.version), { recursive: true });
     const second = planStack(root, cdn);
     expect(second.web[0]?.publish).toBe(false);

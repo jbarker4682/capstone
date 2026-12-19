@@ -39,9 +39,24 @@ function isRuntime(value: string): value is Runtime {
   return Object.hasOwn(RUNTIME_GLOBALS, value);
 }
 
+// package.json is read from disk, so its shape is checked here instead of asserted: only the fields lint reads
+function parsePackageManifest(raw: unknown): { name?: string; nx?: { tags?: string[] } } {
+  if (typeof raw !== 'object' || raw === null) {
+    return {};
+  }
+  const name = 'name' in raw && typeof raw.name === 'string' ? raw.name : undefined;
+  const nx = 'nx' in raw && typeof raw.nx === 'object' && raw.nx !== null ? raw.nx : undefined;
+  const listed: readonly unknown[] | undefined = nx !== undefined && 'tags' in nx && Array.isArray(nx.tags) ? nx.tags : undefined;
+  const tags = listed?.filter((tag): tag is string => typeof tag === 'string');
+  return {
+    ...(name === undefined ? {} : { name }),
+    ...(tags === undefined ? {} : { nx: { tags } }),
+  };
+}
+
 // ESLint loads the config from the project folder (Nx runs `eslint .` there), so cwd's package.json is the project
 function projectRuntime(cwd: string): Runtime {
-  const manifest = JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')) as { name?: string; nx?: { tags?: string[] } };
+  const manifest = parsePackageManifest(JSON.parse(readFileSync(join(cwd, 'package.json'), 'utf8')));
   const runtime = manifest.nx?.tags?.find((tag) => tag.startsWith('runtime:'))?.slice('runtime:'.length);
   if (runtime === undefined || !isRuntime(runtime)) {
     throw new Error(
@@ -65,11 +80,13 @@ function foreignGlobals(runtime: Runtime): { name: string; message: string }[] {
 // @nx/eslint-plugin types its legacy configs with string severities, which ESLint 10's Plugin type rejects;
 // the plugin itself is a valid flat-config plugin, so narrow it on its rules instead of casting
 function isPlugin(value: unknown): value is ESLint.Plugin {
-  return typeof value === 'object' && value !== null && typeof (value as { rules?: unknown }).rules === 'object';
+  return typeof value === 'object' && value !== null && 'rules' in value && typeof value.rules === 'object';
 }
 
 function asPlugin(value: unknown): ESLint.Plugin {
-  if (!isPlugin(value)) throw new Error('tools-lint: @nx/eslint-plugin exports no rules');
+  if (!isPlugin(value)) {
+    throw new Error('tools-lint: @nx/eslint-plugin exports no rules');
+  }
   return value;
 }
 
@@ -85,12 +102,16 @@ function workspaceProjects(): TaggedProject[] | undefined {
   }
 }
 
+const ASSERTION_MESSAGE = 'Type assertions other than `as const` are not allowed: parse or narrow the value instead (Pillar 7).';
+
 const EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx'];
 // Runtime source: what ships; tests and configs inside src/ are not runtime source
 const RUNTIME_SOURCE = { files: ['src/**/*.{js,jsx,ts,tsx}'], ignores: ['**/*.unit.{js,jsx,ts,tsx}', '**/tests/**'] };
 
 function boundaries(projects: TaggedProject[] | undefined): LintConfig[] {
-  if (projects !== undefined) assertTags(projects);
+  if (projects !== undefined) {
+    assertTags(projects);
+  }
   const rule = (files: FileSet): Linter.RuleEntry => ['error', { allow: [], depConstraints: depConstraints(projects ?? [], files) }];
   return [
     // Configs, tests, bins: the rules plus tool interfaces
@@ -140,6 +161,27 @@ export function createESLintConfig(opts: LintOptions = {}): LintConfig[] {
     // Only runtime source: configs and tests run in Node whatever the project's runtime
     { ...RUNTIME_SOURCE, rules: { 'no-restricted-globals': ['error', ...foreignGlobals(runtime)] } },
     ...boundaries(workspaceProjects()),
+    // Rung 3a built-in gates (spec 016 T012): a rule is never switched off from inside a file (ADR 0080 suppressions
+    // files are the one record of exceptions), and no type assertion other than `as const` (standing rules, Pillar 7)
+    {
+      linterOptions: { noInlineConfig: true, reportUnusedDisableDirectives: 'error' },
+      rules: {
+        curly: ['error', 'all'],
+        'import-x/no-default-export': 'error',
+        '@typescript-eslint/consistent-type-assertions': ['error', { assertionStyle: 'as', objectLiteralTypeAssertions: 'never' }],
+        'no-restricted-syntax': [
+          'error',
+          {
+            selector: "TSAsExpression:not([typeAnnotation.type='TSTypeReference'][typeAnnotation.typeName.name='const'])",
+            message: ASSERTION_MESSAGE,
+          },
+          { selector: 'TSTypeAssertion', message: ASSERTION_MESSAGE },
+        ],
+      },
+    },
+    // Tool config modules and Playwright globalSetup modules are loaded by their tool through a default export.
+    // Generator *.template files need no entry: no files glob names them, so ESLint never reads them
+    { files: ['**/*.config.{ts,js,mjs}', '**/global-setup.ts'], rules: { 'import-x/no-default-export': 'off' } },
     { ignores: ['dist/**', 'coverage/**', '.out-tsc/**', ...(ignores ?? [])] },
     ...(a11yLevel
       ? [
@@ -157,5 +199,5 @@ export function createESLintConfig(opts: LintOptions = {}): LintConfig[] {
       : []
     ),
     ...(overrides ?? []),
-  ) as LintConfig[];
+  );
 }

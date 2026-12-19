@@ -42,10 +42,10 @@ async function readBody(request: IncomingMessage): Promise<Buffer | undefined> {
   let size = 0;
   const chunks: Buffer[] = [];
   for await (const chunk of request) {
-    if (!(chunk instanceof Buffer) || tooLarge) continue;
+    if (!(chunk instanceof Buffer) || tooLarge) {continue;}
     size += chunk.length;
-    if (size > BODY_LIMIT_BYTES) tooLarge = true;
-    else chunks.push(chunk);
+    if (size > BODY_LIMIT_BYTES) {tooLarge = true;}
+    else {chunks.push(chunk);}
   }
   return tooLarge ? undefined : Buffer.concat(chunks);
 }
@@ -56,8 +56,8 @@ async function readBody(request: IncomingMessage): Promise<Buffer | undefined> {
 function webHeaders(headers: IncomingHttpHeaders): Headers {
   const web = new Headers();
   for (const [name, value] of Object.entries(headers)) {
-    if (typeof value === 'string') web.append(name, value);
-    else if (Array.isArray(value)) for (const item of value) web.append(name, item);
+    if (typeof value === 'string') {web.append(name, value);}
+    else if (Array.isArray(value)) {for (const item of value) {web.append(name, item);}}
   }
   return web;
 }
@@ -94,7 +94,7 @@ export function mcpRoute(options: McpRouteOptions): Handler {
     try {
       signed = verifyInternalContext(request.headers, { method: 'POST', path: MCP_PATH, body }, { secrets: await secrets(), replayCache, now: now() });
     } catch (error) {
-      if (!(error instanceof InternalContextError)) throw error;
+      if (!(error instanceof InternalContextError)) {throw error;}
       // The reason only; never a header, which would repeat the signature or the user
       logger.warn('internal context refused', { reason: error.reason });
       sendJson(response, error.status, { error: error.reason });

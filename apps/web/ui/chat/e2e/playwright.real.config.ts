@@ -7,7 +7,7 @@ import { CHAT_PORT, chatService, dataMcpService } from './tests/e2e/service-sett
 // for example under `bws run` (ADR 0089), and SECRET_SOURCE=env reads the key from there
 function required(name: string): string {
   const value = process.env[name];
-  if (value === undefined || value === '') throw new Error(`${name} is required for e2e-real (the chat service's AI setting)`);
+  if (value === undefined || value === '') {throw new Error(`${name} is required for e2e-real (the chat service's AI setting)`);}
   return value;
 }
 

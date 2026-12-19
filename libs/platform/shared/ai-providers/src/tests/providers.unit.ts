@@ -21,7 +21,7 @@ describe('providers', () => {
 
   it.each(cases)('$key makes a client for each model it lists', ({ provider, env }) => {
     const setup = provider.configure(env);
-    if ('errors' in setup) throw new Error(setup.errors.join('; '));
+    if ('errors' in setup) {throw new Error(setup.errors.join('; '));}
     for (const model of Object.values(provider.models)) {
       const client = setup.createClient({ model, timeoutMs: 1000, secrets: createMemorySecretSource({}) });
       expect(typeof client.chat).toBe('function');
@@ -35,7 +35,7 @@ describe('providers', () => {
   it('claude-api reads its key by the name its setting gives, from the secret source', async () => {
     const keyName = `K_${randomUUID().replaceAll('-', '_')}`;
     const setup = providers['claude-api'].configure({ [ANTHROPIC_API_KEY_SECRET.name]: keyName });
-    if ('errors' in setup) throw new Error(setup.errors.join('; '));
+    if ('errors' in setup) {throw new Error(setup.errors.join('; '));}
     const asked: string[] = [];
     const secrets: SecretSource = {
       get(name) {
@@ -44,7 +44,7 @@ describe('providers', () => {
       },
     };
     const [model] = Object.values(providers['claude-api'].models);
-    if (model === undefined) throw new Error('claude-api lists no model');
+    if (model === undefined) {throw new Error('claude-api lists no model');}
     const client = setup.createClient({ model, timeoutMs: 1000, secrets });
     await expect(client.chat({ messages: [{ role: 'user', content: 'hi' }] })).rejects.toThrow();
     expect(asked).toEqual([keyName]);

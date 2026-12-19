@@ -16,8 +16,8 @@ const ownerRow = z.object({ owner: z.uuid() });
 const TURN_CHILDREN: ReadonlySet<string> = new Set(['agent_steps', 'tool_calls', 'turn_results', 'turn_events']);
 
 function belongsTo(conversationId: string, turnIds: ReadonlySet<string>, event: AuditEvent): boolean {
-  if (event.table === 'conversations') return event.recordId === conversationId;
-  if (event.table === 'turns') return event.values['conversation_id'] === conversationId;
+  if (event.table === 'conversations') {return event.recordId === conversationId;}
+  if (event.table === 'turns') {return event.values['conversation_id'] === conversationId;}
   const turnId = event.values['turn_id'];
   return TURN_CHILDREN.has(event.table) && typeof turnId === 'string' && turnIds.has(turnId);
 }
@@ -31,14 +31,14 @@ function belongsTo(conversationId: string, turnIds: ReadonlySet<string>, event: 
 export async function auditChat(tx: Queryable, query: unknown): Promise<AuditEvent[]> {
   const source = { tables: schema, profiles: userProfiles };
   const parsed = byConversation.safeParse(query);
-  if (!parsed.success) return auditDomain(tx, source, query);
+  if (!parsed.success) {return auditDomain(tx, source, query);}
   const { conversationId } = parsed.data;
   const [found] = await run(
     tx,
     sql`SELECT ${schema.conversations.ownerUserId}::text AS "owner" FROM ${schema.conversations} WHERE ${schema.conversations.id} = ${conversationId}::uuid`,
     (row) => ownerRow.parse(row),
   );
-  if (found === undefined) return [];
+  if (found === undefined) {return [];}
   const events = await auditDomain(tx, source, { userId: found.owner });
   const turnIds = new Set(
     events.filter((event) => event.table === 'turns' && event.values['conversation_id'] === conversationId).map((event) => event.recordId),

@@ -85,7 +85,7 @@ export function orchestrationsOf(domains: readonly DomainDescriptor[], domainSet
   return domainSets.map((set) => {
     const members = set.flatMap((name) => {
       const domain = byName.get(name);
-      if (domain === undefined) throw new TypeError(`orchestration names unknown domain ${name}`);
+      if (domain === undefined) {throw new TypeError(`orchestration names unknown domain ${name}`);}
       return domain.writeGroups;
     });
     const base = orchestratorBase(set);
@@ -100,24 +100,24 @@ export function orchestrationsOf(domains: readonly DomainDescriptor[], domainSet
 export function orderDomains(domains: readonly DomainDescriptor[]): DomainDescriptor[] {
   const byName = new Map<string, DomainDescriptor>();
   for (const domain of domains) {
-    if (byName.has(domain.name)) throw new TypeError(`duplicate domain ${domain.name}`);
+    if (byName.has(domain.name)) {throw new TypeError(`duplicate domain ${domain.name}`);}
     byName.set(domain.name, domain);
   }
   const state = new Map<string, 'visiting' | 'visited'>();
   const ordered: DomainDescriptor[] = [];
   const visit = (domain: DomainDescriptor): void => {
     const current = state.get(domain.name);
-    if (current === 'visited') return;
-    if (current === 'visiting') throw new TypeError(`domain dependency cycle involving ${domain.name}`);
+    if (current === 'visited') {return;}
+    if (current === 'visiting') {throw new TypeError(`domain dependency cycle involving ${domain.name}`);}
     state.set(domain.name, 'visiting');
     for (const dependency of domain.dependsOn) {
       const target = byName.get(dependency);
-      if (target === undefined) throw new TypeError(`domain ${domain.name} depends on unknown domain ${dependency}`);
+      if (target === undefined) {throw new TypeError(`domain ${domain.name} depends on unknown domain ${dependency}`);}
       visit(target);
     }
     state.set(domain.name, 'visited');
     ordered.push(domain);
   };
-  for (const domain of domains) visit(domain);
+  for (const domain of domains) {visit(domain);}
   return ordered;
 }

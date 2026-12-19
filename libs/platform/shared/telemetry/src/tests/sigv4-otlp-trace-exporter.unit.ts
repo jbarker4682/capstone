@@ -32,7 +32,7 @@ function fakeFetch(response: () => Promise<Response>) {
 
 function sentRequest(send: ReturnType<typeof fakeFetch>): { url: string; init: RequestInit; headers: Headers } {
   const [url, init] = send.mock.calls[0] ?? [];
-  if (init === undefined) throw new Error('fetch was not called');
+  if (init === undefined) {throw new Error('fetch was not called');}
   return { url: String(url), init, headers: new Headers(init.headers) };
 }
 

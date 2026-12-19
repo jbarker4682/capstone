@@ -140,7 +140,7 @@ function setup(script: Script = defaultScript()) {
   const reply = (seat: string): ConsultAnswer | Reply => {
     const round = sent.filter((one) => one.seat === seat).length;
     const scripted = script[seat];
-    if (scripted === undefined) throw new Error(`no script for ${seat}`);
+    if (scripted === undefined) {throw new Error(`no script for ${seat}`);}
     return scripted(round);
   };
   const io: Io = {
@@ -159,14 +159,14 @@ function setup(script: Script = defaultScript()) {
       if (command === 'git' && args[0] === 'status') {
         const path = args[args.length - 1] ?? '';
         // Capstone ignores .governance/, so there --ignored reports any path under it.
-        if (options.cwd === root && path.startsWith('.governance/')) return { code: 0, stdout: '!! .governance/\n', stderr: '' };
+        if (options.cwd === root && path.startsWith('.governance/')) {return { code: 0, stdout: '!! .governance/\n', stderr: '' };}
         const dirty = state.dirty.has(path) || state.dirty.has(join(options.cwd, path));
         return { code: 0, stdout: dirty ? ` M ${path}\n` : '', stderr: '' };
       }
-      if (command === 'git' && args[1] === '--show-toplevel') return { code: 0, stdout: `${root}\n`, stderr: '' };
-      if (command === 'git') return { code: 0, stdout: `${options.cwd.startsWith(governance) ? GOVERNANCE_HEAD : CAPSTONE_HEAD}\n`, stderr: '' };
-      if (command !== 'claude') throw new Error(`unexpected ${command}`);
-      if (args[0] === '--version') return state.claudeVersion;
+      if (command === 'git' && args[1] === '--show-toplevel') {return { code: 0, stdout: `${root}\n`, stderr: '' };}
+      if (command === 'git') {return { code: 0, stdout: `${options.cwd.startsWith(governance) ? GOVERNANCE_HEAD : CAPSTONE_HEAD}\n`, stderr: '' };}
+      if (command !== 'claude') {throw new Error(`unexpected ${command}`);}
+      if (args[0] === '--version') {return state.claudeVersion;}
       const system = args[args.indexOf('--system-prompt') + 1] ?? '';
       sent.push({ seat: 'Claude', system, user: options.input ?? '', headers: {}, body: '' });
       const next = reply('Claude');
@@ -187,7 +187,7 @@ function setup(script: Script = defaultScript()) {
       const delivered = 'status' in next ? next : seat === 'Grok' ? grokReply(JSON.stringify(next)) : geminiReply(JSON.stringify(next));
       request.sink.response(delivered.status, { 'x-request-id': `${seat}-reply` });
       request.sink.data(Buffer.from(delivered.body));
-      if (delivered.drop !== undefined) throw delivered.drop;
+      if (delivered.drop !== undefined) {throw delivered.drop;}
     },
   };
   const record = (round: number): RoundRecord => JSON.parse(readFileSync(join(dir, `round-${round}.json`), 'utf8'));
@@ -225,7 +225,7 @@ describe('consult-run', () => {
     expect(debate).toContain(`You are Reviewer ${label('Grok')}.`);
     expect(debate).toContain(`"id":"${label('Gemini')}1"`);
     expect(debate).not.toContain('Made-up quote');
-    for (const name of ['Grok (', 'Gemini (', 'Claude (', 'grok-4.7', 'gemini-4-argon', 'claude-opus']) expect(debate).not.toContain(name);
+    for (const name of ['Grok (', 'Gemini (', 'Claude (', 'grok-4.7', 'gemini-4-argon', 'claude-opus']) {expect(debate).not.toContain(name);}
   });
 
   it('records each round, rejects the quote that is not on its lines with what it cited, and writes the synthesis', async () => {
@@ -289,14 +289,14 @@ describe('consult-run', () => {
       bundle: { total: { files: 2, lines: 6 } },
     });
     const log = readFileSync(join(dir, 'run.log'), 'utf8');
-    for (const line of out) expect(log).toContain(` out ${line}\n`);
+    for (const line of out) {expect(log).toContain(` out ${line}\n`);}
   });
 
   it('never writes a key, or a variable value, into the consult folder', async () => {
     const { dir, io } = setup();
     expect(await consultRun(FOLDER, io, { maxRounds: 2 })).toBe(0);
     const everything = filesUnder(dir).map((file) => readFileSync(file, 'utf8')).join('\n');
-    for (const secret of [KEYS.Grok, KEYS.Gemini, '/home/owner']) expect(everything).not.toContain(secret);
+    for (const secret of [KEYS.Grok, KEYS.Gemini, '/home/owner']) {expect(everything).not.toContain(secret);}
     expect(everything).toContain('(redacted)');
   });
 
@@ -419,7 +419,7 @@ describe('consult-run', () => {
     expect(grok?.headers['Authorization']).toBe(`Bearer ${KEYS.Grok}`);
     expect(gemini?.headers['x-goog-api-key']).toBe(KEYS.Gemini);
     expect(gemini?.headers['Authorization']).toBeUndefined();
-    for (const one of [grok, gemini]) expect(one?.body).not.toContain('test-key');
+    for (const one of [grok, gemini]) {expect(one?.body).not.toContain('test-key');}
     expect(gemini?.body).toContain('"store":false');
     const expectedCacheKey = createHash('sha256').update(`${dir}:Grok`).digest('hex');
     expect(JSON.parse(grok?.body ?? '{}')).toMatchObject({
@@ -540,7 +540,7 @@ describe('consult-run', () => {
       ...t.io,
       run: (command, args, options) => {
         // Another run of this folder fails and releases the lock while this one is still in preflight.
-        if (command === 'claude' && args[0] === '--version') writeFileSync(join(t.dir, 'run.json'), earlier);
+        if (command === 'claude' && args[0] === '--version') {writeFileSync(join(t.dir, 'run.json'), earlier);}
         return t.io.run(command, args, options);
       },
     };

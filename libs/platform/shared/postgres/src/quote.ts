@@ -9,6 +9,6 @@ export function quoteIdent(name: string): string {
  * (critique R4-C16).
  */
 export function quoteLiteral(value: string): string {
-  if (value.includes('\0')) throw new TypeError('a SQL literal cannot hold a NUL character');
+  if (value.includes('\0')) {throw new TypeError('a SQL literal cannot hold a NUL character');}
   return `'${value.replaceAll("'", "''")}'`;
 }

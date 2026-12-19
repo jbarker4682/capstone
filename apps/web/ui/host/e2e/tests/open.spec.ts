@@ -36,7 +36,7 @@ test.describe('open a micro-frontend by URL', () => {
   test('a path no entry owns shows not found and loads no micro-frontend', async ({ page }) => {
     const manifests: string[] = [];
     page.on('request', (request) => {
-      if (request.url().endsWith('/mf-manifest.json')) manifests.push(request.url());
+      if (request.url().endsWith('/mf-manifest.json')) {manifests.push(request.url());}
     });
 
     await page.goto('/capstone/nope');

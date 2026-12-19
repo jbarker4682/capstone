@@ -14,7 +14,7 @@ export const PERSONA_REFUSAL = `${PERSONA_OPTION} must be one of ${PERSONA_LOGIN
 function reset(persona?: PersonaLogin): RunCommand {
   return async ({ config, secrets, traceId, print }) => {
     const input = { databaseUrl: requiredUrl(config, 'databaseUrl'), tenant: config.tenant, secrets, traceId };
-    for (const line of await runReset(input, persona)) print(line);
+    for (const line of await runReset(input, persona)) {print(line);}
   };
 }
 
@@ -23,10 +23,10 @@ export const resetCommand: JobCommand = {
   uses: 'databaseUrl',
   usage: USAGE,
   prepare: (rest) => {
-    if (rest.length === 0) return { run: reset() };
+    if (rest.length === 0) {return { run: reset() };}
     const [flag, value, ...extra] = rest;
-    if (flag !== PERSONA_OPTION || value === undefined || extra.length > 0) return { refusal: `takes only ${USAGE}` };
-    if (!isPersonaLogin(value)) return { refusal: PERSONA_REFUSAL };
+    if (flag !== PERSONA_OPTION || value === undefined || extra.length > 0) {return { refusal: `takes only ${USAGE}` };}
+    if (!isPersonaLogin(value)) {return { refusal: PERSONA_REFUSAL };}
     return { run: reset(value) };
   },
 };

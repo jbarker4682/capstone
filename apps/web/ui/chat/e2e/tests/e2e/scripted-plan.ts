@@ -10,9 +10,9 @@ const isRecord = (value: unknown): value is Record<string, unknown> =>
 export function at(value: unknown, ...path: readonly (string | number)[]): unknown {
   let node = value;
   for (const key of path) {
-    if (typeof key === 'number' && Array.isArray(node)) node = node[key];
-    else if (typeof key === 'string' && isRecord(node)) node = node[key];
-    else return undefined;
+    if (typeof key === 'number' && Array.isArray(node)) {node = node[key];}
+    else if (typeof key === 'string' && isRecord(node)) {node = node[key];}
+    else {return undefined;}
   }
   return node;
 }
@@ -40,7 +40,7 @@ export function scriptedPlan(prompt: string): ScriptedPlan {
   const plan: unknown = typeof last === 'string' ? JSON.parse(last) : undefined;
   const title = at(plan, 'title');
   const components = at(plan, 'components');
-  if (typeof title !== 'string' || !Array.isArray(components)) throw new Error(`fixtures/model-replies.json has no plan for "${prompt}"`);
+  if (typeof title !== 'string' || !Array.isArray(components)) {throw new Error(`fixtures/model-replies.json has no plan for "${prompt}"`);}
   return {
     title,
     components: components.map((component: unknown, index) => {
@@ -53,6 +53,6 @@ export function scriptedPlan(prompt: string): ScriptedPlan {
 /** The plan's one component of this catalog name. */
 export function componentOf(plan: ScriptedPlan, name: string): ScriptedComponent {
   const found = plan.components.find((component) => component.component === name);
-  if (found === undefined) throw new Error(`the plan "${plan.title}" has no ${name}`);
+  if (found === undefined) {throw new Error(`the plan "${plan.title}" has no ${name}`);}
   return found;
 }

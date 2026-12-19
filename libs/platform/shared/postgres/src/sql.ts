@@ -12,7 +12,7 @@ export interface SqlStatement {
 /** Tagged template: each `${value}` becomes a `$n` parameter. */
 export function sql(strings: TemplateStringsArray, ...values: unknown[]): SqlStatement {
   values.forEach((value, index) => {
-    if (value === undefined) throw new TypeError(`sql value ${index + 1} is undefined; use null for SQL NULL`);
+    if (value === undefined) {throw new TypeError(`sql value ${index + 1} is undefined; use null for SQL NULL`);}
   });
   const text = strings.reduce((built, part, index) => `${built}$${index}${part}`);
   return Object.freeze({ text, values: Object.freeze([...values]), [brand]: true as const });

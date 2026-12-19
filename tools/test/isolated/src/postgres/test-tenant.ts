@@ -74,7 +74,7 @@ async function unusedTenantName(adminUrl: string): Promise<string> {
     for (let attempt = 0; attempt < NAME_ATTEMPTS; attempt += 1) {
       const name = testTenantName();
       const found = await client.query('SELECT 1 FROM pg_database WHERE datname = $1', [name]);
-      if (found.rowCount === 0) return name;
+      if (found.rowCount === 0) {return name;}
     }
   } finally {
     await client.end();
@@ -97,7 +97,7 @@ async function dropAsAdmin(adminUrl: string, tenant: string, logins: readonly st
   await client.connect();
   try {
     await client.query(`DROP DATABASE IF EXISTS ${tenant} WITH (FORCE)`);
-    for (const login of logins) await client.query(`DROP ROLE IF EXISTS ${login}`);
+    for (const login of logins) {await client.query(`DROP ROLE IF EXISTS ${login}`);}
   } finally {
     await client.end();
   }
@@ -114,7 +114,7 @@ export async function createTestTenant(options: {
   names: TenantRoleNames;
 }): Promise<TestTenant> {
   const adminUrl = inject(ADMIN_URL_KEY);
-  if (!adminUrl) throw new Error(MISSING_DATABASE_OPTION);
+  if (!adminUrl) {throw new Error(MISSING_DATABASE_OPTION);}
   const name = await unusedTenantName(adminUrl);
   const orchestrations = options.orchestrations ?? [];
   const bases = options.names.loginBases([...options.groups, ...orchestrations.map(({ group }) => group)]);

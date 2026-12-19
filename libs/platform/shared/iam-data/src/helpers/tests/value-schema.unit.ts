@@ -190,7 +190,7 @@ describe.each(SEEDS)('a generated table, seed %i', (seed) => {
     });
 
     it('takes a reference by its key, since server code writes it', () => {
-      for (const row of rows) expect(inserts({ [reference2.key]: row.key })).toBe(true);
+      for (const row of rows) {expect(inserts({ [reference2.key]: row.key })).toBe(true);}
     });
   });
 });

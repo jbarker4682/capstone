@@ -18,7 +18,7 @@ const DATA_MCP_MAIN = fileURLToPath(new URL('../../../../../../../dist/apps/plat
 
 function fromEnv(name: string): string {
   const value = process.env[name];
-  if (value === undefined) throw new Error(`${name} is not set; run the e2e target, which starts with-postgres`);
+  if (value === undefined) {throw new Error(`${name} is not set; run the e2e target, which starts with-postgres`);}
   return value;
 }
 

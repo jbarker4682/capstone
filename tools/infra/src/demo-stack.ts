@@ -324,19 +324,19 @@ export class CapstoneDemoStack extends Stack {
     });
     // CDK generates a value when none is given; without GenerateSecretString the secret is created empty, so no later
     // deploy can replace the key the owner pasted (AWS::SecretsManager::Secret, GenerateSecretString)
-    if (claudeKey.node.defaultChild instanceof CfnSecret) claudeKey.node.defaultChild.addPropertyDeletionOverride('GenerateSecretString');
+    if (claudeKey.node.defaultChild instanceof CfnSecret) {claudeKey.node.defaultChild.addPropertyDeletionOverride('GenerateSecretString');}
     secrets.set(ANTHROPIC_API_KEY_SECRET_NAME, claudeKey);
     const adminPassword = secrets.get(ADMIN_PASSWORD_SECRET_NAME);
-    if (adminPassword === undefined) throw new Error(`no secret is declared for ${ADMIN_PASSWORD_SECRET_NAME}`);
+    if (adminPassword === undefined) {throw new Error(`no secret is declared for ${ADMIN_PASSWORD_SECRET_NAME}`);}
     // A function's secret settings: each named secret's read granted to that function alone, and the source that reads them
     const readSecrets = (fn: LambdaFunction, settings: Readonly<Record<string, string>>): void => {
       for (const secretName of new Set(Object.values(settings))) {
         const secret = secrets.get(secretName);
-        if (secret === undefined) throw new Error(`no secret is declared for ${secretName}`);
+        if (secret === undefined) {throw new Error(`no secret is declared for ${secretName}`);}
         secret.grantRead(fn);
       }
       fn.addEnvironment('SECRET_SOURCE', SECRET_SOURCE_KEY);
-      for (const [setting, secretName] of Object.entries(settings)) fn.addEnvironment(setting, secretName);
+      for (const [setting, secretName] of Object.entries(settings)) {fn.addEnvironment(setting, secretName);}
     };
 
     // TLS only, and no statement that sets a password reaches a log or pg_stat_statements (critique R2-C27). pgAudit's

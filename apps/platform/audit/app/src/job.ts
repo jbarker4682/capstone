@@ -52,7 +52,7 @@ export async function runExport(argv: readonly string[], env: Env, io: ExportIo)
   // The password is read through the source SECRET_SOURCE picks: the environment locally, Secrets Manager on AWS
   const secretSource = readSecretSource(env);
   if (!result.ok || 'errors' in secretSource) {
-    for (const error of [...(result.ok ? [] : result.errors), ...('errors' in secretSource ? secretSource.errors : [])]) printError(error);
+    for (const error of [...(result.ok ? [] : result.errors), ...('errors' in secretSource ? secretSource.errors : [])]) {printError(error);}
     return 1;
   }
   const { databaseUrl, passwordSecret, logLevel } = result.config;

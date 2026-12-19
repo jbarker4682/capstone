@@ -27,7 +27,7 @@ const ANSWER: ConsultAnswer = {
 // A stand-in for claude, so no process starts: its version, then what a blind session on the subscription prints
 // (stream-json: the init event, and the result with the structured answer from the model that was asked for).
 const claude: Io['run'] = (_command, args, options) => {
-  if (args[0] === '--version') return Promise.resolve({ code: 0, stdout: '2.1.317 (Claude Code)\n', stderr: '' });
+  if (args[0] === '--version') {return Promise.resolve({ code: 0, stdout: '2.1.317 (Claude Code)\n', stderr: '' });}
   const model = args[args.indexOf('--model') + 1] ?? '';
   const events = [
     { type: 'system', subtype: 'init', tools: ['StructuredOutput'], mcp_servers: [], apiKeySource: 'none' },

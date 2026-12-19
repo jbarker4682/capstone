@@ -111,7 +111,7 @@ function summaryTable(result: SummaryResult, messages: Messages): { columns: Tab
 }
 
 function tableOf(result: ToolResult, messages: Messages): { columns: TableColumn[]; rows: Row[] } {
-  if (result.kind === 'summary') return summaryTable(result, messages);
+  if (result.kind === 'summary') {return summaryTable(result, messages);}
   return { columns: result.columns.map((column) => tableColumn(column, messages)), rows: result.rows.map((row) => ({ ...row.values, ref: row.ref })) };
 }
 
@@ -160,7 +160,7 @@ const RESULT_BUILDERS: { readonly [Name in ResultName]: (context: BuildContext, 
   },
   // Every measure the query asked for; a measure the query has no row for shows as empty
   Card: ({ id, title, options }, result) => {
-    if (result.kind !== 'summary') return `${id}: needs a summary`;
+    if (result.kind !== 'summary') {return `${id}: needs a summary`;}
     const first = result.rows[0];
     const values = Object.fromEntries(
       result.query.measures.map((measure) => [
@@ -225,7 +225,7 @@ const isLayout = (name: CatalogName): name is LayoutName => isShowing(name, 'lay
 /** The layout every surface's root is: the catalog's first layout entry. */
 export const ROOT_LAYOUT: LayoutName = (() => {
   const [first] = Object.keys(chatCatalog).filter(isCatalogName).filter(isLayout);
-  if (first === undefined) throw new TypeError('the catalog has no layout component for a surface root');
+  if (first === undefined) {throw new TypeError('the catalog has no layout component for a surface root');}
   return first;
 })();
 
@@ -238,16 +238,16 @@ export function buildPlanComponent(id: string, item: PlanComponent, results: Rea
   const context: BuildContext = { id, title: item.title ?? fallbackTitle, options };
   if (isShowing(name, 'action')) {
     const published = item.action === undefined ? undefined : options.actions.get(item.action);
-    if (published === undefined) return `${id}: action '${item.action ?? ''}' is not offered`;
+    if (published === undefined) {return `${id}: action '${item.action ?? ''}' is not offered`;}
     const { actionKinds } = chatCatalog[name].shows;
-    if (!actionKinds.includes(published.action.kind)) return `${id}: '${published.action.name}' is not an action ${name} shows`;
+    if (!actionKinds.includes(published.action.kind)) {return `${id}: '${published.action.name}' is not an action ${name} shows`;}
     return ACTION_BUILDERS[name](context, published);
   }
   if (isShowing(name, 'result')) {
     const result = item.resultId === undefined ? undefined : results.get(item.resultId);
-    if (result === undefined) return `${id}: resultId '${item.resultId ?? ''}' was not produced in this turn`;
+    if (result === undefined) {return `${id}: resultId '${item.resultId ?? ''}' was not produced in this turn`;}
     const shows = chatCatalog[name].shows;
-    if (!shows.accepts(result)) return `${id}: ${name} needs ${shows.needs}`;
+    if (!shows.accepts(result)) {return `${id}: ${name} needs ${shows.needs}`;}
     return RESULT_BUILDERS[name](context, result);
   }
   return `${id}: ${item.component} is not a component a plan can name`;
@@ -263,17 +263,17 @@ export function buildSurface(surfaceId: string, plan: AnsweredPlan, results: Rea
   const issues: string[] = [];
   plan.components.forEach((item, index) => {
     const outcome = buildPlanComponent(planComponentId(index), item, results, plan.title, options);
-    if (typeof outcome === 'string') issues.push(outcome);
-    else built.push(outcome);
+    if (typeof outcome === 'string') {issues.push(outcome);}
+    else {built.push(outcome);}
   });
-  if (issues.length > 0) return { ok: false, issues };
+  if (issues.length > 0) {return { ok: false, issues };}
   const root = LAYOUT_BUILDERS[ROOT_LAYOUT](
     ROOT_COMPONENT_ID,
     built.map((item) => item.component.id),
   );
   const components: CatalogComponent[] = [root.component, ...built.map((item) => item.component)];
   const checked = catalogComponents.safeParse(components);
-  if (!checked.success) return { ok: false, issues: checked.error.issues.map((issue) => issue.message) };
+  if (!checked.success) {return { ok: false, issues: checked.error.issues.map((issue) => issue.message) };}
   const data = (path: string, value: unknown): A2uiServerMessage => ({ version: A2UI_VERSION, updateDataModel: { surfaceId, path, value } });
   const messages: A2uiServerMessage[] = [
     { version: A2UI_VERSION, createSurface: { surfaceId, catalogId: CHAT_CATALOG_ID } },

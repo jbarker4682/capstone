@@ -45,14 +45,14 @@ export function renderErd(tables: readonly PgTable[]): string {
     );
     for (const reference of references) {
       const parent = qualifiedName(reference.foreignTable);
-      if (!own.has(parent)) external.add(parent);
+      if (!own.has(parent)) {external.add(parent);}
       // One parent row to many child rows; the parent side is optional when any key column may be null
       const optional = reference.columns.some((column) => !column.notNull);
       const label = reference.columns.map((column) => column.name).join(', ');
       relationships.push(`  ${entityId(parent)} ${optional ? '|o' : '||'}--o{ ${entityId(name)} : "${label}"`);
     }
   }
-  for (const name of [...external].sort()) entities.push(...entity(name, []));
+  for (const name of [...external].sort()) {entities.push(...entity(name, []));}
   const domains = [...new Set(tables.map((table) => getTableConfig(table).schema ?? 'public'))].sort().join(', ');
   return [
     `# ERD: ${domains}`,

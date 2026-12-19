@@ -32,7 +32,7 @@ export async function createPackageGenerator(tree: Tree, options: CreatePackageS
   if (!RUNTIMES.includes(runtime)) {
     throw new Error(`Invalid runtime "${runtime}": use one of ${RUNTIMES.join(', ')}`);
   }
-  if (description.trim() === '') throw new Error('A package needs a description');
+  if (description.trim() === '') {throw new Error('A package needs a description');}
   const projectRoot = `packages/${name}`;
   const pkg = packageName(name);
 

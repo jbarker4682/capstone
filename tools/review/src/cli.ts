@@ -29,7 +29,7 @@ class UsageError extends Error {}
 
 function one(positionals: string[], name: string): string {
   const [value] = positionals;
-  if (positionals.length !== 1 || value === undefined) throw new UsageError(`expected one ${name}`);
+  if (positionals.length !== 1 || value === undefined) {throw new UsageError(`expected one ${name}`);}
   return value;
 }
 
@@ -38,7 +38,7 @@ function oneFolder(positionals: string[]): string {
 }
 
 function required(value: string | undefined, flag: string): string {
-  if (value === undefined || value.trim() === '') throw new UsageError(`${flag} is required`);
+  if (value === undefined || value.trim() === '') {throw new UsageError(`${flag} is required`);}
   return value;
 }
 
@@ -46,7 +46,7 @@ function required(value: string | undefined, flag: string): string {
 // does not take would fail after the bundle was sent (#134, failure seam 32).
 function effortLevel(value: string): string {
   const refused = CONSULT_SEATS.filter((seat) => !seat.efforts.includes(value));
-  if (refused.length > 0) throw new UsageError(`--effort ${value}: ${refused.map((seat) => `${seat.name} takes ${seat.efforts.join(', ')}`).join('; ')}`);
+  if (refused.length > 0) {throw new UsageError(`--effort ${value}: ${refused.map((seat) => `${seat.name} takes ${seat.efforts.join(', ')}`).join('; ')}`);}
   return value;
 }
 
@@ -55,7 +55,7 @@ function seatNames(value: string): string[] {
   const known = CONSULT_SEATS.map((seat) => seat.name.toLowerCase());
   const names = value.split(',').map((name) => name.trim().toLowerCase());
   const valid = names.every((name) => known.includes(name)) && new Set(names).size === names.length;
-  if (!valid) throw new UsageError(`--seats takes seat names from ${known.join(', ')}, separated by commas, each at most once`);
+  if (!valid) {throw new UsageError(`--seats takes seat names from ${known.join(', ')}, separated by commas, each at most once`);}
   return names;
 }
 
@@ -69,9 +69,9 @@ const COMMANDS = new Map<string, Handler>([
         allowPositionals: true,
         options: { 'grok-model': { type: 'string' }, 'gemini-model': { type: 'string' }, 'claude-model': { type: 'string' }, effort: { type: 'string' } },
       });
-      if (values['grok-model'] !== undefined) required(values['grok-model'], '--grok-model <id>');
-      if (values['gemini-model'] !== undefined) required(values['gemini-model'], '--gemini-model <id>');
-      if (values['claude-model'] !== undefined) required(values['claude-model'], '--claude-model <id>');
+      if (values['grok-model'] !== undefined) {required(values['grok-model'], '--grok-model <id>');}
+      if (values['gemini-model'] !== undefined) {required(values['gemini-model'], '--gemini-model <id>');}
+      if (values['claude-model'] !== undefined) {required(values['claude-model'], '--claude-model <id>');}
       const effort = values.effort === undefined ? undefined : effortLevel(values.effort);
       return critiqueRun(oneFolder(positionals), io, {
         models: { Grok: values['grok-model'], Gemini: values['gemini-model'], Claude: values['claude-model'] },
@@ -97,9 +97,9 @@ const COMMANDS = new Map<string, Handler>([
     'consult-run <consult-dir> [--max-rounds <2|3>] [--seats <grok,gemini,claude>]',
     (args, io) => {
       const { positionals, values } = parseArgs({ args, allowPositionals: true, options: { 'max-rounds': { type: 'string' }, seats: { type: 'string' } } });
-      if (values.seats !== undefined && values['max-rounds'] !== undefined) throw new UsageError('--seats runs round 1 only; it takes no --max-rounds');
+      if (values.seats !== undefined && values['max-rounds'] !== undefined) {throw new UsageError('--seats runs round 1 only; it takes no --max-rounds');}
       const maxRounds = values['max-rounds'] === undefined ? 2 : Number(values['max-rounds']);
-      if (!MAX_ROUNDS.includes(maxRounds)) throw new UsageError(`--max-rounds must be one of ${MAX_ROUNDS.join(', ')}`);
+      if (!MAX_ROUNDS.includes(maxRounds)) {throw new UsageError(`--max-rounds must be one of ${MAX_ROUNDS.join(', ')}`);}
       const seats = values.seats === undefined ? undefined : seatNames(values.seats);
       return consultRun(one(positionals, '<consult-dir>'), io, { maxRounds, seats });
     },

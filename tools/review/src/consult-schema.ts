@@ -134,39 +134,39 @@ function isSchema(value: unknown): value is Schema {
 }
 
 function numberProblem(value: unknown, schema: Schema, path: string, integer: boolean): string | undefined {
-  if (typeof value !== 'number' || (integer && !Number.isInteger(value))) return `${path} is not ${integer ? 'an integer' : 'a number'}`;
+  if (typeof value !== 'number' || (integer && !Number.isInteger(value))) {return `${path} is not ${integer ? 'an integer' : 'a number'}`;}
   const minimum = schema['minimum'];
   const maximum = schema['maximum'];
-  if (typeof minimum === 'number' && value < minimum) return `${path} is below ${minimum}`;
-  if (typeof maximum === 'number' && value > maximum) return `${path} is above ${maximum}`;
+  if (typeof minimum === 'number' && value < minimum) {return `${path} is below ${minimum}`;}
+  if (typeof maximum === 'number' && value > maximum) {return `${path} is above ${maximum}`;}
   return undefined;
 }
 
 function objectProblem(value: unknown, schema: Schema, path: string): string | undefined {
-  if (!isRecord(value)) return `${path} is not an object`;
+  if (!isRecord(value)) {return `${path} is not an object`;}
   const properties = isRecord(schema['properties']) ? schema['properties'] : {};
   const required = Array.isArray(schema['required']) ? schema['required'] : [];
   const missing = required.find((name) => typeof name === 'string' && !(name in value));
-  if (typeof missing === 'string') return `${path}.${missing} is missing`;
+  if (typeof missing === 'string') {return `${path}.${missing} is missing`;}
   if (schema['additionalProperties'] === false) {
     const extra = Object.keys(value).find((name) => !(name in properties));
-    if (extra !== undefined) return `${path}.${extra} is not allowed`;
+    if (extra !== undefined) {return `${path}.${extra} is not allowed`;}
   }
   for (const [name, inner] of Object.entries(properties)) {
-    if (!(name in value) || !isSchema(inner)) continue;
+    if (!(name in value) || !isSchema(inner)) {continue;}
     const problem = schemaProblem(value[name], inner, `${path}.${name}`);
-    if (problem !== undefined) return problem;
+    if (problem !== undefined) {return problem;}
   }
   return undefined;
 }
 
 function arrayProblem(value: unknown, schema: Schema, path: string): string | undefined {
-  if (!Array.isArray(value)) return `${path} is not a list`;
+  if (!Array.isArray(value)) {return `${path} is not a list`;}
   const items = schema['items'];
-  if (!isSchema(items)) return undefined;
+  if (!isSchema(items)) {return undefined;}
   for (const [index, item] of value.entries()) {
     const problem = schemaProblem(item, items, `${path}[${index}]`);
-    if (problem !== undefined) return problem;
+    if (problem !== undefined) {return problem;}
   }
   return undefined;
 }
@@ -179,7 +179,7 @@ export function schemaProblem(value: unknown, schema: Schema, path: string): str
     return anyOf.some((option) => isSchema(option) && schemaProblem(value, option, path) === undefined) ? undefined : `${path} matches none of its allowed shapes`;
   }
   const allowed = schema['enum'];
-  if (Array.isArray(allowed) && !allowed.includes(value)) return `${path} is not one of ${allowed.join(', ')}`;
+  if (Array.isArray(allowed) && !allowed.includes(value)) {return `${path} is not one of ${allowed.join(', ')}`;}
   switch (schema['type']) {
     case 'null':
       return value === null ? undefined : `${path} is not null`;
@@ -210,6 +210,6 @@ export function parseConsultAnswer(content: string): Parsed<ConsultAnswer> {
   } catch (error) {
     return { ok: false, problem: `the answer is not JSON (${error instanceof Error ? error.message : String(error)})` };
   }
-  if (isConsultAnswer(value)) return { ok: true, result: value };
+  if (isConsultAnswer(value)) {return { ok: true, result: value };}
   return { ok: false, problem: schemaProblem(value, CONSULT_SCHEMA, 'answer') ?? 'the answer does not match the schema' };
 }

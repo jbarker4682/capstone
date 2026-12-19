@@ -60,7 +60,7 @@ describe.each([1, 2, 3])('Frame (seed %i)', (seed) => {
     expect(await axe(document.body)).toHaveNoViolations();
     const chosen = random.pick(menu.items);
     await screen.getByRole('menuitem', { name: chosen.label, exact: true }).click();
-    for (const each of menu.items) expect(each.onAction).toHaveBeenCalledTimes(each === chosen ? 1 : 0);
+    for (const each of menu.items) {expect(each.onAction).toHaveBeenCalledTimes(each === chosen ? 1 : 0);}
   });
 
   test('a menu with a selected item shows that item checked and the others not', async () => {
@@ -76,7 +76,7 @@ describe.each([1, 2, 3])('Frame (seed %i)', (seed) => {
 
   test('the header holds only the entry tabs and the name menu: no site link, no design-system picker', async () => {
     const [shown] = entries;
-    if (!shown) throw new Error('no entries');
+    if (!shown) {throw new Error('no entries');}
     const { screen } = await inHost(shown.path, { person, menu: menuOf() });
     const header = screen.getByRole('banner');
     expect(header.getByRole('link').all().map((link) => link.element().textContent)).toEqual(entries.map((entry) => entry.name));
@@ -86,10 +86,10 @@ describe.each([1, 2, 3])('Frame (seed %i)', (seed) => {
 
   test('a tab per entry in registry order, the shown one current; a click routes on the client and moves focus to main', async () => {
     const [shown, next] = entries;
-    if (!shown || !next) throw new Error('fewer than two entries');
+    if (!shown || !next) {throw new Error('fewer than two entries');}
     const { router, screen } = await inHost(shown.path);
     const nav = screen.getByRole('navigation', { name: 'Workspace' });
-    for (const entry of entries) await expect.element(nav.getByRole('link', { name: entry.name })).toHaveAttribute('href', entry.path);
+    for (const entry of entries) {await expect.element(nav.getByRole('link', { name: entry.name })).toHaveAttribute('href', entry.path);}
     await expect.element(nav.getByRole('link', { name: shown.name })).toHaveAttribute('aria-current', 'page');
     await expect.element(nav.getByRole('link', { name: next.name })).not.toHaveAttribute('aria-current');
     await nav.getByRole('link', { name: next.name }).click();
@@ -172,7 +172,7 @@ describe('Frame on a full-height window', () => {
     // The trigger leads with the initials circle and ends with the caret
     const trigger = banner.getByRole('button').element();
     const [avatar, caret] = [trigger.firstElementChild, trigger.lastElementChild];
-    if (avatar === null || caret === null) throw new Error('the trigger has no avatar or caret');
+    if (avatar === null || caret === null) {throw new Error('the trigger has no avatar or caret');}
     const box = header.getBoundingClientRect();
     const border = Number.parseFloat(getComputedStyle(header).borderBottomWidth);
     const above = avatar.getBoundingClientRect().top - box.top;
@@ -195,7 +195,7 @@ describe('Frame on a full-height window', () => {
     const screen = await inFrame(<Slot module={module} name="Sample" basePath="/capstone/sample" path="/capstone/sample" config={{}} />);
     await expect.poll(() => containers.length).toBeGreaterThan(0);
     const [container] = containers;
-    if (!container) throw new Error('nothing was mounted');
+    if (!container) {throw new Error('nothing was mounted');}
     const main = screen.getByRole('main').element();
     await vi.waitFor(() => expect(container.getBoundingClientRect().bottom).toBeCloseTo(main.getBoundingClientRect().bottom, 0));
     expect(container.getBoundingClientRect().top).toBeCloseTo(main.getBoundingClientRect().top, 0);

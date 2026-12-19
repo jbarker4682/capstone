@@ -16,7 +16,7 @@ describe.each(options)('Page (%s)', (system) => {
     const content = screen.getByText('Content').element();
     const page = content.parentElement;
     const root = content.closest('[data-ds]');
-    if (!page || !root) throw new Error('Page did not render inside its root');
+    if (!page || !root) {throw new Error('Page did not render inside its root');}
     const style = getComputedStyle(page);
     expect(style.maxWidth).not.toBe('none');
     // The space above and below is the page's own: the host's main gives none (micro-frontend contract)

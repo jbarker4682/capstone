@@ -32,7 +32,7 @@ export function sampleExpenses(today: string, set: SampleSet): SampleExpense[] {
   return Array.from({ length: set.count }, (_unused, index) => {
     const n = index + 1;
     const item = set.items[n % set.items.length];
-    if (item === undefined) throw new Error('a sample set with no items');
+    if (item === undefined) {throw new Error('a sample set with no items');}
     return {
       spentOn: new Date(base - ((n * 37) % 90) * DAY_MS).toISOString().slice(0, 10),
       description: item.description,
@@ -61,7 +61,7 @@ const pageQuery = (after: string | null, size: number) => ({ dataset: 'expenses'
 
 function count(row: unknown): number {
   const value: unknown = typeof row === 'object' && row !== null ? Reflect.get(row, 'n') : undefined;
-  if (typeof value !== 'number') throw new TypeError('expected a count');
+  if (typeof value !== 'number') {throw new TypeError('expected a count');}
   return value;
 }
 
@@ -89,7 +89,7 @@ async function activeRefs(tx: Queryable): Promise<string[]> {
 async function insertSamples(tx: Queryable, set: SampleSet, now: Date): Promise<number> {
   const options = { timeZone: 'UTC', now };
   const rows = sampleExpenses(now.toISOString().slice(0, 10), set);
-  for (const values of rows) await addExpense(tx, values, options);
+  for (const values of rows) {await addExpense(tx, values, options);}
   return rows.length;
 }
 
@@ -118,11 +118,11 @@ export function runSeed(input: SeedInput): Promise<string[]> {
     const lines: string[] = [];
     for (const login of PERSONA_LOGINS) {
       const { userId, samples } = personaOf(login);
-      if (samples === undefined) continue;
+      if (samples === undefined) {continue;}
       lines.push(
         await forPersona(userId, async (tx) => {
           const live = await liveSampleCount(tx);
-          if (live > 0) return alreadySeededMessage(login, live);
+          if (live > 0) {return alreadySeededMessage(login, live);}
           return seededMessage(login, await insertSamples(tx, samples, input.now ?? new Date()));
         }),
       );
@@ -145,7 +145,7 @@ export function runReset(input: SeedInput, persona?: PersonaLogin): Promise<stri
       lines.push(
         await forPersona(userId, async (tx) => {
           const refs = await activeRefs(tx);
-          for (const ref of refs) await softDeleteExpense(tx, ref);
+          for (const ref of refs) {await softDeleteExpense(tx, ref);}
           const inserted = samples === undefined ? 0 : await insertSamples(tx, samples, input.now ?? new Date());
           return resetMessage(login, inserted, refs.length);
         }),

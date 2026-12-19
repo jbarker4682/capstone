@@ -1,6 +1,21 @@
 {
+  "fixtures/service/src/main.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/cli.ts": {
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
   "src/config.ts": {
     "complexity": {
+      "count": 1
+    }
+  },
+  "src/package.ts": {
+    "no-restricted-syntax": {
       "count": 1
     }
   },
@@ -10,6 +25,9 @@
     },
     "max-params": {
       "count": 2
+    },
+    "no-restricted-syntax": {
+      "count": 1
     }
   }
 }

@@ -30,7 +30,7 @@ describe.each(SEEDS)('POST /turns events (seed %i)', (seed) => {
 
   it('answers only with an answered turn', () => {
     expect(answerEvent.safeParse({ conversation, turn: { ...turn, status: answered } }).success).toBe(true);
-    for (const status of failures) expect(answerEvent.safeParse({ conversation, turn: { ...turn, status } }).success).toBe(false);
+    for (const status of failures) {expect(answerEvent.safeParse({ conversation, turn: { ...turn, status } }).success).toBe(false);}
   });
 
   it('reports every other terminal turn as an error, always with its conversation', () => {

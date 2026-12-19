@@ -40,7 +40,7 @@ export function createLocalAuth({ login }: LocalAuthSettings, { people, logger }
 export const localAuth: AuthOption = {
   read(env) {
     const owner = readSetting(env, OWNER_ID);
-    if ('error' in owner) return { ok: false, errors: [owner.error] };
+    if ('error' in owner) {return { ok: false, errors: [owner.error] };}
     return { ok: true, build: (inputs) => createLocalAuth({ login: owner.value }, inputs) };
   },
 };

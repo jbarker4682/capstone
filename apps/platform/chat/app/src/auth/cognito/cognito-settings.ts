@@ -57,7 +57,7 @@ export function readCognitoSettings(env: Env): CognitoSettingsResult {
   const redirectUri = readSetting(env, COGNITO_REDIRECT_URI);
   if ('value' in userPoolId && 'value' in clientId && 'value' in region && 'value' in domain && 'value' in redirectUri) {
     // The pool id starts with its Region; a different COGNITO_REGION names another pool's Region
-    if (!userPoolId.value.startsWith(`${region.value}_`)) return { ok: false, names: [COGNITO_REGION.name] };
+    if (!userPoolId.value.startsWith(`${region.value}_`)) {return { ok: false, names: [COGNITO_REGION.name] };}
     return { ok: true, settings: { userPoolId: userPoolId.value, clientId: clientId.value, region: region.value, domain: domain.value, redirectUri: redirectUri.value } };
   }
   const read: readonly [Setting<string>, SettingResult<string>][] = [

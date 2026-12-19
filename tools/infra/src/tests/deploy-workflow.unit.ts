@@ -18,7 +18,7 @@ const PUBLIC_HOSTS: readonly string[] = [];
 
 function named(job: WorkflowJob, name: string): WorkflowStep {
   const found = job.steps.find((step) => step.name === name);
-  if (!found) throw new Error(`deploy.yml has no step named ${name}`);
+  if (!found) {throw new Error(`deploy.yml has no step named ${name}`);}
   return found;
 }
 
@@ -59,7 +59,7 @@ describe('deploy.yml jobs and permissions (P2, ADR 0084)', () => {
     expect(e2e.needs).toBe('checks');
     expect(sonar.needs).toBe('checks');
     // Explicit, so a skipped or failed verified job does not skip them through the default success()
-    for (const job of [e2e, sonar]) expect(job.if).toBe("!cancelled() && needs.checks.result == 'success'");
+    for (const job of [e2e, sonar]) {expect(job.if).toBe("!cancelled() && needs.checks.result == 'success'");}
   });
 
   it('decides "verified" with the tools-infra bin, reading only the repository, pull requests and statuses', () => {
@@ -119,7 +119,7 @@ describe('deploy.yml expressions and secrets (P3, C7)', () => {
   });
 
   it('gives the deploy job the demo coordinates as demo environment secrets, never as plain variables', () => {
-    for (const name of COORDINATES) expect(deploy.env[name]).toBe(`\${{ secrets.${name} }}`);
+    for (const name of COORDINATES) {expect(deploy.env[name]).toBe(`\${{ secrets.${name} }}`);}
     expect(stringValues(workflow.document).filter((value) => value.includes('vars.AWS_DEMO_'))).toEqual([]);
   });
 
@@ -140,7 +140,7 @@ describe('deploy.yml actions', () => {
 
   it('pins every action to a full commit SHA', () => {
     expect(uses.length).toBeGreaterThan(0);
-    for (const action of uses) expect(action).toMatch(/^[\w.-]+\/[\w.-]+(\/[\w./-]+)?@[0-9a-f]{40}$/);
+    for (const action of uses) {expect(action).toMatch(/^[\w.-]+\/[\w.-]+(\/[\w./-]+)?@[0-9a-f]{40}$/);}
   });
 
   it('never caches .nx/cache with actions/cache', () => {

@@ -13,7 +13,7 @@ const MANIFEST = {
 
 function write(manifest: Record<string, unknown> = MANIFEST, license = true): void {
   writeFileSync(join(dir, 'package.json'), JSON.stringify(manifest));
-  if (license) writeFileSync(join(dir, 'LICENSE'), 'MIT License');
+  if (license) {writeFileSync(join(dir, 'LICENSE'), 'MIT License');}
 }
 
 const passing = (): CheckRunners => ({

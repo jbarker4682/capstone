@@ -127,7 +127,7 @@ function setup(spec = '008-sample') {
     claude: (_attempt: number): RunResult => CLAUDE_VALID,
     claudeVersion,
     claudeCalls,
-    duringRequest: (_url: string) => undefined as void,
+    duringRequest: (_url: string): void => undefined,
   };
   const requests: Request[] = [];
   const out: string[] = [];
@@ -149,21 +149,21 @@ function setup(spec = '008-sample') {
     err: (line) => err.push(line),
     run: async (command, args, options) => {
       if (command === 'claude') {
-        if (args[0] === '--version') return state.claudeVersion;
+        if (args[0] === '--version') {return state.claudeVersion;}
         state.claudeCalls.push({ args, input: options.input ?? '' });
         const result = state.claude(state.claudeCalls.length);
         options.onOutput?.('stdout', result.stdout);
         return result;
       }
-      if (command !== 'git') throw new Error(`unexpected ${command}`);
+      if (command !== 'git') {throw new Error(`unexpected ${command}`);}
       // Git answers for the repository the folder is in: capstone, or the governance repository inside it.
       const inGovernance = options.cwd.startsWith(governance);
-      if (args[1] === '--show-toplevel') return { code: 0, stdout: `${inGovernance && state.governanceRepository ? governance : root}\n`, stderr: '' };
+      if (args[1] === '--show-toplevel') {return { code: 0, stdout: `${inGovernance && state.governanceRepository ? governance : root}\n`, stderr: '' };}
       // The governance repository has no commit yet, as a new clone of it: HEAD names nothing there.
-      if (args[0] === 'rev-parse' && inGovernance) return { code: 128, stdout: '', stderr: "fatal: ambiguous argument 'HEAD': unknown revision or path not in the working tree.\n" };
-      if (args[0] === 'rev-parse') return { code: 0, stdout: `${state.head}\n`, stderr: '' };
-      if (args[0] === 'ls-files') return { code: 0, stdout: [...state.tracked].map((name) => `${name}\0`).join(''), stderr: '' };
-      if (args[0] === 'ls-tree') return { code: 0, stdout: [...state.committed].map((name) => `${name}\0`).join(''), stderr: '' };
+      if (args[0] === 'rev-parse' && inGovernance) {return { code: 128, stdout: '', stderr: "fatal: ambiguous argument 'HEAD': unknown revision or path not in the working tree.\n" };}
+      if (args[0] === 'rev-parse') {return { code: 0, stdout: `${state.head}\n`, stderr: '' };}
+      if (args[0] === 'ls-files') {return { code: 0, stdout: [...state.tracked].map((name) => `${name}\0`).join(''), stderr: '' };}
+      if (args[0] === 'ls-tree') {return { code: 0, stdout: [...state.committed].map((name) => `${name}\0`).join(''), stderr: '' };}
       const name = args[args.length - 1] ?? '';
       const dirty = state.dirty.has(name) || state.dirty.has(join(options.cwd, name));
       return { code: 0, stdout: dirty ? ` M ${name}\n` : '', stderr: '' };
@@ -173,7 +173,7 @@ function setup(spec = '008-sample') {
       state.duringRequest(url);
       const reviewer = url === GROK_URL ? 'Grok' : 'Gemini';
       const reply = state.reply(reviewer, requests.filter((one) => one.url === url).length);
-      if (reply instanceof Error) throw reply;
+      if (reply instanceof Error) {throw reply;}
       request.sink.response(reply.status, {});
       request.sink.data(Buffer.from(reply.body));
     },
@@ -597,7 +597,7 @@ describe('critique-run', () => {
     let clock = 0;
     t.io.now = () => new Date(Date.UTC(2026, 9, 22, 12, 0, clock));
     t.state.duringRequest = (url) => {
-      if (url === GROK_URL) clock += 61;
+      if (url === GROK_URL) {clock += 61;}
     };
     t.state.reply = (reviewer) => (reviewer === 'Grok' ? grokReply(answer([]), { model: 'grok-4.7-build-fast' }) : geminiReply(answer([]), 'gemini-3.8-flash'));
     t.state.claude = () => claudeReply(answer([]), 'claude-sonnet-5-5');

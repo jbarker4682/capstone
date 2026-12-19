@@ -61,8 +61,8 @@ function setup(replies: RunResult[]) {
       calls.push({ command, args, cwd: options.cwd, env: options.env, input: options.input, cwdExisted: existsSync(options.cwd) });
       const reply = replies[calls.length - 1] ?? { code: 1, stdout: '', stderr: 'no reply' };
       // The output arrives as the process writes it, as runProcess passes it on.
-      if (reply.stdout !== '') options.onOutput?.('stdout', reply.stdout);
-      if (reply.stderr !== '') options.onOutput?.('stderr', reply.stderr);
+      if (reply.stdout !== '') {options.onOutput?.('stdout', reply.stdout);}
+      if (reply.stderr !== '') {options.onOutput?.('stderr', reply.stderr);}
       return reply;
     },
     post: () => Promise.reject(new Error('no request should be sent')),

@@ -11,12 +11,12 @@ export function formErrors(component: Pick<FormComponent, 'fields' | 'rules'>, c
   const errors: Record<string, MessageDescriptor> = {};
   for (const field of component.fields) {
     const checked = fieldSchema(field).safeParse(context[field.key]);
-    if (checked.success) continue;
+    if (checked.success) {continue;}
     const [issue] = checked.error.issues;
     // Every issue fieldSchema raises carries its refusal; the generic one stands for any it might not
     errors[field.key] = (issue === undefined ? undefined : fieldRefusal(issue)) ?? { id: fieldMessageKeys.Contracts.Data.Fields.Invalid };
   }
   // A field its own check refused keeps that refusal: the rule is about a value it would not send anyway
-  for (const [key, refusal] of Object.entries(checkActionRules(component.rules, context, { today }))) errors[key] ??= refusal;
+  for (const [key, refusal] of Object.entries(checkActionRules(component.rules, context, { today }))) {errors[key] ??= refusal;}
   return errors;
 }

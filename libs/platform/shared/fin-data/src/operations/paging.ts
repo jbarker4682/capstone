@@ -40,13 +40,13 @@ export function decodeCursor(dataset: string, cursor: string, hash: string, term
     throw refuse();
   }
   const parsed = cursorBody.safeParse(decoded);
-  if (!parsed.success || parsed.data.h !== hash || parsed.data.v.length !== terms) throw refuse();
+  if (!parsed.success || parsed.data.h !== hash || parsed.data.v.length !== terms) {throw refuse();}
   return parsed.data.v;
 }
 
 // Ascending puts nulls last and descending puts them first, so "after" a null is decided explicitly
 function after(term: OrderTerm, value: string | null): SQL {
-  if (term.direction === 'asc') return value === null ? sql`false` : sql`(${term.expr} > ${value} OR ${term.expr} IS NULL)`;
+  if (term.direction === 'asc') {return value === null ? sql`false` : sql`(${term.expr} > ${value} OR ${term.expr} IS NULL)`;}
   return value === null ? sql`${term.expr} IS NOT NULL` : sql`${term.expr} < ${value}`;
 }
 

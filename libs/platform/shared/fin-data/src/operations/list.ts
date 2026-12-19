@@ -17,7 +17,7 @@ export interface ReadOptions {
 /** The input as the contract's query, or a refusal naming the first field that does not fit. */
 export function parseQuery<T>(schema: ZodType<T>, input: unknown): T {
   const parsed = schema.safeParse(input);
-  if (parsed.success) return parsed.data;
+  if (parsed.success) {return parsed.data;}
   const dataset = typeof input === 'object' && input !== null && 'dataset' in input && typeof input.dataset === 'string' ? input.dataset : 'query';
   const field = parsed.error.issues[0]?.path.map(String).join('.') ?? 'query';
   throw new QueryRefusedError(dataset, field || 'query', 'malformed-query', `${field || 'the query'} does not have the expected shape`);
@@ -25,7 +25,7 @@ export function parseQuery<T>(schema: ZodType<T>, input: unknown): T {
 
 export function planFor(name: string): DatasetPlan {
   const plan = datasetPlan(name);
-  if (plan === undefined) throw new QueryRefusedError(name, 'dataset', 'unknown-dataset', 'is not a dataset', datasetNames());
+  if (plan === undefined) {throw new QueryRefusedError(name, 'dataset', 'unknown-dataset', 'is not a dataset', datasetNames());}
   return plan;
 }
 
@@ -47,7 +47,7 @@ export async function listDataset(tx: Queryable, input: unknown, options: ReadOp
     direction: key.direction,
   }));
   const sorted = new Set(query.sort.map((key) => key.column));
-  if (!sorted.has('createdAt')) terms.push({ expr: sql`${plan.createdAt}`, direction: 'asc' });
+  if (!sorted.has('createdAt')) {terms.push({ expr: sql`${plan.createdAt}`, direction: 'asc' });}
   terms.push({ expr: sql`${plan.primaryKey}`, direction: 'asc' });
 
   const hash = queryHash('rows', { dataset: query.dataset, filters: query.filters, sort: query.sort });

@@ -75,7 +75,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 export type ErrorFields = { message: string; name?: string; code?: string; errno?: number; syscall?: string; address?: string; port?: number };
 
 export function errorFields(error: unknown): ErrorFields {
-  if (!(error instanceof Error)) return { message: String(error) };
+  if (!(error instanceof Error)) {return { message: String(error) };}
   const text = (key: string): string | undefined => {
     const value: unknown = Reflect.get(error, key);
     return typeof value === 'string' ? value : undefined;
@@ -133,7 +133,7 @@ function lockProblem(options: RunOptions, host: Host): string {
     return `a ${options.name} run is already in progress for ${options.shown}, or an older run left ${shownLock}: delete it if no run is in progress`;
   }
   const started = typeof begun === 'string' ? begun : '?';
-  if (running(host, pid)) return `a ${options.name} run is already in progress for ${options.shown} (process ${pid}, started ${started})`;
+  if (running(host, pid)) {return `a ${options.name} run is already in progress for ${options.shown} (process ${pid}, started ${started})`;}
   return `${shownLock} was left by process ${pid} (started ${started}), which is no longer running: delete it and run again`;
 }
 
@@ -171,7 +171,7 @@ export async function withRunFolder(io: Io, options: RunOptions, body: (run: Run
 
   let finished = false;
   const finish = (fields: Record<string, unknown>): void => {
-    if (finished) return;
+    if (finished) {return;}
     finished = true;
     try {
       writeRun({ ...fields, finished: wall(), finished_monotonic_ms: monotonic() });

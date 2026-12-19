@@ -62,7 +62,7 @@ afterEach(async () => {
   second = undefined;
   await current?.db.close();
   await testDatabase?.drop();
-  if (current) await rm(current.folder, { recursive: true, force: true });
+  if (current) {await rm(current.folder, { recursive: true, force: true });}
   current = undefined;
   testDatabase = undefined;
 });
@@ -82,7 +82,7 @@ async function migrationError(promise: Promise<unknown>): Promise<MigrationError
   try {
     await promise;
   } catch (error) {
-    if (error instanceof MigrationError) return error;
+    if (error instanceof MigrationError) {return error;}
     throw error;
   }
   throw new Error('expected migrate to reject');

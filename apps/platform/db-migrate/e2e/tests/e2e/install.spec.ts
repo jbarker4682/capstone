@@ -26,7 +26,7 @@ test.afterAll(() => {
 
 function adminUrl(): string {
   const url = process.env['ADMIN_DATABASE_URL'];
-  if (url === undefined) throw new Error('ADMIN_DATABASE_URL is not set; run the e2e target, which starts with-postgres');
+  if (url === undefined) {throw new Error('ADMIN_DATABASE_URL is not set; run the e2e target, which starts with-postgres');}
   return url;
 }
 

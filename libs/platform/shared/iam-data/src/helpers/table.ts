@@ -83,7 +83,7 @@ export type TableOptions<TColumns extends Builders> = UserDataOptions<TColumns> 
 /** A built column by its key. */
 export function columnByKey(table: PgTable, key: string): PgColumn {
   const column = getTableColumns(table)[key];
-  if (column === undefined) throw new TypeError(`no column ${key} in table`);
+  if (column === undefined) {throw new TypeError(`no column ${key} in table`);}
   return column;
 }
 
@@ -104,7 +104,7 @@ const usersTables = new Map<string, PgTable>();
 function usersId(domain: Domain): PgColumn {
   for (const name of [domain.name, ...domain.dependsOn]) {
     const users = usersTables.get(name);
-    if (users !== undefined) return recordInfo(users).primaryKey;
+    if (users !== undefined) {return recordInfo(users).primaryKey;}
   }
   throw new TypeError(`${domain.name}: no users table (a system table with users: true) in this domain or one it depends on`);
 }
@@ -207,14 +207,14 @@ function messageKeysOf(table: PgTable, name: string, columns: Builders): Record<
 }
 
 function checkOptions(domain: Domain, name: string, options: BaseOptions<Builders, string>): void {
-  if (!TABLE_NAME.test(name)) throw new TypeError(`table name ${name} must match ^[a-z][a-z0-9_]*$`);
+  if (!TABLE_NAME.test(name)) {throw new TypeError(`table name ${name} must match ^[a-z][a-z0-9_]*$`);}
   // History table names come from the singular record name, so refuse a name that has none before anything is built
   recordName(name);
   for (const key of Object.keys(options.columns)) {
-    if (ADDED_KEYS.has(key)) throw new TypeError(`${domain.name}.${name}: column ${key} is added by the helpers`);
+    if (ADDED_KEYS.has(key)) {throw new TypeError(`${domain.name}.${name}: column ${key} is added by the helpers`);}
   }
   for (const [role, privileges] of Object.entries(options.grants)) {
-    if (!ROLE_NAME.test(role)) throw new TypeError(`${domain.name}.${name}: role ${role} must match ^[a-z][a-z0-9_]*$`);
+    if (!ROLE_NAME.test(role)) {throw new TypeError(`${domain.name}.${name}: role ${role} must match ^[a-z][a-z0-9_]*$`);}
     for (const privilege of privileges) {
       if (privilege === 'soft-delete' && options.softDelete !== true) {
         throw new TypeError(`${domain.name}.${name}: ${role} is granted soft-delete on a table without softDelete`);
@@ -229,9 +229,9 @@ function checkOptions(domain: Domain, name: string, options: BaseOptions<Builder
  */
 function checkAppendOnly<TColumns extends Builders>(domain: Domain, name: string, options: UserDataOptions<TColumns>): void {
   for (const [role, privileges] of Object.entries(options.grants)) {
-    if (privileges.includes('update')) throw new TypeError(`${domain.name}.${name}: ${role} is granted update on an appendOnly table`);
+    if (privileges.includes('update')) {throw new TypeError(`${domain.name}.${name}: ${role} is granted update on an appendOnly table`);}
   }
-  if (!('traceId' in options.columns)) throw new TypeError(`${domain.name}.${name}: an appendOnly table needs a traceId column`);
+  if (!('traceId' in options.columns)) {throw new TypeError(`${domain.name}.${name}: an appendOnly table needs a traceId column`);}
 }
 
 const INTEGER_TYPES: ReadonlySet<string> = new Set(['smallint', 'integer', 'bigint']);
@@ -239,7 +239,7 @@ const INTEGER_TYPES: ReadonlySet<string> = new Set(['smallint', 'integer', 'bigi
 /** `minValue` and `maxValue` bound numbers; on any other column they are a mistake in the schema, refused when it loads. */
 function checkValueBounds(table: PgTable, domain: Domain, name: string, columns: Readonly<Record<string, ColumnOptions>>): void {
   for (const [key, options] of Object.entries(columns)) {
-    if (options.rules?.minValue === undefined && options.rules?.maxValue === undefined) continue;
+    if (options.rules?.minValue === undefined && options.rules?.maxValue === undefined) {continue;}
     const type = columnByKey(table, key).getSQLType();
     if (!INTEGER_TYPES.has(type) && !type.startsWith('numeric')) {
       throw new TypeError(`${domain.name}.${name}: column ${key} is ${type}; minValue and maxValue apply only to number columns`);
@@ -269,7 +269,7 @@ function register<T extends PgTable>(
     .map(([key]) => key);
   const [primaryKey] = keys;
   // Change rows reference the record by one column
-  if (primaryKey === undefined || keys.length > 1) throw new TypeError(`${domain.name}.${name}: needs exactly one primary-key column`);
+  if (primaryKey === undefined || keys.length > 1) {throw new TypeError(`${domain.name}.${name}: needs exactly one primary-key column`);}
   setRecord(table, {
     domain,
     name,
@@ -284,7 +284,7 @@ function register<T extends PgTable>(
     lookupRows: extras.lookupRows,
   });
   if (extras.users === true) {
-    if (usersTables.has(domain.name)) throw new TypeError(`${domain.name}.${name}: the domain already has a users table`);
+    if (usersTables.has(domain.name)) {throw new TypeError(`${domain.name}.${name}: the domain already has a users table`);}
     usersTables.set(domain.name, table);
   }
   registerActions(table, domain, name, options.actions ?? []);
@@ -297,7 +297,7 @@ function register<T extends PgTable>(
  * `system-create` action writes server values, which no rule checks.
  */
 function registerActions(table: PgTable, domain: Domain, name: string, declared: readonly ActionDeclaration[]): void {
-  if (declared.length === 0) return;
+  if (declared.length === 0) {return;}
   const inserting = rolesWhere(tableRecord(table).grants, (privileges) => privileges.includes('insert'));
   const [group] = inserting;
   if (group === undefined || inserting.length > 1) {
@@ -323,7 +323,7 @@ function registerActions(table: PgTable, domain: Domain, name: string, declared:
 /** The built column for a key, from the extra-config callback's columns, which carry the names the domain gave. */
 function builtColumn(name: string, built: object, key: string): ExtraConfigColumn {
   const column: unknown = new Map(Object.entries(built)).get(key);
-  if (!is(column, ExtraConfigColumn)) throw new TypeError(`${name}: ${key} is not a column of the table`);
+  if (!is(column, ExtraConfigColumn)) {throw new TypeError(`${name}: ${key} is not a column of the table`);}
   return column;
 }
 
@@ -343,7 +343,7 @@ function ruleChecks(name: string, columns: Builders, built: object) {
 function extraIndexes(name: string, indexes: readonly IndexKeys<string>[] | undefined, built: object) {
   return (indexes ?? []).map((keys) => {
     const [first, ...rest] = keys.map((key) => builtColumn(name, built, key));
-    if (first === undefined) throw new TypeError(`${name}: an index needs at least one column`);
+    if (first === undefined) {throw new TypeError(`${name}: an index needs at least one column`);}
     return index(`${name}_${[first, ...rest].map((column) => column.name).join('_')}_idx`).on(first, ...rest);
   });
 }
@@ -353,7 +353,7 @@ function extraUniques(name: string, keys: readonly IndexKeys<string>[] | undefin
   return (keys ?? []).map((names) => {
     const columns = names.map((key) => builtColumn(name, built, key));
     const [first, ...rest] = columns;
-    if (first === undefined) throw new TypeError(`${name}: a unique key needs at least one column`);
+    if (first === undefined) {throw new TypeError(`${name}: a unique key needs at least one column`);}
     return unique(`${name}_${columns.map((column) => column.name).join('_')}_key`).on(first, ...rest);
   });
 }
@@ -375,14 +375,14 @@ const choosingColumns = new WeakSet<PgTable>();
  */
 function searchIndexes(name: string, building: Building, built: object) {
   const { table } = building;
-  if (table === undefined) throw new TypeError(`${name}: its extra config was read before the table was built`);
-  if (choosingColumns.has(table)) return [];
+  if (table === undefined) {throw new TypeError(`${name}: its extra config was read before the table was built`);}
+  if (choosingColumns.has(table)) {return [];}
   choosingColumns.add(table);
   try {
     const byName = new Map(Object.keys(built).map((key) => [builtColumn(name, built, key).name, key]));
     return matchColumns(table).map((column) => {
       const key = byName.get(column.name);
-      if (key === undefined) throw new TypeError(`${name}: no built column ${column.name}`);
+      if (key === undefined) {throw new TypeError(`${name}: no built column ${column.name}`);}
       return matcher.index(name, builtColumn(name, built, key));
     });
   } finally {

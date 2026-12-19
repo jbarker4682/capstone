@@ -13,7 +13,7 @@ let status = 200;
 
 function portOf(server: Server): number {
   const address = server.address();
-  if (typeof address === 'object' && address !== null) return address.port;
+  if (typeof address === 'object' && address !== null) {return address.port;}
   throw new Error('server is not listening on a TCP port');
 }
 
@@ -65,7 +65,7 @@ afterAll(async () => {
 async function echo(path: string, init?: RequestInit): Promise<{ status: number; headers: Headers; seen: Record<string, unknown> }> {
   const response = await fetch(origin + path, init);
   const seen: unknown = await response.json();
-  if (typeof seen !== 'object' || seen === null) throw new Error('the target did not echo');
+  if (typeof seen !== 'object' || seen === null) {throw new Error('the target did not echo');}
   return { status: response.status, headers: response.headers, seen: { ...seen } };
 }
 

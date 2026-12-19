@@ -47,7 +47,7 @@ const REVIEW_SEATS: readonly AccountKey[] = [...new Set(SEAT_ACCOUNTS.values())]
 export function consultSeats(words: readonly string[]): readonly AccountKey[] {
   const at = words.findIndex((word) => word === '--seats' || word.startsWith('--seats='));
   const flag = words[at];
-  if (at < 0 || flag === undefined) return REVIEW_SEATS;
+  if (at < 0 || flag === undefined) {return REVIEW_SEATS;}
   const value = flag === '--seats' ? (words[at + 1] ?? '') : flag.slice('--seats='.length);
   // Read as consult-run reads them: trimmed, in any case (tools/review/src/cli.ts, seatNames)
   const seats = value.split(',').map((seat) => seat.trim().toLowerCase());

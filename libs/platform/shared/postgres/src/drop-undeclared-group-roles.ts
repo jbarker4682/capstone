@@ -58,7 +58,7 @@ export async function dropUndeclaredGroupRoles(admin: DatabaseConfig, declared: 
         parseCandidate,
       );
       const inUse = candidates.find(({ hasMembers, isMember }) => hasMembers || isMember);
-      if (inUse !== undefined) throw new Error(`undeclared group role ${inUse.name} is refused: it still has role memberships`);
+      if (inUse !== undefined) {throw new Error(`undeclared group role ${inUse.name} is refused: it still has role memberships`);}
       for (const { name } of candidates) {
         try {
           // A name read from the catalog, quoted here

@@ -31,7 +31,7 @@ export class AuditQueryError extends Error {
 
 function checked(input: unknown): AuditQuery {
   const result = auditQuery.safeParse(input);
-  if (result.success) return result.data;
+  if (result.success) {return result.data;}
   const keys = typeof input === 'object' && input !== null ? Object.keys(input) : [];
   const [key] = keys;
   throw new AuditQueryError(keys.length === 1 && key !== undefined && FIELDS.includes(key) ? key : 'query');
@@ -54,8 +54,8 @@ const eventRow = z.object({ id: z.string(), event: z.unknown() });
 
 function whereFor(query: AuditQuery, changes: PgTable, record: PgTable): SQL {
   const recordId = columnByKey(changes, 'recordId');
-  if ('recordId' in query) return sql`${recordId}::text = ${query.recordId}`;
-  if ('traceId' in query) return sql`${columnByKey(changes, 'traceId')} = ${query.traceId}`;
+  if ('recordId' in query) {return sql`${recordId}::text = ${query.recordId}`;}
+  if ('traceId' in query) {return sql`${columnByKey(changes, 'traceId')} = ${query.traceId}`;}
   // A user's records are those whose created_by, updated_by, or deleted_by user is that user (FR-054)
   const actors = Object.values(getTableColumns(record)).filter((column) => column.name.endsWith('_by_user_id'));
   const matches = sql.join(
@@ -102,8 +102,8 @@ async function eventsOf(tx: Queryable, changes: PgTable, profiles: AuditProfiles
 
 /** Rows of an append-only table for the query: by its own id, trace, or the user who created the row. */
 function appendOnlyWhere(query: AuditQuery, table: PgTable): SQL {
-  if ('recordId' in query) return sql`${recordInfo(table).primaryKey}::text = ${query.recordId}`;
-  if ('traceId' in query) return sql`${columnByKey(table, 'traceId')} = ${query.traceId}`;
+  if ('recordId' in query) {return sql`${recordInfo(table).primaryKey}::text = ${query.recordId}`;}
+  if ('traceId' in query) {return sql`${columnByKey(table, 'traceId')} = ${query.traceId}`;}
   return sql`${columnByKey(table, 'createdByUserId')} = ${query.userId}::uuid`;
 }
 
@@ -176,13 +176,13 @@ export async function auditDomain(tx: Queryable, source: AuditSource, input: unk
   const tables = Object.values(source.tables).filter((value): value is PgTable => is(value, PgTable));
   const found: Found[] = [];
   for (const table of tables) {
-    if (isChangeTable(table)) found.push(...(await eventsOf(tx, table, source.profiles, query)));
-    else if (isAppendOnly(table)) found.push(...(await appendOnlyEventsOf(tx, table, source.profiles, query)));
+    if (isChangeTable(table)) {found.push(...(await eventsOf(tx, table, source.profiles, query)));}
+    else if (isAppendOnly(table)) {found.push(...(await appendOnlyEventsOf(tx, table, source.profiles, query)));}
   }
   found.sort((a, b) => {
     const byTime = Date.parse(a.event.at) - Date.parse(b.event.at);
-    if (byTime !== 0) return byTime;
-    if (a.table !== b.table) return a.table < b.table ? -1 : 1;
+    if (byTime !== 0) {return byTime;}
+    if (a.table !== b.table) {return a.table < b.table ? -1 : 1;}
     return byId(a, b);
   });
   return found.map((entry) => entry.event);

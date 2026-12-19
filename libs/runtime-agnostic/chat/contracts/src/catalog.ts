@@ -218,7 +218,7 @@ const PARTS: ReadonlyMap<CatalogName, CatalogEntryParts> = new Map(
 /** The structural properties of a catalog component's entry. */
 export function partsOf(name: CatalogName): CatalogEntryParts {
   const parts = PARTS.get(name);
-  if (parts === undefined) throw new TypeError(`no catalog entry ${name}`);
+  if (parts === undefined) {throw new TypeError(`no catalog entry ${name}`);}
   return parts;
 }
 
@@ -235,7 +235,7 @@ export function childrenOf(component: CatalogComponent): readonly string[] {
 
 /** A component's binding by property name, when its entry declares that binding. */
 export function bindingOf(component: CatalogComponent, binding: string): DataBinding | undefined {
-  if (!partsOf(component.component).bindings.includes(binding)) return undefined;
+  if (!partsOf(component.component).bindings.includes(binding)) {return undefined;}
   const parsed = dataBinding.safeParse(propertyOf(component, binding));
   return parsed.success ? parsed.data : undefined;
 }
@@ -265,14 +265,14 @@ export const catalogComponents = z
   .superRefine((components, context) => {
     const ids = new Set<string>();
     for (const item of components) {
-      if (ids.has(item.id)) context.addIssue({ code: 'custom', message: `component id '${item.id}' is repeated` });
+      if (ids.has(item.id)) {context.addIssue({ code: 'custom', message: `component id '${item.id}' is repeated` });}
       ids.add(item.id);
     }
     const roots = components.filter((item) => item.id === ROOT_COMPONENT_ID).length;
-    if (roots !== 1) context.addIssue({ code: 'custom', message: `expected one '${ROOT_COMPONENT_ID}' component, found ${roots}` });
+    if (roots !== 1) {context.addIssue({ code: 'custom', message: `expected one '${ROOT_COMPONENT_ID}' component, found ${roots}` });}
     for (const item of components) {
       for (const child of childrenOf(item)) {
-        if (!ids.has(child)) context.addIssue({ code: 'custom', message: `'${item.id}' names undefined child '${child}'` });
+        if (!ids.has(child)) {context.addIssue({ code: 'custom', message: `'${item.id}' names undefined child '${child}'` });}
       }
     }
   });
@@ -285,7 +285,7 @@ function isPlanComponentName(name: CatalogName): name is PlanComponentName {
 }
 
 const [firstPlanName, ...otherPlanNames] = Object.keys(chatCatalog).filter(isCatalogName).filter(isPlanComponentName);
-if (firstPlanName === undefined) throw new TypeError('the catalog has no component a plan can name');
+if (firstPlanName === undefined) {throw new TypeError('the catalog has no component a plan can name');}
 
 export const planComponentName = z.enum([firstPlanName, ...otherPlanNames]);
 

@@ -21,7 +21,7 @@ export const ollamaProvider: ProviderAdapter = {
   },
   configure(env) {
     const host = readSetting(env, OLLAMA_HOST);
-    if ('error' in host) return { errors: [host.error] };
+    if ('error' in host) {return { errors: [host.error] };}
     return { createClient: ({ model, timeoutMs }) => createModelClient({ host: host.value, model: model.id, timeoutMs }) };
   },
 };

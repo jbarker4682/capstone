@@ -41,7 +41,7 @@ const insertSchemas = new WeakMap<PgTable, ValueSchema>();
 
 function planOf(table: PgTable): DatasetPlan {
   const known = plans.get(table);
-  if (known !== undefined) return known;
+  if (known !== undefined) {return known;}
   const plan = datasetPlanOf(table);
   plans.set(table, plan);
   return plan;
@@ -49,7 +49,7 @@ function planOf(table: PgTable): DatasetPlan {
 
 function insertSchemaOf(table: PgTable): ValueSchema {
   const known = insertSchemas.get(table);
-  if (known !== undefined) return known;
+  if (known !== undefined) {return known;}
   const schema = insertSchema(table);
   insertSchemas.set(table, schema);
   return schema;
@@ -121,12 +121,12 @@ export function withUnitOfWork(
   const valid = checkedContext(context);
   const entries = operations.map(({ action }) => {
     const entry = actionEntry(action);
-    if (entry === undefined) throw new UnknownActionError(action);
+    if (entry === undefined) {throw new UnknownActionError(action);}
     return entry;
   });
   const steps = entries.map((entry, index) => stepOf(entry, operations[index]?.values, valid));
   const [first] = steps;
-  if (first === undefined) throw new TypeError('a unit of work needs at least one operation');
+  if (first === undefined) {throw new TypeError('a unit of work needs at least one operation');}
   return withRequestContext(valid.traceId, () =>
     db.transaction(async (tx) => {
       await setRole(tx, first.group);

@@ -131,7 +131,7 @@ function numberBounds(random: RandomSource, ceiling: number): ColumnRules {
 
 function textRules(names: Names, listed: boolean): ColumnRules {
   const { random } = names;
-  if (listed) return { oneOf: Array.from({ length: random.int(1, 4) }, () => fresh('value', names.word)) };
+  if (listed) {return { oneOf: Array.from({ length: random.int(1, 4) }, () => fresh('value', names.word)) };}
   const minLength = random.bool() ? random.int(0, 3) : undefined;
   const maxLength = random.bool() ? (minLength ?? 1) + random.int(1, 12) : undefined;
   return {
@@ -144,8 +144,8 @@ function textRules(names: Names, listed: boolean): ColumnRules {
 }
 
 function metaOf(names: Names, type: ColumnType): ColumnMeta {
-  if (type === 'text' && names.random.bool()) return { pii: 'possible' };
-  if (type === 'decimal' && names.random.bool()) return { measure: { unit: 'currency', currency: names.random.word(3, 3).toUpperCase() } };
+  if (type === 'text' && names.random.bool()) {return { pii: 'possible' };}
+  if (type === 'decimal' && names.random.bool()) {return { measure: { unit: 'currency', currency: names.random.word(3, 3).toUpperCase() } };}
   return {};
 }
 
@@ -158,8 +158,8 @@ export function columnSpec(names: Names, options: ColumnSpecOptions = {}): Colum
   const generated = names.column();
   const digits = type === 'decimal' ? { precision: random.int(6, 12), scale: random.int(0, 3) } : undefined;
   let rules: ColumnRules = {};
-  if (ruled && type === 'text') rules = textRules(names, options.listed ?? random.int(0, 3) === 0);
-  if (ruled && (type === 'decimal' || type === 'integer')) rules = numberBounds(random, ceilingOf({ digits }));
+  if (ruled && type === 'text') {rules = textRules(names, options.listed ?? random.int(0, 3) === 0);}
+  if (ruled && (type === 'decimal' || type === 'integer')) {rules = numberBounds(random, ceilingOf({ digits }));}
   return { ...generated, type, notNull, rules, meta: metaOf(names, type), digits, ...(options.searchable === true ? { searchable: true } : {}) };
 }
 
@@ -195,7 +195,7 @@ export function buildersOf(specs: readonly ColumnSpec[]): Record<string, PgColum
 /** A table's built column by key: generated tables are typed by string keys, so a missing one throws here. */
 export function columnOf(defined: PgTable, key: string): PgColumn {
   const found = getTableColumns(defined)[key];
-  if (found === undefined) throw new TypeError(`no column ${key}`);
+  if (found === undefined) {throw new TypeError(`no column ${key}`);}
   return found;
 }
 
@@ -223,13 +223,13 @@ const SAFE_LETTERS = [...'abcdefghijklm'];
  */
 export function validValue(spec: ColumnSpec, random: RandomSource, options: { readonly past?: boolean } = {}): string | number {
   const { oneOf } = spec.rules;
-  if (oneOf !== undefined) return random.pick(oneOf);
+  if (oneOf !== undefined) {return random.pick(oneOf);}
   if (spec.type === 'text') {
     const [low, high] = lengthRange(spec);
     return Array.from({ length: random.int(low, high) }, () => random.pick(SAFE_LETTERS)).join('');
   }
-  if (spec.type === 'date') return options.past === true ? `${random.int(2000, 2020)}-0${random.int(1, 9)}-1${random.int(0, 9)}` : random.date();
-  if (spec.type === 'timestamp') return random.timestamp();
+  if (spec.type === 'date') {return options.past === true ? `${random.int(2000, 2020)}-0${random.int(1, 9)}-1${random.int(0, 9)}` : random.date();}
+  if (spec.type === 'timestamp') {return random.timestamp();}
   const [low, high] = wholeRange(spec);
   const whole = random.int(low, high);
   return spec.type === 'integer' ? whole : String(whole);

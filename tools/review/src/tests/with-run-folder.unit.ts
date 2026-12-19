@@ -19,8 +19,8 @@ function fakeHost(alive: number[] = []) {
       listeners.set(signal, (listeners.get(signal) ?? []).filter((one) => one !== listener));
     },
     kill: (pid, signal) => {
-      if (signal !== 0) raised.push(signal);
-      else if (pid !== PID && !alive.includes(pid)) throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' });
+      if (signal !== 0) {raised.push(signal);}
+      else if (pid !== PID && !alive.includes(pid)) {throw Object.assign(new Error('kill ESRCH'), { code: 'ESRCH' });}
     },
   };
   const send = (signal: NodeJS.Signals) => (listeners.get(signal) ?? []).forEach((listener) => listener(signal));

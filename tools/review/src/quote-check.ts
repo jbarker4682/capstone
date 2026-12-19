@@ -20,7 +20,7 @@ const LINE_TOLERANCE = 2;
 export function foundOn(manifest: Manifest, anchor: Anchor): number[] {
   const lines = manifest.get(anchor.file);
   const quote = anchor.quote.trim();
-  if (lines === undefined || quote === '') return [];
+  if (lines === undefined || quote === '') {return [];}
   return lines.flatMap((line, index) => (line.includes(quote) ? [index + 1] : []));
 }
 
@@ -33,14 +33,14 @@ function nearbyLines(manifest: Manifest, anchor: Anchor): number[] {
 // patterns (#130, #134).
 export function anchorProblem(manifest: Manifest, anchor: Anchor): string | undefined {
   const lines = manifest.get(anchor.file);
-  if (lines === undefined) return `cites ${anchor.file}, which is not in the bundle`;
+  if (lines === undefined) {return `cites ${anchor.file}, which is not in the bundle`;}
   if (anchor.line_start < 1 || anchor.line_end < anchor.line_start || anchor.line_end > lines.length) {
     return `cites ${anchor.file}:${anchor.line_start}-${anchor.line_end}, but the file has ${lines.length} lines`;
   }
   const quote = anchor.quote.trim();
-  if (quote === '') return `cites ${anchor.file}:${anchor.line_start}-${anchor.line_end} with an empty quote`;
+  if (quote === '') {return `cites ${anchor.file}:${anchor.line_start}-${anchor.line_end} with an empty quote`;}
   const cited = lines.slice(anchor.line_start - 1, anchor.line_end);
-  if (cited.some((line) => line.includes(quote)) || nearbyLines(manifest, anchor).length > 0) return undefined;
+  if (cited.some((line) => line.includes(quote)) || nearbyLines(manifest, anchor).length > 0) {return undefined;}
   return `the quote is not on ${anchor.file}:${anchor.line_start}-${anchor.line_end}`;
 }
 
@@ -53,7 +53,7 @@ function findingAnchors(finding: ConsultFinding): Anchor[] {
 export function findingProblem(manifest: Manifest, finding: ConsultFinding): string | undefined {
   for (const anchor of findingAnchors(finding)) {
     const problem = anchorProblem(manifest, anchor);
-    if (problem !== undefined) return problem;
+    if (problem !== undefined) {return problem;}
   }
   const unknown = finding.searched_files.find((file) => !manifest.has(file));
   return unknown === undefined ? undefined : `says it searched ${unknown}, which is not in the bundle`;
@@ -97,7 +97,7 @@ export type CheckedAnswer = {
 // The lines an anchor cites, when its file is in the bundle and the range exists.
 function citedLines(manifest: Manifest, anchor: Anchor): string[] | undefined {
   const lines = manifest.get(anchor.file);
-  if (lines === undefined || anchor.line_start < 1 || anchor.line_end < anchor.line_start || anchor.line_end > lines.length) return undefined;
+  if (lines === undefined || anchor.line_start < 1 || anchor.line_end < anchor.line_start || anchor.line_end > lines.length) {return undefined;}
   return lines.slice(anchor.line_start - 1, anchor.line_end);
 }
 
@@ -105,9 +105,9 @@ function citedLines(manifest: Manifest, anchor: Anchor): string[] | undefined {
 function shiftedNote(manifest: Manifest, title: string, anchor: Anchor): Note | undefined {
   const cited = citedLines(manifest, anchor);
   const quote = anchor.quote.trim();
-  if (cited === undefined || quote === '' || cited.some((line) => line.includes(quote))) return undefined;
+  if (cited === undefined || quote === '' || cited.some((line) => line.includes(quote))) {return undefined;}
   const nearby = nearbyLines(manifest, anchor);
-  if (nearby.length === 0) return undefined;
+  if (nearby.length === 0) {return undefined;}
   return {
     title,
     problem: `cites ${anchor.file}:${anchor.line_start}-${anchor.line_end}, found on line ${nearby.join(', ')}`,
@@ -150,7 +150,7 @@ export function checkAnswer(context: CheckContext, answer: ConsultAnswer): Check
     }
     for (const anchor of findingAnchors(finding)) {
       const shifted = shiftedNote(manifest, finding.title, anchor);
-      if (shifted !== undefined) notes.push(shifted);
+      if (shifted !== undefined) {notes.push(shifted);}
     }
     return true;
   });
@@ -175,7 +175,7 @@ export function checkAnswer(context: CheckContext, answer: ConsultAnswer): Check
         return false;
       }
       const shifted = shiftedNote(manifest, title, citation);
-      if (shifted !== undefined) notes.push(shifted);
+      if (shifted !== undefined) {notes.push(shifted);}
       return true;
     });
     return [{ ...position, citations }];
@@ -190,7 +190,7 @@ export function checkAnswer(context: CheckContext, answer: ConsultAnswer): Check
     }
     if (response.anchor !== null) {
       const shifted = shiftedNote(manifest, title, response.anchor);
-      if (shifted !== undefined) notes.push(shifted);
+      if (shifted !== undefined) {notes.push(shifted);}
     }
     return true;
   });
@@ -198,10 +198,10 @@ export function checkAnswer(context: CheckContext, answer: ConsultAnswer): Check
 }
 
 function responseProblem(context: CheckContext, response: ConsultResponse): string | undefined {
-  if (!context.knownIds.has(response.item_id)) return `answers ${response.item_id}, which is not an item`;
+  if (!context.knownIds.has(response.item_id)) {return `answers ${response.item_id}, which is not an item`;}
   if (response.stance === 'retract') {
-    if (!context.ownIds.has(response.item_id)) return `retracts ${response.item_id}, which is another reviewer's item`;
-    if (response.anchor === null) return 'retracts without a citation';
+    if (!context.ownIds.has(response.item_id)) {return `retracts ${response.item_id}, which is another reviewer's item`;}
+    if (response.anchor === null) {return 'retracts without a citation';}
   } else if (context.ownIds.has(response.item_id)) {
     return `answers its own item ${response.item_id}`;
   }

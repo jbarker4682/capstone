@@ -37,7 +37,7 @@ const childrenKey = (component: Pick<Component, 'component'>): string | undefine
 // A component's children, read loosely: a layout being emptied is not yet one the catalog accepts
 function childrenOf(component: Component): string[] | undefined {
   const key = childrenKey(component);
-  if (key === undefined) return undefined;
+  if (key === undefined) {return undefined;}
   const children = component[key];
   return Array.isArray(children) ? children.filter((child: unknown): child is string => typeof child === 'string') : [];
 }
@@ -57,9 +57,9 @@ const underAny = (path: string | undefined, ids: ReadonlySet<string>): boolean =
  */
 function withoutLive(messages: readonly A2uiServerMessage[]): A2uiServerMessage[] {
   const update = messages.find(isComponents);
-  if (update === undefined) return [...messages];
+  if (update === undefined) {return [...messages];}
   const live = new Set(update.updateComponents.components.filter(isLive).map((item) => item.id));
-  if (live.size === 0) return [...messages];
+  if (live.size === 0) {return [...messages];}
   let kept: Component[] = update.updateComponents.components.filter((item) => !live.has(item.id));
   let dropped: ReadonlySet<string> = live;
   while (dropped.size > 0) {
@@ -67,17 +67,17 @@ function withoutLive(messages: readonly A2uiServerMessage[]): A2uiServerMessage[
     const gone = dropped;
     kept = kept.map((item) => {
       const children = childrenOf(item)?.filter((child) => !gone.has(child));
-      if (children === undefined) return item;
-      if (children.length === 0) emptied.add(item.id);
+      if (children === undefined) {return item;}
+      if (children.length === 0) {emptied.add(item.id);}
       return withChildren(item, children);
     });
     kept = kept.filter((item) => !emptied.has(item.id));
     dropped = emptied;
   }
-  if (!kept.some((item) => item.id === ROOT_COMPONENT_ID)) return [];
+  if (!kept.some((item) => item.id === ROOT_COMPONENT_ID)) {return [];}
   return messages.flatMap((message): A2uiServerMessage[] => {
-    if (isComponents(message)) return [{ version: message.version, updateComponents: { ...message.updateComponents, components: kept } }];
-    if ('updateDataModel' in message && underAny(message.updateDataModel.path, live)) return [];
+    if (isComponents(message)) {return [{ version: message.version, updateComponents: { ...message.updateComponents, components: kept } }];}
+    if ('updateDataModel' in message && underAny(message.updateDataModel.path, live)) {return [];}
     return [message];
   });
 }
@@ -87,7 +87,7 @@ function withoutLive(messages: readonly A2uiServerMessage[]): A2uiServerMessage[
  * longer parses shows none rather than failing the turn.
  */
 export function actedStateOf(event: Pick<ActionEvent, 'kind' | 'payload'>): FormState {
-  if (event.kind === 'cancelled') return { status: 'cancelled' };
+  if (event.kind === 'cancelled') {return { status: 'cancelled' };}
   const parsed = formState.safeParse({ status: 'submitted', values: event.payload });
   return parsed.success ? parsed.data : { status: 'submitted', values: {} };
 }
@@ -126,26 +126,26 @@ export function historySurface(
   options: SurfaceOptions,
 ): A2uiServerMessage[] {
   const stripped = withoutLive(messages);
-  if (plan === undefined || events.length === 0) return stripped;
+  if (plan === undefined || events.length === 0) {return stripped;}
   const byComponent = new Map(events.map((event) => [event.componentId, event]));
   const restored = plan.components.flatMap((item, index): Restored[] => {
     const id = planComponentId(index);
     const event = byComponent.get(id);
-    if (event === undefined || partsOf(item.component).action === undefined) return [];
+    if (event === undefined || partsOf(item.component).action === undefined) {return [];}
     const built = buildPlanComponent(id, item, new Map(), plan.title, options);
-    if (typeof built === 'string') return [];
+    if (typeof built === 'string') {return [];}
     const binding = stateBindingOf(built.component);
     return [{ id, component: built.component, state: binding === undefined ? undefined : [binding.path, actedStateOf(event)] }];
   });
-  if (restored.length === 0) return stripped;
+  if (restored.length === 0) {return stripped;}
   const order = plan.components.map((_item, index) => planComponentId(index));
   const rank = (id: string): number => (order.includes(id) ? order.indexOf(id) : order.length);
   const added = restored.map((item) => item.id);
   return (stripped.length > 0 ? stripped : emptySurface(surfaceId, options.currency)).flatMap((message): A2uiServerMessage[] => {
-    if (!isComponents(message)) return [message];
+    if (!isComponents(message)) {return [message];}
     const components = message.updateComponents.components.map((item) => {
       const children = item.id === ROOT_COMPONENT_ID ? childrenOf(item) : undefined;
-      if (children === undefined) return item;
+      if (children === undefined) {return item;}
       return withChildren(item, [...children.filter((child) => !added.includes(child)), ...added].sort((a, b) => rank(a) - rank(b)));
     });
     return [

@@ -132,9 +132,9 @@ const COLUMN_TYPES: { readonly [Type in ColumnType]: (constraints: FieldConstrai
 // The value's kind: its value set, else its column type
 function valueKind(field: FieldMetadata): ValueKind {
   const { values } = field;
-  if (values === null) return COLUMN_TYPES[field.type](field.constraints);
+  if (values === null) {return COLUMN_TYPES[field.type](field.constraints);}
   const [first, ...rest] = values;
-  if (first === undefined) throw new TypeError('a field has an empty value set');
+  if (first === undefined) {throw new TypeError('a field has an empty value set');}
   const kind = z.enum([first, ...rest]);
   return { kind, ruled: kind, refusal: { id: KEYS.NotListed } };
 }
@@ -168,7 +168,7 @@ const refusalParams = z.object({ message: messageDescriptor });
 
 /** The descriptor a `fieldSchema` issue carries, or undefined for an issue some other schema raised. */
 export function fieldRefusal(issue: z.core.$ZodIssue): MessageDescriptor | undefined {
-  if (issue.code !== 'custom') return undefined;
+  if (issue.code !== 'custom') {return undefined;}
   const parsed = refusalParams.safeParse(issue.params);
   return parsed.success ? parsed.data.message : undefined;
 }

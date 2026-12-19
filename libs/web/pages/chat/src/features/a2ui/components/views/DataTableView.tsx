@@ -71,7 +71,7 @@ export function DataTableView({ component, rows: bound, boundAsOf, currency, asO
   const [selected, setSelected] = useState<string>();
   const rows = tableRows(bound);
   // Only the affected component shows the error, never the host or the other answers (FR-009)
-  if (rows === undefined) return <Alert tone="error">{format({ id: KEYS.Unshowable })}</Alert>;
+  if (rows === undefined) {return <Alert tone="error">{format({ id: KEYS.Unshowable })}</Alert>;}
   const view = viewRows(rows, component.columns, { sort, filter, pageIndex, pageSize: PAGE_SIZE, currency });
   const shownAsOf = typeof boundAsOf === 'string' ? boundAsOf : asOf;
   const source = loadHistory === undefined ? undefined : historySourceOf(component, rows);

@@ -18,8 +18,8 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 function turnWithSteps(steps: number) {
   const turn = newTurn();
   const [first] = turn.agentSteps;
-  if (first === undefined) throw new Error('the fixture has no step');
-  for (let n = 2; n <= steps; n += 1) turn.agentSteps.push({ ...first, id: randomUUID(), stepNumber: n });
+  if (first === undefined) {throw new Error('the fixture has no step');}
+  for (let n = 2; n <= steps; n += 1) {turn.agentSteps.push({ ...first, id: randomUUID(), stepNumber: n });}
   return turn;
 }
 

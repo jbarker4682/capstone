@@ -10,7 +10,7 @@ const withoutTrailingSlash = (path: string): string => (path.endsWith('/') ? pat
  */
 export function conversationIdOf(basePath: string, path: string): string | undefined {
   const base = withoutTrailingSlash(basePath);
-  if (!path.startsWith(`${base}/`)) return undefined;
+  if (!path.startsWith(`${base}/`)) {return undefined;}
   const parsed = conversationId.safeParse(withoutTrailingSlash(path.slice(base.length + 1)));
   return parsed.success ? parsed.data : undefined;
 }

@@ -49,7 +49,7 @@ export async function runJob(argv: readonly string[], env: Env, io: JobIo): Prom
   const secretSource = readSecretSource(env);
   if (!result.ok || 'errors' in secretSource) {
     // Nothing runs until every setting the command uses is valid, every error at once
-    for (const error of [...(result.ok ? [] : result.errors), ...('errors' in secretSource ? secretSource.errors : [])]) printError(error);
+    for (const error of [...(result.ok ? [] : result.errors), ...('errors' in secretSource ? secretSource.errors : [])]) {printError(error);}
     return { exitCode: 1 };
   }
   const secrets = jobSecrets(secretSource.source, result.config.secretNames);

@@ -104,7 +104,7 @@ describe('childEnv', () => {
     const secrets = [secretName(), secretName(), secretName()];
     const env = childEnv({ urlEnv: 'DATABASE_URL', secretEnvs: secrets }, url, password);
     const values = secrets.map((name) => env[name] ?? '');
-    for (const value of values) expect(Buffer.from(value, 'base64url').length).toBeGreaterThanOrEqual(32);
+    for (const value of values) {expect(Buffer.from(value, 'base64url').length).toBeGreaterThanOrEqual(32);}
     expect(new Set(values).size).toBe(secrets.length);
     expect(env['SECRET_SOURCE']).toBe('env');
     expect(childEnv({ urlEnv: 'DATABASE_URL', secretEnvs: secrets }, url, password)[secrets[0] ?? '']).not.toBe(env[secrets[0] ?? '']);

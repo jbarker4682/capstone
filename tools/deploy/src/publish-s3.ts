@@ -56,7 +56,7 @@ function stage(project: PublishProject, versionSuffix: string, stagingDir: strin
   const host = id === HOST_APP_ID;
   const target = publish({ projectDir: project.projectDir, buildDir: project.buildDir, cdn: stagingDir, version, host });
   const files = filesUnder(target).map((file) => ({ key: `${id}/${version}/${file}`, path: join(target, file) }));
-  if (host) files.push({ key: `${id}/${version}/index.html`, path: join(stagingDir, 'capstone', 'index.html') });
+  if (host) {files.push({ key: `${id}/${version}/index.html`, path: join(stagingDir, 'capstone', 'index.html') });}
   const manifest = `${id}/${version}/mf-manifest.json`;
   const marker = files.some((file) => file.key === manifest) ? manifest : `${id}/${version}/index.html`;
   return { id, version, files, marker };
@@ -70,7 +70,7 @@ function stage(project: PublishProject, versionSuffix: string, stagingDir: strin
 export async function publishS3(store: CdnStore, options: PublishS3Options): Promise<string[]> {
   rmSync(options.stagingDir, { recursive: true, force: true });
   const staged = options.projects.map((project) => {
-    if (!existsSync(project.buildDir)) throw new Error(`publish-s3: no build output at ${project.buildDir}; run build first`);
+    if (!existsSync(project.buildDir)) {throw new Error(`publish-s3: no build output at ${project.buildDir}; run build first`);}
     return stage(project, options.versionSuffix, options.stagingDir);
   });
   if (!options.allowExisting) {

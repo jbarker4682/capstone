@@ -67,13 +67,13 @@ describe('the cognito option', () => {
   ])('still starts with %s=%s, answering unavailable and naming only the setting', async (name, value) => {
     const env = { ...VALID, [name]: value };
     const read = cognitoAuth.read(env);
-    if (!read.ok) throw new Error('expected the option to start');
+    if (!read.ok) {throw new Error('expected the option to start');}
     const { inputs: given, lines, text } = inputs();
 
     const strategy = read.build(given);
 
     expect(lines()).toEqual([expect.objectContaining({ level: 'error', settings: [name] })]);
-    if (value !== undefined && value.trim() !== '') expect(text()).not.toContain(value);
+    if (value !== undefined && value.trim() !== '') {expect(text()).not.toContain(value);}
     await expect(strategy.resolve(new IncomingMessage(new Socket()))).resolves.toEqual({ ok: false, refusal: { error: 'unavailable', reason: 'settings' } });
   });
 

@@ -24,7 +24,7 @@ describe.each(SEEDS)('actionContext (seed %i)', (seed) => {
   const used = new Set<string>();
   const fresh = () => {
     let key = random.key();
-    while (used.has(key)) key = random.key();
+    while (used.has(key)) {key = random.key();}
     used.add(key);
     return key;
   };

@@ -79,7 +79,7 @@ test.each([
   });
   const values = textValues(result);
   expect(values.length).toBeGreaterThan(0);
-  for (const value of values) expect(text).not.toContain(value);
+  for (const value of values) {expect(text).not.toContain(value);}
 });
 
 test('query_dataset reads only the signed user\'s rows, each with a ref, capped at the row limit', async () => {
@@ -89,7 +89,7 @@ test('query_dataset reads only the signed user\'s rows, each with a ref, capped 
   expect(result.totalRows).toBe(mine.length);
   expect(result.rows).toHaveLength(LIMIT);
   expect(result.rows.map((row) => row.values['description'])).toEqual(mine.slice(0, LIMIT).map((expense) => expense.description));
-  for (const row of result.rows) expect(row.ref).not.toBe('');
+  for (const row of result.rows) {expect(row.ref).not.toBe('');}
 });
 
 test('another signed user sees only their own rows', async () => {

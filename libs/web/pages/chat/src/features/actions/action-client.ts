@@ -47,8 +47,8 @@ export async function postAction(apiUrl: string, action: FormAction, options: Po
     return parsed.success ? { kind: 'ok', messages: parsed.data.messages } : { kind: 'failed', failure: 'invalid_response' };
   }
   const error = errorBody.safeParse(body);
-  if (!error.success) return { kind: 'failed', failure: 'internal' };
-  if (response.status === 400 && error.data.fieldErrors !== undefined) return { kind: 'invalid', fieldErrors: error.data.fieldErrors };
-  if (response.status === 409) return { kind: 'conflict' };
+  if (!error.success) {return { kind: 'failed', failure: 'internal' };}
+  if (response.status === 400 && error.data.fieldErrors !== undefined) {return { kind: 'invalid', fieldErrors: error.data.fieldErrors };}
+  if (response.status === 409) {return { kind: 'conflict' };}
   return { kind: 'failed', failure: error.data.error };
 }

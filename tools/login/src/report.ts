@@ -31,7 +31,7 @@ export function report(results: readonly CheckedLogin[], options: { readonly ref
   const failed = results.filter((result) => !result.status.ok);
   const width = Math.max(0, ...results.map((result) => result.key.length));
   const lines = results.flatMap((result) => lineOf(result, width, options.now));
-  if (failed.length === 0) return { ok: true, text: lines.join('\n') };
+  if (failed.length === 0) {return { ok: true, text: lines.join('\n') };}
   const count = failed.length === 1 ? '1 login is' : `${failed.length} logins are`;
   const head = options.refusing ? `Login check refused this command (#288): ${count} not valid.` : `Login check: ${count} not valid.`;
   const tail = 'Run the fix in your terminal (in Claude Code: ! <fix>), then retry.';

@@ -34,17 +34,17 @@ export function standing(itemId: string, author: string, latest: ReadonlyMap<str
   const others = [...bySeat.values()].filter((response) => response.label !== author);
   const seats = (stance: string) => others.filter((response) => response.stance === stance).map((response) => response.label).sort();
   const result = { agree: seats('agree'), disagree: seats('disagree'), tradeoff: seats('tradeoff') };
-  if (bySeat.get(author)?.stance === 'retract') return { group: 'Retracted', ...result };
-  if (result.disagree.length > 0) return { group: 'Open disagreement', ...result };
-  if (result.tradeoff.length > 0) return { group: 'Tradeoff', ...result };
-  if (result.agree.length > 0) return { group: 'Consensus', ...result };
+  if (bySeat.get(author)?.stance === 'retract') {return { group: 'Retracted', ...result };}
+  if (result.disagree.length > 0) {return { group: 'Open disagreement', ...result };}
+  if (result.tradeoff.length > 0) {return { group: 'Tradeoff', ...result };}
+  if (result.agree.length > 0) {return { group: 'Consensus', ...result };}
   return { group: 'Single-model catch', ...result };
 }
 
 // Each seat's latest position on each question, by position id (A:Q1).
 export function latestPositions(positions: readonly LabeledPosition[]): LabeledPosition[] {
   const latest = new Map<string, LabeledPosition>();
-  for (const position of [...positions].sort((a, b) => a.round - b.round)) latest.set(position.id, position);
+  for (const position of [...positions].sort((a, b) => a.round - b.round)) {latest.set(position.id, position);}
   return [...latest.values()];
 }
 
@@ -129,7 +129,7 @@ function questionBlock(rounds: readonly RoundRecord[], question: ConsultQuestion
   const positions = all(rounds, (round) => round.positions).filter((position) => position.question_id === question.id);
   const labels = [...new Set(positions.map((position) => position.label))].sort();
   const lines = [`### ${question.id}: ${question.text}`, ''];
-  if (labels.length === 0) return [...lines, 'No seat gave a position.', ''];
+  if (labels.length === 0) {return [...lines, 'No seat gave a position.', ''];}
   for (const label of labels) {
     const id = `${label}:${question.id}`;
     const standingOf = standing(id, label, latest);
@@ -183,7 +183,7 @@ export function renderSynthesis(title: string, questions: readonly ConsultQuesti
   for (const group of GROUPS) {
     const members = findings.filter((one) => one.standing.group === group).sort(byWeight);
     lines.push(`### ${group} (${members.length})`, '');
-    for (const member of members) lines.push(...findingBlock(rounds, member.finding, member.standing));
+    for (const member of members) {lines.push(...findingBlock(rounds, member.finding, member.standing));}
   }
   lines.push('## Rejected (failed the checks)', '', ...(rejected.length === 0 ? ['None.'] : rejected), '');
   lines.push('## Notes (checks that rejected nothing)', '', ...(notes.length === 0 ? ['None.'] : notes), '');

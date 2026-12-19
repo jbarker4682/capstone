@@ -38,7 +38,7 @@ async function asAdmin(adminUrl: string, statement: string): Promise<void> {
 /** Creates an empty database in the run's PostgreSQL container for one test file. */
 export async function createTestDatabase(): Promise<TestDatabase> {
   const adminUrl = inject(ADMIN_URL_KEY);
-  if (!adminUrl) throw new Error(MISSING_DATABASE_OPTION);
+  if (!adminUrl) {throw new Error(MISSING_DATABASE_OPTION);}
   const name = testDatabaseName();
   // CREATE/DROP DATABASE take no parameters; the name is generated above, never caller input
   await asAdmin(adminUrl, `CREATE DATABASE ${name}`);

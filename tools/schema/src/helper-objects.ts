@@ -28,13 +28,13 @@ function isObject(value: unknown): value is { [key: string]: unknown } {
 /** A name the key carries; removal SQL quotes it, so only the names the helpers allow pass. */
 function name(value: { [key: string]: unknown }, field: string, where: string): string {
   const found = value[field];
-  if (typeof found !== 'string' || !NAME.test(found)) throw new TypeError(`${where}: key.${field} must match ^[a-z][a-z0-9_]*$`);
+  if (typeof found !== 'string' || !NAME.test(found)) {throw new TypeError(`${where}: key.${field} must match ^[a-z][a-z0-9_]*$`);}
   return found;
 }
 
 /** A helper object's key, from a schema module's output or tables.json. */
 export function narrowKey(value: unknown, where: string): HelperKey {
-  if (!isObject(value)) throw new TypeError(`${where}: key is not an object`);
+  if (!isObject(value)) {throw new TypeError(`${where}: key is not an object`);}
   const schema = name(value, 'schema', where);
   switch (value['kind']) {
     case 'function':
@@ -44,7 +44,7 @@ export function narrowKey(value: unknown, where: string): HelperKey {
     case 'force-rls':
       return { kind: 'force-rls', schema, table: name(value, 'table', where) };
     case 'table-grant':
-      if (value['privilege'] !== 'select') throw new TypeError(`${where}: a table grant's privilege must be select`);
+      if (value['privilege'] !== 'select') {throw new TypeError(`${where}: a table grant's privilege must be select`);}
       return { kind: 'table-grant', schema, table: name(value, 'table', where), role: name(value, 'role', where), privilege: 'select' };
     case 'column-grant': {
       const privilege = value['privilege'];
@@ -63,11 +63,11 @@ export function narrowKey(value: unknown, where: string): HelperKey {
 
 /** The objects a schema module returned, checked one by one. */
 export function narrowObjects(value: unknown, where: string): HelperObject[] {
-  if (!Array.isArray(value)) throw new TypeError(`${where} did not return a list`);
+  if (!Array.isArray(value)) {throw new TypeError(`${where} did not return a list`);}
   const items: readonly unknown[] = value;
   return items.map((item, index) => {
     const at = `${where}[${index}]`;
-    if (!isObject(item) || typeof item['sql'] !== 'string') throw new TypeError(`${at} needs a key and sql`);
+    if (!isObject(item) || typeof item['sql'] !== 'string') {throw new TypeError(`${at} needs a key and sql`);}
     return { key: narrowKey(item['key'], at), sql: item['sql'] };
   });
 }
@@ -75,12 +75,12 @@ export function narrowObjects(value: unknown, where: string): HelperObject[] {
 /** One string per key, the same whatever order a key's fields were written in, to compare keys by. */
 export function keyId(key: HelperKey): string {
   const parts: string[] = [key.kind, key.schema];
-  if (key.kind === 'function') parts.push(key.name);
-  if (key.kind === 'trigger') parts.push(key.table, key.name);
-  if (key.kind === 'force-rls') parts.push(key.table);
-  if (key.kind === 'table-grant') parts.push(key.table, key.role, key.privilege);
-  if (key.kind === 'column-grant') parts.push(key.table, key.role, key.privilege, key.column);
-  if (key.kind === 'schema-usage') parts.push(key.role);
+  if (key.kind === 'function') {parts.push(key.name);}
+  if (key.kind === 'trigger') {parts.push(key.table, key.name);}
+  if (key.kind === 'force-rls') {parts.push(key.table);}
+  if (key.kind === 'table-grant') {parts.push(key.table, key.role, key.privilege);}
+  if (key.kind === 'column-grant') {parts.push(key.table, key.role, key.privilege, key.column);}
+  if (key.kind === 'schema-usage') {parts.push(key.role);}
   return parts.join(' ');
 }
 

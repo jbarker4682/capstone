@@ -19,7 +19,7 @@ export function createSseParser(onEvent: (event: SseEvent) => void): SseParser {
   let name = '';
   let data: string[] = [];
   const dispatch = () => {
-    if (data.length > 0) onEvent({ name: name === '' ? 'message' : name, data: data.join('\n') });
+    if (data.length > 0) {onEvent({ name: name === '' ? 'message' : name, data: data.join('\n') });}
     name = '';
     data = [];
   };
@@ -28,22 +28,22 @@ export function createSseParser(onEvent: (event: SseEvent) => void): SseParser {
       dispatch();
       return;
     }
-    if (text.startsWith(':')) return;
+    if (text.startsWith(':')) {return;}
     const colon = text.indexOf(':');
     const field = colon === -1 ? text : text.slice(0, colon);
     const raw = colon === -1 ? '' : text.slice(colon + 1);
     const value = raw.startsWith(' ') ? raw.slice(1) : raw;
-    if (field === 'event') name = value;
-    else if (field === 'data') data.push(value);
+    if (field === 'event') {name = value;}
+    else if (field === 'data') {data.push(value);}
   };
   return {
     push(text) {
       buffer += text;
       for (;;) {
         const end = buffer.search(/\r\n|\r|\n/);
-        if (end === -1) return;
+        if (end === -1) {return;}
         // A CR at the very end may be the first half of CR LF; wait for the next chunk to know
-        if (buffer[end] === '\r' && end === buffer.length - 1) return;
+        if (buffer[end] === '\r' && end === buffer.length - 1) {return;}
         const length = buffer.startsWith('\r\n', end) ? 2 : 1;
         line(buffer.slice(0, end));
         buffer = buffer.slice(end + length);

@@ -34,7 +34,7 @@ async function cutServer(): Promise<{ url: string; close: () => Promise<void> }>
 async function listen(http: Server): Promise<{ url: string; close: () => Promise<void> }> {
   await new Promise<void>((done) => http.listen(0, '127.0.0.1', done));
   const address = http.address();
-  if (address === null || typeof address === 'string') throw new Error('the test server has no port');
+  if (address === null || typeof address === 'string') {throw new Error('the test server has no port');}
   const { port } = address;
   return {
     url: `http://127.0.0.1:${port}/v1`,

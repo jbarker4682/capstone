@@ -48,7 +48,7 @@ function checkLimit(setting: keyof typeof DEFAULTS, value: number): void {
 // connection URL itself. Percent-encoded first: the URL setter keeps `%XX` as is and pg decodes it. Every library
 // error redacts this URL's password, so the password is covered too (FR-009).
 function withPassword(url: string, password: string): string {
-  if (password === '') throw new DatabaseConfigError('password must not be empty', '', 'password');
+  if (password === '') {throw new DatabaseConfigError('password must not be empty', '', 'password');}
   const withIt = new URL(url);
   if (withIt.password !== '') {
     throw new DatabaseConfigError('url must not hold a password when password is given', '', 'password');

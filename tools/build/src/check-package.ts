@@ -43,8 +43,8 @@ function isProblem(value: unknown): value is AttwProblem {
 
 export function attwProblems(report: unknown): AttwProblem[] {
   const analysis = isRecord(report) ? report['analysis'] : undefined;
-  if (!isRecord(analysis)) throw new Error('arethetypeswrong: no analysis in its output');
-  if (analysis['types'] === false) return [{ kind: 'NoTypes' }];
+  if (!isRecord(analysis)) {throw new Error('arethetypeswrong: no analysis in its output');}
+  if (analysis['types'] === false) {return [{ kind: 'NoTypes' }];}
   const problems = analysis['problems'];
   return Array.isArray(problems) ? problems.filter(isProblem) : [];
 }
@@ -84,8 +84,8 @@ export async function checkPackage(cwd: string, runners: CheckRunners, ci: boole
   ];
   const notices: string[] = [];
   if (runners.apiReportChanged(cwd, name, !ci)) {
-    if (ci) problems.push(`${report} differs from the package's API: run package-check locally and commit the report`);
-    else notices.push(`API report updated: ${report}; review and commit it`);
+    if (ci) {problems.push(`${report} differs from the package's API: run package-check locally and commit the report`);}
+    else {notices.push(`API report updated: ${report}; review and commit it`);}
   }
   return { problems, notices };
 }
@@ -100,7 +100,7 @@ export const defaultRunners: CheckRunners = {
   attw: (cwd) => {
     // Exit 1 means problems were found; the JSON on stdout says which
     const run = spawnSync(ATTW, ['--pack', '.', '--format', 'json'], { cwd, encoding: 'utf8' });
-    if (run.status !== 0 && run.status !== 1) throw new Error(`arethetypeswrong failed: ${run.stderr}`);
+    if (run.status !== 0 && run.status !== 1) {throw new Error(`arethetypeswrong failed: ${run.stderr}`);}
     return attwProblems(JSON.parse(run.stdout));
   },
   apiReportChanged: (cwd, packageName, local) =>
@@ -110,9 +110,9 @@ export const defaultRunners: CheckRunners = {
 export async function runCheckPackage(cwd: string = process.cwd()): Promise<void> {
   try {
     const { problems, notices } = await checkPackage(cwd, defaultRunners, Boolean(process.env['CI']));
-    for (const notice of notices) console.log(notice);
+    for (const notice of notices) {console.log(notice);}
     if (problems.length > 0) {
-      for (const problem of problems) console.error(problem);
+      for (const problem of problems) {console.error(problem);}
       process.exitCode = 1;
       return;
     }

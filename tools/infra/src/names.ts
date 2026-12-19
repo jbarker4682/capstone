@@ -83,15 +83,15 @@ interface CheckedSetting {
 
 function checkSetting(setting: CoordinateSetting, env: NodeJS.ProcessEnv): CheckedSetting {
   const value = setting.normalize(env[setting.name] ?? '');
-  if (value === '') return { value, problem: `${setting.name} is not set (expected ${setting.expected})` };
-  if (!setting.pattern.test(value)) return { value, problem: `${setting.name} is not valid (expected ${setting.expected})` };
+  if (value === '') {return { value, problem: `${setting.name} is not set (expected ${setting.expected})` };}
+  if (!setting.pattern.test(value)) {return { value, problem: `${setting.name} is not valid (expected ${setting.expected})` };}
   return { value, problem: undefined };
 }
 
 // Every problem in one error, so one run names all the settings to fix
 function failOnProblems(checked: readonly CheckedSetting[]): void {
   const problems = checked.flatMap((entry) => (entry.problem === undefined ? [] : [entry.problem]));
-  if (problems.length > 0) throw new Error(problems.join('\n'));
+  if (problems.length > 0) {throw new Error(problems.join('\n'));}
 }
 
 /** The account alone, for the commands that need nothing else (`aws-check`, `verify-guardrails`, `bootstrap`). */

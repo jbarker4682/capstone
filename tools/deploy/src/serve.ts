@@ -35,8 +35,8 @@ interface Target {
 
 /** Maps a request path to a file in `dir`; undefined for paths outside it. */
 function targetFor(dir: string, pathname: string): Target | undefined {
-  if (pathname === '/capstone' || pathname.startsWith('/capstone/')) return { file: join(dir, 'capstone', 'index.html') };
-  if (pathname === '/registry.json') return { file: join(dir, 'registry.json'), cacheControl: REGISTRY };
+  if (pathname === '/capstone' || pathname.startsWith('/capstone/')) {return { file: join(dir, 'capstone', 'index.html') };}
+  if (pathname === '/registry.json') {return { file: join(dir, 'registry.json'), cacheControl: REGISTRY };}
   let file: string;
   try {
     file = normalize(join(dir, decodeURIComponent(pathname)));
@@ -60,18 +60,18 @@ export function parseRoutes(values: readonly string[]): CdnRoute[] {
       throw new Error(`serve-cdn: --route ${value}: ${problem}`);
     };
     const separator = value.indexOf('=');
-    if (separator < 0) fail('expected <prefix>=<url>');
+    if (separator < 0) {fail('expected <prefix>=<url>');}
     const prefix = value.slice(0, separator);
-    if (!prefix.startsWith('/')) fail('the prefix must start with /');
-    if (prefix === '/capstone' || prefix.startsWith('/capstone/')) fail('the prefix must not be /capstone or under it');
-    if (routes.some((route) => route.prefix === prefix)) fail('the prefix is already routed');
+    if (!prefix.startsWith('/')) {fail('the prefix must start with /');}
+    if (prefix === '/capstone' || prefix.startsWith('/capstone/')) {fail('the prefix must not be /capstone or under it');}
+    if (routes.some((route) => route.prefix === prefix)) {fail('the prefix is already routed');}
     let target: URL;
     try {
       target = new URL(value.slice(separator + 1));
     } catch {
       return fail('the target must be an http(s) URL');
     }
-    if (target.protocol !== 'http:' && target.protocol !== 'https:') fail('the target must be an http(s) URL');
+    if (target.protocol !== 'http:' && target.protocol !== 'https:') {fail('the target must be an http(s) URL');}
     routes.push({ prefix, target });
   }
   return routes.sort((a, b) => b.prefix.length - a.prefix.length);
@@ -142,7 +142,7 @@ export function createCdnServer(dir: string, routes: readonly CdnRoute[] = []): 
       return;
     }
     response.setHeader('content-type', TYPES[extname(target.file)] ?? 'application/octet-stream');
-    if (target.cacheControl !== undefined) response.setHeader('cache-control', target.cacheControl);
+    if (target.cacheControl !== undefined) {response.setHeader('cache-control', target.cacheControl);}
     createReadStream(target.file).pipe(response);
   });
 }

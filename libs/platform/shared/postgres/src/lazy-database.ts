@@ -28,7 +28,7 @@ export function lazyDatabase(configOf: () => Promise<DatabaseConfig>): LazyDatab
     async close() {
       const pending = made;
       made = undefined;
-      if (pending === undefined) return;
+      if (pending === undefined) {return;}
       const database = await pending.catch(() => undefined);
       await database?.close();
     },

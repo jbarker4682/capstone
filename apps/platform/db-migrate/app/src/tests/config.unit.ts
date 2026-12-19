@@ -30,21 +30,21 @@ describe('readConfig', () => {
 
   it('needs no admin URL for a command that reads the base URL (ADR 0098)', () => {
     const result = readConfig('databaseUrl', { DATABASE_URL: BASE, TENANT: 'acme' });
-    if (!result.ok) throw new Error(result.errors.join('\n'));
+    if (!result.ok) {throw new Error(result.errors.join('\n'));}
     expect(requiredUrl(result.config, 'databaseUrl')).toBe(BASE);
     expect(() => requiredUrl(result.config, 'adminUrl')).toThrow('ADMIN_DATABASE_URL was not read for this command');
   });
 
   it('hands a command the URL it read, and names the setting when asked for the other', () => {
     const result = readConfig('adminUrl', { ADMIN_DATABASE_URL: ADMIN, TENANT: 'acme' });
-    if (!result.ok) throw new Error(result.errors.join('\n'));
+    if (!result.ok) {throw new Error(result.errors.join('\n'));}
     expect(requiredUrl(result.config, 'adminUrl')).toBe(ADMIN);
     expect(() => requiredUrl(result.config, 'databaseUrl')).toThrow('DATABASE_URL was not read for this command');
   });
 
   it('takes each secret name from its setting when set', () => {
     const [base, setting] = Object.entries(LOGIN_PASSWORD_SECRETS)[0] ?? [];
-    if (base === undefined || setting === undefined) throw new Error('no login secrets');
+    if (base === undefined || setting === undefined) {throw new Error('no login secrets');}
     const env = { ADMIN_DATABASE_URL: ADMIN, TENANT: 'acme', [ADMIN_PASSWORD_SECRET.name]: 'capstone-demo-admin', [setting.name]: 'capstone-demo-login' };
     const result = readConfig('adminUrl', env);
     expect(result.ok && result.config.secretNames.admin).toBe('capstone-demo-admin');

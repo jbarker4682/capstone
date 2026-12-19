@@ -28,7 +28,7 @@ export interface InvokeResult {
 /** Checks the flags before anything is invoked. */
 export function parseMigrateEvent(input: { command: unknown; tenant: unknown }): MigrateEvent {
   const parsed = migrateEvent.safeParse(input);
-  if (!parsed.success) throw new Error('invoke-migrate: --command must be a command name (lowercase letters, digits and hyphens) and --tenant must be set');
+  if (!parsed.success) {throw new Error('invoke-migrate: --command must be a command name (lowercase letters, digits and hyphens) and --tenant must be set');}
   return parsed.data;
 }
 
@@ -50,6 +50,6 @@ export async function invokeMigrate(invoke: (event: MigrateEvent) => Promise<Inv
     return { ok: false, lines: [`${event.command} failed (status ${reply.statusCode ?? 'none'}, ${reply.functionError ?? 'no function error'}): ${reply.payload}`] };
   }
   const body = okReply.safeParse(JSON.parse(reply.payload));
-  if (!body.success) return { ok: false, lines: [`${event.command} returned an unexpected body: ${reply.payload}`] };
+  if (!body.success) {return { ok: false, lines: [`${event.command} returned an unexpected body: ${reply.payload}`] };}
   return { ok: true, lines: [...body.data.output, `${event.command} ok, trace ${body.data.traceId ?? 'none'}`] };
 }

@@ -36,15 +36,15 @@ async function listen(server: Server): Promise<string> {
   servers.push(server);
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
-  if (address === null || typeof address === 'string') throw new Error('expected a TCP address');
+  if (address === null || typeof address === 'string') {throw new Error('expected a TCP address');}
   return `http://127.0.0.1:${address.port}`;
 }
 
 function webHeaders(headers: IncomingHttpHeaders): Headers {
   const web = new Headers();
   for (const [name, value] of Object.entries(headers)) {
-    if (typeof value === 'string') web.append(name, value);
-    else if (Array.isArray(value)) for (const item of value) web.append(name, item);
+    if (typeof value === 'string') {web.append(name, value);}
+    else if (Array.isArray(value)) {for (const item of value) {web.append(name, item);}}
   }
   return web;
 }
@@ -75,7 +75,7 @@ const replayCache = createReplayCache();
 const dataMcp = createServer((request, response) => {
   void (async () => {
     const chunks: Buffer[] = [];
-    for await (const chunk of request) if (chunk instanceof Buffer) chunks.push(chunk);
+    for await (const chunk of request) {if (chunk instanceof Buffer) {chunks.push(chunk);}}
     const body = Buffer.concat(chunks);
     const signed = verifyInternalContext(request.headers, { method: 'POST', path: '/mcp', body }, { secrets: [SECRET], replayCache });
     received.push({ signed: signed.traceparent, role: signed.role, plain: request.headers[TRACEPARENT_HEADER] });
@@ -104,7 +104,7 @@ beforeAll(async () => {
   const ollamaUrl = await listen(ollama);
   const mcpUrl = `${await listen(dataMcp)}/mcp`;
   const selected = selectAi({ [AI_PROVIDER]: 'ollama', [AI_MODEL]: MODEL, OLLAMA_HOST: ollamaUrl }, providers);
-  if ('errors' in selected) throw new Error(selected.errors.join('; '));
+  if ('errors' in selected) {throw new Error(selected.errors.join('; '));}
   const ai = createAi(selected.choice, { secrets: createMemorySecretSource({}), timeoutMs: 5000 });
   const route = turnsRoute({
     database: () => Promise.resolve(chat.chatApp),
@@ -139,7 +139,7 @@ async function spansOnce(ready: (spans: readonly ReadableSpan[]) => boolean, tim
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const spans = capture.spans();
-    if (ready(spans) || Date.now() > deadline) return spans;
+    if (ready(spans) || Date.now() > deadline) {return spans;}
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
 }
@@ -174,7 +174,7 @@ test('a turn continues the browser trace through its model and database spans, t
   // Every request carries the one role on the owner's profile, a role with access in fin
   const signedRoles = new Set(received.map((request) => request.role));
   expect(signedRoles.size).toBe(1);
-  for (const role of signedRoles) expect(ROLE_KEYS).toContain(role);
+  for (const role of signedRoles) {expect(ROLE_KEYS).toContain(role);}
 
   const rows = (await chat.trail({ conversationId: answer.conversation.id })).filter((event) => event.table === 'turns' || event.table === 'agent_steps');
   expect(new Set(rows.map((event) => event.table))).toEqual(new Set(['turns', 'agent_steps']));

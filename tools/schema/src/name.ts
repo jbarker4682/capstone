@@ -87,7 +87,7 @@ export function helperMigrationName(tableNames: readonly string[], schemas: read
       ? [`update_${tables(unique)}_helpers`, `${counted(unique.map((table): Change => ({ kind: 'alter-table', table })))}_helpers`]
       : [`update_${joined([...new Set(schemas)].sort())}_schema_helpers`];
   const name = candidates.find((candidate) => candidate.length <= MAX_NAME_LENGTH) ?? candidates[candidates.length - 1] ?? '';
-  if (!NAME_RULE.test(name)) throw new RangeError(`${name} is not lowercase words joined by underscores`);
+  if (!NAME_RULE.test(name)) {throw new RangeError(`${name} is not lowercase words joined by underscores`);}
   return name;
 }
 
@@ -97,10 +97,10 @@ export function helperMigrationName(tableNames: readonly string[], schemas: read
  */
 export function lookupMigrationName(tableNames: readonly string[]): string {
   const unique = [...new Set(tableNames)];
-  if (unique.length === 0) throw new RangeError('no lookups to name');
+  if (unique.length === 0) {throw new RangeError('no lookups to name');}
   const candidates = [`update_${tables(unique)}_lookup`, `${counted(unique.map((table): Change => ({ kind: 'alter-table', table })))}_lookup`];
   const name = candidates.find((candidate) => candidate.length <= MAX_NAME_LENGTH) ?? candidates[candidates.length - 1] ?? '';
-  if (!NAME_RULE.test(name)) throw new RangeError(`${name} is not lowercase words joined by underscores`);
+  if (!NAME_RULE.test(name)) {throw new RangeError(`${name} is not lowercase words joined by underscores`);}
   return name;
 }
 
@@ -109,7 +109,7 @@ export function lookupMigrationName(tableNames: readonly string[]): string {
  * schema shows changed; sync refuses a drop and an add in one change before naming it, since that may be a rename.
  */
 export function migrationName(changes: readonly Change[]): string {
-  if (changes.length === 0) throw new RangeError('no changes to name');
+  if (changes.length === 0) {throw new RangeError('no changes to name');}
   const full = fullName(changes);
   const updated = `update_${tables([...new Set(changes.map((change) => change.table))])}`;
   const name = [full, updated].find((candidate) => candidate.length <= MAX_NAME_LENGTH) ?? counted(changes);

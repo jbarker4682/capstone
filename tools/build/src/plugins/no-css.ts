@@ -12,7 +12,7 @@ export function noCssPlugin(root: string): Plugin {
     name: 'tools-build:no-css',
     enforce: 'pre',
     load(id) {
-      if (!STYLE_FILE.test(id)) return null;
+      if (!STYLE_FILE.test(id)) {return null;}
       return this.error(cssMessage(relative(root, id.split('?')[0] ?? id)));
     },
   };

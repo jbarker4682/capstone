@@ -45,7 +45,7 @@ export interface Generated {
 // Every folder under tokens/ that holds a resolver is one option; the folder name is its key
 function optionKeys(cwd: string): string[] {
   const dir = join(cwd, TOKENS);
-  if (!existsSync(dir)) return [];
+  if (!existsSync(dir)) {return [];}
   return readdirSync(dir, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(dir, entry.name, RESOLVER)))
     .map((entry) => entry.name)
@@ -72,10 +72,10 @@ async function parseOption(cwd: string, key: string) {
 
 export async function generate(cwd: string): Promise<Generated> {
   const keys = optionKeys(cwd);
-  if (keys.length === 0) throw new Error(`design-tokens: no ${TOKENS}/<option>/${RESOLVER} found`);
+  if (keys.length === 0) {throw new Error(`design-tokens: no ${TOKENS}/<option>/${RESOLVER} found`);}
 
   const parsed = [];
-  for (const key of keys) parsed.push(await parseOption(cwd, key));
+  for (const key of keys) {parsed.push(await parseOption(cwd, key));}
 
   const pairs = readContrastPairs(cwd);
   const options: GeneratedOption[] = [];
@@ -84,7 +84,7 @@ export async function generate(cwd: string): Promise<Generated> {
     // Built in memory: no .css file is ever written
     const { outputFiles } = await build(tokens, { sources, config, resolver });
     const output = outputFiles.find((entry) => entry.filename === 'tokens.css');
-    if (!output) throw new Error(`design-tokens: Terrazzo produced no CSS for ${key}`);
+    if (!output) {throw new Error(`design-tokens: Terrazzo produced no CSS for ${key}`);}
     options.push({ key, module: renderOptionModule(key, resolver.source.name ?? key, String(output.contents)) });
   }
 

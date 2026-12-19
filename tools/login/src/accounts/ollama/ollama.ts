@@ -15,7 +15,7 @@ export const ollama: Account = {
     const base = host.includes('://') ? host : `http://${host}`;
     try {
       const reply = await probe.get(`${base}/api/tags`, { headers: {}, timeoutMs: 5_000 });
-      if (reply.status === 200) return { ok: true, identity: base, expirySource: 'none' };
+      if (reply.status === 200) {return { ok: true, identity: base, expirySource: 'none' };}
       return { ok: false, identity: base, expirySource: 'none', problem: `HTTP ${reply.status} from ${base}/api/tags` };
     } catch (error) {
       return { ok: false, identity: base, expirySource: 'none', problem: `${base}: ${error instanceof Error ? error.message : String(error)}` };

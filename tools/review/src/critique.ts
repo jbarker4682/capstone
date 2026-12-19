@@ -56,7 +56,7 @@ const FINDING_FIELDS: [string, (value: unknown) => boolean][] = [
 ];
 
 function findingProblem(value: unknown): string | undefined {
-  if (!isRecord(value)) return 'is not an object';
+  if (!isRecord(value)) {return 'is not an object';}
   const bad = FINDING_FIELDS.find(([name, check]) => !check(value[name]));
   return bad === undefined ? undefined : `has a missing or invalid ${bad[0]}`;
 }
@@ -73,16 +73,16 @@ function topLevelValues(text: string): number {
   let escaped = false;
   for (const char of text) {
     if (inString) {
-      if (escaped) escaped = false;
-      else if (char === '\\') escaped = true;
-      else if (char === '"') inString = false;
+      if (escaped) {escaped = false;}
+      else if (char === '\\') {escaped = true;}
+      else if (char === '"') {inString = false;}
     } else if (char === '"') {
       inString = true;
     } else if (char === '{' || char === '[') {
       depth += 1;
     } else if ((char === '}' || char === ']') && depth > 0) {
       depth -= 1;
-      if (depth === 0) count += 1;
+      if (depth === 0) {count += 1;}
     }
   }
   return count;
@@ -91,7 +91,7 @@ function topLevelValues(text: string): number {
 // A seat's notes: points below the triage bar, recorded without needing a resolution (#56). Blank entries are
 // dropped, so a stray "" does not cost a paid round.
 function parseNotes(value: unknown): string[] | undefined {
-  if (!Array.isArray(value) || !value.every((note) => typeof note === 'string')) return undefined;
+  if (!Array.isArray(value) || !value.every((note) => typeof note === 'string')) {return undefined;}
   return value.map((note: string) => note.trim()).filter((note) => note !== '');
 }
 
@@ -105,17 +105,17 @@ function parseAnswer(content: string): Parsed<GrokResult> {
     const problem = values > 1 ? `${values} JSON objects in the answer, expected 1` : `the answer is not JSON (${error instanceof Error ? error.message : String(error)})`;
     return { ok: false, problem };
   }
-  if (!isRecord(result)) return { ok: false, problem: 'the answer is not a JSON object' };
+  if (!isRecord(result)) {return { ok: false, problem: 'the answer is not a JSON object' };}
   const verdict = result['verdict'];
-  if (verdict !== 'approve' && verdict !== 'needs-attention') return { ok: false, problem: 'verdict is not approve or needs-attention' };
+  if (verdict !== 'approve' && verdict !== 'needs-attention') {return { ok: false, problem: 'verdict is not approve or needs-attention' };}
   const summary = result['summary'];
-  if (!isText(summary)) return { ok: false, problem: 'summary is missing' };
+  if (!isText(summary)) {return { ok: false, problem: 'summary is missing' };}
   const findings: unknown = result['findings'];
-  if (!Array.isArray(findings)) return { ok: false, problem: 'findings is not a list' };
+  if (!Array.isArray(findings)) {return { ok: false, problem: 'findings is not a list' };}
   const index = findings.findIndex((finding) => !isFinding(finding));
-  if (index >= 0) return { ok: false, problem: `findings[${index}] ${findingProblem(findings[index]) ?? ''}` };
+  if (index >= 0) {return { ok: false, problem: `findings[${index}] ${findingProblem(findings[index]) ?? ''}` };}
   const notes = parseNotes(result['notes']);
-  if (notes === undefined) return { ok: false, problem: 'notes is not a list of strings' };
+  if (notes === undefined) {return { ok: false, problem: 'notes is not a list of strings' };}
   return { ok: true, result: { verdict, summary, findings: findings.filter(isFinding), notes } };
 }
 
@@ -130,7 +130,7 @@ type RejectedCritiqueFinding = {
 // Every finding's file must be in the bundle and its line range within 1..lines.length (#134, failure seam 29).
 function locationProblem(manifest: Manifest, finding: GrokFinding): string | undefined {
   const lines = manifest.get(finding.file);
-  if (lines === undefined) return `cites ${finding.file}, which is not in the bundle`;
+  if (lines === undefined) {return `cites ${finding.file}, which is not in the bundle`;}
   if (finding.line_start < 1 || finding.line_end < finding.line_start || finding.line_end > lines.length) {
     return `cites ${finding.file}:${finding.line_start}-${finding.line_end}, but the file has ${lines.length} lines`;
   }
@@ -179,8 +179,8 @@ function specNumber(dir: string): number | undefined {
 function currentConstitutionVersion(dir: string): string | undefined {
   for (let folder = dir; ; folder = dirname(folder)) {
     const file = join(folder, CONSTITUTION);
-    if (existsSync(file)) return /\*\*Version\*\*: (\S+)/.exec(readFileSync(file, 'utf8'))?.[1];
-    if (dirname(folder) === folder) return undefined;
+    if (existsSync(file)) {return /\*\*Version\*\*: (\S+)/.exec(readFileSync(file, 'utf8'))?.[1];}
+    if (dirname(folder) === folder) {return undefined;}
   }
 }
 
@@ -226,15 +226,15 @@ function closes(round: Round): boolean {
 // at 1, so the cap bounds the fix-and-review loop, not the spec's life (#116). Rounds from before ADR 0047 do
 // not count.
 function cycleRounds(record: ParsedRecord | undefined): number {
-  if (record === undefined) return 0;
+  if (record === undefined) {return 0;}
   const reviewers = roundReviewers(record);
   let rounds = 0;
   for (const [index, reviewer] of reviewers.entries()) {
     // Rounds recorded before #134 name the chat-endpoint Gemini as Gemini (Google API).
-    if (!CONSULT_SEATS.some((known) => reviewer.includes(known.label)) && !reviewer.includes('Gemini (Google API)')) break;
+    if (!CONSULT_SEATS.some((known) => reviewer.includes(known.label)) && !reviewer.includes('Gemini (Google API)')) {break;}
     rounds += 1;
     const older = record.rounds[index + 1];
-    if (older === undefined || closes(older)) break;
+    if (older === undefined || closes(older)) {break;}
   }
   return rounds;
 }
@@ -286,8 +286,8 @@ function seatFindings(io: Io, manifest: Manifest, one: Answered): { kept: Array<
   const rejected: RejectedCritiqueFinding[] = [];
   for (const finding of one.answer.result.findings) {
     const problem = locationProblem(manifest, finding);
-    if (problem === undefined) located.push(finding);
-    else rejected.push({ reviewer: one.seat.name, title: finding.title, reason: problem, finding });
+    if (problem === undefined) {located.push(finding);}
+    else {rejected.push({ reviewer: one.seat.name, title: finding.title, reason: problem, finding });}
   }
   const { kept, over } = capSeat(located);
   rejected.push(...over.map((finding) => ({ reviewer: one.seat.name, title: finding.title, reason: CAP_REASON, finding })));
@@ -302,7 +302,7 @@ type Opened = { ok: true; place: RecordFolder } | { ok: false; problems: string[
 // so critique-run checks those too, while critique-skip sends nothing and does not.
 async function openRecord(io: Io, dir: string, checkBaselines = false): Promise<Opened> {
   const place = await recordFolder(io, dir);
-  if (!place.ok) return { ok: false, problems: [place.problem] };
+  if (!place.ok) {return { ok: false, problems: [place.problem] };}
   const problems = await uncommitted(io, dir, checkBaselines ? place.capstoneRoot : undefined);
   return problems.length > 0 ? { ok: false, problems } : { ok: true, place };
 }
@@ -310,7 +310,7 @@ async function openRecord(io: Io, dir: string, checkBaselines = false): Promise<
 // critique-run adds a round to the record its repository holds, so the record must be committed there too.
 async function openRecordForRound(io: Io, dir: string): Promise<Opened> {
   const opened = await openRecord(io, dir, true);
-  if (!opened.ok) return opened;
+  if (!opened.ok) {return opened;}
   const problem = await uncommittedRecord(io, opened.place);
   return problem === undefined ? opened : { ok: false, problems: [problem] };
 }
@@ -341,8 +341,8 @@ export async function critiqueRun(dirArg: string, io: Io, choice: ReviewChoice =
   let claudeVersion: string | undefined;
   for (const seat of seats) {
     const check = await seat.preflight(io);
-    if (!check.ok) preflightProblems.push(check.problem);
-    else if (check.claudeVersion !== undefined) claudeVersion = check.claudeVersion;
+    if (!check.ok) {preflightProblems.push(check.problem);}
+    else if (check.claudeVersion !== undefined) {claudeVersion = check.claudeVersion;}
   }
   if (preflightProblems.length > 0) {
     preflightProblems.forEach((line) => io.err(line));
@@ -438,7 +438,7 @@ export async function critiqueRun(dirArg: string, io: Io, choice: ReviewChoice =
       run.io.out(`  body: ${finding.body}`);
       run.io.out(`  recommendation: ${finding.recommendation}`);
     });
-    if (notes.length > 0) run.io.out('notes:');
+    if (notes.length > 0) {run.io.out('notes:');}
     notes.forEach((note) => run.io.out(`(${note.reviewer}) ${note.text}`));
     return 0;
   });
@@ -447,8 +447,8 @@ export async function critiqueRun(dirArg: string, io: Io, choice: ReviewChoice =
 // After the round cap, a finding that is still valid goes to a Backlog issue: resolution backlog, and a
 // reason that names the issue (#116).
 function resolved(resolution: string, reason: string): boolean {
-  if (reason.trim() === '' || reason === '?') return false;
-  if (resolution === 'backlog') return /#\d+/.test(reason);
+  if (reason.trim() === '' || reason === '?') {return false;}
+  if (resolution === 'backlog') {return /#\d+/.test(reason);}
   return resolution === 'changed' || resolution === 'kept';
 }
 
@@ -456,7 +456,7 @@ function verifyRecord(dir: string, recordDir: string, dirArg: string): { lines: 
   const recordFile = join(recordDir, 'critique.md');
   const number = specNumber(dir);
   if (!existsSync(recordFile)) {
-    if (number !== undefined && number < 8) return { lines: [`no critique required for ${dirArg}`], pass: true, skipped: false };
+    if (number !== undefined && number < 8) {return { lines: [`no critique required for ${dirArg}`], pass: true, skipped: false };}
     return { lines: [`No critique for ${dirArg}; run /review-critique ${dirArg} first`], pass: false, skipped: false };
   }
 
@@ -466,14 +466,14 @@ function verifyRecord(dir: string, recordDir: string, dirArg: string): { lines: 
     ...Object.keys(now).flatMap((name) => {
       const recorded = record.hashes[name];
       // Records from before ADR 0044 hold only the three required hashes, so their design documents are not covered.
-      if (recorded === undefined && !ARTIFACTS.some((artifact) => artifact === name)) return [`${name} is not covered by the critique; run a new round`];
+      if (recorded === undefined && !ARTIFACTS.some((artifact) => artifact === name)) {return [`${name} is not covered by the critique; run a new round`];}
       return recorded === now[name] ? [] : [`${name} changed since the critique; run a new round`];
     }),
     ...Object.keys(record.hashes)
       .filter((name) => now[name] === undefined)
       .map((name) => `${name} was removed since the critique; run a new round`),
   ];
-  if (stale.length > 0) return { lines: stale, pass: false, skipped: false };
+  if (stale.length > 0) {return { lines: stale, pass: false, skipped: false };}
 
   const reviewedVersion = /constitution (\S+)/.exec(field(record, 'Inputs') ?? '')?.[1];
   if (reviewedVersion !== undefined && reviewedVersion !== currentConstitutionVersion(dir)) {

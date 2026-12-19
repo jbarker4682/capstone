@@ -12,7 +12,7 @@ const allSteps = [...workflow.jobs.values()].flatMap((job) => job.steps);
 
 function stepOf(job: WorkflowJob, id: string) {
   const found = job.steps.find((candidate) => candidate.id === id);
-  if (!found) throw new Error(`ci.yml has no step with id ${id} in that job`);
+  if (!found) {throw new Error(`ci.yml has no step with id ${id} in that job`);}
   return found;
 }
 
@@ -43,7 +43,7 @@ describe('ci.yml jobs (ADR 0084)', () => {
 describe('ci.yml permissions and secrets', () => {
   it('reads the repository, its workflow runs and pull requests, and writes only commit statuses', () => {
     expect(workflow.permissions).toEqual({ contents: 'read', statuses: 'write', actions: 'read', 'pull-requests': 'read' });
-    for (const job of [checks, e2e, verifyStatus]) expect(job.permissions).toBeUndefined();
+    for (const job of [checks, e2e, verifyStatus]) {expect(job.permissions).toBeUndefined();}
   });
 
   it('gives id-token only to the sonar job, which reads the repository and nothing else (ADR 0080)', () => {
@@ -53,7 +53,7 @@ describe('ci.yml permissions and secrets', () => {
   });
 
   it('uses the read-only Nx Cloud token and never names the read-write one', () => {
-    for (const job of [checks, e2e]) expect(job.env['NX_CLOUD_ACCESS_TOKEN']).toBe('${{ secrets.NX_CLOUD_ACCESS_TOKEN_READ_ONLY }}');
+    for (const job of [checks, e2e]) {expect(job.env['NX_CLOUD_ACCESS_TOKEN']).toBe('${{ secrets.NX_CLOUD_ACCESS_TOKEN_READ_ONLY }}');}
     expect(stringValues(workflow.document).filter((value) => value.includes('NX_CLOUD_ACCESS_TOKEN_READ_WRITE'))).toEqual([]);
   });
 
@@ -74,7 +74,7 @@ describe('ci.yml actions', () => {
   it('pins every action in every job to a full commit SHA', () => {
     const everyUse = allSteps.flatMap((candidate) => (candidate.uses === undefined ? [] : [candidate.uses]));
     expect(everyUse.length).toBeGreaterThan(0);
-    for (const action of everyUse) expect(action).toMatch(/^[\w.-]+\/[\w.-]+(\/[\w./-]+)?@[0-9a-f]{40}$/);
+    for (const action of everyUse) {expect(action).toMatch(/^[\w.-]+\/[\w.-]+(\/[\w./-]+)?@[0-9a-f]{40}$/);}
   });
 
   it('checks out the full history for nx affected and gitleaks in checks and e2e', () => {
@@ -144,7 +144,7 @@ describe('ci.yml step order', () => {
 
   it('stops Docker only after every Docker-dependent step of its job, only when its projects are affected, outside Nx Cloud and the Nx job summary, with its own verdict there', () => {
     const dockerMissing = ids(e2e).indexOf('docker-missing');
-    for (const id of ['e2e', 'lhci', 'docker-scope']) expect(ids(e2e).indexOf(id)).toBeLessThan(dockerMissing);
+    for (const id of ['e2e', 'lhci', 'docker-scope']) {expect(ids(e2e).indexOf(id)).toBeLessThan(dockerMissing);}
     expect(stepOf(e2e, 'docker-missing').if).toBe("steps.docker-scope.outputs.run == 'true'");
     expect(stepOf(e2e, 'docker-missing').env['NX_NO_CLOUD']).toBe('true');
     expect(stepOf(e2e, 'docker-missing').run).toContain('env -u GITHUB_STEP_SUMMARY pnpm nx run platform-shared-postgres:functional --skip-nx-cache');

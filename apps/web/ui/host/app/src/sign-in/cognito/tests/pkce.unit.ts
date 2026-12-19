@@ -10,7 +10,7 @@ describe('PKCE helpers', () => {
 
   it('makes 43 base64url characters that differ per call', () => {
     const values = Array.from({ length: 5 }, () => randomText(globalThis.crypto));
-    for (const value of values) expect(value).toMatch(/^[A-Za-z0-9_-]{43}$/);
+    for (const value of values) {expect(value).toMatch(/^[A-Za-z0-9_-]{43}$/);}
     expect(new Set(values).size).toBe(values.length);
   });
 });

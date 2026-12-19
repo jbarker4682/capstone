@@ -12,7 +12,7 @@ function policy(
   roles: string[],
   condition: { using?: string; withCheck?: string },
 ): PgPolicy[] {
-  if (roles.length === 0) return [];
+  if (roles.length === 0) {return [];}
   return [
     pgPolicy(name, {
       as: 'permissive',

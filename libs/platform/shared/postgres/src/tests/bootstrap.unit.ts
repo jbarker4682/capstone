@@ -95,7 +95,7 @@ describe('bootstrapTenant', () => {
     expect(created).toHaveLength(passwords.length);
     for (const text of created) {
       expect(text).toMatch(/ PASSWORD 'SCRAM-SHA-256\$4096:[^']+'$/);
-      for (const password of passwords) expect(text).not.toContain(password);
+      for (const password of passwords) {expect(text).not.toContain(password);}
     }
   });
 
@@ -173,7 +173,7 @@ function failingTransaction(failing: string, code: string): { tx: DatabaseModule
     query: async () => [],
     async execute(statement) {
       statements.push(statement.text);
-      if (statement.text === `CREATE ROLE ${quoteIdent(failing)} NOLOGIN`) throw new DatabaseQueryError('failed', '', { code });
+      if (statement.text === `CREATE ROLE ${quoteIdent(failing)} NOLOGIN`) {throw new DatabaseQueryError('failed', '', { code });}
       return 0;
     },
   };

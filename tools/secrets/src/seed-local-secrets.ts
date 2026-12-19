@@ -53,7 +53,7 @@ export function seedProject(argv: readonly string[]): BitwardenProject {
     throw new Error(`seed-local-secrets takes only --token-env <NAME>\n${SEED_USAGE}`, { cause: error });
   }
   const tokenEnv = values['token-env'] ?? SEED_TOKEN_ENV;
-  if (!ENV_NAME.test(tokenEnv)) throw new Error(`--token-env must match ^[A-Z][A-Z0-9_]*$\n${SEED_USAGE}`);
+  if (!ENV_NAME.test(tokenEnv)) {throw new Error(`--token-env must match ^[A-Z][A-Z0-9_]*$\n${SEED_USAGE}`);}
   return { ...LOCAL_PROJECT, tokenEnv };
 }
 

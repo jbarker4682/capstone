@@ -1,6 +1,16 @@
 {
+  "src/publish.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
   "src/serve.ts": {
     "max-params": {
+      "count": 1
+    }
+  },
+  "src/serve.unit.ts": {
+    "no-restricted-syntax": {
       "count": 1
     }
   }

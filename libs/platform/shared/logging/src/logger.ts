@@ -36,7 +36,7 @@ function logger(options: Required<LoggerOptions>, bound: LogFields): Logger {
   const method =
     (level: LogLevel): LogMethod =>
     (message, fields) => {
-      if (LOG_LEVELS.indexOf(level) < threshold) return;
+      if (LOG_LEVELS.indexOf(level) < threshold) {return;}
       const requestId = currentRequestId();
       const line = {
         time: new Date().toISOString(),

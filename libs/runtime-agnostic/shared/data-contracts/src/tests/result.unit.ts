@@ -80,7 +80,7 @@ for (const seed of SEEDS) {
       const random = randomSource(seed);
       const { rows } = resultsFor(seed);
       const [column] = rows.columns;
-      if (column === undefined) throw new Error('the result has generated columns');
+      if (column === undefined) {throw new Error('the result has generated columns');}
       expect(toolResult.safeParse({ ...rows, columns: [{ ...column, role: 'key' }] }).success).toBe(false);
       expect(toolResult.safeParse({ ...rows, kind: `${rows.kind}${random.key()}` }).success).toBe(false);
     });

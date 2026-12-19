@@ -42,7 +42,7 @@ describe('selectAi and createAi', () => {
     const other = generatedProvider([modelKey]);
     const timeoutMs = 1 + Math.floor(Math.random() * 10_000);
     const selected = selectAi({ [AI_PROVIDER]: providerKey, [AI_MODEL]: modelKey }, { [otherKey]: other.provider, [providerKey]: chosen.provider });
-    if ('errors' in selected) throw new Error(selected.errors.join('; '));
+    if ('errors' in selected) {throw new Error(selected.errors.join('; '));}
     const model = chosen.provider.models[modelKey];
     expect(chosen.made).toEqual([]);
     expect(createAi(selected.choice, { secrets, timeoutMs })).toEqual({ client: chosen.client, provider: providerKey, model: model?.id });

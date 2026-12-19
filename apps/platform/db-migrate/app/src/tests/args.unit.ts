@@ -48,7 +48,7 @@ describe('parseJobArgs', () => {
     it('refuses an unknown login with the persona list, without echoing it', () => {
       const message = refusal([command, '--persona', 'super-secret']);
       expect(message).toBe(`${command} ${PERSONA_REFUSAL}\n${USAGE}`);
-      for (const login of PERSONA_LOGINS) expect(message).toContain(login);
+      for (const login of PERSONA_LOGINS) {expect(message).toContain(login);}
       expect(message).not.toContain('super-secret');
     });
 
@@ -67,8 +67,8 @@ describe('parseJobArgs', () => {
 
   it('shows each command, with its options, in the usage line', () => {
     expect(withOptions.length).toBeGreaterThan(0);
-    for (const command of withoutOptions) expect(USAGE).toContain(command);
-    for (const command of withOptions) expect(USAGE).toContain(`${command} ${JOB_COMMANDS[command].usage ?? ''}`);
+    for (const command of withoutOptions) {expect(USAGE).toContain(command);}
+    for (const command of withOptions) {expect(USAGE).toContain(`${command} ${JOB_COMMANDS[command].usage ?? ''}`);}
     expect(USAGE).toContain('reset [--persona <login>]');
   });
 });

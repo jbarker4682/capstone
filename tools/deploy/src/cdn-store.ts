@@ -40,7 +40,7 @@ const CONTENT_TYPES: Record<string, string> = {
 export function contentTypeOf(key: string): string {
   const dot = key.lastIndexOf('.');
   const type = dot === -1 ? undefined : CONTENT_TYPES[key.slice(dot)];
-  if (type === undefined) throw new Error(`no content type for ${key}`);
+  if (type === undefined) {throw new Error(`no content type for ${key}`);}
   return type;
 }
 
@@ -51,7 +51,7 @@ export function s3CdnStore(client: S3Client, bucket: string): CdnStore {
         const object = await client.send(new GetObjectCommand({ Bucket: bucket, Key: key }));
         return object.Body === undefined ? '' : await object.Body.transformToString('utf-8');
       } catch (error) {
-        if (error instanceof NoSuchKey) return undefined;
+        if (error instanceof NoSuchKey) {return undefined;}
         throw error;
       }
     },
@@ -60,7 +60,7 @@ export function s3CdnStore(client: S3Client, bucket: string): CdnStore {
         await client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
         return true;
       } catch (error) {
-        if (error instanceof NotFound) return false;
+        if (error instanceof NotFound) {return false;}
         throw error;
       }
     },

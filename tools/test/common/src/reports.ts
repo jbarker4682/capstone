@@ -8,7 +8,7 @@ export function findWorkspaceRoot(from: string = process.cwd()): string {
   let dir = from;
   while (!existsSync(join(dir, 'nx.json'))) {
     const parent = dirname(dir);
-    if (parent === dir) throw new Error(`No nx.json found above ${from}`);
+    if (parent === dir) {throw new Error(`No nx.json found above ${from}`);}
     dir = parent;
   }
   return dir;

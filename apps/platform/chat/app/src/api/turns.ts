@@ -179,7 +179,7 @@ export function turnsRoute(options: TurnsRouteOptions): Route {
         try {
           await inContext(options, caller.userId, ids, (tx) => getConversation(tx, conversationId));
         } catch (error) {
-          if (!(error instanceof ConversationNotFoundError)) throw error;
+          if (!(error instanceof ConversationNotFoundError)) {throw error;}
           sendJson(response, 404, { error: 'not_found' });
           return;
         }
@@ -188,7 +188,7 @@ export function turnsRoute(options: TurnsRouteOptions): Route {
       startEventStream(response);
       const clientGone = new AbortController();
       response.on('close', () => {
-        if (!response.writableEnded) clientGone.abort();
+        if (!response.writableEnded) {clientGone.abort();}
       });
       const signal = AbortSignal.any([clientGone.signal, AbortSignal.timeout(modelTimeoutMs)]);
       const stopHeartbeat = startHeartbeat(response, heartbeatMs);
@@ -215,7 +215,7 @@ export function turnsRoute(options: TurnsRouteOptions): Route {
       } catch (error) {
         // Reaching the data service failed before the loop could record anything of its own
         const status = signal.aborted ? (clientGone.signal.aborted ? 'aborted' : 'timed_out') : 'failed';
-        if (status === 'failed') logger.warn('turn data unavailable', { traceId: ids.traceId, ...failureFields(error) });
+        if (status === 'failed') {logger.warn('turn data unavailable', { traceId: ids.traceId, ...failureFields(error) });}
         outcome = { status, reason: status === 'failed' ? 'data_unavailable' : null, plan: undefined, messages: [], results: new Map(), steps: [], toolCalls: [] };
       } finally {
         stopHeartbeat();
@@ -241,7 +241,7 @@ export function turnsRoute(options: TurnsRouteOptions): Route {
         return store(NOT_STORED, notStoredBundle(bundle, input));
       });
       logger.info('turn', { status: ended.status, steps: rows.agentSteps.length, toolCalls: rows.toolCalls.length, traceId: ids.traceId });
-      if (clientGone.signal.aborted) return;
+      if (clientGone.signal.aborted) {return;}
 
       const row = saved.turns.find((turn) => turn.id === turnId);
       const summary: ConversationSummary = saved.conversation;
@@ -254,8 +254,8 @@ export function turnsRoute(options: TurnsRouteOptions): Route {
         stale: false,
         createdAt: row?.createdAt ?? new Date().toISOString(),
       };
-      if (turn.status === 'answered') writeEvent(response, 'answer', answerEvent.parse({ conversation: summary, turn }));
-      else writeEvent(response, 'error', errorEvent.parse({ conversation: summary, turn }));
+      if (turn.status === 'answered') {writeEvent(response, 'answer', answerEvent.parse({ conversation: summary, turn }));}
+      else {writeEvent(response, 'error', errorEvent.parse({ conversation: summary, turn }));}
       response.end();
     },
   };

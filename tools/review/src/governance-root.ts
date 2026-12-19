@@ -16,7 +16,7 @@ type Found<T> = ({ ok: true } & T) | { ok: false; problem: string };
 
 export async function git(io: GitIo, args: string[], cwd: string): Promise<string> {
   const result = await io.run('git', args, { cwd, env: io.env });
-  if (result.code !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr.trim()}`);
+  if (result.code !== 0) {throw new Error(`git ${args.join(' ')} failed: ${result.stderr.trim()}`);}
   return result.stdout.trim();
 }
 
@@ -27,7 +27,7 @@ export function resolveGovernanceRoot(capstoneRoot: string, io: { env: NodeJS.Pr
   const value = io.env[OVERRIDE] ?? '';
   const explicit = value !== '';
   const root = explicit ? resolve(capstoneRoot, value) : join(capstoneRoot, DEFAULT_FOLDER);
-  if (existsSync(root) && statSync(root).isDirectory()) return { ok: true, root: realpathSync(root), explicit };
+  if (existsSync(root) && statSync(root).isDirectory()) {return { ok: true, root: realpathSync(root), explicit };}
   return {
     ok: false,
     problem: `the governance root ${root} is not a folder: clone the governance repository there, or set ${OVERRIDE} to its checkout (a linked worktree has no ${DEFAULT_FOLDER}/ of its own and must set ${OVERRIDE})`,
@@ -43,9 +43,9 @@ export type RecordFolder = { capstoneRoot: string; dir: string; root: string };
 export async function recordFolder(io: GitIo, specDir: string): Promise<Found<RecordFolder>> {
   const capstoneRoot = await git(io, ['rev-parse', '--show-toplevel'], specDir);
   const governance = resolveGovernanceRoot(capstoneRoot, io);
-  if (!governance.ok) return governance;
+  if (!governance.ok) {return governance;}
   const relSpec = relative(capstoneRoot, specDir);
-  if (!relSpec.startsWith(`specs${sep}`)) return { ok: false, problem: `${specDir} is not a spec folder under ${join(capstoneRoot, 'specs')}` };
+  if (!relSpec.startsWith(`specs${sep}`)) {return { ok: false, problem: `${specDir} is not a spec folder under ${join(capstoneRoot, 'specs')}` };}
   return { ok: true, capstoneRoot, dir: join(governance.root, relSpec), root: governance.root };
 }
 
@@ -53,7 +53,7 @@ export async function recordFolder(io: GitIo, specDir: string): Promise<Found<Re
 // --ignored, so a record its repository ignores, which no commit can hold, is refused too.
 export async function uncommittedRecord(io: GitIo, record: RecordFolder): Promise<string | undefined> {
   const file = join(record.dir, RECORD);
-  if (!existsSync(file)) return undefined;
+  if (!existsSync(file)) {return undefined;}
   const path = relative(record.root, file);
   const status = await git(io, ['status', '--porcelain', '--ignored', '--', path], record.root);
   return status === '' ? undefined : `commit the critique record first: ${path} has uncommitted changes in ${record.root}`;
@@ -79,8 +79,8 @@ function inside(folder: string, path: string): boolean {
 export async function consultFolder(io: GitIo & Pick<Io, 'cwd'>, dirArg: string): Promise<Found<{ capstoneRoot: string; governanceRoot: string; dir: string }>> {
   const capstoneRoot = await git(io, ['rev-parse', '--show-toplevel'], io.cwd);
   const governance = resolveGovernanceRoot(capstoneRoot, io);
-  if (!governance.ok) return governance;
+  if (!governance.ok) {return governance;}
   const dir = [resolve(io.cwd, dirArg), resolve(governance.root, dirArg)].find((path) => inside(governance.root, path));
-  if (dir === undefined) return { ok: false, problem: `${dirArg} is outside the governance root ${governance.root}: a consult folder is kept there` };
+  if (dir === undefined) {return { ok: false, problem: `${dirArg} is outside the governance root ${governance.root}: a consult folder is kept there` };}
   return { ok: true, capstoneRoot, governanceRoot: governance.root, dir };
 }

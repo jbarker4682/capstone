@@ -13,7 +13,7 @@ describe.each(SEEDS)('table rows in client mode (seed %i)', (seed) => {
   const used = new Set(['ref']);
   const fresh = () => {
     let key = random.key();
-    while (used.has(key)) key = random.key();
+    while (used.has(key)) {key = random.key();}
     used.add(key);
     return key;
   };

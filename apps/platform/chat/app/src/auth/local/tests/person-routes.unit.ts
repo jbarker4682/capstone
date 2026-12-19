@@ -41,7 +41,7 @@ async function start(list: PersonRoutesOptions['list'], answer: (login: string) 
   server = listening;
   await new Promise<void>((resolve) => listening.listen(0, '127.0.0.1', resolve));
   const address = listening.address();
-  if (address === null || typeof address === 'string') throw new Error('expected a TCP address');
+  if (address === null || typeof address === 'string') {throw new Error('expected a TCP address');}
   return { base: `http://127.0.0.1:${address.port}`, log, looked };
 }
 

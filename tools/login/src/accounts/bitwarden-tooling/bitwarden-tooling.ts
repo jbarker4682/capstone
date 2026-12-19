@@ -23,7 +23,7 @@ export const bitwardenTooling: Account = {
   async check(probe): Promise<LoginStatus> {
     const run: BwsRun = (args, env) => probe.run('bws', args, { timeoutMs: 30_000, env });
     const versionProblem = installedVersionProblem(await probe.run('bws', ['--version'], { timeoutMs: 30_000, env: withoutToken(probe.env) }));
-    if (versionProblem !== undefined) return { ok: false, identity: '', expirySource: 'none', problem: versionProblem };
+    if (versionProblem !== undefined) {return { ok: false, identity: '', expirySource: 'none', problem: versionProblem };}
     let count: number;
     try {
       count = (await listProjectSecrets(TOOLING_PROJECT, { env: probe.env, run })).size;
@@ -37,7 +37,7 @@ export const bitwardenTooling: Account = {
 
 // `bws --version` prints the program name and its version; the version is the last word
 function installedVersionProblem(result: RunResult): string | undefined {
-  if (result.code !== 0) return bwsProblem('--version', result);
+  if (result.code !== 0) {return bwsProblem('--version', result);}
   const found = result.stdout.trim().split(/\s+/).at(-1) ?? '';
   return found === BWS_VERSION ? undefined : `bws ${found === '' ? '(no version)' : found} is installed; this repo uses ${BWS_VERSION}`;
 }

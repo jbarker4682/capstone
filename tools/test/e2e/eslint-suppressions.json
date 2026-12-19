@@ -1,4 +1,9 @@
 {
+  "src/config.unit.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
   "src/deploy.ts": {
     "max-params": {
       "count": 1

@@ -7,7 +7,7 @@ import { deploy, installedVersion, outputOf } from './deploy.ts';
 function run(dir: string, stubFail: boolean) {
   const env = { ...process.env };
   delete env['STUB_FAIL'];
-  if (stubFail) env['STUB_FAIL'] = '1';
+  if (stubFail) {env['STUB_FAIL'] = '1';}
   return spawnSync(process.execPath, ['main.js'], { cwd: dir, env, encoding: 'utf8' });
 }
 

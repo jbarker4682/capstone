@@ -61,7 +61,7 @@ export class SigV4OtlpTraceExporter implements SpanExporter {
 
   private async post(spans: ReadableSpan[]): Promise<ExportResult> {
     const serialized = ProtobufTraceSerializer.serializeRequest(spans);
-    if (serialized === undefined) return { code: ExportResultCode.FAILED, error: new Error('the spans could not be serialized') };
+    if (serialized === undefined) {return { code: ExportResultCode.FAILED, error: new Error('the spans could not be serialized') };}
     // A copy over a plain ArrayBuffer: fetch's body type refuses views that may sit on a SharedArrayBuffer
     const body = new Uint8Array(serialized);
     const { url } = this;
@@ -77,7 +77,7 @@ export class SigV4OtlpTraceExporter implements SpanExporter {
     const signed = await this.signer.sign(request);
     const response = await this.send(url, { method: 'POST', headers: signed.headers, body });
     // The status only: the body may echo the request
-    if (response.ok) return { code: ExportResultCode.SUCCESS };
+    if (response.ok) {return { code: ExportResultCode.SUCCESS };}
     return { code: ExportResultCode.FAILED, error: new Error(`the OTLP endpoint answered HTTP ${response.status}`) };
   }
 }

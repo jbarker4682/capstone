@@ -9,7 +9,7 @@ const SETTING_NAME = /^ctx\.[a-z_]+$/;
 function checkNames(settings: Settings): [string, string][] {
   const entries = Object.entries(settings);
   for (const [name] of entries) {
-    if (!SETTING_NAME.test(name)) throw new TypeError(`setting name ${name} must match ^ctx\\.[a-z_]+$`);
+    if (!SETTING_NAME.test(name)) {throw new TypeError(`setting name ${name} must match ^ctx\\.[a-z_]+$`);}
   }
   return entries;
 }
@@ -21,7 +21,7 @@ function checkNames(settings: Settings): [string, string][] {
  */
 export async function setSettings(tx: Queryable, settings: Settings): Promise<void> {
   const entries = checkNames(settings);
-  if (entries.length === 0) return;
+  if (entries.length === 0) {return;}
   const calls = entries.map((_entry, index) => `set_config($${2 * index + 1}, $${2 * index + 2}, true)`);
   await tx.execute(compiledStatement(`SELECT ${calls.join(', ')}`, entries.flat()));
 }

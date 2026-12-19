@@ -12,15 +12,15 @@ const loader = join(dist, 'shell-loader');
 const BASES = ['/mfe/a/', '/mfe/b/'];
 
 async function respond(pathname: string): Promise<{ type: string; body: Buffer } | undefined> {
-  if (pathname === '/capstone') return { type: 'text/html; charset=utf-8', body: await readFile(page) };
+  if (pathname === '/capstone') {return { type: 'text/html; charset=utf-8', body: await readFile(page) };}
   const base = [...BASES, '/loader/'].find((prefix) => pathname.startsWith(prefix));
-  if (!base) return undefined;
+  if (!base) {return undefined;}
   const root = base === '/loader/' ? loader : bundle;
   const file = normalize(join(root, pathname.slice(base.length)));
-  if (!file.startsWith(root + sep)) return undefined;
-  if (file.endsWith('.js')) return { type: 'text/javascript', body: await readFile(file) };
+  if (!file.startsWith(root + sep)) {return undefined;}
+  if (file.endsWith('.js')) {return { type: 'text/javascript', body: await readFile(file) };}
   // The federation runtime fetches the manifest to find the remote entry
-  if (file.endsWith(`${sep}mf-manifest.json`)) return { type: 'application/json', body: await readFile(file) };
+  if (file.endsWith(`${sep}mf-manifest.json`)) {return { type: 'application/json', body: await readFile(file) };}
   return undefined;
 }
 
@@ -33,8 +33,8 @@ createServer((req, res) => {
   }
   respond(pathname)
     .then((found) => {
-      if (found) res.writeHead(200, { 'content-type': found.type }).end(found.body);
-      else res.writeHead(404).end('not found');
+      if (found) {res.writeHead(200, { 'content-type': found.type }).end(found.body);}
+      else {res.writeHead(404).end('not found');}
     })
     .catch(() => res.writeHead(404).end('not found'));
 }).listen(port, '127.0.0.1');

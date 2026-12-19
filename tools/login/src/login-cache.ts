@@ -32,7 +32,7 @@ function isNullableString(value: unknown): value is string | null {
 }
 
 function isEntry(entry: unknown): entry is CacheEntry {
-  if (!isObject(entry)) return false;
+  if (!isObject(entry)) {return false;}
   return (
     typeof entry['terminalKey'] === 'string' &&
     typeof entry['checkedAt'] === 'string' &&
@@ -48,7 +48,7 @@ function isEntry(entry: unknown): entry is CacheEntry {
 
 function parse(text: string): CacheEntries {
   const file = jsonObject(text);
-  if (file === undefined || file['version'] !== VERSION) return {};
+  if (file === undefined || file['version'] !== VERSION) {return {};}
   const accounts = objectField(file, 'accounts') ?? {};
   return Object.fromEntries(Object.entries(accounts).filter((pair): pair is [string, CacheEntry] => isEntry(pair[1])));
 }

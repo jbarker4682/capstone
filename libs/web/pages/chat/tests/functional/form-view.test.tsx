@@ -91,7 +91,7 @@ async function formView(form: FormComponent, options: ViewOptions = {}) {
 function refusalOf(field: FormField, sent: unknown): MessageDescriptor {
   const [issue] = fieldSchema(field).safeParse(sent).error?.issues ?? [];
   const refusal = issue === undefined ? undefined : fieldRefusal(issue);
-  if (refusal === undefined) throw new Error(`the shared check takes ${JSON.stringify(sent)} for this field`);
+  if (refusal === undefined) {throw new Error(`the shared check takes ${JSON.stringify(sent)} for this field`);}
   return refusal;
 }
 
@@ -234,7 +234,7 @@ describe(`FormView (seed ${SEED})`, () => {
     const refusal = refusalOf(field, sent);
     expect(refusal.id).toBe(id);
     const view = await formView(form);
-    if (input !== '') await enter(view.screen, say(field.label), field, input);
+    if (input !== '') {await enter(view.screen, say(field.label), field, input);}
     await view.submit.click();
     await expect.element(view.screen.getByText(say(refusal), { exact: true })).toBeVisible();
     expect(view.sent).toEqual([]);
@@ -275,7 +275,7 @@ describe(`FormView (seed ${SEED})`, () => {
     const form = formOf(source, [...fields, empty]);
     const entries = fields.map((field) => entryOf(source, field));
     const { screen, sent, submit } = await formView(form);
-    for (const { field, input } of entries) await enter(screen, say(field.label), field, input);
+    for (const { field, input } of entries) {await enter(screen, say(field.label), field, input);}
     await submit.click();
     const context = Object.fromEntries(entries.map(({ field, sent: value }) => [field.key, value]));
     await vi.waitFor(() => expect(sent).toEqual([{ componentId: form.id, name: form.action.event.name, kind: 'submit', context }]));
@@ -318,9 +318,9 @@ describe(`FormView (seed ${SEED})`, () => {
     const form = formOf(source, [first, second]);
     const fieldErrors = { [first.key]: { id: FIELD_KEYS.Required }, [second.key]: labelOf(source) };
     const { screen, submit } = await formView(form, { replies: [{ kind: 'invalid', fieldErrors }] });
-    for (const field of [first, second]) await enter(screen, say(field.label), field, source.fresh());
+    for (const field of [first, second]) {await enter(screen, say(field.label), field, source.fresh());}
     await submit.click();
-    for (const refusal of Object.values(fieldErrors)) await expect.element(screen.getByText(say(refusal), { exact: true })).toBeVisible();
+    for (const refusal of Object.values(fieldErrors)) {await expect.element(screen.getByText(say(refusal), { exact: true })).toBeVisible();}
     expect(await axe(screen.container)).toHaveNoViolations();
   });
 
@@ -375,7 +375,7 @@ describe(`FormView (seed ${SEED})`, () => {
     const currencyOf = () => source.random.word(3, 3).toUpperCase();
     const surfaceCurrency = currencyOf();
     let ownCurrency = currencyOf();
-    while (ownCurrency === surfaceCurrency) ownCurrency = currencyOf();
+    while (ownCurrency === surfaceCurrency) {ownCurrency = currencyOf();}
     const field = fieldOf(source, { type: 'decimal', values: null, measure: { unit: 'currency', currency: ownCurrency } });
     const sent = source.random.decimal({ scale: 2 });
     const form = formOf(source, [field]);

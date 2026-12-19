@@ -19,7 +19,7 @@ function probe(reply: RunResult, config?: string, env: Probe['env'] = ENV, versi
   return {
     calls,
     run: (command, args, options) => {
-      if (command !== 'bws') return Promise.reject(new Error(`unexpected ${command}`));
+      if (command !== 'bws') {return Promise.reject(new Error(`unexpected ${command}`));}
       calls.push({ args, env: options.env });
       return Promise.resolve(args[0] === '--version' ? version : reply);
     },

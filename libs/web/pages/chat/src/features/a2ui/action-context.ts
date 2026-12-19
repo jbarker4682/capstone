@@ -14,7 +14,7 @@ export function actionContext(fields: readonly FormField[], values: Readonly<Rec
   const context: Record<string, unknown> = {};
   for (const field of fields) {
     const value = values[field.key];
-    if (value === undefined || value === '' || (typeof value === 'number' && Number.isNaN(value))) continue;
+    if (value === undefined || value === '' || (typeof value === 'number' && Number.isNaN(value))) {continue;}
     context[field.key] = field.type === 'decimal' ? String(value) : value;
   }
   return context;

@@ -26,7 +26,7 @@ export interface ProvisionArgs {
 export function parseProvisionArgs(args: string[]): ProvisionArgs {
   const { values } = parseArgs({ args, options: { 'user-pool-id': { type: 'string' }, rotate: { type: 'boolean', default: false } } });
   const userPoolId = values['user-pool-id'];
-  if (userPoolId === undefined || userPoolId === '') throw new Error('provision-demo-users: --user-pool-id <id> is required');
+  if (userPoolId === undefined || userPoolId === '') {throw new Error('provision-demo-users: --user-pool-id <id> is required');}
   return { userPoolId, rotate: values.rotate };
 }
 
@@ -45,7 +45,7 @@ export async function provisionDemoUsers(directory: UserDirectory, logins: reado
       continue;
     }
     const password = options.newPassword();
-    if (!exists) await directory.create(login);
+    if (!exists) {await directory.create(login);}
     await directory.setPermanentPassword(login, password);
     lines.push(`${exists ? 'rotated' : 'created'} ${login} ${password}`);
   }

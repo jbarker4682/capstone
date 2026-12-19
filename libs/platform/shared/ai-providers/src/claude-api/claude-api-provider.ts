@@ -22,7 +22,7 @@ export const claudeApiProvider: ProviderAdapter = {
   },
   configure(env) {
     const keyName = readSetting(env, ANTHROPIC_API_KEY_SECRET);
-    if ('error' in keyName) return { errors: [keyName.error] };
+    if ('error' in keyName) {return { errors: [keyName.error] };}
     return {
       // The SDK asks for the key before each request, so a rotated key is used without a restart
       createClient: ({ model, timeoutMs, secrets }) =>

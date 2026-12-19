@@ -174,11 +174,11 @@ function serve({ config, ai, parameters, auth: buildAuth }: Settings, logger: Lo
   });
   let stopping = false;
   async function stop(signal: NodeJS.Signals): Promise<void> {
-    if (stopping) return;
+    if (stopping) {return;}
     stopping = true;
     logger.info('stopping', { signal });
     const code = await shutdown(server, config.shutdownTimeoutMs);
-    if (code !== 0) logger.error('shutdown timed out', { timeoutMs: config.shutdownTimeoutMs });
+    if (code !== 0) {logger.error('shutdown timed out', { timeoutMs: config.shutdownTimeoutMs });}
     // Sends the last spans before the process ends
     await tracing.shutdown();
     process.exit(code);
@@ -213,7 +213,7 @@ export function readSettings(env: Env): Settings | { errors: string[] } {
 }
 
 function exitWith(errors: readonly string[]): never {
-  for (const error of errors) console.error(error);
+  for (const error of errors) {console.error(error);}
   process.exit(1);
 }
 
@@ -224,11 +224,11 @@ export async function main(args: readonly string[], env: Env): Promise<void> {
   }
   // Nothing runs until the settings are valid (spec 009 data model "Platform app lifecycle")
   const result = readSettings(env);
-  if ('errors' in result) exitWith(result.errors);
+  if ('errors' in result) {exitWith(result.errors);}
   const { config } = result;
   // The data service's AWS_IAM Function URL takes SigV4 for the lambda service, in the Region Lambda gives this function
   const region = env['AWS_REGION'];
-  if (config.dataMcpAuth === 'aws_iam' && (region === undefined || region === '')) exitWith(['AWS_REGION is required when DATA_MCP_AUTH is aws_iam']);
+  if (config.dataMcpAuth === 'aws_iam' && (region === undefined || region === '')) {exitWith(['AWS_REGION is required when DATA_MCP_AUTH is aws_iam']);}
   const dataMcpFetch = config.dataMcpAuth === 'aws_iam' && region !== undefined ? sigv4Fetch({ service: 'lambda', region }) : undefined;
   let tracing: Tracing;
   let appVersion: string;

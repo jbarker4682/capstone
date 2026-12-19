@@ -69,21 +69,21 @@ describe('turnBundle', () => {
   it('refuses a child of another turn', () => {
     const input = bundle();
     const [step] = input.agentSteps;
-    if (step !== undefined) step.turnId = randomUUID();
+    if (step !== undefined) {step.turnId = randomUUID();}
     expect(issuePaths(input)).toContain('agentSteps.0.turnId');
   });
 
   it('refuses a tool call of a step that is not in the turn', () => {
     const input = bundle();
     const [call] = input.toolCalls;
-    if (call !== undefined) call.agentStepId = randomUUID();
+    if (call !== undefined) {call.agentStepId = randomUUID();}
     expect(issuePaths(input)).toEqual(['toolCalls.0.agentStepId']);
   });
 
   it('refuses a repeated result id', () => {
     const input = bundle();
     const [result] = input.turnResults;
-    if (result !== undefined) input.turnResults.push({ ...result, id: randomUUID() });
+    if (result !== undefined) {input.turnResults.push({ ...result, id: randomUUID() });}
     expect(issuePaths(input)).toEqual(['turnResults.1.resultId']);
   });
 

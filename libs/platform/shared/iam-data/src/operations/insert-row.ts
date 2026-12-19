@@ -13,7 +13,7 @@ export async function insertRow(tx: Queryable, table: PgTable, values: Readonly<
   const names = sql.join(
     entries.map(([key]) => {
       const column = columns[key];
-      if (column === undefined) throw new TypeError(`no column ${key} in table`);
+      if (column === undefined) {throw new TypeError(`no column ${key} in table`);}
       return sql.identifier(column.name);
     }),
     sql`, `,

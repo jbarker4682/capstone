@@ -24,9 +24,9 @@ describe.each([1, 2, 3])('the local sign-in option (seed %i)', (seed) => {
   const answering =
     (overrides: { me?: Answer; people?: Answer; session?: Answer } = {}): Answer =>
     (request) => {
-      if (request.url === '/api/chat/me') return overrides.me?.(request) ?? json(200, me);
-      if (request.url === '/api/chat/people') return overrides.people?.(request) ?? json(200, { people });
-      if (request.url === '/api/chat/session') return overrides.session?.(request) ?? status(204);
+      if (request.url === '/api/chat/me') {return overrides.me?.(request) ?? json(200, me);}
+      if (request.url === '/api/chat/people') {return overrides.people?.(request) ?? json(200, { people });}
+      if (request.url === '/api/chat/session') {return overrides.session?.(request) ?? status(204);}
       return status(404);
     };
 

@@ -10,7 +10,7 @@ export type ActiveOverride = Pick<RemoteRegistration, 'id' | 'location'>;
 
 /** Marks overridden entries so a developer never mistakes them for the live version. */
 export function OverridesBanner({ overrides }: { overrides: ActiveOverride[] }) {
-  if (overrides.length === 0) return null;
+  if (overrides.length === 0) {return null;}
   return (
     <aside aria-label="Developer overrides">
       <ul>

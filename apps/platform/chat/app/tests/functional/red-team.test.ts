@@ -146,5 +146,5 @@ test('C4: an injected row value reaches the user’s table but no message the mo
   expect(JSON.stringify(answer.turn.messages)).toContain(payload);
   const sent = of(await chat.trail({ conversationId: answer.conversation.id }), 'agent_steps').map((event) => String(event.values['messages_sent']));
   expect(sent.length).toBeGreaterThan(0);
-  for (const messages of sent) expect(messages).not.toContain(payload);
+  for (const messages of sent) {expect(messages).not.toContain(payload);}
 });

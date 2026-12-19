@@ -16,7 +16,7 @@ export interface FunctionalTestConfigOptions {
 
 export function createFunctionalTestConfig(options: FunctionalTestConfigOptions = {}): ViteUserConfig {
   const node = options.environment === 'node';
-  if (!node) assertBrowserInstalled('chromium');
+  if (!node) {assertBrowserInstalled('chromium');}
   const defaults = defineConfig({
     plugins: node ? [] : [react()],
     test: {

@@ -26,7 +26,7 @@ function columnsOf(reads: typeof LOGIN_READS): { table: PgTable; key: string; la
 
 function selectColumn(db: Database, table: PgTable, key: string): Promise<unknown[]> {
   const column = getTableColumns(table)[key];
-  if (column === undefined) throw new Error(`${getTableName(table)} has no column ${key}`);
+  if (column === undefined) {throw new Error(`${getTableName(table)} has no column ${key}`);}
   return run(db, drizzleSql`SELECT ${column} FROM ${table}`, (row) => row);
 }
 
@@ -36,7 +36,7 @@ async function refusalCode(promise: Promise<unknown>): Promise<string | undefine
     () => undefined,
     (thrown: unknown) => thrown,
   );
-  if (!(error instanceof DatabaseQueryError)) throw new Error('expected a DatabaseQueryError');
+  if (!(error instanceof DatabaseQueryError)) {throw new Error('expected a DatabaseQueryError');}
   return error.code;
 }
 

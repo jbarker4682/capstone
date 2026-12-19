@@ -25,7 +25,7 @@ export function readSetting<T>(env: Env, setting: Setting<T>): SettingResult<T> 
       : { value: setting.default };
   }
   const value = setting.parse(raw);
-  if (value !== undefined) return { value };
+  if (value !== undefined) {return { value };}
   const shown = setting.hideValue === true ? '' : `, got "${raw}"`;
   return { error: `${setting.name} must be ${setting.expected}${shown}` };
 }

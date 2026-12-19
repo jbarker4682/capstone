@@ -33,7 +33,7 @@ function readJson(req: IncomingMessage): Promise<unknown> {
 
 function portOf(listening: Server): number {
   const address = listening.address();
-  if (typeof address === 'object' && address !== null) return address.port;
+  if (typeof address === 'object' && address !== null) {return address.port;}
   throw new Error('server is not listening on a TCP port');
 }
 
@@ -57,7 +57,7 @@ function client(overrides: Partial<AnthropicClientConfig> = {}) {
 
 function sent(): Record<string, unknown> {
   const body = received?.body;
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new Error('no JSON body was received');
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {throw new Error('no JSON body was received');}
   return Object.fromEntries(Object.entries(body));
 }
 
@@ -103,7 +103,7 @@ describe('createAnthropicModelClient', () => {
     expect(body['max_tokens']).toBe(maxTokens);
     expect(body['system']).toEqual([{ type: 'text', text: 'be brief' }]);
     expect(body['messages']).toEqual([{ role: 'user', content: [{ type: 'text', text: 'hi' }] }]);
-    for (const sampling of ['temperature', 'top_p', 'top_k', 'thinking']) expect(body).not.toHaveProperty(sampling);
+    for (const sampling of ['temperature', 'top_p', 'top_k', 'thinking']) {expect(body).not.toHaveProperty(sampling);}
 
     await client({ disableThinking: true }).chat({ messages });
     expect(sent()['thinking']).toEqual({ type: 'disabled' });
@@ -132,7 +132,7 @@ describe('createAnthropicModelClient', () => {
 
     handler = reply([{ type: 'text', text: 'done' }]);
     const call = first.toolCalls[0];
-    if (call === undefined) throw new Error('no tool call came back');
+    if (call === undefined) {throw new Error('no tool call came back');}
     await client().chat({
       messages: [
         { role: 'user', content: 'q' },
@@ -238,7 +238,7 @@ describe('createAnthropicModelClient', () => {
         tools: [TOOL],
       });
       const recorded = JSON.stringify(spans.spans().map((span) => span.attributes));
-      for (const text of Object.values(texts)) expect(recorded).not.toContain(text);
+      for (const text of Object.values(texts)) {expect(recorded).not.toContain(text);}
       const [span] = spans.spans();
       expect(spans.spans()).toHaveLength(1);
       expect(span?.name).toBe(`chat ${MODEL}`);

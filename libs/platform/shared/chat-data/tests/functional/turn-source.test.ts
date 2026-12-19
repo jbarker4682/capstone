@@ -14,7 +14,7 @@ afterAll(() => chat.close());
 test("an owner's answered turn reads back with its prompt, time, plan, messages, and the tool calls that produced results", async () => {
   const turn = newTurn();
   const [call] = turn.toolCalls;
-  if (call === undefined) throw new Error('the fixture has no tool call');
+  if (call === undefined) {throw new Error('the fixture has no tool call');}
   // A refused call produced nothing to replay, so it is left out
   const refused = { ...call, id: randomUUID(), outcome: 'refused', resultId: null, errorCode: 'malformed-query' };
   await as(chat.chatApp, LOCAL_USER_ID, (tx) => recordTurn(tx, { ...turn, toolCalls: [...turn.toolCalls, refused] }));

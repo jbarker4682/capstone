@@ -11,9 +11,9 @@ interface Call {
 function fakeRun(calls: Call[], pack: (folder: string) => void = (folder) => writeFileSync(join(folder, 'demo-0.0.1.tgz'), '')): Run {
   return (command, args) => {
     calls.push({ command, args });
-    if (command === 'pnpm') pack(args[2] ?? '');
-    if (args[0] === '-tzf') return 'package/package.json\npackage/dist/index.js\n';
-    if (args[0] === '-xOzf') return '{"name":"@jrb-capstone/demo","version":"0.0.1"}\n';
+    if (command === 'pnpm') {pack(args[2] ?? '');}
+    if (args[0] === '-tzf') {return 'package/package.json\npackage/dist/index.js\n';}
+    if (args[0] === '-xOzf') {return '{"name":"@jrb-capstone/demo","version":"0.0.1"}\n';}
     return '';
   };
 }

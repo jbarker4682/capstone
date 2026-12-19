@@ -113,9 +113,9 @@ export function createReplayCache({
   const expiries = new Map<string, number>();
   return {
     remember(nonce, ts, now) {
-      for (const [seen, expiry] of expiries) if (expiry < now) expiries.delete(seen);
-      if (expiries.has(nonce)) return 'replayed';
-      if (expiries.size >= maxEntries) return 'full';
+      for (const [seen, expiry] of expiries) {if (expiry < now) {expiries.delete(seen);}}
+      if (expiries.has(nonce)) {return 'replayed';}
+      if (expiries.size >= maxEntries) {return 'full';}
       expiries.set(nonce, ts + windowMs);
       return 'fresh';
     },
@@ -126,7 +126,7 @@ type Headers = Readonly<Record<string, string | readonly string[] | undefined>>;
 
 function header(headers: Headers, name: string): string {
   const value = headers[name];
-  if (typeof value !== 'string' || value === '') throw new InternalContextError('missing_header');
+  if (typeof value !== 'string' || value === '') {throw new InternalContextError('missing_header');}
   return value;
 }
 
@@ -138,7 +138,7 @@ function decoded(context: string): z.infer<typeof contextPayload> {
     throw new InternalContextError('malformed_context');
   }
   const result = contextPayload.safeParse(parsed);
-  if (!result.success) throw new InternalContextError('malformed_context');
+  if (!result.success) {throw new InternalContextError('malformed_context');}
   return result.data;
 }
 
@@ -155,22 +155,22 @@ export function verifyInternalContext(
 ): { userId: string; role: string; traceparent: string } {
   const context = header(headers, CONTEXT_HEADER);
   const given = header(headers, SIGNATURE_HEADER);
-  if (!HEX_SHA256.test(given)) throw new InternalContextError('bad_signature');
+  if (!HEX_SHA256.test(given)) {throw new InternalContextError('bad_signature');}
   const actual = Buffer.from(given, 'hex');
   // Every key is compared, so the time taken does not say which one matched
   const matches = secrets.map((secret) => {
     const expected = signature(secret, context);
     return actual.length === expected.length && timingSafeEqual(actual, expected);
   });
-  if (!matches.includes(true)) throw new InternalContextError('bad_signature');
+  if (!matches.includes(true)) {throw new InternalContextError('bad_signature');}
   const payload = decoded(context);
-  if (Math.abs(now - payload.ts) > CONTEXT_WINDOW_MS) throw new InternalContextError('expired');
+  if (Math.abs(now - payload.ts) > CONTEXT_WINDOW_MS) {throw new InternalContextError('expired');}
   if (payload.method !== request.method || payload.path !== request.path || payload.bodyHash !== bodyHash(request.body)) {
     throw new InternalContextError('request_mismatch');
   }
   const seen = replayCache.remember(payload.nonce, payload.ts, now);
-  if (seen === 'replayed') throw new InternalContextError('replayed');
-  if (seen === 'full') throw new InternalContextError('replay_cache_full');
+  if (seen === 'replayed') {throw new InternalContextError('replayed');}
+  if (seen === 'full') {throw new InternalContextError('replay_cache_full');}
   return { userId: payload.userId, role: payload.role, traceparent: payload.traceparent };
 }
 
@@ -180,6 +180,6 @@ export function verifyInternalContext(
  */
 export async function readContextSecret(secrets: SecretSource, name: string): Promise<Buffer> {
   const secret = Buffer.from(await secrets.get(name), 'utf8');
-  if (secret.length < MIN_SECRET_BYTES) throw new Error(`secret ${name} must hold at least ${MIN_SECRET_BYTES} bytes`);
+  if (secret.length < MIN_SECRET_BYTES) {throw new Error(`secret ${name} must hold at least ${MIN_SECRET_BYTES} bytes`);}
   return secret;
 }

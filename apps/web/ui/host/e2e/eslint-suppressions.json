@@ -1,0 +1,7 @@
+{
+  "tests/shared.spec.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  }
+}

@@ -112,7 +112,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 // Where in the reply a failure came: what arrived says whether the server answered at all (failure seam 8).
 function phase(status: number | undefined, bytes: number): string {
-  if (status === undefined) return 'before the response';
+  if (status === undefined) {return 'before the response';}
   return bytes === 0 ? 'after the headers' : `after ${bytes} bytes`;
 }
 
@@ -177,11 +177,11 @@ async function attempt<T>(io: Io, ask: Ask<T>, request: { key: string; body: str
     ...(parsed.errors === undefined ? {} : { interaction_errors: parsed.errors }),
   };
   io.out(`${label}: ${elapsed} s, ${tokens(parsed.usage)}`);
-  if (!parsed.ok) return fail({ problem: parsed.problem, outcome: parsed.outcome, code: parsed.code, allowance: parsed.allowance, billed: parsed.billed, seconds: elapsed }, reply);
+  if (!parsed.ok) {return fail({ problem: parsed.problem, outcome: parsed.outcome, code: parsed.code, allowance: parsed.allowance, billed: parsed.billed, seconds: elapsed }, reply);}
   const answer = ask.parse(parsed.content);
   const returned = { ...reply, returned_model: parsed.model ?? null };
   // The same request would get an answer of the same kind: an answer that fails the schema is not sent again.
-  if (!answer.ok) return fail({ problem: answer.problem, outcome: 'bad-answer', allowance: 0, billed: 'yes', seconds: elapsed }, returned);
+  if (!answer.ok) {return fail({ problem: answer.problem, outcome: 'bad-answer', allowance: 0, billed: 'yes', seconds: elapsed }, returned);}
   const model = parsed.model;
   // An API reviewer is always another family than the author's (ADR 0022); the Claude seat runs through ask-claude.ts.
   if (model === undefined || model.toLowerCase().startsWith('claude')) {
@@ -214,7 +214,7 @@ export async function askReviewer<T>(io: Io, root: string, ask: Ask<T>): Promise
     files.write('meta.json', metaJson({ ...result.meta, ...failedFields(result, decision) }));
     attempts.push(failedSummary(number, folder, result, decision));
     io.err(`${reviewer.name} attempt ${number} of ${ATTEMPTS} failed: ${result.problem}; data in ${folder}`);
-    if (!decision.willRetry) return { reviewer, attempts, ok: false, problem: result.problem };
+    if (!decision.willRetry) {return { reviewer, attempts, ok: false, problem: result.problem };}
     await io.sleep(decision.waitMs ?? 0);
   }
 }

@@ -19,12 +19,12 @@ function globMatches(pattern: string, text: string): boolean {
   const parts = pattern.split('*');
   const first = parts[0] ?? '';
   const last = parts.at(-1) ?? '';
-  if (parts.length === 1) return pattern === text;
-  if (!text.startsWith(first) || !text.endsWith(last) || text.length < first.length + last.length) return false;
+  if (parts.length === 1) {return pattern === text;}
+  if (!text.startsWith(first) || !text.endsWith(last) || text.length < first.length + last.length) {return false;}
   let at = first.length;
   for (const middle of parts.slice(1, -1)) {
     const found = text.indexOf(middle, at);
-    if (found < 0 || found + middle.length > text.length - last.length) return false;
+    if (found < 0 || found + middle.length > text.length - last.length) {return false;}
     at = found + middle.length;
   }
   return true;
@@ -33,7 +33,7 @@ function globMatches(pattern: string, text: string): boolean {
 /** The forms a command word can match by: itself, its last path segment, and each comma-separated part */
 function formsOf(word: string): string[] {
   const forms = [word, word.slice(word.lastIndexOf('/') + 1)];
-  if (word.includes(',')) forms.push(...word.split(','));
+  if (word.includes(',')) {forms.push(...word.split(','));}
   return forms;
 }
 
@@ -44,7 +44,7 @@ function wordMatches(pattern: string, word: string): boolean {
 /** Whether the rule's words appear as consecutive words of the command */
 function containsWords(command: readonly string[], words: readonly string[]): boolean {
   for (let start = 0; start + words.length <= command.length; start++) {
-    if (words.every((pattern, i) => wordMatches(pattern, command[start + i] ?? ''))) return true;
+    if (words.every((pattern, i) => wordMatches(pattern, command[start + i] ?? ''))) {return true;}
   }
   return false;
 }
@@ -75,6 +75,6 @@ export function accountsFor<K extends string>(
       .flatMap((command) => ruleAccounts(rule, command.words).map((key): Need<K> => ({ key, env: command.assignments }))),
   );
   const needs = new Map<K, Need<K>>();
-  for (const need of matched) if (!needs.has(need.key)) needs.set(need.key, need);
+  for (const need of matched) {if (!needs.has(need.key)) {needs.set(need.key, need);}}
   return [...needs.values()];
 }

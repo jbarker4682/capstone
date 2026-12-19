@@ -85,8 +85,8 @@ export const PLAN_ATTEMPTS = 2;
 // rows; count gives 0, a real answer). An ungrouped summary is one row even over nothing, so its totalRows can't say;
 // a summary query may name no measures, and one with none is judged by its rows alone (#326)
 function isEmptyResult(result: ToolResult): boolean {
-  if (result.totalRows === 0) return true;
-  if (result.kind === 'rows' || result.query.measures.length === 0) return false;
+  if (result.totalRows === 0) {return true;}
+  if (result.kind === 'rows' || result.query.measures.length === 0) {return false;}
   return result.rows.length > 0 && result.rows.every((row) => row.measures.every((measure) => measure.value === null));
 }
 
@@ -124,7 +124,7 @@ function parsePlan(raw: string, results: ReadonlyMap<string, ToolResult>, action
     return { issues: ['the reply is not JSON'] };
   }
   const parsed = presentationPlan.safeParse(json);
-  if (!parsed.success) return { issues: parsed.error.issues.map((issue) => `${issue.path.map(String).join('.') || 'plan'}: ${issue.message}`) };
+  if (!parsed.success) {return { issues: parsed.error.issues.map((issue) => `${issue.path.map(String).join('.') || 'plan'}: ${issue.message}`) };}
   const accepts = checkPlanAccepts(parsed.data, { results, actions });
   return accepts.length === 0 ? { plan: parsed.data } : { issues: accepts };
 }
@@ -152,8 +152,8 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
   });
   // Any failure while the signal is aborted is the abort, whatever error the call raised
   const failed = (error: unknown): TurnOutcome => {
-    if (signal.aborted) return end(stopped(), null);
-    if (error instanceof ModelTimeoutError) return end('timed_out', null);
+    if (signal.aborted) {return end(stopped(), null);}
+    if (error instanceof ModelTimeoutError) {return end('timed_out', null);}
     return end('failed', error instanceof ModelUnavailableError ? 'model_unavailable' : 'model_error');
   };
   const ask = async (messagesSent: ChatMessage[], options: { tools?: Awaited<ReturnType<DataTools['list']>>; format?: Record<string, unknown> }) => {
@@ -211,24 +211,24 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
     const stepId = asked.record({ validationOutcome: null, validationErrors: null });
     const calls = asked.reply.toolCalls;
     stillCalling = calls.length > 0;
-    if (!stillCalling) break;
+    if (!stillCalling) {break;}
     messages.push({ role: 'assistant', content: asked.reply.content, toolCalls: calls });
     onProgress('querying_data');
     for (const call of calls) {
       const started = now();
       let outcome: ToolOutcome;
-      if (!offered.has(call.name)) outcome = { outcome: 'refused', content: `there is no tool named ${call.name}` };
+      if (!offered.has(call.name)) {outcome = { outcome: 'refused', content: `there is no tool named ${call.name}` };}
       else {
         try {
           outcome = await tools.call(call.name, call.arguments, signal);
         } catch {
-          if (signal.aborted) return end(stopped(), null);
+          if (signal.aborted) {return end(stopped(), null);}
           outcome = { outcome: 'error', content: 'the tool call failed' };
         }
       }
       const result = outcome.outcome === 'ok' ? outcome.result : undefined;
-      if (result !== undefined) results.set(result.resultId, result);
-      if (outcome.outcome === 'ok') answered = true;
+      if (result !== undefined) {results.set(result.resultId, result);}
+      if (outcome.outcome === 'ok') {answered = true;}
       toolCalls.push({
         id: randomUUID(),
         agentStepId: stepId,
@@ -243,7 +243,7 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
     }
   }
   // Out of steps with nothing found: no plan could bind a result (spec.md Edge Cases, AGENT_MAX_STEPS)
-  if (stillCalling && results.size === 0 && !answered) return end('failed', 'no_data');
+  if (stillCalling && results.size === 0 && !answered) {return end('failed', 'no_data');}
 
   // Phase 2: format, no tools
   onProgress('validating_view');
@@ -266,7 +266,7 @@ export async function runTurn(input: TurnInput): Promise<TurnOutcome> {
     const issues = 'issues' in checked ? checked.issues : built !== undefined && !built.ok ? built.issues : [];
     asked.record({ validationOutcome: issues.length === 0 ? 'valid' : 'invalid', validationErrors: issues.length === 0 ? null : issues });
     if ('plan' in checked && issues.length === 0) {
-      if (checked.plan.outcome === 'refused') return end('refused', checked.plan.refusalReason, checked.plan);
+      if (checked.plan.outcome === 'refused') {return end('refused', checked.plan.refusalReason, checked.plan);}
       return end('answered', null, checked.plan, built?.ok === true ? built.messages : []);
     }
     retry = [

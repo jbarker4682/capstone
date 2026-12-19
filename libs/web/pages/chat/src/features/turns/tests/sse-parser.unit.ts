@@ -3,7 +3,7 @@ import { createSseParser, type SseEvent } from '../sse-parser.ts';
 function parse(chunks: readonly string[]): SseEvent[] {
   const events: SseEvent[] = [];
   const parser = createSseParser((event) => events.push(event));
-  for (const chunk of chunks) parser.push(chunk);
+  for (const chunk of chunks) {parser.push(chunk);}
   return events;
 }
 

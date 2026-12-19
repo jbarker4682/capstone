@@ -27,7 +27,7 @@ beforeAll(async () => {
   await addExpense(LOCAL_USER_ID, '2026-10-06', 'Bus pass', 'transport', '0.20');
   await addExpense(LOCAL_USER_ID, '2026-10-07', 'Weekly groceries at Costco', 'food', '0.20');
   await addExpense(LOCAL_USER_ID, '2026-11-02', '50% off lunch', 'food', '12.00');
-  for (let day = 1; day <= 7; day += 1) await addExpense(LOCAL_USER_ID, `2026-09-0${day}`, `Item ${day}`, 'other', '1.00');
+  for (let day = 1; day <= 7; day += 1) {await addExpense(LOCAL_USER_ID, `2026-09-0${day}`, `Item ${day}`, 'other', '1.00');}
   await addExpense(OTHER_USER, '2026-10-05', 'Groceries for B', 'food', '99.99');
 });
 
@@ -49,7 +49,7 @@ test('a row shows references by value and nothing but the visible columns', asyn
   const visible = (finDatasets['expenses']?.columns ?? []).map((column) => column.key).sort();
   expect(Object.keys(result.rows[0]?.values ?? {}).sort()).toEqual(visible);
   expect(result.columns.map((column) => column.key).sort()).toEqual(visible);
-  for (const hidden of ['id', 'ownerUserId', 'createdByAppId', 'createdByDbRole', 'deletedAt', 'deletedByUserId']) expect(visible).not.toContain(hidden);
+  for (const hidden of ['id', 'ownerUserId', 'createdByAppId', 'createdByDbRole', 'deletedAt', 'deletedByUserId']) {expect(visible).not.toContain(hidden);}
 });
 
 test('sums are exact decimals', async () => {

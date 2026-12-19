@@ -17,25 +17,25 @@ function componentIssue(component: PlanComponent, { results, actions }: PlanAcce
   const shows = chatCatalog[name].shows;
   if (shows.kind === 'action') {
     const named = component.action;
-    if (named === undefined) return `${name} needs an action`;
+    if (named === undefined) {return `${name} needs an action`;}
     const action = actions.get(named);
-    if (action === undefined) return `${name} names action '${named}', which is not offered`;
+    if (action === undefined) {return `${name} names action '${named}', which is not offered`;}
     return shows.actionKinds.includes(action.kind) ? undefined : `${name} shows ${shows.actionKinds.join(' or ')} actions; '${named}' is not one`;
   }
   const named = component.resultId;
-  if (named === undefined) return `${name} needs a resultId`;
+  if (named === undefined) {return `${name} needs a resultId`;}
   const result = results.get(named);
-  if (result === undefined) return `resultId '${named}' was not produced in this turn`;
+  if (result === undefined) {return `resultId '${named}' was not produced in this turn`;}
   return shows.accepts(result) ? undefined : `${name} needs ${shows.needs}`;
 }
 
 /** The plan's catalog issues, one per offending component; none for a refusal. */
 export function checkPlanAccepts(plan: PresentationPlan, context: PlanAcceptsContext): string[] {
-  if (plan.outcome === 'refused') return [];
+  if (plan.outcome === 'refused') {return [];}
   const issues: string[] = [];
   plan.components.forEach((component, index) => {
     const issue = componentIssue(component, context);
-    if (issue !== undefined) issues.push(`components[${index}]: ${issue}`);
+    if (issue !== undefined) {issues.push(`components[${index}]: ${issue}`);}
   });
   return issues;
 }

@@ -30,7 +30,7 @@ interface StackOutputs {
 // tools-infra:deploy writes { "CapstoneDemoStack": { "CdnBucketName": ..., ... } } (contract AWS 1.1)
 function readStackOutputs(root: string): StackOutputs {
   const file = join(root, 'dist/tools/infra/cdk-outputs.json');
-  if (!existsSync(file)) return { bucket: undefined, distributionId: undefined, cloudfrontUrl: undefined, hostAuth: undefined };
+  if (!existsSync(file)) {return { bucket: undefined, distributionId: undefined, cloudfrontUrl: undefined, hostAuth: undefined };}
   const outputs: unknown = JSON.parse(readFileSync(file, 'utf8'));
   const stack: unknown = typeof outputs === 'object' && outputs !== null && 'CapstoneDemoStack' in outputs ? outputs.CapstoneDemoStack : {};
   const value = (key: string): string | undefined => {
@@ -46,14 +46,14 @@ function readStackOutputs(root: string): StackOutputs {
 }
 
 function required(value: string | undefined, flag: string, command: string): string {
-  if (value === undefined || value === '') throw new Error(`${command}: ${flag} is required (or dist/tools/infra/cdk-outputs.json)`);
+  if (value === undefined || value === '') {throw new Error(`${command}: ${flag} is required (or dist/tools/infra/cdk-outputs.json)`);}
   return value;
 }
 
 function packageVersion(projectDir: string): string {
   const manifest: unknown = JSON.parse(readFileSync(join(projectDir, 'package.json'), 'utf8'));
   const version: unknown = typeof manifest === 'object' && manifest !== null ? Reflect.get(manifest, 'version') : undefined;
-  if (typeof version !== 'string') throw new Error(`no version in ${projectDir}/package.json`);
+  if (typeof version !== 'string') {throw new Error(`no version in ${projectDir}/package.json`);}
   return version;
 }
 
@@ -82,7 +82,7 @@ function runPublishPackage(args: string[], cwd: string): void {
 
 function runRelease(args: string[], cwd: string): void {
   const { values } = parseArgs({ args, options: { cdn: { type: 'string' }, registry: { type: 'string' } } });
-  if (values.registry === undefined) throw new Error('release: --registry <file> is required');
+  if (values.registry === undefined) {throw new Error('release: --registry <file> is required');}
   const root = findWorkspaceRoot(cwd);
   const target = release({
     registryFile: resolve(cwd, values.registry),
@@ -107,14 +107,14 @@ async function runPublishS3(args: string[], cwd: string): Promise<void> {
     const projectDir = resolve(root, project);
     return { projectDir, buildDir: buildDir(projectDir, root) };
   });
-  if (projects.length === 0) throw new Error('publish-s3: at least one --project <dir> is required');
+  if (projects.length === 0) {throw new Error('publish-s3: at least one --project <dir> is required');}
   const lines = await publishS3(s3CdnStore(new S3Client({ region: REGION }), bucket), {
     projects,
     versionSuffix: required(values['version-suffix'], '--version-suffix', 'publish-s3'),
     allowExisting: values['allow-existing'] ?? false,
     stagingDir: join(root, 'dist/tools/deploy/s3-staging'),
   });
-  for (const line of lines) console.log(line);
+  for (const line of lines) {console.log(line);}
 }
 
 function releaseInput(
@@ -124,13 +124,13 @@ function releaseInput(
   hostAuth: string | undefined,
 ): ReleaseInput {
   const forms = [values['registry'], pairs, values['restore']].filter((form) => form !== undefined);
-  if (forms.length !== 1) throw new Error('release-s3: give exactly one of --registry, --registry-override, --restore');
+  if (forms.length !== 1) {throw new Error('release-s3: give exactly one of --registry, --registry-override, --restore');}
   if (values['registry'] !== undefined) {
     const registry: unknown = JSON.parse(readFileSync(resolve(root, values['registry']), 'utf8'));
     const versionSuffix = required(values['version-suffix'], '--version-suffix', 'release-s3');
     return { kind: 'registry', registry, versionSuffix, hostVersion: packageVersion(join(root, HOST_PROJECT)), hostAuth };
   }
-  if (pairs !== undefined) return { kind: 'overrides', overrides: parseOverridePairs(pairs) };
+  if (pairs !== undefined) {return { kind: 'overrides', overrides: parseOverridePairs(pairs) };}
   return { kind: 'restore', dir: resolve(root, required(values['restore'], '--restore', 'release-s3')) };
 }
 
@@ -177,7 +177,7 @@ function runServe(args: string[], cwd: string): void {
   });
   const dir = values.dir === undefined ? defaultCdn(findWorkspaceRoot(cwd)) : resolve(cwd, values.dir);
   const port = values.port === undefined ? DEFAULT_PORT : Number(values.port);
-  if (!Number.isInteger(port) || port <= 0) throw new Error(`serve-cdn: --port must be a port number, not ${values.port}`);
+  if (!Number.isInteger(port) || port <= 0) {throw new Error(`serve-cdn: --port must be a port number, not ${values.port}`);}
   const routes = parseRoutes(values.route ?? []);
   createCdnServer(dir, routes).listen(port, '127.0.0.1', () => console.log(`serving ${dir} at http://127.0.0.1:${port}`));
 }

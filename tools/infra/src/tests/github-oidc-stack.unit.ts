@@ -21,7 +21,7 @@ interface Statement {
 }
 
 function isStatement(value: unknown): value is Statement {
-  if (typeof value !== 'object' || value === null || !('Effect' in value) || !('Action' in value)) return false;
+  if (typeof value !== 'object' || value === null || !('Effect' in value) || !('Action' in value)) {return false;}
   const action: unknown = value.Action;
   return typeof value.Effect === 'string' && (typeof action === 'string' || (Array.isArray(action) && action.every((a) => typeof a === 'string')));
 }
@@ -31,7 +31,7 @@ function deployStatements(): Statement[] {
   expect(policies).toHaveLength(1);
   const document: unknown = policies[0]?.['Properties']?.PolicyDocument;
   const statements: unknown = typeof document === 'object' && document !== null && 'Statement' in document ? document.Statement : undefined;
-  if (!Array.isArray(statements) || !statements.every(isStatement)) throw new Error('the deploy role has no policy document');
+  if (!Array.isArray(statements) || !statements.every(isStatement)) {throw new Error('the deploy role has no policy document');}
   return statements;
 }
 

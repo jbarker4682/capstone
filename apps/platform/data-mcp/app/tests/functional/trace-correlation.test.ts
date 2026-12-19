@@ -36,7 +36,7 @@ async function spansOnce(ready: (spans: readonly ReadableSpan[]) => boolean, tim
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const spans = capture.spans();
-    if (ready(spans) || Date.now() > deadline) return spans;
+    if (ready(spans) || Date.now() > deadline) {return spans;}
     await new Promise((resolve) => setTimeout(resolve, 20));
   }
 }
@@ -51,7 +51,7 @@ test('a signed request continues the caller trace: its server span, mcp.request 
     // A refused query is what a tool call logs, so it gives a log line to check
     { name: 'query_dataset', arguments: { ...page, sort: [{ column: 'nope', direction: 'asc' }] } },
   ];
-  for (const call of calls) await client.callTool(call);
+  for (const call of calls) {await client.callTool(call);}
 
   const spans = await spansOnce((all) => named(all, 'POST /mcp').length >= calls.length);
   const servers = named(spans, 'POST /mcp');
@@ -61,9 +61,9 @@ test('a signed request continues the caller trace: its server span, mcp.request 
   expect(requests).toHaveLength(calls.length);
   expect(reads.length).toBeGreaterThan(0);
   expect(traceIdsOf([...servers, ...requests, ...reads])).toEqual(new Set([caller.traceId]));
-  for (const server of servers) expect(server.parentSpanContext?.spanId).toBe(caller.spanId);
+  for (const server of servers) {expect(server.parentSpanContext?.spanId).toBe(caller.spanId);}
   // The signed span id, not the server span's: the reads hang off what the caller signed
-  for (const request of requests) expect(request.parentSpanContext?.spanId).toBe(caller.spanId);
+  for (const request of requests) {expect(request.parentSpanContext?.spanId).toBe(caller.spanId);}
 
   const refused = logs.lines().filter((line) => line['message'] === 'data tool refused');
   expect(refused).toHaveLength(1);

@@ -1,0 +1,17 @@
+{
+  "src/functions/create-loader.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/sign-in/cognito/cognito-settings.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/tests/loader.unit.ts": {
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  }
+}

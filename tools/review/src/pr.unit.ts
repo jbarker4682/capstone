@@ -22,7 +22,12 @@ function answer(url: string): string {
 }
 
 function setup(body: string, head = REVIEWED) {
-  const state = { body, edited: undefined as string | undefined, issueComments: ISSUE_COMMENTS, reviewComments: REVIEW_COMMENTS };
+  const state: { body: string; edited: string | undefined; issueComments: string; reviewComments: string } = {
+    body,
+    edited: undefined,
+    issueComments: ISSUE_COMMENTS,
+    reviewComments: REVIEW_COMMENTS,
+  };
   const out: string[] = [];
   const err: string[] = [];
   const cwd = mkdtempSync(join(tmpdir(), 'review-pr-test-'));
@@ -37,14 +42,14 @@ function setup(body: string, head = REVIEWED) {
     out: (line) => out.push(line),
     err: (line) => err.push(line),
     run: async (command, args) => {
-      if (command !== 'gh') throw new Error(`unexpected ${command}`);
-      if (args[0] === 'pr' && args[1] === 'view') return { code: 0, stdout: JSON.stringify({ headRefOid: head, body: state.body }), stderr: '' };
+      if (command !== 'gh') {throw new Error(`unexpected ${command}`);}
+      if (args[0] === 'pr' && args[1] === 'view') {return { code: 0, stdout: JSON.stringify({ headRefOid: head, body: state.body }), stderr: '' };}
       if (args[0] === 'pr' && args[1] === 'edit') {
         state.edited = readFileSync(args[args.indexOf('--body-file') + 1] ?? '', 'utf8');
         return { code: 0, stdout: '', stderr: '' };
       }
-      if (args[1]?.endsWith('/issues/36/comments')) return { code: 0, stdout: state.issueComments, stderr: '' };
-      if (args[1]?.endsWith('/pulls/36/comments')) return { code: 0, stdout: state.reviewComments, stderr: '' };
+      if (args[1]?.endsWith('/issues/36/comments')) {return { code: 0, stdout: state.issueComments, stderr: '' };}
+      if (args[1]?.endsWith('/pulls/36/comments')) {return { code: 0, stdout: state.reviewComments, stderr: '' };}
       throw new Error(`unexpected gh ${args.join(' ')}`);
     },
   };

@@ -101,7 +101,7 @@ function parseFindings(lines: string[]): Finding[] {
       const cells = splitRow(line);
       // Rounds from before ADR 0047 have no Reviewer column.
       const [id = '', reviewer = '', severity = '', title = '', location = '', resolution = '', reason = ''] = cells.length === 6 ? [cells[0], '', ...cells.slice(1)] : cells;
-      if (!line.startsWith('|') || (cells.length !== 6 && cells.length !== 7) || !FINDING_ID.test(id)) throw new Error(`unrecognized finding row: ${line}`);
+      if (!line.startsWith('|') || (cells.length !== 6 && cells.length !== 7) || !FINDING_ID.test(id)) {throw new Error(`unrecognized finding row: ${line}`);}
       return { id, reviewer, severity, title, location, resolution, reason };
     });
 }
@@ -109,20 +109,20 @@ function parseFindings(lines: string[]): Finding[] {
 function trimBlank(lines: string[]): string[] {
   let start = 0;
   let end = lines.length;
-  while (start < end && lines[start]?.trim() === '') start++;
-  while (end > start && lines[end - 1]?.trim() === '') end--;
+  while (start < end && lines[start]?.trim() === '') {start++;}
+  while (end > start && lines[end - 1]?.trim() === '') {end--;}
   return lines.slice(start, end);
 }
 
 export function parseRecord(text: string): ParsedRecord {
   const lines = text.split('\n');
   const titleLine = lines[0] ?? '';
-  if (!titleLine.startsWith('# Critique: ')) throw new Error('critique.md does not start with "# Critique: "');
+  if (!titleLine.startsWith('# Critique: ')) {throw new Error('critique.md does not start with "# Critique: "');}
 
   const header: Array<[string, string]> = [];
   const hashes: Hashes = {};
   let i = 1;
-  while (i < lines.length && lines[i]?.trim() === '') i++;
+  while (i < lines.length && lines[i]?.trim() === '') {i++;}
   for (; i < lines.length; i++) {
     const line = lines[i] ?? '';
     const hash = HASH_LINE.exec(line);
@@ -131,7 +131,7 @@ export function parseRecord(text: string): ParsedRecord {
       continue;
     }
     const field = FIELD.exec(line);
-    if (field?.[1] === undefined) break;
+    if (field?.[1] === undefined) {break;}
     header.push([field[1], field[2] ?? '']);
   }
 
@@ -164,7 +164,7 @@ export function renderRecord(record: ParsedRecord): string {
       : [`- **${key}**: ${value}`],
   );
   const blocks = [`# Critique: ${record.title}`, header.join('\n')];
-  if (record.preamble !== '') blocks.push(record.preamble);
+  if (record.preamble !== '') {blocks.push(record.preamble);}
   blocks.push(...record.rounds.map((round) => round.text));
   return `${blocks.join('\n\n')}\n`;
 }
@@ -185,7 +185,7 @@ const ONE_LINE_REVIEWER = /\*\*Reviewer\*\*: (.*)$/;
 // earlier ones (empty when that header predates the Reviewer field).
 export function roundReviewers(record: ParsedRecord): string[] {
   return record.rounds.map((round, index) => {
-    if (index === 0 && field(record, 'Status') !== 'skipped') return field(record, 'Reviewer') ?? '';
+    if (index === 0 && field(record, 'Status') !== 'skipped') {return field(record, 'Reviewer') ?? '';}
     const header = round.text.split('\n').find((line) => line.startsWith('- **Model**:')) ?? '';
     return ONE_LINE_REVIEWER.exec(header)?.[1] ?? '';
   });
@@ -194,10 +194,13 @@ export function roundReviewers(record: ParsedRecord): string[] {
 // Before the file header is replaced (new round or skip), the latest round gains the one-line header the file
 // header described until now; earlier rounds keep their text and tables.
 function withLatestHeader(record: ParsedRecord | undefined): Round[] {
-  return (record?.rounds ?? []).map((previous, index) => {
+  if (record === undefined) {
+    return [];
+  }
+  return record.rounds.map((previous, index) => {
     const [heading = '', ...rest] = previous.text.split('\n');
-    if (index > 0 || rest.find((line) => line.trim() !== '')?.startsWith('- **Model**:') === true) return previous;
-    return { ...previous, text: [heading, '', oneLineHeader(record as ParsedRecord), ...rest].join('\n') };
+    if (index > 0 || rest.find((line) => line.trim() !== '')?.startsWith('- **Model**:') === true) {return previous;}
+    return { ...previous, text: [heading, '', oneLineHeader(record), ...rest].join('\n') };
   });
 }
 

@@ -30,7 +30,7 @@ function referenced(reference: ValueReference, key: SQL): SQL {
  */
 function imageValue(plan: DatasetPlan, column: WritableColumn, image: PgColumn): SQL {
   const stored = sql`(${image} ->> ${column.column.name})`;
-  if (column.reference !== undefined) return referenced(column.reference, stored);
+  if (column.reference !== undefined) {return referenced(column.reference, stored);}
   return plan.columns.get(column.key)?.meta.type === 'timestamp' ? asText(sql`${stored}::timestamptz`) : stored;
 }
 
@@ -40,7 +40,7 @@ function toEvent(plan: DatasetPlan, data: readonly WritableColumn[], row: RawRow
   const { r, kind, at, by } = eventRow.parse(row);
   const changes = data.flatMap((column, index) => {
     const meta = plan.columns.get(column.key)?.meta;
-    if (meta === undefined) return [];
+    if (meta === undefined) {return [];}
     const before = wireValue(meta, row[`b${index}`] ?? null);
     const after = wireValue(meta, row[`a${index}`] ?? null);
     return before === after ? [] : [{ column: column.key, before, after }];

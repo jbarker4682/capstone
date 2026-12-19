@@ -25,7 +25,7 @@ describe('envSecretSource', () => {
     const key = name();
     const value = randomUUID();
     const created = envSecretSource.create({ [key]: value });
-    if (!('source' in created)) throw new Error('expected a source');
+    if (!('source' in created)) {throw new Error('expected a source');}
     await expect(created.source.get(key)).resolves.toBe(value);
   });
 });

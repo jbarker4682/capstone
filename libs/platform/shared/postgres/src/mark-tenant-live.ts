@@ -36,7 +36,7 @@ function parseGoLive(row: unknown): GoLive {
 
 async function requireGoLiveTable(tx: Queryable): Promise<void> {
   const [exists] = await tx.query(sql`SELECT to_regclass('sys.go_live') IS NOT NULL AS exists`, parseExists);
-  if (!exists) throw new Error(NO_GO_LIVE_TABLE);
+  if (!exists) {throw new Error(NO_GO_LIVE_TABLE);}
 }
 
 /**
@@ -62,10 +62,10 @@ export async function markTenantLive(database: Database, identity: MigrationIden
       sql`INSERT INTO sys.go_live (trace_id) VALUES (${identity.traceId}) ON CONFLICT (singleton) DO NOTHING RETURNING created_at, trace_id`,
       parseGoLive,
     );
-    if (written !== undefined) return { ...written, already: false };
+    if (written !== undefined) {return { ...written, already: false };}
     const record = await readGoLive(tx);
     // The insert met the record, and the table refuses deletes
-    if (record === undefined) throw new Error('sys.go_live refused the record but holds none');
+    if (record === undefined) {throw new Error('sys.go_live refused the record but holds none');}
     return { ...record, already: true };
   });
 }

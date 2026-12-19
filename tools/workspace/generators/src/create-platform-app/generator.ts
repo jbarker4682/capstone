@@ -16,7 +16,7 @@ export async function createPlatformAppGenerator(tree: Tree, options: CreatePlat
 
   // Every check runs before the first write, so a refusal leaves the tree unchanged (FR-002)
   assertNewProject(tree, appRoot, appName);
-  if (options.e2e) assertNewProject(tree, e2eRoot, e2eName);
+  if (options.e2e) {assertNewProject(tree, e2eRoot, e2eName);}
 
   const values = { name, appName, e2eName, appRoot, tmpl: '' };
   const templates = join(import.meta.dirname, 'templates');

@@ -49,7 +49,7 @@ export function matcherSuite(matcher: Matcher, seed = 1): void {
     beforeAll(async () => {
       tenant = await createTestTenant({ groups: [], bootstrap: bootstrapTenant, names: tenantRoleNames });
       const login = tenant.logins[DB_MIGRATOR_BASE];
-      if (login === undefined) throw new Error('the test tenant lacks a migrator login');
+      if (login === undefined) {throw new Error('the test tenant lacks a migrator login');}
       migrator = createDatabase(login);
       // The table and the matcher's index as drizzle-kit writes them, applied by migrate(), which installs the
       // matcher's extension first (issue #140)

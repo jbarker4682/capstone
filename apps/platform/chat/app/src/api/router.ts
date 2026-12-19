@@ -52,15 +52,15 @@ export type RouteMatch =
 function matchPath(pattern: string, path: string): Record<string, string> | undefined {
   const wanted = pattern.split('/');
   const given = path.split('/');
-  if (wanted.length !== given.length) return undefined;
+  if (wanted.length !== given.length) {return undefined;}
   const params: Record<string, string> = {};
   for (const [index, segment] of wanted.entries()) {
     const value = given[index] ?? '';
     if (!segment.startsWith(':')) {
-      if (segment !== value) return undefined;
+      if (segment !== value) {return undefined;}
       continue;
     }
-    if (value === '') return undefined;
+    if (value === '') {return undefined;}
     try {
       params[segment.slice(1)] = decodeURIComponent(value);
     } catch {
@@ -75,8 +75,8 @@ export function matchRoute(routes: readonly (Route | PublicRoute)[], method: str
   const allow: string[] = [];
   for (const route of routes) {
     const params = matchPath(route.path, path);
-    if (params === undefined) continue;
-    if (route.method === method) return { kind: 'found', route, params, path: route.path };
+    if (params === undefined) {continue;}
+    if (route.method === method) {return { kind: 'found', route, params, path: route.path };}
     allow.push(route.method);
   }
   return allow.length > 0 ? { kind: 'method-not-allowed', allow } : { kind: 'not-found' };

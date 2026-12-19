@@ -87,6 +87,6 @@ export class CapstoneGithubOidcStack extends Stack {
         StringEquals: { [`${GITHUB_ISSUER}:aud`]: 'sts.amazonaws.com', [`${GITHUB_ISSUER}:sub`]: props.deploySubject },
       }),
     });
-    for (const statement of deployPermissions(props.account)) role.addToPolicy(statement);
+    for (const statement of deployPermissions(props.account)) {role.addToPolicy(statement);}
   }
 }

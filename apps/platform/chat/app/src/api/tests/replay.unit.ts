@@ -18,7 +18,7 @@ describe.each(SEEDS)('replay and answeredPlanOf (seed %i)', (seed) => {
   const shown = rows('2026-11-14T10:00:00Z');
   const hidden = rows('2026-11-14T10:00:00Z');
   const [shower] = planComponentName.options.filter((name) => isShowing(name, 'result') && chatCatalog[name].shows.accepts(shown));
-  if (shower === undefined) throw new Error('nothing in the catalog shows rows');
+  if (shower === undefined) {throw new Error('nothing in the catalog shows rows');}
   const plan: AnsweredPlan = { outcome: 'answered', title: random.word(), components: [{ component: shower, resultId: shown.resultId }] };
   const tool = fresh();
   const call = (resultId: string) => ({ toolName: tool, arguments: { dataset: kept, marker: resultId }, resultId });
@@ -54,7 +54,7 @@ describe.each(SEEDS)('replay and answeredPlanOf (seed %i)', (seed) => {
     expect(scripted.calls).toEqual([call(shown.resultId).arguments]);
     // The fresh result stands under the id the plan names, as the turn stored it
     const expected = buildSurface(surfaceId, plan, new Map<string, ToolResult>([[shown.resultId, reread]]), options);
-    if (!expected.ok) throw new Error(expected.issues.join('; '));
+    if (!expected.ok) {throw new Error(expected.issues.join('; '));}
     expect(replayed).toEqual({ messages: expected.messages, asOf: reread.asOf });
   });
 

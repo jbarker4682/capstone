@@ -27,10 +27,10 @@ function httpUrl(value: string): URL | undefined {
 
 /** Checks the settings `HostAuth` carries (`tools/infra/src/demo-stack.ts`); http as well as https for localhost tests. */
 export function cognitoSettings(raw: unknown): CognitoSettings {
-  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) return fail('settings must be an object');
+  if (typeof raw !== 'object' || raw === null || Array.isArray(raw)) {return fail('settings must be an object');}
   const fields = new Map<string, unknown>(Object.entries(raw));
   for (const field of fields.keys()) {
-    if (!(FIELDS as readonly string[]).includes(field)) fail(`settings: unknown field '${field}'`);
+    if (!(FIELDS as readonly string[]).includes(field)) {fail(`settings: unknown field '${field}'`);}
   }
   const text = (field: (typeof FIELDS)[number]): string => {
     const value = fields.get(field);
@@ -43,9 +43,9 @@ export function cognitoSettings(raw: unknown): CognitoSettings {
     logoutUri: text('logoutUri'),
   };
   // The option appends /oauth2/authorize and /logout, so the domain is an origin only
-  if (httpUrl(settings.domain)?.origin !== settings.domain) fail('settings.domain must be an origin (https://<host>, no path)');
+  if (httpUrl(settings.domain)?.origin !== settings.domain) {fail('settings.domain must be an origin (https://<host>, no path)');}
   for (const field of ['redirectUri', 'logoutUri'] as const) {
-    if (httpUrl(settings[field]) === undefined) fail(`settings.${field} must be an http(s) URL`);
+    if (httpUrl(settings[field]) === undefined) {fail(`settings.${field} must be an http(s) URL`);}
   }
   return settings;
 }

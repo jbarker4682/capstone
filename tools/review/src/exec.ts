@@ -25,7 +25,7 @@ const MAX_BUFFER = 64 * 1024 * 1024;
 type ExecError = { code?: string | number | null | undefined; errno?: number | undefined; syscall?: string | undefined; path?: string | undefined; message: string };
 
 function spawnError(error: ExecError): SpawnError | undefined {
-  if (typeof error.code !== 'string') return undefined;
+  if (typeof error.code !== 'string') {return undefined;}
   return {
     code: error.code,
     ...(error.errno === undefined ? {} : { errno: error.errno }),

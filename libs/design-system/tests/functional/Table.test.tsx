@@ -211,7 +211,7 @@ describe('Table row details layout', () => {
     await vi.waitFor(() => expect(details.element().getBoundingClientRect().left).toBeGreaterThanOrEqual(grid.element().getBoundingClientRect().right));
     // The table's column (grid and record count) and the panel beside it share one height
     const main = details.element().previousElementSibling;
-    if (!main) throw new Error('the details panel has no table before it');
+    if (!main) {throw new Error('the details panel has no table before it');}
     expect(details.element().getBoundingClientRect().height).toBeCloseTo(main.getBoundingClientRect().height, 0);
     expect(await axe(screen.container)).toHaveNoViolations();
 
@@ -224,7 +224,7 @@ describe('Table row details layout', () => {
 /** The box the grid scrolls in, the `ds-table-scroll` wrapper around it. */
 function scrollBoxOf(grid: Element): HTMLElement {
   const box = grid.closest('.ds-table-scroll');
-  if (!(box instanceof HTMLElement)) throw new Error('the grid has no scroll box');
+  if (!(box instanceof HTMLElement)) {throw new Error('the grid has no scroll box');}
   return box;
 }
 
@@ -260,7 +260,7 @@ describe('Table width', () => {
       { id: word(), label: `${word()} ${word()} ${word()}` },
     ];
     const [dateColumn, textColumn] = shown;
-    if (!dateColumn || !textColumn) throw new Error('the table has fewer columns than it was given');
+    if (!dateColumn || !textColumn) {throw new Error('the table has fewer columns than it was given');}
     const date = new Date().toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' });
     const text = Array.from({ length: 25 }, word).join(' ');
     expect(text.length).toBeGreaterThanOrEqual(200);
@@ -271,7 +271,7 @@ describe('Table width', () => {
         </div>
       </DesignSystemRoot>,
     );
-    for (const column of shown) expect(linesOf(screen.getByRole('columnheader', { name: column.label }).element())).toBe(1);
+    for (const column of shown) {expect(linesOf(screen.getByRole('columnheader', { name: column.label }).element())).toBe(1);}
     expect(linesOf(screen.getByRole('rowheader', { name: date }).element())).toBe(1);
     expect(linesOf(screen.getByRole('gridcell', { name: text }).element())).toBeGreaterThan(1);
     expect(await axe(screen.container)).toHaveNoViolations();
@@ -305,7 +305,7 @@ describe('Table scroll area', () => {
       </DesignSystemRoot>,
     );
     const [firstColumn] = shown;
-    if (!firstColumn) throw new Error('the table has no columns');
+    if (!firstColumn) {throw new Error('the table has no columns');}
     const box = scrollBoxOf(screen.getByRole('grid', { name: title }).element());
     const header = screen.getByRole('columnheader', { name: firstColumn.label }).element();
     return { screen, box, header, probe: screen.getByTestId('probe').element() };
@@ -314,7 +314,7 @@ describe('Table scroll area', () => {
   /** The row holding focus, a row itself or one of its cells. */
   function focusedRow(): DOMRect {
     const row = document.activeElement?.closest('[role="row"]');
-    if (!row) throw new Error('no row holds focus');
+    if (!row) {throw new Error('no row holds focus');}
     return row.getBoundingClientRect();
   }
 
@@ -339,14 +339,14 @@ describe('Table scroll area', () => {
   test('arrowing down past the visible rows scrolls the focused row into view; arrowing back up stops it below the header (WCAG 2.4.11)', async () => {
     const { box, header } = await renderLong();
     await userEvent.tab();
-    for (let step = 0; step < 25; step += 1) await userEvent.keyboard('{ArrowDown}');
+    for (let step = 0; step < 25; step += 1) {await userEvent.keyboard('{ArrowDown}');}
     await vi.waitFor(() => {
       expect(focusedRow().top).toBeGreaterThanOrEqual(header.getBoundingClientRect().bottom - 1);
       expect(focusedRow().bottom).toBeLessThanOrEqual(box.getBoundingClientRect().bottom + 1);
     });
     expect(box.scrollTop).toBeGreaterThan(0);
 
-    for (let step = 0; step < 20; step += 1) await userEvent.keyboard('{ArrowUp}');
+    for (let step = 0; step < 20; step += 1) {await userEvent.keyboard('{ArrowUp}');}
     await vi.waitFor(() => expect(focusedRow().top).toBeGreaterThanOrEqual(header.getBoundingClientRect().bottom - 1));
   });
 
@@ -355,7 +355,7 @@ describe('Table scroll area', () => {
     await userEvent.tab();
     const ringOffset = () => {
       const focused = document.activeElement;
-      if (!(focused instanceof HTMLElement)) throw new Error('nothing holds focus');
+      if (!(focused instanceof HTMLElement)) {throw new Error('nothing holds focus');}
       return Number.parseFloat(getComputedStyle(focused).outlineOffset);
     };
     expect(ringOffset()).toBeLessThan(0);

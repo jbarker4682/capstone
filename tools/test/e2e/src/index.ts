@@ -28,9 +28,9 @@ export function checkA11y(page: Page, options: CheckA11yOptions = {}): Promise<A
   // axe-core ships its WCAG 2.2 rules off; target-size (SC 2.5.8, AA) is on so e2e agrees with Lighthouse. The rule
   // map is built here because AxeBuilder.disableRules replaces it, which would turn target-size off again
   const rules: RuleObject = { 'target-size': { enabled: true } };
-  for (const id of options.disableRules ?? []) rules[id] = { enabled: false };
+  for (const id of options.disableRules ?? []) {rules[id] = { enabled: false };}
   let builder = new AxeBuilder({ page }).options({ rules });
-  if (options.include) builder = builder.include(options.include);
-  if (options.exclude) builder = builder.exclude(options.exclude);
+  if (options.include) {builder = builder.include(options.include);}
+  if (options.exclude) {builder = builder.exclude(options.exclude);}
   return builder.analyze();
 }

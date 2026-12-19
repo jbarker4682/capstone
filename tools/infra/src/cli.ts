@@ -32,13 +32,13 @@ const run = promisify(execFile);
 async function runCiBase(args: string[]): Promise<void> {
   const { values } = parseArgs({ args, options: { branch: { type: 'string' } } });
   const branch = values.branch;
-  if (branch === undefined || branch === '') throw new Error('ci-base: --branch <name> is required');
+  if (branch === undefined || branch === '') {throw new Error('ci-base: --branch <name> is required');}
   const base = await ciBase(
     {
       listPassingHeads: async (name) => {
         const { stdout } = await run('gh', ['run', 'list', '--workflow', 'ci.yml', '--branch', name, '--status', 'success', '--limit', '100', '--json', 'headSha']);
         const runs: unknown = JSON.parse(stdout);
-        if (!Array.isArray(runs)) throw new Error('ci-base: gh run list did not return a list');
+        if (!Array.isArray(runs)) {throw new Error('ci-base: gh run list did not return a list');}
         return runs.flatMap((entry: unknown) =>
           typeof entry === 'object' && entry !== null && 'headSha' in entry && typeof entry.headSha === 'string' ? [entry.headSha] : [],
         );
@@ -66,9 +66,9 @@ async function ghApi(path: string): Promise<unknown> {
 async function runVerifiedPr(args: string[]): Promise<void> {
   const { values } = parseArgs({ args, options: { sha: { type: 'string' } } });
   const sha = values.sha;
-  if (sha === undefined || sha === '') throw new Error('verified-pr: --sha <commit> is required');
+  if (sha === undefined || sha === '') {throw new Error('verified-pr: --sha <commit> is required');}
   const repo = process.env['GITHUB_REPOSITORY'];
-  if (repo === undefined || repo === '') throw new Error('verified-pr: GITHUB_REPOSITORY is not set');
+  if (repo === undefined || repo === '') {throw new Error('verified-pr: GITHUB_REPOSITORY is not set');}
   const result = await verifiedPr(githubReads(ghApi, repo), sha);
   console.error(`verified-pr: ${result.reason}`);
   // key=value lines for $GITHUB_OUTPUT
@@ -105,14 +105,14 @@ async function runVerifyGuardrails(): Promise<void> {
   const result = await verifyGuardrails({
     budgets: async () => {
       const found: Budget[] = [];
-      for await (const page of paginateDescribeBudgets({ client: budgets }, { AccountId: account })) found.push(...(page.Budgets ?? []));
+      for await (const page of paginateDescribeBudgets({ client: budgets }, { AccountId: account })) {found.push(...(page.Budgets ?? []));}
       return found;
     },
     monitors: () => listMonitors(costExplorer),
     subscriptions: () => listSubscriptions(costExplorer),
   });
-  for (const line of result.lines) console.log(line);
-  if (!result.ok) throw new Error('verify-guardrails: a guardrail is missing');
+  for (const line of result.lines) {console.log(line);}
+  if (!result.ok) {throw new Error('verify-guardrails: a guardrail is missing');}
 }
 
 async function runInvokeMigrate(args: string[]): Promise<void> {
@@ -126,8 +126,8 @@ async function runInvokeMigrate(args: string[]): Promise<void> {
     );
     return { statusCode: reply.StatusCode, functionError: reply.FunctionError, payload: new TextDecoder().decode(reply.Payload) };
   }, event);
-  for (const line of result.lines) console.log(line);
-  if (!result.ok) throw new Error(`invoke-migrate: ${event.command} failed`);
+  for (const line of result.lines) {console.log(line);}
+  if (!result.ok) {throw new Error(`invoke-migrate: ${event.command} failed`);}
 }
 
 // The demo's user pool through the AWS SDK: ListUsers, which Cognito does not bill as a detailed-attributes read (the
@@ -137,7 +137,7 @@ function cognitoDirectory(client: CognitoIdentityProviderClient, userPoolId: str
     existing: async () => {
       const names: string[] = [];
       for await (const page of paginateListUsers({ client }, { UserPoolId: userPoolId })) {
-        for (const user of page.Users ?? []) if (user.Username !== undefined) names.push(user.Username);
+        for (const user of page.Users ?? []) {if (user.Username !== undefined) {names.push(user.Username);}}
       }
       return names;
     },
@@ -155,7 +155,7 @@ async function runProvisionDemoUsers(args: string[]): Promise<void> {
   const { userPoolId, rotate } = parseProvisionArgs(args);
   const directory = cognitoDirectory(new CognitoIdentityProviderClient({ region: REGION }), userPoolId);
   const lines = await provisionDemoUsers(directory, DEMO_PERSONA_LOGINS, { rotate, newPassword: generatePassword });
-  for (const line of lines) console.log(line);
+  for (const line of lines) {console.log(line);}
 }
 
 // The endpoint `aws configure agent-toolkit` writes into each developer's aws-mcp settings; the check starts the
@@ -191,7 +191,7 @@ async function identityOf(profile: string): Promise<IdentityProbe> {
     const { stdout } = await run('aws', ['sts', 'get-caller-identity', '--profile', profile, '--output', 'json']);
     const json: unknown = JSON.parse(stdout);
     const parsed = callerIdentity.safeParse(json);
-    if (!parsed.success) return { ok: false, detail: 'aws sts get-caller-identity returned an unexpected shape' };
+    if (!parsed.success) {return { ok: false, detail: 'aws sts get-caller-identity returned an unexpected shape' };}
     return { ok: true, detail: parsed.data.Arn, account: parsed.data.Account };
   } catch (error) {
     return { ok: false, detail: firstLine(error) };
@@ -243,8 +243,8 @@ async function runAwsCheck(args: string[]): Promise<void> {
   const account = readAccountId();
   const probes = { awsVersion: () => versionOf('aws'), uvxVersion: () => versionOf('uvx'), identity: identityOf, mcp: mcpOf };
   const result = await checkAws(probes, values.profile, account);
-  for (const line of result.lines) console.log(line);
-  if (!result.ok) throw new Error('aws-check: a check failed; the line above says how to fix it');
+  for (const line of result.lines) {console.log(line);}
+  if (!result.ok) {throw new Error('aws-check: a check failed; the line above says how to fix it');}
 }
 
 // deploy-oidc passes this to `aws cloudformation set-stack-policy`, so the policy has one source

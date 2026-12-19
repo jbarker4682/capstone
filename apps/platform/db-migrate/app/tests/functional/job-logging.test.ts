@@ -65,7 +65,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
   await cleanUp();
-  for (const made of folders) await rm(made, { recursive: true, force: true });
+  for (const made of folders) {await rm(made, { recursive: true, force: true });}
 });
 
 test('the run fails and prints nothing to stdout', () => {

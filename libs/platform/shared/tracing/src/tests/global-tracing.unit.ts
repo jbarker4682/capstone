@@ -12,7 +12,7 @@ function register(): InMemoryTracing {
 
 afterEach(async () => {
   disableGlobalTracing();
-  for (const tracing of registered) await tracing.shutdown();
+  for (const tracing of registered) {await tracing.shutdown();}
   registered = [];
 });
 

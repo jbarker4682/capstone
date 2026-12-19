@@ -30,7 +30,7 @@ export function parseMigrations(entries: readonly { fileName: string; content: s
   const files: MigrationFile[] = [];
   const versions = new Set<number>();
   for (const { fileName, content } of entries) {
-    if (!fileName.endsWith('.sql')) continue;
+    if (!fileName.endsWith('.sql')) {continue;}
     const match = FILE_NAME.exec(fileName);
     if (!match?.[1] || !match[2]) {
       throw new MigrationError(`${fileName} is not named <4-digit version>_<lowercase_words>.sql`, '', fileName);

@@ -37,11 +37,11 @@ const field = (type: ColumnType, constraints: FieldConstraints, values: string[]
  */
 function refusals(metadata: FieldMetadata, value: unknown): MessageDescriptor[] {
   const result = fieldSchema(metadata).safeParse(value);
-  if (result.success) return [];
+  if (result.success) {return [];}
   return result.error.issues.map((issue) => {
     expect(issue.code).toBe('custom');
     const descriptor = fieldRefusal(issue);
-    if (descriptor === undefined) throw new Error(`issue without a descriptor: ${issue.message}`);
+    if (descriptor === undefined) {throw new Error(`issue without a descriptor: ${issue.message}`);}
     expect(issue.message).toBe(formatDefault(descriptor, fieldMessages));
     return descriptor;
   });
@@ -80,27 +80,27 @@ for (const seed of SEEDS) {
       expect(refusal?.id).toBe(WRONG_KIND[type].refusal);
       // An example in the refusal is a value the field takes
       const example = refusal?.values?.['example'];
-      if (example !== undefined) accepted(metadata, example);
+      if (example !== undefined) {accepted(metadata, example);}
     });
 
     it('refuses a required field that is missing or null, and lets any other be null or left out', () => {
       const random = randomSource(seed);
       const type = random.pick(columnType.options);
       const required = field(type, bareConstraints(seed, { required: true }));
-      for (const value of [null, undefined]) expect(refusals(required, value)).toEqual([{ id: KEYS.Required }]);
+      for (const value of [null, undefined]) {expect(refusals(required, value)).toEqual([{ id: KEYS.Required }]);}
       const key = random.key();
       const parsed = z.strictObject({ [key]: fieldSchema(required) }).safeParse({});
       expect(parsed.success).toBe(false);
       expect(parsed.error?.issues.map((issue) => [issue.path, fieldRefusal(issue)])).toEqual([[[key], { id: KEYS.Required }]]);
       const optional = field(type, bareConstraints(seed, { required: false }));
-      for (const value of [null, undefined]) accepted(optional, value);
+      for (const value of [null, undefined]) {accepted(optional, value);}
     });
 
     it('takes a listed value only, whatever the column type', () => {
       const random = randomSource(seed);
       const values = [...new Set(Array.from({ length: random.int(1, 5) }, () => random.word()))];
       const metadata = field(random.pick(columnType.options), bareConstraints(seed, { required: true }), values);
-      for (const value of values) accepted(metadata, value);
+      for (const value of values) {accepted(metadata, value);}
       expect(refusals(metadata, `${random.pick(values)}${random.int(0, 9)}`)).toEqual([{ id: KEYS.NotListed }]);
     });
 
@@ -119,7 +119,7 @@ for (const seed of SEEDS) {
       // Spaces at the ends count only when the field does not trim
       const padded = ` ${random.word(maxLength, maxLength)} `;
       expect(refusals(metadata, padded)).toEqual(trim ? [] : [tooLong]);
-      if (trim) expect(refusals(metadata, ' '.repeat(maxLength))).toEqual([tooShort]);
+      if (trim) {expect(refusals(metadata, ' '.repeat(maxLength))).toEqual([tooShort]);}
     });
 
     it('takes text that matches its pattern only', () => {
@@ -174,7 +174,7 @@ for (const seed of SEEDS) {
       const value = `${random.key()}${random.key()}`;
       const result = fieldSchema(metadata).safeParse(value);
       expect(result.success).toBe(false);
-      for (const issue of result.error?.issues ?? []) expect(issue.message).not.toContain(value);
+      for (const issue of result.error?.issues ?? []) {expect(issue.message).not.toContain(value);}
     });
   });
 }
@@ -184,7 +184,7 @@ describe('fieldRefusal', () => {
     const random = randomSource(1);
     const [typeIssue] = z.string().safeParse(random.int(0, 9)).error?.issues ?? [];
     const [customIssue] = z.string().refine(() => false).safeParse(random.word()).error?.issues ?? [];
-    if (typeIssue === undefined || customIssue === undefined) throw new Error('both schemas refuse their value');
+    if (typeIssue === undefined || customIssue === undefined) {throw new Error('both schemas refuse their value');}
     expect(fieldRefusal(typeIssue)).toBeUndefined();
     expect(fieldRefusal(customIssue)).toBeUndefined();
   });

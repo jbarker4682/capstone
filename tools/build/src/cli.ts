@@ -40,7 +40,7 @@ async function buildWeb(config: ResolvedConfig, root: string, outDir: string): P
   await bundle(webOptions(config, root, outDir, federated));
   // Some plugin output is written after the bundle hooks, so the folder itself is checked
   const disallowed = disallowedOutput(outDir);
-  if (disallowed.length > 0) throw new Error(disallowed.map(outputMessage).join('\n'));
+  if (disallowed.length > 0) {throw new Error(disallowed.map(outputMessage).join('\n'));}
 }
 
 // A package builds into its own dist/ (npm convention, research R10): code from Vite, types rolled up by API Extractor
@@ -62,9 +62,9 @@ async function run(args: readonly string[], cwd: string): Promise<void> {
   }
   rmSync(outDir, { recursive: true, force: true });
   try {
-    if (type === 'web') await buildWeb(config, root, outDir);
-    else if (type === 'node') await buildNode(config, root, outDir);
-    else await buildPackage(config, root, outDir);
+    if (type === 'web') {await buildWeb(config, root, outDir);}
+    else if (type === 'node') {await buildNode(config, root, outDir);}
+    else {await buildPackage(config, root, outDir);}
   } catch (error) {
     rmSync(outDir, { recursive: true, force: true });
     throw error;

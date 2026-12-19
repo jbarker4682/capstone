@@ -76,45 +76,45 @@ function load(dir: string, governanceRoot: string, capstoneRoot: string): Loaded
   const consultFile = join(dir, 'consult.json');
   const briefFile = join(dir, 'brief.md');
   const missing = [consultFile, briefFile].filter((file) => !existsSync(file)).map((file) => `${relative(governanceRoot, file)} is missing`);
-  if (missing.length > 0) return { ok: false, problems: missing };
+  if (missing.length > 0) {return { ok: false, problems: missing };}
   let value: unknown;
   try {
     value = JSON.parse(readFileSync(consultFile, 'utf8'));
   } catch (error) {
     return { ok: false, problems: [`consult.json is not JSON (${error instanceof Error ? error.message : String(error)})`] };
   }
-  if (!isConsultFile(value)) return { ok: false, problems: [schemaProblem(value, CONSULT_FILE_SCHEMA, 'consult.json') ?? 'consult.json does not match its schema'] };
+  if (!isConsultFile(value)) {return { ok: false, problems: [schemaProblem(value, CONSULT_FILE_SCHEMA, 'consult.json') ?? 'consult.json does not match its schema'] };}
   const problems: string[] = [];
   const ids = value.questions.map((question) => question.id);
-  if (ids.length === 0) problems.push('consult.json has no questions');
+  if (ids.length === 0) {problems.push('consult.json has no questions');}
   ids.filter((id, index) => ids.indexOf(id) !== index).forEach((id) => problems.push(`question id ${id} appears more than once`));
   const realCapstoneRoot = realpathSync(capstoneRoot);
   const listed = new Set<string>();
   for (const path of value.scope) {
     const full = resolve(capstoneRoot, path);
     const inside = relative(capstoneRoot, full);
-    if (isAbsolute(path) || !within(inside)) problems.push(`scope path ${path} is outside the repository`);
-    else if (!existsSync(full) || !statSync(full).isFile()) problems.push(`scope path ${path} is not a file`);
-    else if (listed.has(inside)) problems.push(`scope path ${path} is listed more than once`);
+    if (isAbsolute(path) || !within(inside)) {problems.push(`scope path ${path} is outside the repository`);}
+    else if (!existsSync(full) || !statSync(full).isFile()) {problems.push(`scope path ${path} is not a file`);}
+    else if (listed.has(inside)) {problems.push(`scope path ${path} is listed more than once`);}
     // A symlink inside the repository can point at a file outside it (failure seam 33).
-    else if (!within(relative(realCapstoneRoot, realpathSync(full)))) problems.push(`scope path ${path} links outside the repository`);
+    else if (!within(relative(realCapstoneRoot, realpathSync(full)))) {problems.push(`scope path ${path} links outside the repository`);}
     listed.add(inside);
   }
   // brief.md and the questions in consult.json go to the seats as well, so a link from either is held to the same
   // rule in the governance root (ADR 0053 Decision 3; PR #139).
   const realGovernanceRoot = realpathSync(governanceRoot);
   for (const file of [briefFile, consultFile]) {
-    if (!within(relative(realGovernanceRoot, realpathSync(file)))) problems.push(`${relative(governanceRoot, file)} links outside the governance root`);
+    if (!within(relative(realGovernanceRoot, realpathSync(file)))) {problems.push(`${relative(governanceRoot, file)} links outside the governance root`);}
   }
-  if (problems.length > 0) return { ok: false, problems };
+  if (problems.length > 0) {return { ok: false, problems };}
   const briefName = relative(governanceRoot, briefFile);
   const brief = { name: briefName, full: briefFile, shown: briefName };
   const scope = value.scope.map((path) => ({ name: relative(capstoneRoot, resolve(capstoneRoot, path)), full: resolve(capstoneRoot, path), shown: `scope path ${path}` }));
   const files: PromptFile[] = [];
   for (const source of [brief, ...scope]) {
     const read = bundleText(source.full, source.shown);
-    if (read.ok) files.push({ name: source.name, text: read.text });
-    else problems.push(read.problem);
+    if (read.ok) {files.push({ name: source.name, text: read.text });}
+    else {problems.push(read.problem);}
   }
   const checks = [
     pathGroup(governanceRoot, realGovernanceRoot, [{ name: relative(governanceRoot, consultFile), full: consultFile }, brief]),
@@ -135,7 +135,7 @@ const UTF8 = new TextDecoder('utf-8', { fatal: true, ignoreBOM: true });
 // invalid UTF-8 would become U+FFFD, so no quote of those lines could ever match (failure seam 33).
 function bundleText(full: string, shown: string): { ok: true; text: string } | { ok: false; problem: string } {
   const bytes = readFileSync(full);
-  if (bytes.includes(0)) return { ok: false, problem: `${shown} is binary (it has a NUL byte)` };
+  if (bytes.includes(0)) {return { ok: false, problem: `${shown} is binary (it has a NUL byte)` };}
   try {
     return { ok: true, text: UTF8.decode(bytes) };
   } catch {
@@ -153,14 +153,14 @@ async function preflight(io: Io, checks: readonly PathGroup[], seats: readonly S
   for (const { cwd, paths } of checks) {
     for (const path of paths) {
       // --ignored, so an ignored file, which no commit holds, is refused too.
-      if ((await git(io, ['status', '--porcelain', '--ignored', '--', path], cwd)) !== '') problems.push(`commit the bundle first: ${path}`);
+      if ((await git(io, ['status', '--porcelain', '--ignored', '--', path], cwd)) !== '') {problems.push(`commit the bundle first: ${path}`);}
     }
   }
   let claudeVersion: string | undefined;
   for (const seat of seats) {
     const check = await seat.preflight(io);
-    if (!check.ok) problems.push(check.problem);
-    else if (check.claudeVersion !== undefined) claudeVersion = check.claudeVersion;
+    if (!check.ok) {problems.push(check.problem);}
+    else if (check.claudeVersion !== undefined) {claudeVersion = check.claudeVersion;}
   }
   return problems.length > 0 ? { ok: false, problems } : { ok: true, claudeVersion };
 }
@@ -214,7 +214,7 @@ function roundRecord(input: { title: string; mode: Mode; round: number; commit: 
     notes: [],
   };
   for (const one of input.asked) {
-    if (!one.answer.ok) continue;
+    if (!one.answer.ok) {continue;}
     const { label } = one;
     const answer = one.answer.result;
     const ownIds = new Set([...earlierFindings, ...earlierPositions].filter((item) => item.label === label).map((item) => item.id));
@@ -263,10 +263,10 @@ export async function consultRun(dirArg: string, io: Io, options: { maxRounds: n
   // folder (failure seam 35). A calibration writes to a new folder of its own.
   const usedFolder = (): boolean => {
     const earlier = chosen === undefined ? ['round-1.json', 'run.json'].find((name) => existsSync(join(dir, name))) : undefined;
-    if (earlier !== undefined) io.err(`${dirArg} already holds a consult (${earlier}); a new question goes in a new folder`);
+    if (earlier !== undefined) {io.err(`${dirArg} already holds a consult (${earlier}); a new question goes in a new folder`);}
     return earlier !== undefined;
   };
-  if (usedFolder()) return 1;
+  if (usedFolder()) {return 1;}
   const { consult, files, checks } = loaded;
   const seats = labelledSeats(basename(dir)).filter(({ seat }) => chosen === undefined || chosen.includes(seat.name.toLowerCase()));
   const checked = await preflight(io, checks, seats.map(({ seat }) => seat));
@@ -289,7 +289,7 @@ export async function consultRun(dirArg: string, io: Io, options: { maxRounds: n
 
   // Checked again with no await before withRunFolder takes the lock: another run of this folder can end during the
   // preflight above, release the lock and leave its record, which this run would then overwrite (PR #139).
-  if (usedFolder()) return 1;
+  if (usedFolder()) {return 1;}
   return withRunFolder(io, { root: governanceRoot, folder: out, lock: join(dir, 'consult.lock'), name: 'consult', shown: dirArg, record: runRecord }, async (run) => {
     const manifest = manifestOf(files);
     const fileHashes = Object.fromEntries(files.map((file) => [file.name, sha256(file.text)]));

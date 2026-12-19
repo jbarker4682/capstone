@@ -186,7 +186,7 @@ function textAt(record: Record<string, unknown>, key: string): string | undefine
 }
 
 function errorText(value: unknown): string {
-  if (isRecord(value) && typeof value['message'] === 'string') return value['message'];
+  if (isRecord(value) && typeof value['message'] === 'string') {return value['message'];}
   return typeof value === 'string' ? value : JSON.stringify(value);
 }
 
@@ -200,22 +200,22 @@ const GEMINI_BLOCKED_CODES = new Set(['safety', 'recitation', 'blocklist', 'proh
 // list "falls back to the `snake_case` version of the HTTP status" (L39). The owner settled `deadline_exceeded`
 // (one retry, D2) and `aborted` (four, D3) (#134, commit-3-plan.md).
 function geminiErrorDecision(code: string | undefined, status: number | undefined, midStream: boolean): Decision {
-  if (code === 'rate_limit_exceeded' || code === 'too_many_requests' || code === 'resource_exhausted') return { outcome: 'rate-limited', allowance: 4 };
+  if (code === 'rate_limit_exceeded' || code === 'too_many_requests' || code === 'resource_exhausted') {return { outcome: 'rate-limited', allowance: 4 };}
   // "Wait until the quota resets": no retry inside a run can pass.
-  if (code === 'quota_exceeded' || code === 'payment_required' || status === 402) return { outcome: 'quota', allowance: 0 };
-  if (code === 'aborted') return { outcome: 'aborted', allowance: 4 };
-  if (code === 'deadline_exceeded' || code === 'gateway_timeout' || (code === undefined && status === 504)) return { outcome: 'timeout', allowance: 1 };
-  if (code === 'request_timeout' || (code === undefined && status === 408)) return { outcome: 'timeout', allowance: 4 };
-  if (code !== undefined && GEMINI_SERVER_CODES.has(code)) return { outcome: 'server-error', allowance: 4 };
+  if (code === 'quota_exceeded' || code === 'payment_required' || status === 402) {return { outcome: 'quota', allowance: 0 };}
+  if (code === 'aborted') {return { outcome: 'aborted', allowance: 4 };}
+  if (code === 'deadline_exceeded' || code === 'gateway_timeout' || (code === undefined && status === 504)) {return { outcome: 'timeout', allowance: 1 };}
+  if (code === 'request_timeout' || (code === undefined && status === 408)) {return { outcome: 'timeout', allowance: 4 };}
+  if (code !== undefined && GEMINI_SERVER_CODES.has(code)) {return { outcome: 'server-error', allowance: 4 };}
   // A model that is not found in the middle of a stream (L117).
-  if (midStream && code === 'not_found') return { outcome: 'server-error', allowance: 1 };
-  if (code === 'unimplemented' || code === 'not_implemented' || status === 501) return { outcome: 'client-error', allowance: 0 };
-  if (code === 'cancelled' || status === 499) return { outcome: 'cancelled', allowance: 0 };
+  if (midStream && code === 'not_found') {return { outcome: 'server-error', allowance: 1 };}
+  if (code === 'unimplemented' || code === 'not_implemented' || status === 501) {return { outcome: 'client-error', allowance: 0 };}
+  if (code === 'cancelled' || status === 499) {return { outcome: 'cancelled', allowance: 0 };}
   // "Modify your input and retry": the same request would be blocked again.
-  if (code !== undefined && GEMINI_BLOCKED_CODES.has(code)) return { outcome: 'blocked', allowance: 0 };
+  if (code !== undefined && GEMINI_BLOCKED_CODES.has(code)) {return { outcome: 'blocked', allowance: 0 };}
   if (code === undefined) {
-    if (status === 429) return { outcome: 'rate-limited', allowance: 4 };
-    if (status !== undefined && status >= 500) return { outcome: 'server-error', allowance: 4 };
+    if (status === 429) {return { outcome: 'rate-limited', allowance: 4 };}
+    if (status !== undefined && status >= 500) {return { outcome: 'server-error', allowance: 4 };}
     return { outcome: midStream ? 'stream-error' : 'client-error', allowance: 0 };
   }
   return { outcome: 'client-error', allowance: 0 };
@@ -224,9 +224,9 @@ function geminiErrorDecision(code: string | undefined, status: number | undefine
 // xAI: "Retry `429` and `5xx` responses with exponential backoff" (https://docs.x.ai/developers/model-capabilities/
 // text/best-practices.md L277); a 408 is a timeout. Another 4xx would fail again.
 function httpDecision(status: number | undefined): Decision {
-  if (status === 429) return { outcome: 'rate-limited', allowance: 4 };
-  if (status === 408) return { outcome: 'timeout', allowance: 4 };
-  if (status !== undefined && status >= 500) return { outcome: 'server-error', allowance: 4 };
+  if (status === 429) {return { outcome: 'rate-limited', allowance: 4 };}
+  if (status === 408) {return { outcome: 'timeout', allowance: 4 };}
+  if (status !== undefined && status >= 500) {return { outcome: 'server-error', allowance: 4 };}
   return { outcome: 'client-error', allowance: 0 };
 }
 
@@ -240,9 +240,9 @@ function errorCode(body: string): string | undefined {
     return undefined;
   }
   const error = isRecord(parsed) && isRecord(parsed['error']) ? parsed['error'] : undefined;
-  if (error === undefined) return undefined;
+  if (error === undefined) {return undefined;}
   const code = error['code'];
-  if (typeof code === 'string') return code;
+  if (typeof code === 'string') {return code;}
   const status = error['status'];
   return typeof code === 'number' && typeof status === 'string' ? status.toLowerCase() : undefined;
 }
@@ -280,18 +280,18 @@ function streamEvents(body: string): Events {
       dataLines.push(raw.startsWith(' ') ? raw.slice(1) : raw);
     }
   }
-  if (dataLines.length > 0) blocks.push(dataLines.join('\n').trim());
-  if (blocks.length === 0) return { ok: false, problem: 'the reply is not a stream' };
+  if (dataLines.length > 0) {blocks.push(dataLines.join('\n').trim());}
+  if (blocks.length === 0) {return { ok: false, problem: 'the reply is not a stream' };}
   const events: Record<string, unknown>[] = [];
   for (const block of blocks) {
-    if (block === '[DONE]') continue;
+    if (block === '[DONE]') {continue;}
     let event: unknown;
     try {
       event = JSON.parse(block);
     } catch {
       return { ok: false, problem: 'the stream has an event that is not JSON' };
     }
-    if (isRecord(event)) events.push(event);
+    if (isRecord(event)) {events.push(event);}
   }
   return { ok: true, events };
 }
@@ -319,9 +319,9 @@ function completedParts(output: unknown): { text: string; refusal: string } {
     const content: unknown = isRecord(item) ? item['content'] : undefined;
     const pieces: unknown[] = Array.isArray(content) ? content : [];
     for (const piece of pieces) {
-      if (!isRecord(piece)) continue;
-      if (piece['type'] === 'refusal' && typeof piece['refusal'] === 'string') parts.refusal += piece['refusal'];
-      if (piece['type'] === 'output_text' && typeof piece['text'] === 'string') parts.text += piece['text'];
+      if (!isRecord(piece)) {continue;}
+      if (piece['type'] === 'refusal' && typeof piece['refusal'] === 'string') {parts.refusal += piece['refusal'];}
+      if (piece['type'] === 'output_text' && typeof piece['text'] === 'string') {parts.text += piece['text'];}
     }
   }
   return parts;
@@ -332,7 +332,7 @@ function completedParts(output: unknown): { text: string; refusal: string } {
 // best-practices.md L257); response.incomplete, response.failed, or error end it early.
 function parseResponses(body: string): Reply {
   const parsed = streamEvents(body);
-  if (!parsed.ok) return failed(nothingSeen(undefined), parsed.problem, 'bad-answer', 0, 'maybe');
+  if (!parsed.ok) {return failed(nothingSeen(undefined), parsed.problem, 'bad-answer', 0, 'maybe');}
   let content = '';
   let refusal = '';
   let id: string | undefined;
@@ -342,8 +342,8 @@ function parseResponses(body: string): Reply {
     id = textAt(response, 'id') ?? id;
     const seen = { usage: responsesUsage(response['usage']), rawUsage: response['usage'], id };
     const billed: Billed = seen.rawUsage !== undefined ? 'yes' : 'maybe';
-    if (type === 'response.output_text.delta' && typeof event['delta'] === 'string') content += event['delta'];
-    if (type === 'response.refusal.delta' && typeof event['delta'] === 'string') refusal += event['delta'];
+    if (type === 'response.output_text.delta' && typeof event['delta'] === 'string') {content += event['delta'];}
+    if (type === 'response.refusal.delta' && typeof event['delta'] === 'string') {refusal += event['delta'];}
     // A failure after the 200 is an infrastructure failure, retried like a 5xx (owner decision D1, C-K10).
     if (type === 'error') {
       const code = textAt(isRecord(event['error']) ? event['error'] : event, 'code');
@@ -363,10 +363,10 @@ function parseResponses(body: string): Reply {
     if (type === 'response.completed') {
       const parts = completedParts(response['output']);
       // The final response repeats what the deltas streamed; it is read only when they sent nothing.
-      if (refusal === '') refusal = parts.refusal;
-      if (content === '') content = parts.text;
-      if (refusal !== '') return { ok: false, problem: `the model refused: ${refusal}`, outcome: 'refused', code: 'refusal', allowance: 0, billed: 'yes', refusal, ...seen };
-      if (content === '') return failed(seen, 'the reply has no answer', 'no-answer', 0, 'yes');
+      if (refusal === '') {refusal = parts.refusal;}
+      if (content === '') {content = parts.text;}
+      if (refusal !== '') {return { ok: false, problem: `the model refused: ${refusal}`, outcome: 'refused', code: 'refusal', allowance: 0, billed: 'yes', refusal, ...seen };}
+      if (content === '') {return failed(seen, 'the reply has no answer', 'no-answer', 0, 'yes');}
       return { ok: true, content, model: textAt(response, 'model'), outcome: 'ok', billed: 'yes', ...seen };
     }
   }
@@ -387,9 +387,9 @@ function interactionsUsage(value: unknown): Usage {
 // The text of a model_output step.start, where the answer's first text can come (interactions-breaking-changes-
 // may-2026.md L653-654): `text`, or `content` as one text part or a list of them.
 function stepText(step: Record<string, unknown>): string {
-  if (typeof step['text'] === 'string') return step['text'];
+  if (typeof step['text'] === 'string') {return step['text'];}
   const content = step['content'];
-  if (isRecord(content)) return typeof content['text'] === 'string' ? content['text'] : '';
+  if (isRecord(content)) {return typeof content['text'] === 'string' ? content['text'] : '';}
   const parts: unknown[] = Array.isArray(content) ? content : [];
   return parts.map((part) => (isRecord(part) && part['type'] === 'text' && typeof part['text'] === 'string' ? part['text'] : '')).join('');
 }
@@ -399,7 +399,7 @@ function stepText(step: Record<string, unknown>): string {
 // Every event is read to the end, so usage reported after an error event is kept.
 function parseInteractions(body: string): Reply {
   const parsed = streamEvents(body);
-  if (!parsed.ok) return failed(nothingSeen(undefined), parsed.problem, 'bad-answer', 0, 'maybe');
+  if (!parsed.ok) {return failed(nothingSeen(undefined), parsed.problem, 'bad-answer', 0, 'maybe');}
   let content = '';
   let id: string | undefined;
   let createdModel: string | undefined;
@@ -417,20 +417,20 @@ function parseInteractions(body: string): Reply {
     id = textAt(interaction, 'id') ?? textAt(event, 'interaction_id') ?? id;
     // interaction.completed can come without `model` (interactions-breaking-changes-may-2026.md L663);
     // interaction.created "Contains the interaction ID, model, and initial status" (streaming.md L215).
-    if (type === 'interaction.created') createdModel = textAt(interaction, 'model') ?? createdModel;
+    if (type === 'interaction.created') {createdModel = textAt(interaction, 'model') ?? createdModel;}
     // Usage is cumulative: the latest report is the whole, never a part to add (long-decode.md L414).
     const reported = isRecord(interaction['usage']) ? interaction['usage'] : isRecord(event['usage']) ? event['usage'] : undefined;
     if (reported !== undefined) {
       rawUsage = reported;
       usage = interactionsUsage(reported);
     }
-    if (type === 'interaction.status_update') lastStatus = textAt(event, 'status') ?? textAt(interaction, 'status') ?? lastStatus;
+    if (type === 'interaction.status_update') {lastStatus = textAt(event, 'status') ?? textAt(interaction, 'status') ?? lastStatus;}
     const faults = interaction['errors'];
-    if (Array.isArray(faults) && faults.length > 0) errors = faults;
-    if (type === 'step.start' && step['type'] === 'model_output') content += stepText(step);
-    if (type === 'step.delta' && delta['type'] === 'text' && typeof delta['text'] === 'string') content += delta['text'];
-    if ((type === 'error' || event['error'] !== undefined) && streamError === undefined) streamError = event['error'];
-    if (type === 'interaction.completed') completed = interaction;
+    if (Array.isArray(faults) && faults.length > 0) {errors = faults;}
+    if (type === 'step.start' && step['type'] === 'model_output') {content += stepText(step);}
+    if (type === 'step.delta' && delta['type'] === 'text' && typeof delta['text'] === 'string') {content += delta['text'];}
+    if ((type === 'error' || event['error'] !== undefined) && streamError === undefined) {streamError = event['error'];}
+    if (type === 'interaction.completed') {completed = interaction;}
   }
   const seen: Seen = { usage, rawUsage, id, ...(errors === undefined ? {} : { errors }) };
   if (streamError !== undefined) {
@@ -440,19 +440,19 @@ function parseInteractions(body: string): Reply {
   }
   if (completed !== undefined) {
     const status = textAt(completed, 'status');
-    if (status === 'incomplete') return failed(seen, CUT_AT_LIMIT, 'cut', 0, 'yes', 'incomplete');
+    if (status === 'incomplete') {return failed(seen, CUT_AT_LIMIT, 'cut', 0, 'yes', 'incomplete');}
     // "Retry the request. If it fails again, share the interaction `id` with support" (long-decode.md L376); the
     // work done is billed (L421).
-    if (status === 'failed') return failed(seen, 'the interaction ended failed', 'failed', 1, 'yes', 'failed');
-    if (status === 'cancelled') return failed(seen, 'the interaction ended cancelled', 'cancelled', 0, 'yes', 'cancelled');
-    if (status !== 'completed') return failed(seen, `the interaction ended ${errorText(completed['status'])}`, 'incomplete', 0, 'yes', status);
-    if (content === '') return failed(seen, 'the reply has no answer', 'no-answer', 0, 'yes');
+    if (status === 'failed') {return failed(seen, 'the interaction ended failed', 'failed', 1, 'yes', 'failed');}
+    if (status === 'cancelled') {return failed(seen, 'the interaction ended cancelled', 'cancelled', 0, 'yes', 'cancelled');}
+    if (status !== 'completed') {return failed(seen, `the interaction ended ${errorText(completed['status'])}`, 'incomplete', 0, 'yes', status);}
+    if (content === '') {return failed(seen, 'the reply has no answer', 'no-answer', 0, 'yes');}
     return { ok: true, content, model: textAt(completed, 'model') ?? createdModel, outcome: 'ok', billed: 'yes', ...seen };
   }
   // A stream that stopped after a terminal status_update ends as that status said.
   const partBilled: Billed = rawUsage !== undefined ? 'yes' : 'maybe';
-  if (lastStatus === 'failed') return failed(seen, 'the interaction ended failed', 'failed', 1, partBilled, 'failed');
-  if (lastStatus === 'incomplete') return failed(seen, CUT_AT_LIMIT, 'cut', 0, partBilled, 'incomplete');
-  if (lastStatus === 'cancelled') return failed(seen, 'the interaction ended cancelled', 'cancelled', 0, partBilled, 'cancelled');
+  if (lastStatus === 'failed') {return failed(seen, 'the interaction ended failed', 'failed', 1, partBilled, 'failed');}
+  if (lastStatus === 'incomplete') {return failed(seen, CUT_AT_LIMIT, 'cut', 0, partBilled, 'incomplete');}
+  if (lastStatus === 'cancelled') {return failed(seen, 'the interaction ended cancelled', 'cancelled', 0, partBilled, 'cancelled');}
   return failed(seen, 'the stream ended before the answer was finished', 'dropped', 4, 'maybe');
 }

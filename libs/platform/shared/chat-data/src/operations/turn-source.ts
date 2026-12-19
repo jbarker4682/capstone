@@ -29,7 +29,7 @@ export interface TurnSource {
  * answered, or one in a soft-deleted conversation, so a caller cannot tell them apart.
  */
 export async function turnSource(tx: Queryable, turnId: string): Promise<TurnSource | undefined> {
-  if (!z.uuid().safeParse(turnId).success) return undefined;
+  if (!z.uuid().safeParse(turnId).success) {return undefined;}
   const [turn] = await run(
     tx,
     sql`SELECT ${turns.prompt} AS "prompt", ${iso(turns.createdAt)} AS "createdAt",
@@ -38,7 +38,7 @@ export async function turnSource(tx: Queryable, turnId: string): Promise<TurnSou
       WHERE ${turns.id} = ${turnId}::uuid AND ${turns.status} = 'answered' AND ${conversations.deletedAt} IS NULL`,
     (row) => turnRow.parse(row),
   );
-  if (turn === undefined) return undefined;
+  if (turn === undefined) {return undefined;}
   const calls = await run(
     tx,
     sql`SELECT ${toolCalls.toolName} AS "toolName", ${toolCalls.arguments} AS "arguments", ${toolCalls.resultId} AS "resultId"

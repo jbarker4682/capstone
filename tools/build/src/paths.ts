@@ -3,8 +3,8 @@ import { dirname, isAbsolute, join, relative } from 'node:path';
 
 export function findWorkspaceRoot(from: string): string {
   for (let dir = from; ; dir = dirname(dir)) {
-    if (existsSync(join(dir, 'nx.json'))) return dir;
-    if (dirname(dir) === dir) throw new Error(`no nx.json found above ${from}`);
+    if (existsSync(join(dir, 'nx.json'))) {return dir;}
+    if (dirname(dir) === dir) {throw new Error(`no nx.json found above ${from}`);}
   }
 }
 

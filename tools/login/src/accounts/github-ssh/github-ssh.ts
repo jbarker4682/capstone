@@ -13,7 +13,7 @@ export const githubSsh: Account = {
   async check(probe): Promise<LoginStatus> {
     const result = await probe.run('ssh', ['-T', '-o', 'BatchMode=yes', '-o', 'ConnectTimeout=5', 'git@github.com'], { timeoutMs: 15_000 });
     const said = `${result.stderr}\n${result.stdout}`;
-    if (!said.includes(GREETING)) return { ok: false, identity: '', expirySource: 'none', problem: firstLine(result.stderr) };
+    if (!said.includes(GREETING)) {return { ok: false, identity: '', expirySource: 'none', problem: firstLine(result.stderr) };}
     const hi = said.indexOf('Hi ');
     const bang = said.indexOf('!', hi);
     const login = hi >= 0 && bang > hi ? said.slice(hi + 3, bang) : 'authenticated';

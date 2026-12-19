@@ -43,7 +43,7 @@ describe.each<Theme>(['light', 'dark'])('MenuButton (%s)', (theme) => {
     const label = word();
     const items = [item(), item(), item()];
     const [, current, other] = items;
-    if (!current || !other) throw new Error('fewer than three items');
+    if (!current || !other) {throw new Error('fewer than three items');}
     const screen = await render(
       <DesignSystemRoot theme={theme}>
         <MenuButton label={label} heading={word()} items={items} selected={current.id} />
@@ -61,7 +61,7 @@ describe.each<Theme>(['light', 'dark'])('MenuButton (%s)', (theme) => {
 
     await screen.getByRole('menuitemradio', { name: other.label, exact: true }).click();
     expect(other.onAction).toHaveBeenCalledTimes(1);
-    for (const each of items.filter((candidate) => candidate !== other)) expect(each.onAction).not.toHaveBeenCalled();
+    for (const each of items.filter((candidate) => candidate !== other)) {expect(each.onAction).not.toHaveBeenCalled();}
     await expect.element(screen.getByRole('menu')).not.toBeInTheDocument();
   });
 

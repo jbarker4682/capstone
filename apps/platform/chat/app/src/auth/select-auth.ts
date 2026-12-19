@@ -15,8 +15,8 @@ export function selectAuth(env: Env, options: Readonly<Record<string, AuthOption
     parse: (raw) => (Object.hasOwn(options, raw) ? raw : undefined),
     expected: `one of the sign-in options: ${Object.keys(options).join(', ')}`,
   });
-  if ('error' in mode) return { ok: false, errors: [mode.error] };
+  if ('error' in mode) {return { ok: false, errors: [mode.error] };}
   const option = options[mode.value];
-  if (option === undefined) return { ok: false, errors: [`${AUTH_MODE} names no sign-in option`] };
+  if (option === undefined) {return { ok: false, errors: [`${AUTH_MODE} names no sign-in option`] };}
   return option.read(env);
 }

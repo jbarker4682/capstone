@@ -12,7 +12,7 @@ describe.runIf(folder !== '')('a schema add-sql candidate', () => {
     // iam's tables grant only the audit group, so the tenant has it (ADR 0073)
     const tenant = await createTestTenant({ groups: iamDomain.groups, bootstrap: bootstrapTenant, names: tenantRoleNames });
     const login = tenant.logins[DB_MIGRATOR_BASE];
-    if (login === undefined) throw new Error('the test tenant lacks a migrator login');
+    if (login === undefined) {throw new Error('the test tenant lacks a migrator login');}
     const migrator = createDatabase(login);
     try {
       const identity = { userId: SYSTEM_DB_MIGRATE_USER_ID, appId: 'platform-db-migrate-app', appVersion: '0.1.0', traceId: randomBytes(16).toString('hex') };

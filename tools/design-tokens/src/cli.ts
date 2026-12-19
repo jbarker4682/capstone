@@ -11,7 +11,7 @@ try {
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(join(dir, 'systems'), { recursive: true });
   writeFileSync(join(dir, 'tokens.ts'), module);
-  for (const option of options) writeFileSync(join(dir, 'systems', `${option.key}.ts`), option.module);
+  for (const option of options) {writeFileSync(join(dir, 'systems', `${option.key}.ts`), option.module);}
   console.log(`design-tokens: ${count} tokens, options ${options.map(({ key }) => key).join(', ')}, themes light, dark`);
 } catch (error) {
   console.error(stripVTControlCharacters(error instanceof Error ? error.message : String(error)));

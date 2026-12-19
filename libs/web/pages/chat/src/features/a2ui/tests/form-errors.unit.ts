@@ -35,7 +35,7 @@ function sourceOf(seed: number): Source {
     random,
     fresh: () => {
       let key = random.key();
-      while (used.has(key)) key = random.key();
+      while (used.has(key)) {key = random.key();}
       used.add(key);
       return key;
     },
@@ -98,7 +98,7 @@ describe.each(SEEDS)('formErrors (seed %i)', (seed) => {
     });
 
     it('takes today and any day before it', () => {
-      for (const day of [today, `${year - 1}-12-31`]) expect(formErrors({ fields: [date], rules }, { [date.key]: day }, today), day).toEqual({});
+      for (const day of [today, `${year - 1}-12-31`]) {expect(formErrors({ fields: [date], rules }, { [date.key]: day }, today), day).toEqual({});}
     });
 
     it("keeps the field's own refusal for a value its check refuses, over the rule's", () => {

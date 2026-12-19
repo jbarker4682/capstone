@@ -6,10 +6,10 @@ import type { IncomingMessage } from 'node:http';
  */
 export function cookieValue(request: IncomingMessage, name: string): string | undefined {
   const header = request.headers.cookie;
-  if (header === undefined) return undefined;
+  if (header === undefined) {return undefined;}
   for (const pair of header.split(';')) {
     const at = pair.indexOf('=');
-    if (at === -1 || pair.slice(0, at).trim() !== name) continue;
+    if (at === -1 || pair.slice(0, at).trim() !== name) {continue;}
     const value = pair.slice(at + 1).trim();
     return value === '' ? undefined : value;
   }

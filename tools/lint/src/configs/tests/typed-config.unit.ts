@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
-import { matchesGlob } from 'node:path';
-import { describe, test } from 'node:test';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, matchesGlob } from 'node:path';
+import { after, before, describe, test } from 'node:test';
 import { ESLint, type Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
 import { createESLintConfig } from '../create-config.ts';
@@ -61,6 +63,62 @@ describe('type-aware rules inside typecheck (#255)', () => {
   });
 
   test('test files, configs, declarations, bins and build output are never type-checked', async () => {
-    for (const file of [...TEST_FILE_SAMPLES, ...UNTYPED_SAMPLES]) assert.equal(await typed.isPathIgnored(file), true, file);
+    for (const file of [...TEST_FILE_SAMPLES, ...UNTYPED_SAMPLES]) {
+      assert.equal(await typed.isPathIgnored(file), true, file);
+    }
+  });
+});
+
+describe('switch exhaustiveness in typecheck (spec 016 T012)', () => {
+  const RULE = '@typescript-eslint/switch-exhaustiveness-check';
+  const MEMBERS = ['first', 'second', 'third'];
+  const UNION = MEMBERS.map((member) => `'${member}'`).join(' | ');
+  // The samples are real files of a throwaway project: under CI=true typescript-eslint builds its program once from
+  // disk (typescript-estree inferSingleRun), so text handed to lintText for another file would not be what it checks
+  const SAMPLES = { partial: source(MEMBERS.slice(0, 1), true), exhaustive: source(MEMBERS, false), exhaustiveWithDefault: source(MEMBERS, true) };
+  const sampleDir = mkdtempSync(join(tmpdir(), 'tools-lint-switch-'));
+  const sampleLint = new ESLint({ cwd: sampleDir, overrideConfigFile: true, overrideConfig: createTypedConfig(sampleDir) });
+
+  function source(cases: readonly string[], withDefault: boolean): string {
+    const arms = cases.map((member) => `    case '${member}':\n      return 1;`);
+    const fallback = withDefault ? ['    default:\n      return 0;'] : [];
+    return [`export function pick(value: ${UNION}): number {`, '  switch (value) {', ...arms, ...fallback, '  }', '}', ''].join('\n');
+  }
+
+  async function findings(name: keyof typeof SAMPLES): Promise<number> {
+    const [result] = await sampleLint.lintFiles([`src/${name}.ts`]);
+    return (result?.messages ?? []).filter((message) => message.ruleId === RULE).length;
+  }
+
+  before(() => {
+    mkdirSync(join(sampleDir, 'src'));
+    writeFileSync(join(sampleDir, 'tsconfig.lib.json'), JSON.stringify({ compilerOptions: { strict: true, noEmit: true }, include: ['src/**/*.ts'] }));
+    for (const [name, code] of Object.entries(SAMPLES)) {
+      writeFileSync(join(sampleDir, 'src', `${name}.ts`), code);
+    }
+  });
+
+  after(() => {
+    rmSync(sampleDir, { recursive: true, force: true });
+  });
+
+  test('runs as an error that does not count default as covering a union', async () => {
+    for (const file of SOURCE_SAMPLES) {
+      const config: Linter.Config | undefined = await typed.calculateConfigForFile(file);
+      assert.deepEqual(
+        config?.rules?.[RULE],
+        [2, { allowDefaultCaseForExhaustiveSwitch: true, considerDefaultExhaustiveForUnions: false }],
+        file,
+      );
+    }
+  });
+
+  test('a union switch that leaves a member to default fails', async () => {
+    assert.equal(await findings('partial'), 1);
+  });
+
+  test('a union switch that names every member passes, with or without default', async () => {
+    assert.equal(await findings('exhaustive'), 0);
+    assert.equal(await findings('exhaustiveWithDefault'), 0);
   });
 });

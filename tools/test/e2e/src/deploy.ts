@@ -34,25 +34,25 @@ export function parseDeployConfig(raw: unknown, label: string): DeployConfig {
   const fail = (message: string): never => {
     throw new Error(`e2e-deploy: ${label}: ${message}`);
   };
-  if (!isRecord(raw)) return fail('expected an object');
+  if (!isRecord(raw)) {return fail('expected an object');}
   const { apps, fixtures = false, host, registry } = raw;
-  if (!Array.isArray(apps)) return fail("'apps' must be a list");
+  if (!Array.isArray(apps)) {return fail("'apps' must be a list");}
   const parsedApps = apps.map((app: unknown, index) => {
     if (!isRecord(app) || typeof app['project'] !== 'string' || app['project'] === '') {
       return fail(`apps[${index}].project must be a project name`);
     }
     const versions = app['versions'] ?? [];
-    if (!isStringArray(versions)) return fail(`apps[${index}].versions must be a list of versions`);
+    if (!isStringArray(versions)) {return fail(`apps[${index}].versions must be a list of versions`);}
     return { project: app['project'], versions };
   });
-  if (typeof fixtures !== 'boolean') return fail("'fixtures' must be true or false");
-  if (typeof host !== 'string' || host === '') return fail("'host' must be a project name");
-  if (typeof registry !== 'string' || registry === '') return fail("'registry' must be a file path");
+  if (typeof fixtures !== 'boolean') {return fail("'fixtures' must be true or false");}
+  if (typeof host !== 'string' || host === '') {return fail("'host' must be a project name");}
+  if (typeof registry !== 'string' || registry === '') {return fail("'registry' must be a file path");}
   return { apps: parsedApps, fixtures, host, registry };
 }
 
 export function readDeployConfig(file: string): DeployConfig {
-  if (!existsSync(file)) throw new Error(`e2e-deploy: ${file} not found`);
+  if (!existsSync(file)) {throw new Error(`e2e-deploy: ${file} not found`);}
   return parseDeployConfig(JSON.parse(readFileSync(file, 'utf8')), file);
 }
 
@@ -74,7 +74,7 @@ export function deploy(options: DeployOptions): void {
   };
   const project = (step: string, name: string): string => {
     const root = projects.get(name);
-    if (root === undefined) throw new Error(`e2e-deploy: ${step} ${name}: not a workspace project`);
+    if (root === undefined) {throw new Error(`e2e-deploy: ${step} ${name}: not a workspace project`);}
     return built(step, name, join(workspaceRoot, root), root);
   };
   const apps = config.apps.map((app) => ({ ...app, dir: project('publish', app.project) }));
@@ -105,7 +105,7 @@ export function deploy(options: DeployOptions): void {
       step('publish', `${app.project}@${version}`, 'publish', ['--version', version, '--cdn', cdn], app.dir);
     }
   }
-  for (const fixture of fixtures) step('publish', fixture.name, 'publish', ['--cdn', cdn], fixture.dir);
+  for (const fixture of fixtures) {step('publish', fixture.name, 'publish', ['--cdn', cdn], fixture.dir);}
   step('publish', config.host, 'publish', ['--host', '--cdn', cdn], host);
   step('release', config.registry, 'release', ['--registry', config.registry, '--cdn', cdn], projectDir);
 }

@@ -34,7 +34,7 @@ const CONNECTION_MESSAGES = ['timeout expired', 'Connection terminated', 'Query 
 
 function isConnectionFailure(error: Error): boolean {
   const code = 'code' in error ? error.code : undefined;
-  if (typeof code === 'string' && CONNECTION_CODES.has(code)) return true;
+  if (typeof code === 'string' && CONNECTION_CODES.has(code)) {return true;}
   return CONNECTION_MESSAGES.some((message) => error.message.startsWith(message));
 }
 
@@ -42,8 +42,8 @@ function isConnectionFailure(error: Error): boolean {
 export function toDatabaseError(error: unknown, url: string): DatabaseQueryError | DatabaseConnectionError {
   if (error instanceof DatabaseError) {
     const reason: { code?: string; constraint?: string } = {};
-    if (error.code !== undefined) reason.code = error.code;
-    if (error.constraint !== undefined) reason.constraint = error.constraint;
+    if (error.code !== undefined) {reason.code = error.code;}
+    if (error.constraint !== undefined) {reason.constraint = error.constraint;}
     return new DatabaseQueryError(error.message, url, reason);
   }
   if (error instanceof Error) {
@@ -58,7 +58,7 @@ type Executor = Pick<Pool, 'query'> | Pick<PoolClient, 'query'>;
 
 // The database's code says why without values; the message may quote them
 function errorType(error: unknown): string {
-  if (error instanceof DatabaseQueryError && error.code !== undefined) return error.code;
+  if (error instanceof DatabaseQueryError && error.code !== undefined) {return error.code;}
   return error instanceof Error ? error.name : 'unknown';
 }
 
@@ -69,7 +69,7 @@ const SPAN: SpanOptions = { kind: 'client', attributes: { 'db.system.name': 'pos
 function bind(executor: () => Executor, url: string): Queryable {
   const run = (statement: SqlStatement) =>
     inSpan('db.query', SPAN, async () => {
-      if (!isSqlStatement(statement)) throw new TypeError('query and execute accept only statements made by sql');
+      if (!isSqlStatement(statement)) {throw new TypeError('query and execute accept only statements made by sql');}
       try {
         return await executor().query<Record<string, unknown>>(statement.text, statement.values.map(toJsonParameter));
       } catch (error) {
@@ -129,7 +129,7 @@ export function createDatabase(config: DatabaseConfig): Database {
     try {
       await tx.execute(sql`BEGIN`);
       const result = await work(tx);
-      if (lost) throw toDatabaseError(lost, checked.url);
+      if (lost) {throw toDatabaseError(lost, checked.url);}
       // PostgreSQL answers COMMIT on an aborted transaction (a statement failed and `work` caught it) with a
       // successful ROLLBACK, so the command tag is the only sign nothing was saved (PR #82 review)
       const commit = await client.query('COMMIT').catch((error: unknown) => {

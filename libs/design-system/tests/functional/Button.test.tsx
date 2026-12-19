@@ -56,7 +56,7 @@ describe.each(options)('Button layout (%s)', (system) => {
     const button = screen.getByRole('button', { name: label }).element();
     const icon = button.querySelector('svg');
     const text = [...button.childNodes].find((node) => node.nodeType === Node.TEXT_NODE);
-    if (!icon || !text) throw new Error('the button did not render its icon and text');
+    if (!icon || !text) {throw new Error('the button did not render its icon and text');}
     // The text has no element of its own, so a range over it gives its box
     const range = document.createRange();
     range.selectNodeContents(text);
@@ -81,7 +81,7 @@ describe.each(options)('Button layout (%s)', (system) => {
     expect(box.width).toBeCloseTo(TARGET, 0);
     expect(box.height).toBeCloseTo(TARGET, 0);
     const icon = button.querySelector('svg')?.getBoundingClientRect();
-    if (!icon) throw new Error('the button did not render its icon');
+    if (!icon) {throw new Error('the button did not render its icon');}
     expect(Math.abs(middle(icon) - middle(box))).toBeLessThanOrEqual(1);
     expect(Math.abs(icon.left + icon.width / 2 - (box.left + box.width / 2))).toBeLessThanOrEqual(1);
     expect(await axe(screen.container)).toHaveNoViolations();

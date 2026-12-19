@@ -30,7 +30,7 @@ export function lookupBlock(table: string, sql: string): string {
  * For functional tests that apply a fixture schema without a migrations folder.
  */
 export async function migrationSql(schemaModule: unknown): Promise<string> {
-  if (typeof schemaModule !== 'object' || schemaModule === null) throw new TypeError('the schema module has no exports');
+  if (typeof schemaModule !== 'object' || schemaModule === null) {throw new TypeError('the schema module has no exports');}
   const schema = readSchemaExports(schemaModule);
   // A module namespace object is not a plain object; drizzle-kit reads only its values
   const exports: Record<string, unknown> = Object.fromEntries(Object.entries(schemaModule));

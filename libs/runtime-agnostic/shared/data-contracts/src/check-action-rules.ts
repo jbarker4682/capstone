@@ -60,7 +60,7 @@ export function checkActionRules(
   for (const rule of rules) {
     const value = values[rule.field];
     const definition = ACTION_RULES[rule.kind];
-    if (value !== undefined && value !== null && !definition.holds(value, context)) refusals[rule.field] = definition.refusal;
+    if (value !== undefined && value !== null && !definition.holds(value, context)) {refusals[rule.field] = definition.refusal;}
   }
   return refusals;
 }

@@ -61,7 +61,7 @@ describe('seedLocalSecrets', () => {
 describe('newSecretValue', () => {
   it('is 32 random bytes as hex, never starting with a dash', () => {
     const values = Array.from({ length: 20 }, newSecretValue);
-    for (const value of values) expect(value).toMatch(/^[0-9a-f]{64}$/);
+    for (const value of values) {expect(value).toMatch(/^[0-9a-f]{64}$/);}
     expect(new Set(values).size).toBe(values.length);
   });
 });

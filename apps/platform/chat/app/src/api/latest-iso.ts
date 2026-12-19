@@ -6,7 +6,7 @@
 export function latestIso(times: readonly string[]): string | null {
   let latest: string | null = null;
   for (const time of times) {
-    if (latest === null || Date.parse(time) > Date.parse(latest)) latest = time;
+    if (latest === null || Date.parse(time) > Date.parse(latest)) {latest = time;}
   }
   return latest;
 }

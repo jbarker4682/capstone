@@ -59,7 +59,7 @@ async function eventually<T>(read: () => Promise<T>, check: (value: T) => boolea
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     const value = await read();
-    if (check(value) || Date.now() > deadline) return value;
+    if (check(value) || Date.now() > deadline) {return value;}
     await new Promise((resolve) => setTimeout(resolve, 50));
   }
 }
@@ -150,12 +150,12 @@ test('a client that leaves mid-turn leaves an aborted turn behind', async () => 
       signal: leave.signal,
     });
     const reader = reply.body?.getReader();
-    if (reader === undefined) throw new Error('the reply has no body');
+    if (reader === undefined) {throw new Error('the reply has no body');}
     // Leave once the turn has started, while the model is still thinking
     let text = '';
     while (parseEvents(text).length === 0) {
       const chunk = await reader.read();
-      if (chunk.done) break;
+      if (chunk.done) {break;}
       text += new TextDecoder().decode(chunk.value);
     }
     leave.abort();

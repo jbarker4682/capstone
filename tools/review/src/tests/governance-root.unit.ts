@@ -86,8 +86,8 @@ describe('recordFolder', () => {
     const t = setup();
     const specDir = join(t.capstone, SPEC);
     const governed = join(t.nested, SPEC);
-    if (holds.governance) t.writeRecord(governed);
-    if (holds.capstone) t.writeRecord(specDir);
+    if (holds.governance) {t.writeRecord(governed);}
+    if (holds.capstone) {t.writeRecord(specDir);}
     expect(await recordFolder(t.io(), specDir)).toEqual({ ok: true, capstoneRoot: t.capstone, dir: governed, root: t.nested });
   });
 

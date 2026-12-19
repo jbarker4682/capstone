@@ -43,7 +43,7 @@ function runIdOf(targetUrl: string): string | undefined {
 
 // A property of a JSON value from GitHub, or undefined; unknown in, unknown out, narrowed by the caller
 function propertyOf(value: unknown, key: string): unknown {
-  if (typeof value !== 'object' || value === null) return undefined;
+  if (typeof value !== 'object' || value === null) {return undefined;}
   const found: unknown = Object.getOwnPropertyDescriptor(value, key)?.value;
   return found;
 }
@@ -58,7 +58,7 @@ function toPullRequestRef(entry: unknown): PullRequestRef[] {
   const number = propertyOf(entry, 'number');
   const headSha = stringOf(propertyOf(entry, 'head'), 'sha');
   const baseRef = stringOf(propertyOf(entry, 'base'), 'ref');
-  if (typeof number !== 'number' || headSha === undefined || baseRef === undefined) return [];
+  if (typeof number !== 'number' || headSha === undefined || baseRef === undefined) {return [];}
   return [{ number, headSha, baseRef, merged: typeof propertyOf(entry, 'merged_at') === 'string' }];
 }
 
@@ -71,20 +71,20 @@ export function githubReads(api: (path: string) => Promise<unknown>, repo: strin
   return {
     pullsForCommit: async (commit) => {
       const pulls = await api(`repos/${repo}/commits/${commit}/pulls`);
-      if (!Array.isArray(pulls)) throw new Error('verified-pr: the commit pulls API did not return a list');
+      if (!Array.isArray(pulls)) {throw new Error('verified-pr: the commit pulls API did not return a list');}
       return pulls.flatMap((entry: unknown) => toPullRequestRef(entry));
     },
     // The commit object has no file diffs. "Get a commit" adds every changed file's diff, and on a large merge its
     // reply passes execFile's 1 MiB default output limit (#345)
     treeOf: async (commit) => {
       const tree = stringOf(propertyOf(await api(`repos/${repo}/git/commits/${commit}`), 'tree'), 'sha');
-      if (tree === undefined) throw new Error(`verified-pr: no tree for ${commit}`);
+      if (tree === undefined) {throw new Error(`verified-pr: no tree for ${commit}`);}
       return tree;
     },
     // The combined status holds the newest status of each context
     verifyStatus: async (commit) => {
       const statuses = propertyOf(await api(`repos/${repo}/commits/${commit}/status?per_page=100`), 'statuses');
-      if (!Array.isArray(statuses)) throw new Error('verified-pr: the combined status API did not return statuses');
+      if (!Array.isArray(statuses)) {throw new Error('verified-pr: the combined status API did not return statuses');}
       const verify: unknown = statuses.find((entry: unknown) => stringOf(entry, 'context') === 'verify');
       const state = stringOf(verify, 'state');
       const targetUrl = stringOf(verify, 'target_url');
@@ -101,13 +101,13 @@ export function githubReads(api: (path: string) => Promise<unknown>, repo: strin
  */
 export async function verifiedPr(deps: VerifiedPrDeps, sha: string): Promise<VerifiedPr> {
   const pr = (await deps.pullsForCommit(sha)).find((candidate) => candidate.merged && candidate.baseRef === 'main');
-  if (pr === undefined) return notVerified(`no merged pull request into main introduced ${sha}`);
+  if (pr === undefined) {return notVerified(`no merged pull request into main introduced ${sha}`);}
   const [tree, headTree] = await Promise.all([deps.treeOf(sha), deps.treeOf(pr.headSha)]);
-  if (tree !== headTree) return notVerified(`${sha} has other files than pull request #${String(pr.number)}'s head ${pr.headSha}`);
+  if (tree !== headTree) {return notVerified(`${sha} has other files than pull request #${String(pr.number)}'s head ${pr.headSha}`);}
   const status = await deps.verifyStatus(pr.headSha);
-  if (status?.state !== 'success') return notVerified(`pull request #${String(pr.number)}'s head ${pr.headSha} has no passing verify status`);
+  if (status?.state !== 'success') {return notVerified(`pull request #${String(pr.number)}'s head ${pr.headSha} has no passing verify status`);}
   const runId = runIdOf(status.targetUrl);
-  if (runId === undefined) return notVerified(`verify on ${pr.headSha} does not point at a workflow run (${status.targetUrl})`);
+  if (runId === undefined) {return notVerified(`verify on ${pr.headSha} does not point at a workflow run (${status.targetUrl})`);}
   return {
     verified: true,
     reason: `same files as pull request #${String(pr.number)}'s head ${pr.headSha}, verified in run ${runId}`,

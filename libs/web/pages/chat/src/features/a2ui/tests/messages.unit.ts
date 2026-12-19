@@ -18,8 +18,8 @@ const SEEDS = [1, 2, 3, 4, 5, 6];
 
 /** Every message key a keys object names, at any depth. */
 function keysOf(keys: unknown): string[] {
-  if (typeof keys === 'string') return [keys];
-  if (typeof keys !== 'object' || keys === null) return [];
+  if (typeof keys === 'string') {return [keys];}
+  if (typeof keys !== 'object' || keys === null) {return [];}
   return Object.values(keys).flatMap(keysOf);
 }
 
@@ -28,7 +28,7 @@ function freshKeys(random: RandomSource): () => string {
   const used = new Set<string>();
   return () => {
     let key = random.key();
-    while (used.has(key)) key = random.key();
+    while (used.has(key)) {key = random.key();}
     used.add(key);
     return key;
   };
@@ -91,7 +91,7 @@ describe.each(SEEDS)('a measure label (seed %i)', (seed) => {
   it("formats each aggregate's template with the column's label: the page's text for its key, else its default", () => {
     for (const id of Object.values(measureMessageKeys)) {
       const template = catalogMessages[id];
-      if (template === undefined) throw new Error(`no en-US template for ${id}`);
+      if (template === undefined) {throw new Error(`no en-US template for ${id}`);}
       const column = { id: fresh(), defaultMessage: fresh() };
       const pageText = fresh();
       expect(formatMessage(sharedMessages, { id, values: { column } })).toBe(template.replace('{column}', column.defaultMessage));

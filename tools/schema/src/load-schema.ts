@@ -44,19 +44,19 @@ export function qualifiedName(table: PgTable): string {
  */
 function requiredNames(requiredTables: unknown, tables: ReadonlyMap<string, PgTable>): Map<string, readonly string[]> {
   const required = new Map<string, readonly string[]>();
-  if (requiredTables === undefined) return required;
-  if (typeof requiredTables !== 'function') throw new TypeError('requiredTables must be a function');
+  if (requiredTables === undefined) {return required;}
+  if (typeof requiredTables !== 'function') {throw new TypeError('requiredTables must be a function');}
   for (const [name, table] of tables) {
     // Reflect.apply keeps the result `unknown`, so it is narrowed before use
     const result: unknown = Reflect.apply(requiredTables, undefined, [table]);
-    if (!Array.isArray(result)) throw new TypeError(`requiredTables(${name}) did not return an array`);
+    if (!Array.isArray(result)) {throw new TypeError(`requiredTables(${name}) did not return an array`);}
     const items: readonly unknown[] = result;
     const needed = items.map((item) => {
-      if (!is(item, PgTable)) throw new TypeError(`requiredTables(${name}) returned something other than a table`);
+      if (!is(item, PgTable)) {throw new TypeError(`requiredTables(${name}) returned something other than a table`);}
       return qualifiedName(item);
     });
     for (const other of needed) {
-      if (!tables.has(other)) throw new TypeError(`${name} needs ${other}, which ${SCHEMA_ENTRY} does not export`);
+      if (!tables.has(other)) {throw new TypeError(`${name} needs ${other}, which ${SCHEMA_ENTRY} does not export`);}
     }
     required.set(name, needed);
   }
@@ -66,19 +66,19 @@ function requiredNames(requiredTables: unknown, tables: ReadonlyMap<string, PgTa
 /** An optional exported function of one table, called through Reflect.apply so its result stays `unknown`. */
 function optionalFunction(exported: Record<string, unknown>, name: string): ((table: PgTable) => unknown) | undefined {
   const fn = exported[name];
-  if (fn === undefined) return undefined;
-  if (typeof fn !== 'function') throw new TypeError(`${name} must be a function`);
+  if (fn === undefined) {return undefined;}
+  if (typeof fn !== 'function') {throw new TypeError(`${name} must be a function`);}
   return (table) => Reflect.apply(fn, undefined, [table]);
 }
 
 function lookupSqlFunction(exported: Record<string, unknown>): LookupSql {
   const fn = exported['lookupSql'];
-  if (fn === undefined) return () => '';
-  if (typeof fn !== 'function') throw new TypeError('lookupSql must be a function');
+  if (fn === undefined) {return () => '';}
+  if (typeof fn !== 'function') {throw new TypeError('lookupSql must be a function');}
   return (table, diff) => {
     // Reflect.apply keeps the result `unknown`; the diff goes only to an upgrade, so a seed call stays one argument
     const result: unknown = Reflect.apply(fn, undefined, diff === undefined ? [table] : [table, diff]);
-    if (typeof result !== 'string') throw new TypeError(`lookupSql(${qualifiedName(table)}) did not return a string`);
+    if (typeof result !== 'string') {throw new TypeError(`lookupSql(${qualifiedName(table)}) did not return a string`);}
     return result;
   };
 }
@@ -90,8 +90,8 @@ function objectsFunction(exported: Record<string, unknown>): (table: PgTable) =>
 
 function domainObjectsFunction(exported: Record<string, unknown>): (tables: readonly PgTable[]) => HelperObject[] {
   const fn = exported['domainHelperObjects'];
-  if (fn === undefined) return () => [];
-  if (typeof fn !== 'function') throw new TypeError('domainHelperObjects must be a function');
+  if (fn === undefined) {return () => [];}
+  if (typeof fn !== 'function') {throw new TypeError('domainHelperObjects must be a function');}
   // Reflect.apply keeps the result `unknown`, so it is narrowed before use
   return (tables) => narrowObjects(Reflect.apply(fn, undefined, [tables]), 'domainHelperObjects');
 }
@@ -103,12 +103,12 @@ function isLookupRow(value: unknown): value is LookupRow {
 function rowsFunction(exported: Record<string, unknown>): (table: PgTable) => readonly LookupRow[] {
   const fn = optionalFunction(exported, 'lookupRows');
   return (table) => {
-    if (fn === undefined) return [];
+    if (fn === undefined) {return [];}
     const result = fn(table);
-    if (!Array.isArray(result)) throw new TypeError(`lookupRows(${qualifiedName(table)}) did not return an array`);
+    if (!Array.isArray(result)) {throw new TypeError(`lookupRows(${qualifiedName(table)}) did not return an array`);}
     const items: readonly unknown[] = result;
     return items.map((item) => {
-      if (!isLookupRow(item)) throw new TypeError(`lookupRows(${qualifiedName(table)}) returned a row without string key and value`);
+      if (!isLookupRow(item)) {throw new TypeError(`lookupRows(${qualifiedName(table)}) returned a row without string key and value`);}
       return { key: item.key, value: item.value };
     });
   };
@@ -119,10 +119,10 @@ function rowsFunction(exported: Record<string, unknown>): (table: PgTable) => re
  * `lookupRows`, and `requiredTables` the schema helpers provide (T039/T040, T069, issue #140).
  */
 export function readSchemaExports(exported: unknown): LoadedSchema {
-  if (!isRecord(exported)) throw new TypeError('the schema module has no exports');
+  if (!isRecord(exported)) {throw new TypeError('the schema module has no exports');}
   const tables = new Map<string, PgTable>();
   for (const value of Object.values(exported)) {
-    if (is(value, PgTable)) tables.set(qualifiedName(value), value);
+    if (is(value, PgTable)) {tables.set(qualifiedName(value), value);}
   }
   const required = requiredNames(exported['requiredTables'], tables);
   const sorted = [...tables.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([, table]) => table);

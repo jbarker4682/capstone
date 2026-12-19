@@ -85,7 +85,7 @@ export function claudeEnv(parent: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   };
   for (const name of ['HOME', 'PATH']) {
     const value = parent[name];
-    if (value !== undefined) env[name] = value;
+    if (value !== undefined) {env[name] = value;}
   }
   return env;
 }
@@ -95,9 +95,9 @@ export function claudeEnv(parent: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 function blindProblem(init: Record<string, unknown>): string | undefined {
   const tools = init['tools'];
   const servers = init['mcp_servers'];
-  if (!Array.isArray(tools) || tools.some((tool) => tool !== 'StructuredOutput')) return `the Claude seat is not blind: tools ${JSON.stringify(tools)}`;
-  if (!Array.isArray(servers) || servers.length > 0) return `the Claude seat is not blind: MCP servers ${JSON.stringify(servers)}`;
-  if (init['apiKeySource'] !== 'none') return `the Claude seat is not on the subscription: API key source ${JSON.stringify(init['apiKeySource'])}`;
+  if (!Array.isArray(tools) || tools.some((tool) => tool !== 'StructuredOutput')) {return `the Claude seat is not blind: tools ${JSON.stringify(tools)}`;}
+  if (!Array.isArray(servers) || servers.length > 0) {return `the Claude seat is not blind: MCP servers ${JSON.stringify(servers)}`;}
+  if (init['apiKeySource'] !== 'none') {return `the Claude seat is not on the subscription: API key source ${JSON.stringify(init['apiKeySource'])}`;}
   return undefined;
 }
 
@@ -120,7 +120,7 @@ function parseRun(stdout: string, model: string): Run {
   const events: Record<string, unknown>[] = [];
   let nonJsonLine = false;
   for (const line of stdout.split('\n')) {
-    if (line.trim() === '') continue;
+    if (line.trim() === '') {continue;}
     let event: unknown;
     try {
       event = JSON.parse(line);
@@ -128,7 +128,7 @@ function parseRun(stdout: string, model: string): Run {
       nonJsonLine = true;
       continue;
     }
-    if (isRecord(event)) events.push(event);
+    if (isRecord(event)) {events.push(event);}
   }
   const init = events.find((event) => event['type'] === 'system' && event['subtype'] === 'init');
   const result = events.find((event) => event['type'] === 'result');
@@ -139,11 +139,11 @@ function parseRun(stdout: string, model: string): Run {
   const assistantErrors = events.filter((event) => event['type'] === 'assistant' && typeof event['error'] === 'string').map((event) => String(event['error']));
   if (init !== undefined) {
     const blind = blindProblem(init);
-    if (blind !== undefined) return { ok: false, problem: blind, outcome: 'client-error', allowance: 0, billed: 'no', seen: {} };
+    if (blind !== undefined) {return { ok: false, problem: blind, outcome: 'client-error', allowance: 0, billed: 'no', seen: {} };}
   }
   if (result === undefined) {
-    if (nonJsonLine) return { ok: false, problem: 'the output has a line that is not JSON', outcome: 'crashed', allowance: 4, billed: 'maybe', seen: {} };
-    if (init === undefined) return { ok: false, problem: 'the output has no init event', outcome: 'crashed', allowance: 4, billed: stdout.trim() === '' ? 'no' : 'maybe', seen: {} };
+    if (nonJsonLine) {return { ok: false, problem: 'the output has a line that is not JSON', outcome: 'crashed', allowance: 4, billed: 'maybe', seen: {} };}
+    if (init === undefined) {return { ok: false, problem: 'the output has no init event', outcome: 'crashed', allowance: 4, billed: stdout.trim() === '' ? 'no' : 'maybe', seen: {} };}
     return { ok: false, problem: 'the run ended before its result', outcome: 'crashed', allowance: 4, billed: 'maybe', seen: {} };
   }
   const seen: Record<string, unknown> = {
@@ -157,8 +157,8 @@ function parseRun(stdout: string, model: string): Run {
     ...(refusalEvents.length === 0 ? {} : { refusal_events: refusalEvents }),
   };
   const startup = textOf(result['startup_failure_reason']);
-  if (startup !== undefined) return { ok: false, problem: `claude startup failed: ${startup}`, outcome: 'startup-failed', code: startup, allowance: 0, billed: 'no', seen };
-  if (result['stop_reason'] === 'refusal' || refusalEvents.length > 0) return { ok: false, problem: 'the model refused the request', outcome: 'refused', code: 'refusal', allowance: 0, billed: 'yes', seen };
+  if (startup !== undefined) {return { ok: false, problem: `claude startup failed: ${startup}`, outcome: 'startup-failed', code: startup, allowance: 0, billed: 'no', seen };}
+  if (result['stop_reason'] === 'refusal' || refusalEvents.length > 0) {return { ok: false, problem: 'the model refused the request', outcome: 'refused', code: 'refusal', allowance: 0, billed: 'yes', seen };}
   // A usage limit lasts its window: no retry inside a run can pass.
   const rejected = rateLimitEvents.map((event) => (isRecord(event['rate_limit_info']) ? event['rate_limit_info'] : {})).find((info) => info['status'] === 'rejected');
   if (rejected !== undefined || assistantErrors.includes('rate_limit') || assistantErrors.includes('billing_error')) {
@@ -172,14 +172,14 @@ function parseRun(stdout: string, model: string): Run {
     const billed: Billed = (claudeUsage(result['usage']).output ?? 0) > 0 || (typeof cost === 'number' && cost > 0) ? 'yes' : 'no';
     return { ok: false, problem: `the run failed: ${JSON.stringify(result['subtype'])}`, outcome: 'error', code, allowance: 0, billed, seen };
   }
-  if (init === undefined) return { ok: false, problem: 'the output has no init event', outcome: 'crashed', allowance: 0, billed: 'maybe', seen };
+  if (init === undefined) {return { ok: false, problem: 'the output has no init event', outcome: 'crashed', allowance: 0, billed: 'maybe', seen };}
   const models = Object.keys(isRecord(result['modelUsage']) ? result['modelUsage'] : {});
   if (models.length === 0 || models.some((name) => !name.toLowerCase().startsWith('claude'))) {
     return { ok: false, problem: `model ${models.join(', ') || '(none)'} is missing or not a Claude model`, outcome: 'wrong-model', allowance: 0, billed: 'yes', seen };
   }
   const answer = result['structured_output'];
   // A success with no structured_output is a failure (structured-outputs.md L393).
-  if (!isRecord(answer)) return { ok: false, problem: 'the result has no structured answer', outcome: 'no-answer', allowance: 0, billed: 'yes', seen };
+  if (!isRecord(answer)) {return { ok: false, problem: 'the result has no structured answer', outcome: 'no-answer', allowance: 0, billed: 'yes', seen };}
   return { ok: true, content: JSON.stringify(answer), model: models.includes(model) ? model : (models[0] ?? model), usage: claudeUsage(result['usage']), outcome: 'ok', billed: 'yes', seen };
 }
 
@@ -245,7 +245,7 @@ async function attempt<T>(io: Io, ask: ClaudeAsk<T>, files: AttemptFolder, numbe
   }
   io.out(`${label}: ${seconds} s, ${tokens(parsed.usage)}`);
   const answer = ask.parse(parsed.content);
-  if (!answer.ok) return fail({ problem: answer.problem, outcome: 'bad-answer', allowance: 0, billed: 'yes', seconds }, more);
+  if (!answer.ok) {return fail({ problem: answer.problem, outcome: 'bad-answer', allowance: 0, billed: 'yes', seconds }, more);}
   return { ok: true, model: parsed.model, result: answer.result, usage: parsed.usage, seconds, meta: meta(seconds, { ...more, returned_model: parsed.model }) };
 }
 
@@ -265,7 +265,7 @@ export async function askClaude<T>(io: Io, root: string, ask: ClaudeAsk<T>): Pro
     files.write('meta.json', metaJson({ ...result.meta, ...failedFields(result, decision) }));
     attempts.push(failedSummary(number, folder, result, decision));
     io.err(`Claude attempt ${number} of ${ATTEMPTS} failed: ${result.problem}; data in ${folder}`);
-    if (!decision.willRetry) return { attempts, ok: false, problem: result.problem };
+    if (!decision.willRetry) {return { attempts, ok: false, problem: result.problem };}
     await io.sleep(decision.waitMs ?? 0);
   }
 }

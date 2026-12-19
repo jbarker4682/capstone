@@ -29,8 +29,8 @@ export function entryOf(source: Generated, field: FormField): Entry {
   }
   const value = VALUES[field.type](source.random);
   // A number field holds a number: the Form sends a decimal as that number's text and an integer as the number
-  if (field.type === 'decimal') return { field, input: String(value), sent: String(Number(value)) };
-  if (field.type === 'integer') return { field, input: String(value), sent: Number(value) };
+  if (field.type === 'decimal') {return { field, input: String(value), sent: String(Number(value)) };}
+  if (field.type === 'integer') {return { field, input: String(value), sent: Number(value) };}
   return { field, input: String(value), sent: value };
 }
 

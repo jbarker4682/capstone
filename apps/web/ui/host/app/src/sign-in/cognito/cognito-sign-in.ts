@@ -16,7 +16,7 @@ const SAME_ORIGIN: RequestInit = { credentials: 'same-origin' };
 function personOf(body: unknown): Person {
   const field = (name: keyof Person): string => {
     const value: unknown = typeof body === 'object' && body !== null ? Reflect.get(body, name) : undefined;
-    if (typeof value !== 'string' || value.trim() === '') throw new Error(`sign-in cognito: GET /me has no ${name}`);
+    if (typeof value !== 'string' || value.trim() === '') {throw new Error(`sign-in cognito: GET /me has no ${name}`);}
     return value;
   };
   return { firstName: field('firstName'), lastName: field('lastName'), login: field('login'), title: field('title') };
@@ -34,12 +34,12 @@ function createCognitoSignIn(settings: CognitoSettings, deps: SignInDeps): SignI
     const code = url.searchParams.get('code');
     const state = url.searchParams.get('state');
     const error = url.searchParams.get('error');
-    for (const param of RETURN_PARAMS) url.searchParams.delete(param);
+    for (const param of RETURN_PARAMS) {url.searchParams.delete(param);}
     deps.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
     const verifier = deps.storage.getItem(VERIFIER_KEY);
     const expected = deps.storage.getItem(STATE_KEY);
     forget();
-    if (error !== null || code === null || verifier === null || state === null || state !== expected) return PROBLEM;
+    if (error !== null || code === null || verifier === null || state === null || state !== expected) {return PROBLEM;}
     const body = JSON.stringify({ code, codeVerifier: verifier, redirectUri: settings.redirectUri });
     try {
       const response = await deps.fetch(`${SESSION_API}/session`, {
@@ -98,7 +98,7 @@ function createCognitoSignIn(settings: CognitoSettings, deps: SignInDeps): SignI
       const wasReturn = RETURN_PARAMS.some((param) => url.searchParams.has(param));
       if (wasReturn) {
         const problem = await finishReturn(url);
-        if (problem !== undefined) return { state: 'signed-out', problem };
+        if (problem !== undefined) {return { state: 'signed-out', problem };}
       }
       let response: Response;
       try {
@@ -107,11 +107,11 @@ function createCognitoSignIn(settings: CognitoSettings, deps: SignInDeps): SignI
         return { state: 'unavailable' };
       }
       if (response.status === 401) {
-        if (wasReturn) return { state: 'signed-out', problem: PROBLEM };
+        if (wasReturn) {return { state: 'signed-out', problem: PROBLEM };}
         await signIn();
         return { state: 'leaving' };
       }
-      if (response.status !== 200) return { state: 'unavailable' };
+      if (response.status !== 200) {return { state: 'unavailable' };}
       return { state: 'signed-in', person: personOf(await response.json()) };
     },
     signIn,

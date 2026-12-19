@@ -21,7 +21,7 @@ export function writeEvent(response: ServerResponse, name: string, data: unknown
 /** Writes `: ping` every `everyMs` until the returned stop is called. */
 export function startHeartbeat(response: ServerResponse, everyMs = HEARTBEAT_MS): () => void {
   const timer = setInterval(() => {
-    if (!response.writableEnded) response.write(': ping\n\n');
+    if (!response.writableEnded) {response.write(': ping\n\n');}
   }, everyMs);
   return () => clearInterval(timer);
 }

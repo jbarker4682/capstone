@@ -11,7 +11,7 @@ export function errorMessage(error: unknown): string {
 /** The e2e project's test micro-frontends: folders under `fixtures/` that hold a `package.json`. */
 export function fixtureFolders(projectDir: string): string[] {
   const fixtures = join(projectDir, 'fixtures');
-  if (!existsSync(fixtures)) return [];
+  if (!existsSync(fixtures)) {return [];}
   return readdirSync(fixtures, { withFileTypes: true })
     .filter((entry) => entry.isDirectory() && existsSync(join(fixtures, entry.name, 'package.json')))
     .map((entry) => join(fixtures, entry.name))

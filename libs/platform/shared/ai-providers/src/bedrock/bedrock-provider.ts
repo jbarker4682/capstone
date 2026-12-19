@@ -13,7 +13,7 @@ export const bedrockProvider: ProviderAdapter = {
   },
   configure(env) {
     const region = readSetting(env, BEDROCK_REGION);
-    if ('error' in region) return { errors: [region.error] };
+    if ('error' in region) {return { errors: [region.error] };}
     return {
       createClient: ({ model, timeoutMs }) =>
         createBedrockModelClient({ model: model.id, timeoutMs, region: region.value, disableThinking: model.spec.disableThinking }),

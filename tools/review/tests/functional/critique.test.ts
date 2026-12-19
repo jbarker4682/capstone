@@ -12,7 +12,7 @@ const RECORD = `${SPEC}/critique.md`;
 
 function setup() {
   const repositories = createRepositories();
-  for (const name of ARTIFACTS) repositories.write(repositories.capstone, `${SPEC}/${name}`, `# ${name}\n`);
+  for (const name of ARTIFACTS) {repositories.write(repositories.capstone, `${SPEC}/${name}`, `# ${name}\n`);}
   repositories.commit(repositories.capstone);
   const specDir = join(repositories.capstone, SPEC);
   // The artifacts' hashes as a record holds them, from the files as they are now.

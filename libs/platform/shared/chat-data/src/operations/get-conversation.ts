@@ -31,9 +31,9 @@ export type TurnRow = z.infer<typeof turnRow>;
  * An unknown, another user's, or a soft-deleted conversation throws `ConversationNotFoundError`.
  */
 export async function getConversation(tx: Queryable, id: string): Promise<{ conversation: ConversationRow; turns: TurnRow[] }> {
-  if (!z.uuid().safeParse(id).success) throw new ConversationNotFoundError();
+  if (!z.uuid().safeParse(id).success) {throw new ConversationNotFoundError();}
   const [conversation] = await run(tx, summaries(sql`${conversations.id} = ${id}::uuid`), (row) => summaryRow.parse(row));
-  if (conversation === undefined) throw new ConversationNotFoundError();
+  if (conversation === undefined) {throw new ConversationNotFoundError();}
   const results = sql`COALESCE((SELECT jsonb_agg(jsonb_build_object(
       'resultId', ${turnResults.resultId}, 'toolResult', ${turnResults.toolResult}, 'fingerprint', ${turnResults.fingerprint},
       'asOf', ${iso(turnResults.asOf)}) ORDER BY ${turnResults.createdAt}, ${turnResults.id})

@@ -57,8 +57,8 @@ export function parseOverridePairs(pairs: readonly string[]): Record<string, str
     const at = pair.indexOf('=');
     const app = pair.slice(0, at);
     const version = pair.slice(at + 1);
-    if (at < 1 || version === '') throw new Error(`release-s3: --registry-override takes <app>=<version>, got '${pair}'`);
-    if (app in overrides) throw new Error(`release-s3: --registry-override names '${app}' twice`);
+    if (at < 1 || version === '') {throw new Error(`release-s3: --registry-override takes <app>=<version>, got '${pair}'`);}
+    if (app in overrides) {throw new Error(`release-s3: --registry-override names '${app}' twice`);}
     overrides[app] = version;
   }
   return overrides;
@@ -76,7 +76,7 @@ function withLocations(document: unknown, relocate: (location: string) => string
     throw new Error('release-s3: registry has no entries');
   }
   const entries: unknown[] = document.entries.map((entry: unknown) => {
-    if (typeof entry !== 'object' || entry === null || !('location' in entry) || typeof entry.location !== 'string') return entry;
+    if (typeof entry !== 'object' || entry === null || !('location' in entry) || typeof entry.location !== 'string') {return entry;}
     return { ...entry, location: relocate(entry.location) };
   });
   return { ...document, entries };
@@ -87,14 +87,14 @@ function withLocations(document: unknown, relocate: (location: string) => string
  * reads it (contracts/auth-and-api.md section 1). `parseRegistry` checks its shape before anything is written.
  */
 function withAuth(document: unknown, hostAuth: string | undefined): unknown {
-  if (hostAuth === undefined) throw new Error('release-s3: --registry needs the stack output HostAuth (dist/tools/infra/cdk-outputs.json)');
+  if (hostAuth === undefined) {throw new Error('release-s3: --registry needs the stack output HostAuth (dist/tools/infra/cdk-outputs.json)');}
   let auth: unknown;
   try {
     auth = JSON.parse(hostAuth);
   } catch {
     throw new Error('release-s3: the stack output HostAuth is not JSON');
   }
-  if (typeof document !== 'object' || document === null) throw new Error('release-s3: registry has no entries');
+  if (typeof document !== 'object' || document === null) {throw new Error('release-s3: registry has no entries');}
   return { ...document, auth };
 }
 
@@ -102,7 +102,7 @@ function withAuth(document: unknown, hostAuth: string | undefined): unknown {
 export function suffixedRegistry(document: unknown, suffix: string): unknown {
   return withLocations(document, (location) => {
     const app = appFolderOf(location);
-    if (app === undefined) return location;
+    if (app === undefined) {return location;}
     const version = location.split('/')[2];
     return `/${app}/${version}-${suffix}/`;
   });
@@ -112,7 +112,7 @@ export function suffixedRegistry(document: unknown, suffix: string): unknown {
 export function overriddenRegistry(live: unknown, overrides: Readonly<Record<string, string>>): unknown {
   const known = new Set(parseRegistry(live).entries.flatMap((entry) => appFolderOf(entry.location) ?? []));
   for (const app of Object.keys(overrides)) {
-    if (app !== HOST_APP_ID && !known.has(app)) throw new Error(`release-s3: unknown app id '${app}' in --registry-override`);
+    if (app !== HOST_APP_ID && !known.has(app)) {throw new Error(`release-s3: unknown app id '${app}' in --registry-override`);}
   }
   return withLocations(live, (location) => {
     const app = appFolderOf(location);
@@ -133,8 +133,8 @@ async function takeSnapshot(store: CdnStore, dir: string): Promise<void> {
   const absent: string[] = [];
   for (const [key, file] of Object.entries(SNAPSHOT_FILES)) {
     const body = await store.get(key);
-    if (body === undefined) absent.push(key);
-    else writeFileSync(join(dir, file), body);
+    if (body === undefined) {absent.push(key);}
+    else {writeFileSync(join(dir, file), body);}
   }
   writeFileSync(join(dir, ABSENT_FILE), `${JSON.stringify(absent)}\n`);
 }
@@ -147,8 +147,8 @@ async function invalidateAndWait(deps: ReleaseS3Deps, expected: unknown, options
   for (let attempt = 1; attempt <= tries; attempt += 1) {
     const served = await deps.edge.fetch(`/${REGISTRY_KEY}`);
     const matches = expected === undefined ? served.status === 404 : served.status === 200 && isDeepStrictEqual(safeJson(served.body), expected);
-    if (matches) return;
-    if (attempt < tries) await deps.sleep(every);
+    if (matches) {return;}
+    if (attempt < tries) {await deps.sleep(every);}
   }
   throw new Error(`release-s3: the edge did not serve the released /${REGISTRY_KEY} within ${(options.pollForMs ?? 60_000) / 1000} s`);
 }
@@ -163,9 +163,9 @@ function safeJson(text: string): unknown {
 
 async function restore(deps: ReleaseS3Deps, dir: string, options: ReleaseS3Options): Promise<string> {
   const absentFile = join(dir, ABSENT_FILE);
-  if (!existsSync(absentFile)) throw new Error(`release-s3: ${dir} is not a release snapshot (no ${ABSENT_FILE})`);
+  if (!existsSync(absentFile)) {throw new Error(`release-s3: ${dir} is not a release snapshot (no ${ABSENT_FILE})`);}
   const absent: unknown = JSON.parse(readFileSync(absentFile, 'utf8'));
-  if (!Array.isArray(absent)) throw new Error(`release-s3: ${absentFile} is not a list`);
+  if (!Array.isArray(absent)) {throw new Error(`release-s3: ${absentFile} is not a list`);}
   let registry: unknown;
   for (const [key, file] of Object.entries(SNAPSHOT_FILES)) {
     const path = join(dir, file);
@@ -174,7 +174,7 @@ async function restore(deps: ReleaseS3Deps, dir: string, options: ReleaseS3Optio
     } else if (existsSync(path)) {
       const body = readFileSync(path, 'utf8');
       await deps.store.put(key, body, key === REGISTRY_KEY ? REGISTRY_HEADERS : HOST_PAGE_HEADERS);
-      if (key === REGISTRY_KEY) registry = JSON.parse(body);
+      if (key === REGISTRY_KEY) {registry = JSON.parse(body);}
     }
   }
   await invalidateAndWait(deps, registry, options);
@@ -187,7 +187,7 @@ async function restore(deps: ReleaseS3Deps, dir: string, options: ReleaseS3Optio
  * `--restore` puts a snapshot back. Returns a line saying what went live.
  */
 export async function releaseS3(deps: ReleaseS3Deps, input: ReleaseInput, options: ReleaseS3Options): Promise<string> {
-  if (input.kind === 'restore') return restore(deps, input.dir, options);
+  if (input.kind === 'restore') {return restore(deps, input.dir, options);}
 
   let registry: unknown;
   let hostVersion: string | undefined;
@@ -196,9 +196,9 @@ export async function releaseS3(deps: ReleaseS3Deps, input: ReleaseInput, option
     hostVersion = `${input.hostVersion}-${input.versionSuffix}`;
   } else {
     const overrides = overridesSchema.safeParse(input.overrides);
-    if (!overrides.success) throw new Error('release-s3: --registry-override takes app ids (a-z, 0-9, -) and versions (0-9, A-Z, a-z, . + -)');
+    if (!overrides.success) {throw new Error('release-s3: --registry-override takes app ids (a-z, 0-9, -) and versions (0-9, A-Z, a-z, . + -)');}
     const liveText = await deps.store.get(REGISTRY_KEY);
-    if (liveText === undefined) throw new Error(`release-s3: there is no live ${REGISTRY_KEY} to roll back`);
+    if (liveText === undefined) {throw new Error(`release-s3: there is no live ${REGISTRY_KEY} to roll back`);}
     registry = overriddenRegistry(JSON.parse(liveText), overrides.data);
     hostVersion = overrides.data[HOST_APP_ID];
   }
@@ -207,10 +207,10 @@ export async function releaseS3(deps: ReleaseS3Deps, input: ReleaseInput, option
   const hostPage = hostVersion === undefined ? undefined : `${HOST_APP_ID}/${hostVersion}/index.html`;
   const required = [...sameOriginManifests(registry), ...(hostPage === undefined ? [] : [hostPage])];
   const missing: string[] = [];
-  for (const key of required) if (!(await deps.store.exists(key))) missing.push(key);
-  if (missing.length > 0) throw new Error(`release-s3: not in the bucket, nothing released: ${missing.join(', ')}`);
+  for (const key of required) {if (!(await deps.store.exists(key))) {missing.push(key);}}
+  if (missing.length > 0) {throw new Error(`release-s3: not in the bucket, nothing released: ${missing.join(', ')}`);}
 
-  if (hostPage !== undefined) await deps.store.copy(hostPage, HOST_PAGE_KEY, HOST_PAGE_HEADERS);
+  if (hostPage !== undefined) {await deps.store.copy(hostPage, HOST_PAGE_KEY, HOST_PAGE_HEADERS);}
   await deps.store.put(REGISTRY_KEY, `${JSON.stringify(registry, null, 2)}\n`, REGISTRY_HEADERS);
   await invalidateAndWait(deps, registry, options);
   return `released ${REGISTRY_KEY}${hostPage === undefined ? '' : ` and ${hostPage} as ${HOST_PAGE_KEY}`}`;

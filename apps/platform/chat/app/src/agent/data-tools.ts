@@ -42,11 +42,11 @@ export function signingFetch({ secret, userId, role, traceparent, fetch: send = 
     const url = new URL(input);
     const body = init?.body;
     // The MCP client sends JSON-RPC as text; any other body could not be hashed as the service hashes it
-    if (body !== undefined && body !== null && typeof body !== 'string') throw new TypeError('the MCP client sent a body that is not text');
+    if (body !== undefined && body !== null && typeof body !== 'string') {throw new TypeError('the MCP client sent a body that is not text');}
     const method = init?.method ?? 'GET';
     const headers = new Headers(init?.headers);
     const signed = signInternalContext({ userId, role, traceparent, method, path: url.pathname, body: body ?? '' }, { secret });
-    for (const [name, value] of Object.entries(signed)) headers.set(name, value);
+    for (const [name, value] of Object.entries(signed)) {headers.set(name, value);}
     headers.set('traceparent', traceparent);
     return send(url, { ...init, headers });
   };
@@ -72,7 +72,7 @@ export async function createMcpDataTools(url: string, signing: SigningOptions, s
     async call(name, args, signal) {
       const reply = await client.callTool({ name, arguments: typeof args === 'object' && args !== null ? Object.fromEntries(Object.entries(args)) : {} }, undefined, { signal });
       // A refusal names what the query may use, so the model can correct it (platform-data-mcp-app data-tools.ts)
-      if (reply.isError === true) return { outcome: 'refused', content: textOf(reply.content) };
+      if (reply.isError === true) {return { outcome: 'refused', content: textOf(reply.content) };}
       const parsed = toolResult.safeParse(reply.structuredContent);
       return { outcome: 'ok', content: textOf(reply.content), result: parsed.success ? parsed.data : undefined };
     },

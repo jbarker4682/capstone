@@ -74,7 +74,7 @@ describe('app server', () => {
     server = createAppServer({ logger, resolveCaller: auth.resolve, routes: [...publicRoutes, ...routes] });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();
-    if (address === null || typeof address === 'string') throw new Error('expected a TCP address');
+    if (address === null || typeof address === 'string') {throw new Error('expected a TCP address');}
     base = `http://127.0.0.1:${address.port}`;
   }
 
@@ -128,7 +128,7 @@ describe('app server', () => {
   // Deny by default: a refused request reaches no handler, whatever it asks for
   describe.each(Object.keys(REFUSAL_STATUS))('a %s refusal', (kind) => {
     const error = Object.keys(REFUSAL_STATUS).find((key): key is RefusalError => key === kind);
-    if (error === undefined) throw new Error('not a refusal kind');
+    if (error === undefined) {throw new Error('not a refusal kind');}
     const { random, fresh } = generated(SEEDS[0] ?? 1);
     const refusal: Refusal = { error, reason: fresh(), login: `${random.word(3, 8)}.${random.word(3, 8)}` };
     let handled: number;
@@ -248,7 +248,7 @@ describe('app server', () => {
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();
-    if (address === null || typeof address === 'string') throw new Error('expected a TCP address');
+    if (address === null || typeof address === 'string') {throw new Error('expected a TCP address');}
     const response = await fetch(`http://127.0.0.1:${address.port}/data`);
     expect(response.status).toBe(500);
     expect(await response.json()).toEqual({ error: 'internal' });

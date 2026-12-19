@@ -20,13 +20,13 @@ function memoryDirectory(initial: ReadonlyMap<string, string | undefined> = new 
     },
     create: (login) => {
       calls.push(`create ${login}`);
-      if (users.has(login)) return Promise.reject(new Error(`${login} exists`));
+      if (users.has(login)) {return Promise.reject(new Error(`${login} exists`));}
       users.set(login, undefined);
       return Promise.resolve();
     },
     setPermanentPassword: (login, password) => {
       calls.push(`set ${login}`);
-      if (!users.has(login)) return Promise.reject(new Error(`no user ${login}`));
+      if (!users.has(login)) {return Promise.reject(new Error(`no user ${login}`));}
       users.set(login, password);
       return Promise.resolve();
     },
@@ -84,7 +84,7 @@ describe('generatePassword', () => {
   it('has the set length and at least one character of each class, and only those characters', () => {
     for (const password of passwords) {
       expect(password).toHaveLength(PASSWORD_LENGTH);
-      for (const characters of PASSWORD_CLASSES) expect([...password].some((character) => characters.includes(character))).toBe(true);
+      for (const characters of PASSWORD_CLASSES) {expect([...password].some((character) => characters.includes(character))).toBe(true);}
       expect([...password].filter((character) => !allowed.has(character))).toEqual([]);
     }
   });

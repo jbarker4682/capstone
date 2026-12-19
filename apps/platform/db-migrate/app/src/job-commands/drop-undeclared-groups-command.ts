@@ -5,7 +5,7 @@ import { noOptions, type CommandRun, type JobCommand } from '../job-command.ts';
 
 /** The line `drop-undeclared-groups` prints. */
 export function droppedGroupsMessage(roles: readonly string[]): string {
-  if (roles.length === 0) return 'no undeclared group roles to drop';
+  if (roles.length === 0) {return 'no undeclared group roles to drop';}
   return `dropped ${roles.length} undeclared group roles: ${roles.join(', ')}`;
 }
 

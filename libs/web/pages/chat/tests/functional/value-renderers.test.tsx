@@ -69,7 +69,7 @@ async function valuesShown({ currency, columns, value }: Columns, missing = fals
 /** The element a value is shown in: the one naming its kind. */
 function valueElement(inside: Element | undefined): HTMLElement {
   const element = inside?.querySelector('[data-value-type]');
-  if (!(element instanceof HTMLElement)) throw new Error('no value element');
+  if (!(element instanceof HTMLElement)) {throw new Error('no value element');}
   return element;
 }
 
@@ -202,7 +202,7 @@ describe(`a row's history values (seed ${SEED})`, () => {
     const source = generated(SEED);
     const { currency, columns, value } = columnsOf(source);
     const [changedColumn] = columns;
-    if (changedColumn === undefined) throw new Error('expected a column');
+    if (changedColumn === undefined) {throw new Error('expected a column');}
     const later = VALUES[changedColumn.type](source.random);
     const [ref, by] = [source.fresh(), source.fresh()];
     const history = rowHistoryResponse.parse({

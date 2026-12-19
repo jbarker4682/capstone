@@ -65,7 +65,7 @@ function claudeSeat(model: string, effort: string): Seat {
     efforts: CLAUDE_EFFORTS,
     preflight: async (io) => {
       const result = await io.run('claude', ['--version'], { cwd: tmpdir(), env: claudeEnv(io.env) });
-      if (result.code === 0) return { ok: true, claudeVersion: result.stdout.trim() };
+      if (result.code === 0) {return { ok: true, claudeVersion: result.stdout.trim() };}
       const detail = result.spawnError === undefined ? `claude --version exited ${result.code}: ${result.stderr.trim()}` : `claude could not start: ${result.spawnError.message}`;
       return { ok: false, problem: `Claude: ${detail}` };
     },

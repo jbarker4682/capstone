@@ -25,15 +25,15 @@ const DOUBLE_ESCAPES: ReadonlySet<string> = new Set(['"', '\\', '$', '`', '\n'])
 /** A leading NAME=value word: an environment assignment, not the command */
 function isAssignment(word: string): boolean {
   const equals = word.indexOf('=');
-  if (equals <= 0) return false;
+  if (equals <= 0) {return false;}
   const name = word.slice(0, equals);
   const first = name.charCodeAt(0);
-  if (first >= 48 && first <= 57) return false;
+  if (first >= 48 && first <= 57) {return false;}
   return [...name].every((ch) => ch === '_' || (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z') || (ch >= '0' && ch <= '9'));
 }
 
 function endWord(scan: Scan): void {
-  if (scan.inWord) scan.words.push(scan.word);
+  if (scan.inWord) {scan.words.push(scan.word);}
   scan.word = '';
   scan.inWord = false;
 }
@@ -52,8 +52,8 @@ function endCommand(scan: Scan): void {
 // Each step returns how many characters after the current one it consumed
 
 function inSingle(scan: Scan, ch: string): number {
-  if (ch === "'") scan.quote = '';
-  else scan.word += ch;
+  if (ch === "'") {scan.quote = '';}
+  else {scan.word += ch;}
   return 0;
 }
 
@@ -63,7 +63,7 @@ function inDouble(scan: Scan, ch: string, next: string | undefined): number {
     return 0;
   }
   if (ch === '\\' && next !== undefined && DOUBLE_ESCAPES.has(next)) {
-    if (next !== '\n') scan.word += next;
+    if (next !== '\n') {scan.word += next;}
     return 1;
   }
   scan.word += ch;
@@ -82,8 +82,8 @@ function unquoted(scan: Scan, ch: string, next: string | undefined): number {
   if (ch === "'" || ch === '"') {
     scan.quote = ch;
     scan.inWord = true;
-  } else if (SPACES.has(ch)) endWord(scan);
-  else if (SEPARATORS.has(ch)) endCommand(scan);
+  } else if (SPACES.has(ch)) {endWord(scan);}
+  else if (SEPARATORS.has(ch)) {endCommand(scan);}
   else {
     scan.word += ch;
     scan.inWord = true;
@@ -92,8 +92,8 @@ function unquoted(scan: Scan, ch: string, next: string | undefined): number {
 }
 
 function step(scan: Scan, ch: string, next: string | undefined): number {
-  if (scan.quote === "'") return inSingle(scan, ch);
-  if (scan.quote === '"') return inDouble(scan, ch, next);
+  if (scan.quote === "'") {return inSingle(scan, ch);}
+  if (scan.quote === '"') {return inDouble(scan, ch, next);}
   return unquoted(scan, ch, next);
 }
 
@@ -103,7 +103,7 @@ export function commandWords(line: string): SimpleCommand[] {
   const chars = [...line];
   for (let i = 0; i < chars.length; i++) {
     const ch = chars[i];
-    if (ch !== undefined) i += step(scan, ch, chars[i + 1]);
+    if (ch !== undefined) {i += step(scan, ch, chars[i + 1]);}
   }
   endCommand(scan);
   return scan.commands;

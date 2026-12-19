@@ -42,7 +42,7 @@ export function mount(container: Element, props: Record<string, unknown> = {}): 
 
 export function unmount(container: Element): void {
   const root = roots.get(container);
-  if (!root) return;
+  if (!root) {return;}
   root.unmount();
   roots.delete(container);
   removeStyles(container);

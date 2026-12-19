@@ -10,9 +10,9 @@ function excludedBy(projectRoot: string, glob: string): boolean {
 function projectUsing(tree: Tree, name: string): string | undefined {
   let found: string | undefined;
   visitNotIgnoredFiles(tree, '', (path) => {
-    if (found !== undefined || !path.endsWith('package.json') || path.includes('node_modules/')) return;
+    if (found !== undefined || !path.endsWith('package.json') || path.includes('node_modules/')) {return;}
     const manifest = readJson<{ name?: unknown }>(tree, path);
-    if (manifest.name === name) found = path.slice(0, -'/package.json'.length) || '.';
+    if (manifest.name === name) {found = path.slice(0, -'/package.json'.length) || '.';}
   });
   return found;
 }

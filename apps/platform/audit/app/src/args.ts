@@ -22,7 +22,7 @@ function refused(reason: string): Error {
 /** `export` with exactly one of `--expense`, `--conversation`, `--user`, or `--trace`; anything else is refused with the usage line. */
 export function parseExportArgs(argv: readonly string[]): ExportArgs {
   const [command, ...rest] = argv;
-  if (command !== 'export') throw new Error(USAGE);
+  if (command !== 'export') {throw new Error(USAGE);}
   let values: Record<string, string | boolean | undefined>;
   try {
     ({ values } = parseArgs({
@@ -37,21 +37,21 @@ export function parseExportArgs(argv: readonly string[]): ExportArgs {
   }
   const given = Object.entries(values).filter((entry): entry is [string, string] => typeof entry[1] === 'string');
   const [first] = given;
-  if (given.length !== 1 || first === undefined) throw refused('export needs exactly one of --expense, --conversation, --user, or --trace');
+  if (given.length !== 1 || first === undefined) {throw refused('export needs exactly one of --expense, --conversation, --user, or --trace');}
   // An id is not personal data, but the messages still name only the option
   const [option, value] = first;
   if (option === 'expense') {
-    if (!EXPENSE_ID.test(value)) throw refused('--expense must be a positive whole number');
+    if (!EXPENSE_ID.test(value)) {throw refused('--expense must be a positive whole number');}
     return { by: 'expense', query: { expense: value }, selector: { recordId: value } };
   }
   if (option === 'conversation') {
-    if (!UUID.test(value)) throw refused('--conversation must be a lowercase uuid');
+    if (!UUID.test(value)) {throw refused('--conversation must be a lowercase uuid');}
     return { by: 'conversation', query: { conversation: value }, selector: { conversationId: value } };
   }
   if (option === 'user') {
-    if (!UUID.test(value)) throw refused('--user must be a lowercase uuid');
+    if (!UUID.test(value)) {throw refused('--user must be a lowercase uuid');}
     return { by: 'user', query: { user: value }, selector: { userId: value } };
   }
-  if (!TRACE_ID.test(value)) throw refused('--trace must be 32 lowercase hex characters');
+  if (!TRACE_ID.test(value)) {throw refused('--trace must be 32 lowercase hex characters');}
   return { by: 'trace', query: { trace: value }, selector: { traceId: value } };
 }

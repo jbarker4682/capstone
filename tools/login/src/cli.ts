@@ -58,9 +58,9 @@ function readSync(path: string): string | undefined {
 
 /** The accounts to check: those the --command line needs, the names given, or every account */
 function selected(command: string | undefined, names: readonly string[]): Need<AccountKey>[] | string {
-  if (command !== undefined) return accountsFor(command, COMMAND_RULES, ACCOUNTS);
+  if (command !== undefined) {return accountsFor(command, COMMAND_RULES, ACCOUNTS);}
   const unknown = names.filter((name) => !isAccountKey(name));
-  if (unknown.length > 0) return `login-check: unknown account ${unknown.join(', ')}; the accounts are: ${Object.keys(ACCOUNTS).join(', ')}`;
+  if (unknown.length > 0) {return `login-check: unknown account ${unknown.join(', ')}; the accounts are: ${Object.keys(ACCOUNTS).join(', ')}`;}
   const keys = names.length === 0 ? Object.keys(ACCOUNTS).filter(isAccountKey) : names.filter(isAccountKey);
   return keys.map((key) => ({ key, env: {} }));
 }
@@ -74,7 +74,7 @@ export async function main(args: readonly string[]): Promise<number> {
       console.error(keys);
       return 2;
     }
-    if (keys.length === 0) return 0;
+    if (keys.length === 0) {return 0;}
     const results = await checkLogins(keys, {
       accounts: ACCOUNTS,
       probe,

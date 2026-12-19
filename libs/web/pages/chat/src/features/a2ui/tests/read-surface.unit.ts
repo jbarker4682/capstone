@@ -34,7 +34,7 @@ function freshKeys(random: RandomSource, taken: Iterable<string>): () => string 
   const used = new Set(taken);
   return () => {
     let key = random.key();
-    while (used.has(key)) key = random.key();
+    while (used.has(key)) {key = random.key();}
     used.add(key);
     return key;
   };
@@ -47,7 +47,7 @@ function make(name: CatalogName, seed: number, overrides: Readonly<Record<string
 /** A component that lays out nothing, with this id, and each binding at its place under the id. */
 function leaf(name: CatalogName, seed: number, id: string): CatalogComponent {
   const overrides: Record<string, Override> = { '/id': () => id };
-  for (const binding of partsOf(name).bindings.filter(isBindingName)) overrides[`/${binding}`] = () => ({ path: componentDataPath(id, binding) });
+  for (const binding of partsOf(name).bindings.filter(isBindingName)) {overrides[`/${binding}`] = () => ({ path: componentDataPath(id, binding) });}
   return make(name, seed, overrides);
 }
 
@@ -55,7 +55,7 @@ function leaf(name: CatalogName, seed: number, id: string): CatalogComponent {
 function layout(id: string, children: readonly string[], seed: number): CatalogComponent {
   const name = randomSource(seed).pick(LAYOUTS);
   const key = partsOf(name).children;
-  if (key === undefined) throw new TypeError(`${name} lays out no children`);
+  if (key === undefined) {throw new TypeError(`${name} lays out no children`);}
   return make(name, seed, { '/id': () => id, [`/${key}`]: () => [...children] });
 }
 
@@ -67,7 +67,7 @@ describe.each(SEEDS)('readSurface (seed %i)', (seed) => {
   const leaves = Array.from({ length: random.int(1, 4) }, (_, index) => leaf(random.pick(LEAVES), seed * 100 + index, fresh()));
   const root = layout(ROOT_COMPONENT_ID, leaves.map((item) => item.id), seed);
   const [first] = leaves;
-  if (first === undefined) throw new RangeError('expected a component');
+  if (first === undefined) {throw new RangeError('expected a component');}
   const components = (list: readonly unknown[]) => ({ version, updateComponents: { surfaceId, components: [...list] } });
   const data = (path: string, value: unknown) => ({ version, updateDataModel: { surfaceId, path, value } });
   const valid = components([root, ...leaves]);
@@ -77,8 +77,8 @@ describe.each(SEEDS)('readSurface (seed %i)', (seed) => {
     const currency = random.word(3, 3).toUpperCase();
     const surface = readSurface([create, valid, ...bound.map(({ path, value }) => data(path, value)), data(CURRENCY_PATH, currency)]);
     expect(surface?.root).toEqual(root);
-    for (const item of leaves) expect(surface?.components.get(item.id)).toEqual(item);
-    for (const { path, value } of bound) expect(valueAt(surface?.data, path), path).toBe(value);
+    for (const item of leaves) {expect(surface?.components.get(item.id)).toEqual(item);}
+    for (const { path, value } of bound) {expect(valueAt(surface?.data, path), path).toBe(value);}
     expect(valueAt(surface?.data, CURRENCY_PATH)).toBe(currency);
   });
 
@@ -86,7 +86,7 @@ describe.each(SEEDS)('readSurface (seed %i)', (seed) => {
     const inner = layout(fresh(), leaves.map((item) => item.id), seed + 1);
     const surface = readSurface([create, components([layout(ROOT_COMPONENT_ID, [inner.id], seed), inner, ...leaves])]);
     expect(surface?.components.get(inner.id)).toEqual(inner);
-    for (const item of leaves) expect(surface?.components.get(item.id)).toEqual(item);
+    for (const item of leaves) {expect(surface?.components.get(item.id)).toEqual(item);}
   });
 
   it('removes a value when an update carries none, and replaces the whole model with no path', () => {

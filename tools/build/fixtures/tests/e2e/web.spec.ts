@@ -48,7 +48,7 @@ test.describe('in the shell', () => {
   test('mounts with props and loads the catalog chunk only on use', async ({ page }) => {
     const chunkRequests: string[] = [];
     page.on('request', (request) => {
-      if (request.url().includes('/chunks/catalog-')) chunkRequests.push(request.url());
+      if (request.url().includes('/chunks/catalog-')) {chunkRequests.push(request.url());}
     });
 
     await mount(page, A, '#a', { name: 'Ada' });

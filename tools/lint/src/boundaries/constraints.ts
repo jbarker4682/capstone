@@ -13,23 +13,30 @@ export interface TaggedProject {
 /** `source`: runtime source (`src/**` minus tests); `files`: configs and tests, which may also use tools. */
 export type FileSet = 'source' | 'files';
 
-const DIMENSIONS = { scope: 'scope:', type: 'type:', runtime: 'runtime:' } as const;
-const KNOWN: Record<'type' | 'runtime', Rows> = { type: TYPE_ROWS, runtime: RUNTIME_ROWS };
+// Each dimension's tag prefix and the rows that define its values; scope values are open (any bounded context)
+const DIMENSIONS: readonly { readonly prefix: string; readonly rows: Rows | undefined }[] = [
+  { prefix: 'scope:', rows: undefined },
+  { prefix: 'type:', rows: TYPE_ROWS },
+  { prefix: 'runtime:', rows: RUNTIME_ROWS },
+];
 
 // Nx leaves a project whose tags match no constraint unrestricted, so a missing or misspelled tag must stop lint
 export function assertTags(projects: readonly TaggedProject[]): void {
   const problems = projects.flatMap((project) =>
-    Object.entries(DIMENSIONS).flatMap(([dimension, prefix]) => {
+    DIMENSIONS.flatMap(({ prefix, rows }) => {
       const tags = project.tags.filter((tag) => tag.startsWith(prefix));
-      if (tags.length !== 1) return [`${project.name} needs exactly one ${prefix}* tag, has ${tags.length}`];
+      if (tags.length !== 1) {
+        return [`${project.name} needs exactly one ${prefix}* tag, has ${tags.length}`];
+      }
       const [tag] = tags;
-      const rows = dimension === 'scope' ? undefined : KNOWN[dimension as 'type' | 'runtime'];
       return tag !== undefined && rows !== undefined && !Object.hasOwn(rows, tag)
         ? [`${project.name} has ${tag}, which the boundary rules do not define`]
         : [];
     }),
   );
-  if (problems.length > 0) throw new Error(`tools-lint: project tags:\n  ${problems.join('\n  ')}`);
+  if (problems.length > 0) {
+    throw new Error(`tools-lint: project tags:\n  ${problems.join('\n  ')}`);
+  }
 }
 
 export function depConstraints(projects: readonly TaggedProject[], files: FileSet): DepConstraint[] {

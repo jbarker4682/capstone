@@ -55,7 +55,7 @@ function cellValue(value: unknown): CellValue {
 export function CardView({ component, values, boundAsOf, currency, asOf }: CardViewProps) {
   const format = useFormatMessage();
   // Only the affected component shows the error, never the host or the other answers (FR-009)
-  if (!isRecord(values)) return <Alert tone="error">{format({ id: KEYS.Unshowable })}</Alert>;
+  if (!isRecord(values)) {return <Alert tone="error">{format({ id: KEYS.Unshowable })}</Alert>;}
   const shownAsOf = typeof boundAsOf === 'string' ? boundAsOf : asOf;
   const measures = component.measures.map((measure) => ({ measure, value: cellValue(Object.hasOwn(values, measure.key) ? values[measure.key] : null) }));
   return (

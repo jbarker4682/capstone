@@ -54,7 +54,7 @@ describe('the sign-in failure screens', () => {
     ['SignInPrompt', <SignInPrompt key="prompt" onSignIn={() => {}} />, 'Sign in'],
     ['SignInUnavailable', <SignInUnavailable key="unavailable" onRetry={() => {}} />, 'Try again'],
   ])('%s stays on the default design system when the page chose another', async (_name, view, button) => {
-    if (other === undefined) throw new Error('the registry has only one option');
+    if (other === undefined) {throw new Error('the registry has only one option');}
     setPageDesignSystem(other);
     const screen = await render(view);
     const root = screen.getByRole('button', { name: button }).element().closest('[data-ds]');

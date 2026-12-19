@@ -12,7 +12,7 @@ describe('ci-comment.yml', () => {
 
   it('may dispatch workflows and read pull requests, nothing else', () => {
     expect(workflow.permissions).toEqual({ actions: 'write', 'pull-requests': 'read' });
-    for (const job of workflow.jobs.values()) expect(job.permissions).toBeUndefined();
+    for (const job of workflow.jobs.values()) {expect(job.permissions).toBeUndefined();}
   });
 
   it("acts only on the owner's exact /verify comment on a pull request", () => {

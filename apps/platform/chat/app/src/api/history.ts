@@ -35,19 +35,19 @@ export function historyRoute(options: HistoryRouteOptions): Route {
     path: '/datasets/:historySource/rows/:ref/history',
     handler: async (_request, response, { caller, params, ids }) => {
       const dataset = params['historySource'] ?? '';
-      if (!Object.hasOwn(datasets, dataset) || datasets[dataset]?.history !== true) return sendJson(response, 404, { error: 'not_found' });
+      if (!Object.hasOwn(datasets, dataset) || datasets[dataset]?.history !== true) {return sendJson(response, 404, { error: 'not_found' });}
       let events: HistoryEvent[];
       try {
         events = await withDataContext(await options.reader(), { userId: caller.userId, appId: APP_ID, appVersion, ...ids }, (tx) =>
           options.readHistory(tx, { dataset, ref: params['ref'] ?? '' }),
         );
       } catch (error) {
-        if (!(error instanceof QueryRefusedError)) throw error;
+        if (!(error instanceof QueryRefusedError)) {throw error;}
         // The rule only, never the handle the caller sent (FR-020)
         logger.info('history refused', { traceId: ids.traceId, ...failureFields(error) });
         return sendJson(response, 404, { error: 'not_found' });
       }
-      if (events.length === 0) return sendJson(response, 404, { error: 'not_found' });
+      if (events.length === 0) {return sendJson(response, 404, { error: 'not_found' });}
       sendJson(response, 200, rowHistoryResponse.parse({ events }));
     },
   };

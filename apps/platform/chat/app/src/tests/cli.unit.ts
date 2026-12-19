@@ -24,7 +24,7 @@ describe('readSettings', () => {
     const mode = errors.find((error) => error.startsWith(AUTH_MODE));
 
     expect(mode).toBeDefined();
-    for (const key of Object.keys(AUTH_OPTIONS)) expect(mode).toContain(key);
+    for (const key of Object.keys(AUTH_OPTIONS)) {expect(mode).toContain(key);}
     expect(errors).toContainEqual(expect.stringContaining('DATABASE_URL is required'));
   });
 

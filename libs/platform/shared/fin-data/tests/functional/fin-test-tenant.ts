@@ -67,7 +67,7 @@ export async function finTestTenant(finMigrations = finDomain.migrations): Promi
   // A role with access in fin and any declared title: the profile's role_id and title_id must name a row
   const [role] = ROLE_KEYS;
   const [title] = lookupRows(titles);
-  if (role === undefined || title === undefined) throw new Error('fin gives no role access, or iam declares no title');
+  if (role === undefined || title === undefined) {throw new Error('fin gives no role access, or iam declares no title');}
   const context = { 'ctx.user_id': MIGRATION.userId, 'ctx.app_id': MIGRATION.appId, 'ctx.app_version': MIGRATION.appVersion, 'ctx.trace_id': traceId() };
   await withSettings(migrator, context, async (tx) => {
     await tx.execute(sql`INSERT INTO iam.users (id, kind) VALUES (${otherUser}::uuid, 'person')`);
@@ -84,7 +84,7 @@ export async function finTestTenant(finMigrations = finDomain.migrations): Promi
     auditor,
     otherUser,
     async close() {
-      for (const db of [auditor, reader, writer, migrator]) await db.close();
+      for (const db of [auditor, reader, writer, migrator]) {await db.close();}
       await tenant.drop();
     },
   };

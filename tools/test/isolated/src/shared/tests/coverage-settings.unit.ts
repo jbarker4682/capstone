@@ -30,14 +30,14 @@ describe('coverage on every unit and functional run (#255)', () => {
       expect(include.some((pattern) => matchesGlob(file, pattern)), `${file} is a unit test`).toBe(true);
       expect(covered(file), file).toBe(false);
     }
-    for (const file of SOURCE_SAMPLES) expect(covered(file), file).toBe(true);
+    for (const file of SOURCE_SAMPLES) {expect(covered(file), file).toBe(true);}
   });
 
   it('never counts a generated source (#283)', () => {
-    for (const file of GENERATED_SAMPLES) expect(covered(file), file).toBe(false);
+    for (const file of GENERATED_SAMPLES) {expect(covered(file), file).toBe(false);}
   });
 
   it('never counts a declaration file (#285)', () => {
-    for (const file of DECLARATION_SAMPLES) expect(covered(file), file).toBe(false);
+    for (const file of DECLARATION_SAMPLES) {expect(covered(file), file).toBe(false);}
   });
 });

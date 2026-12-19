@@ -20,17 +20,17 @@ function loadProbe(targets: readonly Target[], addresses: ReadonlyMap<string, st
   const calls: Calls = { fetched: [] };
   const lookup = (host: string): Promise<{ address: string; family: number }[]> => {
     const found = addresses.get(host);
-    if (found === undefined) return Promise.reject(errorWithCode(`getaddrinfo ENOTFOUND ${host}`, 'ENOTFOUND'));
+    if (found === undefined) {return Promise.reject(errorWithCode(`getaddrinfo ENOTFOUND ${host}`, 'ENOTFOUND'));}
     return Promise.resolve(found.map((address) => ({ address, family: address.includes(':') ? 6 : 4 })));
   };
   const fetchStub = (url: string, init: { method?: unknown; signal?: unknown }): Promise<{ status: number }> => {
     calls.fetched.push({ url, method: init.method, signal: init.signal });
     const status = statuses.get(url);
-    if (status === undefined) return Promise.reject(new TypeError('fetch failed', { cause: errorWithCode('connect ETIMEDOUT', 'ETIMEDOUT') }));
+    if (status === undefined) {return Promise.reject(new TypeError('fetch failed', { cause: errorWithCode('connect ETIMEDOUT', 'ETIMEDOUT') }));}
     return Promise.resolve({ status });
   };
   const requireStub = (name: string): unknown => {
-    if (name === 'node:dns') return { promises: { lookup } };
+    if (name === 'node:dns') {return { promises: { lookup } };}
     throw new Error(`the probe asked for ${name}`);
   };
   const moduleExports: Record<string, unknown> = {};
@@ -44,7 +44,7 @@ function loadProbe(targets: readonly Target[], addresses: ReadonlyMap<string, st
   });
   new Script(COGNITO_PROBE_HANDLER).runInContext(context);
   const handler = moduleExports['handler'];
-  if (typeof handler !== 'function') throw new Error('the probe exports no handler');
+  if (typeof handler !== 'function') {throw new Error('the probe exports no handler');}
   const invoke = async (): Promise<unknown> => {
     const result: unknown = await Reflect.apply(handler, undefined, []);
     return result;

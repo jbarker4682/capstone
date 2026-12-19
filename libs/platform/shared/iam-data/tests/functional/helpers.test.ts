@@ -150,13 +150,13 @@ const stored = z.object({
 
 async function insertSoft(db: Database, labelText = value()): Promise<string> {
   const [id] = await asUser(db, USER, (tx) => run(tx, drizzleSql`INSERT INTO ${soft} (${labelColumn}) VALUES (${labelText}) RETURNING id::text AS id`, (row) => insertedId.parse(row)));
-  if (id === undefined) throw new Error('the insert returned no id');
+  if (id === undefined) {throw new Error('the insert returned no id');}
   return id;
 }
 
 async function readSoft(id: string) {
   const [row] = await asUser(writer, USER, (tx) => run(tx, drizzleSql`SELECT * FROM ${soft} WHERE id = ${id}::bigint`, (found) => stored.parse(found)));
-  if (row === undefined) throw new Error(`row ${id} not found`);
+  if (row === undefined) {throw new Error(`row ${id} not found`);}
   return row;
 }
 
@@ -202,7 +202,7 @@ test(`even the owning migrator cannot supply identity values: they are overwritt
       (row) => insertedId.parse(row),
     ),
   );
-  if (id === undefined) throw new Error('the insert returned no id');
+  if (id === undefined) {throw new Error('the insert returned no id');}
   const row = await readSoft(id);
   expect(row.created_at.toISOString()).not.toBe(new Date(SUPPLIED).toISOString());
   expect(row).toMatchObject({ created_by_user_id: USER.userId, created_by_db_role: migratorLoginName, deleted_at: null });
@@ -258,7 +258,7 @@ async function insertOwned(entered: string, trace: string, span?: string, identi
     trace,
     span,
   );
-  if (id === undefined) throw new Error('the insert returned no id');
+  if (id === undefined) {throw new Error('the insert returned no id');}
   return id;
 }
 
@@ -331,7 +331,7 @@ const rowCount = z.object({ n: z.number() }).transform((row) => row.n);
 /** The rows of `target`, counted by the audit reader, which reads every user's rows of the tables granted to it. */
 async function auditedRows(target: PgTable): Promise<number> {
   const [n] = await auditor.transaction((tx) => run(tx, drizzleSql`SELECT count(*)::integer AS n FROM ${target}`, (row) => rowCount.parse(row)));
-  if (n === undefined) throw new Error('the count returned no row');
+  if (n === undefined) {throw new Error('the count returned no row');}
   return n;
 }
 
@@ -347,7 +347,7 @@ async function forcesRowSecurity(target: PgTable): Promise<boolean> {
       (row) => forceRow.parse(row),
     ),
   );
-  if (force === undefined) throw new Error(`${schema}.${name} is not in the catalog`);
+  if (force === undefined) {throw new Error(`${schema}.${name} is not in the catalog`);}
   return force;
 }
 

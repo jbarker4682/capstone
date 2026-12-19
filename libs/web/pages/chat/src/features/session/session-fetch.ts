@@ -6,7 +6,7 @@
 export function sessionFetch(send: typeof fetch, onUnauthorized: () => void): typeof fetch {
   return async (input, init) => {
     const response = await send(input, { ...init, credentials: 'same-origin' });
-    if (response.status === 401) onUnauthorized();
+    if (response.status === 401) {onUnauthorized();}
     return response;
   };
 }

@@ -27,10 +27,10 @@ const TIMEOUT_MS = 60_000;
  * value as one (PR #301 review).
  */
 export function bwsResult(error: ExecException | null, stdout: string, stderr: string): BwsResult {
-  if (error === null) return { code: 0, stdout, stderr };
-  if (typeof error.code === 'number') return { code: error.code, stdout, stderr };
-  if (error.killed === true) return { code: null, stdout, stderr: `bws was stopped after ${TIMEOUT_MS} ms` };
-  if (error.signal !== undefined) return { code: null, stdout, stderr: `bws was stopped by ${error.signal}` };
+  if (error === null) {return { code: 0, stdout, stderr };}
+  if (typeof error.code === 'number') {return { code: error.code, stdout, stderr };}
+  if (error.killed === true) {return { code: null, stdout, stderr: `bws was stopped after ${TIMEOUT_MS} ms` };}
+  if (error.signal !== undefined) {return { code: null, stdout, stderr: `bws was stopped by ${error.signal}` };}
   return { code: null, stdout, stderr: `bws could not start (${error.code ?? 'no error code'})` };
 }
 

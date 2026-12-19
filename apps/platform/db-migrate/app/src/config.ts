@@ -70,7 +70,7 @@ const URLS: Record<UrlKey, Setting<string>> = { adminUrl: ADMIN_DATABASE_URL, da
 /** The URL `readConfig` read for the command; a missing one is a programming error, since it reads the one used. */
 export function requiredUrl(config: JobConfig, key: UrlKey): string {
   const url = config[key];
-  if (url === undefined) throw new Error(`${URLS[key].name} was not read for this command`);
+  if (url === undefined) {throw new Error(`${URLS[key].name} was not read for this command`);}
   return url;
 }
 
@@ -79,7 +79,7 @@ export function readConfig(key: UrlKey, env: Env): ConfigResult {
   const errors: string[] = [];
   function take<T>(setting: Setting<T>): T | undefined {
     const result = readSetting(env, setting);
-    if ('value' in result) return result.value;
+    if ('value' in result) {return result.value;}
     errors.push(result.error);
     return undefined;
   }
@@ -90,7 +90,7 @@ export function readConfig(key: UrlKey, env: Env): ConfigResult {
   const logins: Record<string, string> = {};
   for (const [base, setting] of Object.entries(LOGIN_PASSWORD_SECRETS)) {
     const name = take(setting);
-    if (name !== undefined) logins[base] = name;
+    if (name !== undefined) {logins[base] = name;}
   }
   if (errors.length > 0 || logLevel === undefined || tenant === undefined || url === undefined || admin === undefined) {
     return { ok: false, errors };

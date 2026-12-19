@@ -12,7 +12,7 @@ function messageOf(read: () => unknown): string {
   try {
     read();
   } catch (error) {
-    if (error instanceof Error) return error.message;
+    if (error instanceof Error) {return error.message;}
     throw error;
   }
   throw new Error('the reader did not throw');

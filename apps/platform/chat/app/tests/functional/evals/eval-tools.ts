@@ -70,7 +70,7 @@ export function createEvalTools({ database, userId, tableRowLimit }: EvalToolsOp
       results.push(result);
       return { outcome: 'ok', content: JSON.stringify(resultShape(result)), result };
     } catch (error) {
-      if (error instanceof QueryRefusedError) return { outcome: 'refused', content: error.message };
+      if (error instanceof QueryRefusedError) {return { outcome: 'refused', content: error.message };}
       return { outcome: 'refused', content: 'the data query failed' };
     }
   };
@@ -78,17 +78,17 @@ export function createEvalTools({ database, userId, tableRowLimit }: EvalToolsOp
   return {
     list: async () => offered,
     async call(name, args) {
-      if (name === 'describe_datasets') return { outcome: 'ok', content: JSON.stringify({ datasets: finDatasets }), result: undefined };
+      if (name === 'describe_datasets') {return { outcome: 'ok', content: JSON.stringify({ datasets: finDatasets }), result: undefined };}
       if (name === 'query_dataset') {
         const query = datasetQuery.safeParse(args);
-        if (!query.success) return { outcome: 'refused', content: `Invalid arguments for tool ${name}: ${issuesOf(query.error)}` };
+        if (!query.success) {return { outcome: 'refused', content: `Invalid arguments for tool ${name}: ${issuesOf(query.error)}` };}
         // The service's cap: asked for more, the model gets the first rows and the full totalRows
         const capped = { ...query.data, page: { ...query.data.page, size: Math.min(query.data.page.size, tableRowLimit) } };
         return read((tx) => listDataset(tx, capped, { maxPageSize: tableRowLimit }));
       }
       if (name === 'aggregate_dataset') {
         const query = summaryQuery.safeParse(args);
-        if (!query.success) return { outcome: 'refused', content: `Invalid arguments for tool ${name}: ${issuesOf(query.error)}` };
+        if (!query.success) {return { outcome: 'refused', content: `Invalid arguments for tool ${name}: ${issuesOf(query.error)}` };}
         return read((tx) => summarizeDataset(tx, query.data, { maxPageSize: tableRowLimit }));
       }
       return { outcome: 'refused', content: `there is no tool named ${name}` };
@@ -147,7 +147,7 @@ export function replayModel(recording: Recording, tools: EvalTools): ModelClient
   return {
     async chat() {
       const reply = replies.shift();
-      if (reply === undefined) throw new Error(`the recording of ${recording.caseId} has no more replies: re-record it`);
+      if (reply === undefined) {throw new Error(`the recording of ${recording.caseId} has no more replies: re-record it`);}
       return {
         content: decode(reply.content, tools.results()),
         toolCalls: reply.toolCalls.map((call) => ({ id: randomUUID(), name: call.name, arguments: call.arguments })),

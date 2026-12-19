@@ -22,7 +22,7 @@ let stubs: string;
 
 function git(...args: string[]): void {
   const result = spawnSync('git', args, { cwd: repo, encoding: 'utf8' });
-  if (result.status !== 0) throw new Error(`git ${args.join(' ')} failed: ${result.stderr}`);
+  if (result.status !== 0) {throw new Error(`git ${args.join(' ')} failed: ${result.stderr}`);}
 }
 
 function write(path: string, content: string): void {

@@ -34,7 +34,7 @@ function readJson(req: Http2ServerRequest): Promise<unknown> {
 
 function portOf(listening: Http2Server): number {
   const address = listening.address();
-  if (typeof address === 'object' && address !== null) return address.port;
+  if (typeof address === 'object' && address !== null) {return address.port;}
   throw new Error('server is not listening on a TCP port');
 }
 
@@ -56,13 +56,13 @@ function client(overrides: Partial<BedrockClientConfig> = {}) {
 
 function sent(): Record<string, unknown> {
   const body = received?.body;
-  if (typeof body !== 'object' || body === null || Array.isArray(body)) throw new Error('no JSON body was received');
+  if (typeof body !== 'object' || body === null || Array.isArray(body)) {throw new Error('no JSON body was received');}
   return Object.fromEntries(Object.entries(body));
 }
 
 // Reads a nested field of the JSON the server received, which is unknown until checked
 function field(value: unknown, key: string): unknown {
-  if (typeof value !== 'object' || value === null) return undefined;
+  if (typeof value !== 'object' || value === null) {return undefined;}
   return Object.entries(value).find(([name]) => name === key)?.[1];
 }
 
@@ -82,7 +82,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  for (const session of sessions) session.destroy();
+  for (const session of sessions) {session.destroy();}
   await new Promise<void>((resolve) => server.close(() => resolve()));
 });
 
@@ -147,7 +147,7 @@ describe('createBedrockModelClient', () => {
 
     handler = reply([{ text: 'done' }]);
     const call = first.toolCalls[0];
-    if (call === undefined) throw new Error('no tool call came back');
+    if (call === undefined) {throw new Error('no tool call came back');}
     await client().chat({
       messages: [
         { role: 'user', content: 'q' },
@@ -240,7 +240,7 @@ describe('createBedrockModelClient', () => {
         tools: [TOOL],
       });
       const recorded = JSON.stringify(spans.spans().map((span) => span.attributes));
-      for (const text of Object.values(texts)) expect(recorded).not.toContain(text);
+      for (const text of Object.values(texts)) {expect(recorded).not.toContain(text);}
       const [span] = spans.spans();
       expect(spans.spans()).toHaveLength(1);
       expect(span?.name).toBe(`chat ${MODEL}`);

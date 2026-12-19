@@ -15,7 +15,7 @@ for (const seed of SEEDS) {
     it('takes each change kind, and a change with nothing before it', () => {
       const random = randomSource(seed);
       const event = eventFor(seed);
-      for (const kind of auditAction.options) expect(historyEvent.safeParse({ ...event, kind }).success).toBe(true);
+      for (const kind of auditAction.options) {expect(historyEvent.safeParse({ ...event, kind }).success).toBe(true);}
       const created = { column: random.key(), before: null, after: random.word() };
       expect(historyEvent.safeParse({ ...event, kind: 'created', changes: [created] }).success).toBe(true);
     });
