@@ -3,7 +3,7 @@ import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { askClaude } from '../claude-harness.ts';
 import type { Parsed } from '../../api-attempt.ts';
-import type { Io } from '../../../review-cli.ts';
+import type { Io } from '../../../types.ts';
 import type { RunResult } from '../../../exec.ts';
 
 type Call = { command: string; args: readonly string[]; cwd: string; env: NodeJS.ProcessEnv; input: string | undefined; cwdExisted: boolean };

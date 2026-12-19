@@ -1,13 +1,13 @@
 import { createHash } from 'node:crypto';
 import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from 'node:fs';
 import { basename, isAbsolute, join, relative, resolve } from 'node:path';
-import type { Io } from '../review-cli.ts';
+import type { Io } from '../types.ts';
 import type { LabeledFinding, LabeledPosition, LabeledResponse, RoundRecord, SeatRecord } from './record.ts';
 import { consultPrompt, type ConsultQuestion } from './prompt.ts';
 import { CONSULT_SCHEMA, parseConsultAnswer, schemaProblem, type ConsultAnswer } from './schema.ts';
 import { CONSULT_SEATS, type Seat, type SeatAnswer } from './seats.ts';
 import { consultFolder, git } from '../governance-root.ts';
-import type { Prompt, PromptFile } from '../critique/prompt.ts';
+import type { Prompt, PromptFile } from '../prompt-files.ts';
 import { checkAnswer, manifestOf, type Manifest } from '../quote-check.ts';
 import { debateItems, openDisagreement, renderSynthesis } from './synthesize.ts';
 import { bundleSizes, sha256, withRunFolder } from '../run-folder.ts';

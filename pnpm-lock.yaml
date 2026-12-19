@@ -1510,6 +1510,9 @@ importers:
 
   tools/review:
     dependencies:
+      '@jrb-capstone/ai-models':
+        specifier: workspace:*
+        version: link:../../packages/ai-models
       tools-secrets:
         specifier: workspace:*
         version: link:../secrets

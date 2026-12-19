@@ -1,10 +1,11 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { basename, dirname, join, resolve } from 'node:path';
 import type { Parsed } from '../vendors/api-attempt.ts';
-import type { Io } from '../review-cli.ts';
+import type { Io } from '../types.ts';
 import { CONSULT_SEATS, seatsWith, type Seat, type SeatAnswer, type SeatChoice } from '../consult/seats.ts';
 import { git, notRepository, recordFolder, uncommittedRecord, type RecordFolder } from '../governance-root.ts';
-import { buildPrompt, MAX_HIGH_FINDINGS_PER_SEAT, OUTPUT_SCHEMA, type Prompt } from './prompt.ts';
+import { buildPrompt, MAX_HIGH_FINDINGS_PER_SEAT, OUTPUT_SCHEMA } from './prompt.ts';
+import type { Prompt } from '../prompt-files.ts';
 import { manifestOf, type Manifest } from '../quote-check.ts';
 import { addRound, artifactHash, ARTIFACTS, DESIGN_DOCUMENTS, field, parseRecord, renderRecord, roundReviewers, setStatus, skipRecord, specArtifacts, type Hashes, type ParsedRecord, type Round } from './record.ts';
 import { bundleSizes, sha256, withRunFolder } from '../run-folder.ts';

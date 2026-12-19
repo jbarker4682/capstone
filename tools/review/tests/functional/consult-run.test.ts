@@ -1,6 +1,6 @@
 import { readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Io } from '../../src/review-cli.ts';
+import type { Io } from '../../src/types.ts';
 import type { RoundRecord } from '../../src/consult/record.ts';
 import { consultRun } from '../../src/consult/run.ts';
 import type { ConsultAnswer } from '../../src/consult/schema.ts';

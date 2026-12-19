@@ -3,8 +3,8 @@ import { appendFileSync, closeSync, mkdirSync, openSync, readFileSync, rmSync, w
 import { arch, platform, release } from 'node:os';
 import { join, relative } from 'node:path';
 import { performance } from 'node:perf_hooks';
-import type { Io } from './review-cli.ts';
-import { lineCount, type PromptFile } from './critique/prompt.ts';
+import type { Io } from './types.ts';
+import { lineCount, type PromptFile } from './prompt-files.ts';
 
 // A run's own record (#134, specs/011-agent-chat-app/reviews/consult-seats-failure-seams.md): run.json says what
 // ran, where and how it ended; run.log holds every printed line; each attempt keeps its request, every byte of its

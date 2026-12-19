@@ -8,10 +8,5 @@
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     }
-  },
-  "src/vendors/reviewers.ts": {
-    "@typescript-eslint/no-duplicate-type-constituents": {
-      "count": 1
-    }
   }
 }

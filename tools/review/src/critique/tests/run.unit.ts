@@ -1,7 +1,8 @@
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import { run, type Io } from '../../review-cli.ts';
+import { run } from '../../review-cli.ts';
+import type { Io } from '../../types.ts';
 import type { RunResult } from '../../exec.ts';
 import { MAX_HIGH_FINDINGS_PER_SEAT, PRIOR_ROUNDS_HEADING } from '../prompt.ts';
 import { manifestOf } from '../../quote-check.ts';

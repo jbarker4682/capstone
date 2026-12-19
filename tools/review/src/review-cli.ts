@@ -2,26 +2,10 @@ import { parseArgs } from 'node:util';
 import { consultRun, MAX_ROUNDS } from './consult/run.ts';
 import { CONSULT_SEATS } from './consult/seats.ts';
 import { critiqueRun, critiqueSkip, critiqueVerify } from './critique/run.ts';
-import { runBws, type BwsRun } from 'tools-secrets';
-import { postRequest, runProcess, type Poster, type Runner } from './exec.ts';
+import { runBws } from 'tools-secrets';
+import { postRequest, runProcess } from './exec.ts';
 import { prCheck, prFindings, prSkip } from './pr-review.ts';
-
-export type Io = {
-  cwd: string;
-  // The parent environment, for git and gh, and for the Bitwarden tooling project's settings.
-  env: NodeJS.ProcessEnv;
-  run: Runner;
-  // bws, which reads the reviewers' keys from the tooling project (tools-secrets, ADR 0089).
-  bws: BwsRun;
-  // The critique's requests to the reviewers' APIs.
-  post: Poster;
-  now: () => Date;
-  // The wait before a retry, and its random jitter: injected so tests can record the waits without waiting (#134).
-  sleep: (ms: number) => Promise<void>;
-  random: () => number;
-  out: (line: string) => void;
-  err: (line: string) => void;
-};
+import type { Io } from './types.ts';
 
 type Handler = (args: string[], io: Io) => Promise<number>;
 

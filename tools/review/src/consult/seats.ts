@@ -1,9 +1,11 @@
 import { tmpdir } from 'node:os';
-import { askClaude, claudeEnv, type ClaudeAnswer } from '../vendors/anthropic/claude-harness.ts';
+import { CLAUDE_OPUS_5_5 } from '@jrb-capstone/ai-models';
+import { askClaude, CLAUDE_EFFORTS, claudeEnv, type ClaudeAnswer } from '../vendors/anthropic/claude-harness.ts';
 import { askReviewer, type Answer, type Parsed } from '../vendors/api-attempt.ts';
-import type { Io } from '../review-cli.ts';
-import type { Prompt } from '../critique/prompt.ts';
-import { GEMINI_INTERACTIONS, GROK, readApiKey, type AnswerFormat, type Reviewer } from '../vendors/reviewers.ts';
+import type { Io } from '../types.ts';
+import type { Prompt } from '../prompt-files.ts';
+import { readApiKey, type AnswerFormat, type ApiReviewAdapter } from '../vendors/api-adapter.ts';
+import { API_REVIEW_ADAPTERS } from '../vendors/registry.ts';
 
 export type SeatPreflight = { ok: true; claudeVersion?: string | undefined } | { ok: false; problem: string };
 
@@ -35,24 +37,22 @@ export type SeatChoice = {
   effort?: string | undefined;
 };
 
-const CLAUDE_DEFAULT_MODEL = 'claude-opus-5-5';
 const CLAUDE_DEFAULT_EFFORT = 'high';
-// "Opus 5.5, Sonnet 5.5, Haiku 5.5, Opus 5, Sonnet 5, Opus 4.8, and Opus 4.7 | `low`, `medium`, `high`, `xhigh`,
-// `max`" (https://code.claude.com/docs/en/model-config.md L607-612; --effort in cli-reference.md L88; C6-1).
-const CLAUDE_EFFORTS: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 
-function apiSeat(reviewer: Reviewer, model: string, effort: string | undefined): Seat {
+// The effort levels are the default model's documented ones; any other is refused before a request (#134, failure
+// seam 32).
+function apiSeat(adapter: ApiReviewAdapter, model: string, effort: string | undefined): Seat {
   return {
-    name: reviewer.name,
-    label: reviewer.label,
+    name: adapter.name,
+    label: adapter.label,
     model,
     effort,
-    efforts: reviewer.efforts,
+    efforts: adapter.defaultModel.efforts ?? [],
     preflight: async (io) => {
-      const read = await readApiKey(reviewer, io);
-      return read.ok ? { ok: true } : { ok: false, problem: `${reviewer.name}: ${read.problem}` };
+      const read = await readApiKey(adapter, io);
+      return read.ok ? { ok: true } : { ok: false, problem: `${adapter.name}: ${read.problem}` };
     },
-    ask: (io, root, input) => askReviewer(io, root, { ...input, reviewer, model, effort }),
+    ask: (io, root, input) => askReviewer(io, root, { ...input, adapter, model, effort }),
   };
 }
 
@@ -74,12 +74,13 @@ function claudeSeat(model: string, effort: string): Seat {
 }
 
 export function seatsWith(choice: SeatChoice = {}): Seat[] {
+  // Each API seat at its adapter's default model and effort (high, with each API's documented output cap; #134),
+  // then the Claude seat.
   return [
-    // Grok at effort high, with its documented 128,000-token output cap (#134).
-    apiSeat(GROK, choice.models?.['Grok'] ?? GROK.defaultModel, choice.effort ?? GROK.defaultEffort),
-    // Gemini at thinking level high, with its documented 65,536-token cap (#134).
-    apiSeat(GEMINI_INTERACTIONS, choice.models?.['Gemini'] ?? GEMINI_INTERACTIONS.defaultModel, choice.effort ?? GEMINI_INTERACTIONS.defaultEffort),
-    claudeSeat(choice.models?.['Claude'] ?? CLAUDE_DEFAULT_MODEL, choice.effort ?? CLAUDE_DEFAULT_EFFORT),
+    ...Object.values(API_REVIEW_ADAPTERS).map((adapter) =>
+      apiSeat(adapter, choice.models?.[adapter.name] ?? adapter.defaultModel.name, choice.effort ?? adapter.defaultEffort),
+    ),
+    claudeSeat(choice.models?.['Claude'] ?? CLAUDE_OPUS_5_5.name, choice.effort ?? CLAUDE_DEFAULT_EFFORT),
   ];
 }
 

@@ -2,16 +2,21 @@ import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, relative } from 'node:path';
 import { ATTEMPTS, failedFields, failedSummary, metaJson, OK_FIELDS, okSummary, retryDecision, tokens, type AttemptSummary, type Failure, type Parsed } from '../api-attempt.ts';
-import type { Io } from '../../review-cli.ts';
+import type { Io } from '../../types.ts';
 import type { RunResult } from '../../exec.ts';
-import type { Prompt } from '../../critique/prompt.ts';
-import type { AnswerFormat, Billed, Usage } from '../reviewers.ts';
+import type { Prompt } from '../../prompt-files.ts';
+import type { AnswerFormat, Billed, Usage } from '../api-adapter.ts';
 import { openAttempt, sha256, type AttemptFolder } from '../../run-folder.ts';
 
 // The consult's Claude seat (#130): a fresh `claude -p` on the owner's subscription, blind to the session that
 // runs the consult. Checked live on claude 2.1.317 (2026-11-05): with these flags the first event lists no tools
 // but StructuredOutput, no MCP servers and API key source none, and the model gets no CLAUDE.md, AGENTS.md,
 // memory or skills list. --bare would be stricter but reads only ANTHROPIC_API_KEY, which bills separately.
+
+// The levels claude's --effort takes, a setting of this harness rather than of the model: "Opus 5.5, Sonnet 5.5,
+// Haiku 5.5, Opus 5, Sonnet 5, Opus 4.8, and Opus 4.7 | `low`, `medium`, `high`, `xhigh`, `max`"
+// (https://code.claude.com/docs/en/model-config.md L607-612; --effort in cli-reference.md L88; C6-1).
+export const CLAUDE_EFFORTS: readonly string[] = ['low', 'medium', 'high', 'xhigh', 'max'];
 
 export type ClaudeAsk<T> = {
   model: string;

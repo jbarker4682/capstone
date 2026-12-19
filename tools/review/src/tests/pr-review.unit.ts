@@ -1,7 +1,8 @@
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { run, type Io } from '../review-cli.ts';
+import { run } from '../review-cli.ts';
+import type { Io } from '../types.ts';
 
 // PR #36's real Greptile comments (`gh api … --paginate --slurp`): one summary of 86f2eaa and three inline comments.
 const fixtures = join(import.meta.dirname, '../../tests/unit/fixtures');

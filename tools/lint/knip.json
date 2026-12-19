@@ -148,7 +148,6 @@
     "tools/review/src/pr-review.ts": ["exports"],
     "tools/review/src/quote-check.ts": ["exports"],
     "tools/review/src/vendors/api-attempt.ts": ["exports"],
-    "tools/review/src/vendors/reviewers.ts": ["exports"],
     "tools/schema/src/add-sql.ts": ["exports"],
     "tools/schema/src/cli.ts": ["exports"],
     "tools/schema/src/helper-changes.ts": ["types"],

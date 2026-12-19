@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import type { Io } from '../../review-cli.ts';
+import type { Io } from '../../types.ts';
 import type { RoundRecord } from '../record.ts';
 import { consultRun, labelledSeats } from '../run.ts';
 import type { ConsultAnswer, ConsultFinding, ConsultResponse } from '../schema.ts';
