@@ -1,7 +1,7 @@
 import { GEMINI_4_ARGON } from '@jrb-capstone/ai-models';
-import { CONSULT_SCHEMA } from '../../../consult/schema.ts';
-import { OUTPUT_SCHEMA } from '../../../critique/prompt.ts';
-import { classifyHttpFailure } from '../../api-adapter.ts';
+import { CONSULT_SCHEMA } from '../../../consult/constants.ts';
+import { OUTPUT_SCHEMA } from '../../../critique/constants.ts';
+import { classifyHttpFailure } from '../../functions/classify-http-failure.ts';
 import { GEMINI_INTERACTIONS } from '../interactions-adapter.ts';
 
 // The streamed Interactions API reply as Google sent it to the #130 probe: thought summaries, the answer in text

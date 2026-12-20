@@ -1,15 +1,19 @@
 import { parseArgs } from 'node:util';
-import { consultRun, MAX_ROUNDS } from './consult/run.ts';
-import { CONSULT_SEATS } from './consult/seats.ts';
-import { critiqueRun, critiqueSkip, critiqueVerify } from './critique/run.ts';
+import { consultRun } from './consult/functions/consult-run.ts';
+import { MAX_ROUNDS, CONSULT_SEATS } from './consult/constants.ts';
+import { critiqueRun } from './critique/functions/critique-run.ts';
+import { critiqueSkip } from './critique/functions/critique-skip.ts';
+import { critiqueVerify } from './critique/functions/critique-verify.ts';
 import { runBws } from 'tools-secrets';
-import { postRequest, runProcess } from './exec.ts';
-import { prCheck, prFindings, prSkip } from './pr-review.ts';
+import { runProcess } from './functions/run-process.ts';
+import { postRequest } from './functions/post-request.ts';
+import { prCheck } from './pr-review/functions/pr-check.ts';
+import { prSkip } from './pr-review/functions/pr-skip.ts';
+import { prFindings } from './pr-review/functions/pr-findings.ts';
 import type { Io } from './types.ts';
+import { UsageError } from './errors/usage-error.ts';
 
 type Handler = (args: string[], io: Io) => Promise<number>;
-
-class UsageError extends Error {}
 
 function one(positionals: string[], name: string): string {
   const [value] = positionals;

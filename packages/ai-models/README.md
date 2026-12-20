@@ -23,7 +23,7 @@ flowchart LR
   infra["tools-infra<br/>(src/names.ts)"] -->|"CHAT_AI_MODEL"| haiku
   review["tools-review<br/>(critique and consult seats)"] -->|"Claude seat default"| opus["CLAUDE_OPUS_5_5<br/>(src/vendors/anthropic)"]
   review -->|"Gemini seat default"| gemini["GEMINI_4_ARGON<br/>(src/vendors/google)"]
-  review -->|"Grok seat default"| grok["GROK_4_7<br/>(src/vendors/xai)"]
+  review -->|"Grok seat default"| grok["GROK_4_7<br/>(src/vendors/x-ai)"]
   haiku -->|"is a"| lm["LanguageModel<br/>(src/types.ts)"]
   qwen -->|"is a"| lm
   opus -->|"is a"| lm
@@ -49,7 +49,7 @@ flowchart LR
 | `CLAUDE_HAIKU_5_5` | `src/vendors/anthropic/models/claude-5-5/claude-haiku-5-5.ts` | Claude Haiku 5.5, the chat service's model on the Claude API and Bedrock; thinking off |
 | `CLAUDE_OPUS_5_5` | `src/vendors/anthropic/models/claude-5-5/claude-opus-5-5.ts` | Claude Opus 5.5, `tools-review`'s Claude seat default; thinking off |
 | `GEMINI_4_ARGON` | `src/vendors/google/models/gemini-4/gemini-4-argon.ts` | Gemini 4 Argon, `tools-review`'s Gemini seat default, with the effort levels Google's thinking guide lists |
-| `GROK_4_7` | `src/vendors/xai/models/grok-4/grok-4-7.ts` | Grok 4.7, `tools-review`'s Grok seat default, with the effort levels xAI's reasoning guide lists |
+| `GROK_4_7` | `src/vendors/x-ai/models/grok-4/grok-4-7.ts` | Grok 4.7, `tools-review`'s Grok seat default, with the effort levels xAI's reasoning guide lists |
 | `QWEN_3_6` | `src/vendors/qwen/models/qwen-3/qwen-3-6.ts` | Qwen 3.6, the local model on Ollama; thinking off |
 
 - **Thinking off:** a chat loop turns a model's thinking off when `disableThinking` is true, because a replayed tool

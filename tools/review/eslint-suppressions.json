@@ -1,5 +1,5 @@
 {
-  "src/consult/run.ts": {
+  "src/consult/functions/consult-run.ts": {
     "complexity": {
       "count": 1
     },
@@ -7,17 +7,42 @@
       "count": 1
     }
   },
-  "src/consult/synthesize.ts": {
+  "src/consult/functions/render-synthesis.ts": {
     "complexity": {
       "count": 1
     }
   },
-  "src/critique/record.ts": {
+  "src/critique/functions/critique-run.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/critique/functions/critique-verify.ts": {
     "complexity": {
       "count": 1
     }
   },
-  "src/critique/run.ts": {
+  "src/critique/functions/parse-record.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/functions/post-request.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/pr-review/functions/write-section.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/vendors/anthropic/functions/ask-claude.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/vendors/functions/ask-reviewer.ts": {
     "complexity": {
       "count": 1
     },
@@ -25,35 +50,17 @@
       "count": 1
     }
   },
-  "src/exec.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/pr-review.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/vendors/anthropic/claude-harness.ts": {
+  "src/vendors/google/functions/gemini-error-decision.ts": {
     "complexity": {
       "count": 1
     }
   },
-  "src/vendors/api-attempt.ts": {
+  "src/vendors/google/functions/parse-interactions.ts": {
     "complexity": {
-      "count": 1
-    },
-    "max-params": {
       "count": 1
     }
   },
-  "src/vendors/google/interactions-adapter.ts": {
-    "complexity": {
-      "count": 2
-    }
-  },
-  "src/vendors/xai/responses-adapter.ts": {
+  "src/vendors/x-ai/functions/parse-responses.ts": {
     "complexity": {
       "count": 1
     }

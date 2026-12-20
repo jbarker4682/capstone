@@ -1,4 +1,4 @@
-import { CONSULT_SEATS } from '../consult/seats.ts';
+import { CONSULT_SEATS } from '../consult/constants.ts';
 import { run } from '../review-cli.ts';
 import type { Io } from '../types.ts';
 

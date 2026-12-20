@@ -74,12 +74,12 @@ Exit codes: `0` pass, `1` a check failed (one line per reason on stderr), `2` us
 
 ## How the critique calls the reviewers
 
-`critique-run` asks the same three seats as a consult (`seatsWith()` in `src/consult/seats.ts`; ADR 0047, ADR
-0053), at once, with the settings in the consult's [Seats](#how-a-consult-works) table. Each API seat is one
-`ApiReviewAdapter` (`src/vendors/api-adapter.ts`) in its vendor's folder (`src/vendors/xai/responses-adapter.ts`,
+`critique-run` asks the same three seats as a consult (`seatsWith()` in `src/consult/functions/seats-with.ts`; ADR
+0047, ADR 0053), at once, with the settings in the consult's [Seats](#how-a-consult-works) table. Each API seat is
+one `ApiReviewAdapter` (`src/vendors/types.ts`) in its vendor's folder (`src/vendors/x-ai/responses-adapter.ts`,
 `src/vendors/google/interactions-adapter.ts`), registered in `src/vendors/registry.ts`, with its default model
-from [`@jrb-capstone/ai-models`](../../packages/ai-models/README.md) (ADR 0110); `src/vendors/api-attempt.ts` sends
-every adapter's requests the same way. A round counts only when all three answer:
+from [`@jrb-capstone/ai-models`](../../packages/ai-models/README.md) (ADR 0110); `src/vendors/functions/ask-reviewer.ts`
+sends every adapter's requests the same way. A round counts only when all three answer:
 
 [View in Mermaid Chart](https://mermaid.ai/d/727eda87-cf08-40d5-a6ab-6fe7d0b6df92)
 
@@ -87,7 +87,7 @@ every adapter's requests the same way. A round counts only when all three answer
 flowchart LR
   A["uncommitted check"] --> B["round-cap check"] --> C["preflight: every seat (keys from Bitwarden, claude --version)"]
   C --> D["lock and run folder: critique-runs/TIME/"]
-  D --> E["Grok, Gemini and Claude in parallel (consult/seats.ts: vendors/api-attempt.ts per registered adapter, vendors/anthropic/claude-harness.ts)"]
+  D --> E["Grok, Gemini and Claude in parallel (consult/functions/seats-with.ts: vendors/functions/ask-reviewer.ts per registered adapter, vendors/anthropic/functions/ask-claude.ts)"]
   E --> F{"all three answered?"}
   F -- no --> X["exit 1, no round; every attempt kept in raw/"]
   F -- yes --> G["HEAD and files unchanged?"] --> H["location check: file sent, lines exist"]
@@ -114,7 +114,7 @@ flowchart LR
   a setting that is not set (`CAPSTONE_TOOLING_BWS_TOKEN`, `CAPSTONE_TOOLING_BWS_PROJECT_ID`), what `bws` said
   (its first stderr line, the token masked), or a key that is missing, held twice or empty; never a value.
 - **Keys** come from the developer's Bitwarden tooling project, read with `bws` inside this process by
-  [`tools-secrets`](../secrets/README.md) (`readApiKey` in `src/vendors/api-adapter.ts`, ADR 0089): the token reaches `bws`
+  [`tools-secrets`](../secrets/README.md) (`readApiKey` in `src/vendors/functions/read-api-key.ts`, ADR 0089): the token reaches `bws`
   only as `BWS_ACCESS_TOKEN` in its own environment, and no key is read from a file or from this process's
   environment. A key is sent only in its request header, never printed or saved. Setup:
   [Developer credentials (Bitwarden)](../../docs/walkthrough/developer-setup.md#3-developer-credentials-bitwarden).
@@ -125,13 +125,13 @@ flowchart LR
   instructions give the four-test triage rule for `critical` and `high`, at most 5 of those per seat, and notes for
   points below it. When `critique.md` already has rounds, the user message ends with their findings and resolutions
   under `=== Prior critique rounds (read-only context, not a file to cite) ===`.
-- **Answer**: a strict JSON schema (`OUTPUT_SCHEMA` in `src/critique/prompt.ts`, with a verdict, a summary, findings and
+- **Answer**: a strict JSON schema (`OUTPUT_SCHEMA` in `src/critique/constants.ts`, with a verdict, a summary, findings and
   notes, without `$schema` or `minLength`, which the Interactions API may refuse); the answer is checked again
   here, and an API seat's answering model must not be a Claude model. `--effort` sets `reasoning.effort` for
   Grok, `thinking_level` for Gemini and `--effort` for Claude, and must be a level each one's documentation lists
   (Grok: `low`, `medium`, `high`, `xhigh`; Gemini: `low`, `medium`, `high`; Claude: `low`, `medium`, `high`,
   `xhigh`, `max`; each model's `efforts` in `@jrb-capstone/ai-models` and `CLAUDE_EFFORTS` in
-  `src/vendors/anthropic/claude-harness.ts`, with the pages). Any other exits 2
+  `src/vendors/anthropic/constants.ts`, with the pages). Any other exits 2
   before a request, naming each seat that does not take it.
 - **Attempts**: each seat gets up to 5 (4 retries), each with the same request.
   Each retry waits 1, 2, 4 or 8 seconds plus up to a second of random jitter, as Google's SDK and xAI's
@@ -195,14 +195,14 @@ flowchart TD
   end
   RUN["tools-review: review.js consult-run DIR, --max-rounds 2 or 3"]
   IN --> RUN
-  RUN --> BUN["Bundle (tools/review/src/consult/prompt.ts): manifest, brief, scope files with numbered lines, closed-world rules"]
+  RUN --> BUN["Bundle (tools/review/src/consult/functions/consult-prompt.ts): manifest, brief, scope files with numbered lines, closed-world rules"]
   BUN --> ROUND
   subgraph ROUND["One round: three seats in parallel"]
     GK["Grok: xAI Responses API, high, streamed, store false"]
     GM["Gemini: Interactions API, high, streamed, store false"]
     CL["Claude: claude -p, Opus 5.5 high, no tools, safe mode, empty cwd"]
   end
-  ROUND --> QC{"Quote check (tools/review/src/quote-check.ts): file in manifest, lines in range, quote on a cited line or within 2 lines"}
+  ROUND --> QC{"Quote check (tools/review/src/consult/functions/check-answer.ts): file in manifest, lines in range, quote on a cited line or within 2 lines"}
   QC -- pass --> VER["Verified items, ids like A3 or A:Q2"]
   QC -- fail --> REJ["Rejected items, with reason"]
   VER --> REC["round-N.json in the consult folder"]
@@ -210,7 +210,7 @@ flowchart TD
   REC --> MORE{"Another round? Round 2 always; round 3 only with --max-rounds 3 and an open disagreement"}
   MORE -- yes --> NEXT["Next round prompt: bundle + verified items as Reviewer A, B, C; agree, disagree, tradeoff, retract by id"]
   NEXT --> ROUND
-  MORE -- no --> SYN["Synthesis by code (tools/review/src/consult/synthesize.ts): consensus, single-model catch, open disagreement, tradeoff, retracted, rejected, missing context, experiments"]
+  MORE -- no --> SYN["Synthesis by code (tools/review/src/consult/functions/render-synthesis.ts): consensus, single-model catch, open disagreement, tradeoff, retracted, rejected, missing context, experiments"]
   SYN --> OUT["synthesis.md in the consult folder; the owner decides"]
   ROUND -. every attempt .-> RAW["raw/round-N/SEAT/attempt-K/ in the consult folder: request, reply, events, meta"]
 ```
@@ -229,14 +229,14 @@ flowchart TD
   <path>`), so the commits hold exactly what was sent; each asked API seat's key readable from the Bitwarden tooling project; and, when the Claude seat is asked,
   `claude --version` starting with the seat's own environment (its output goes in `run.json` as
   `claude_version`). A calibration checks only the seats it asks.
-- **Seats** (`src/consult/seats.ts`), each with up to 5 attempts, retried as in
+- **Seats** (`CONSULT_SEATS` in `src/consult/constants.ts`), each with up to 5 attempts, retried as in
   critique-run's Attempts above:
 
   | Seat | How | Model and effort |
   |---|---|---|
   | Grok | `https://api.x.ai/v1/responses`, key in `Authorization` | `grok-4.7`, effort `high`, temperature 0.7, top_p 0.95, one `prompt_cache_key` per seat and run, output cap 128,000 visible tokens, `store: false` (#134) |
   | Gemini | `https://generativelanguage.googleapis.com/v1beta/interactions`, key in `x-goog-api-key`, streamed, `store: false` | `gemini-4-argon`, thinking level `high`, seed 42, output cap 65,536 tokens, thinking included (the documented cap of one streamed call; #134) |
-  | Claude | `claude -p` on the owner's subscription (`src/vendors/anthropic/claude-harness.ts`) | `claude-opus-5-5`, effort `high` |
+  | Claude | `claude -p` on the owner's subscription (`src/vendors/anthropic/functions/ask-claude.ts`) | `claude-opus-5-5`, effort `high` |
 
 - **Why the Interactions API for Gemini**: at high effort it streams a thought summary every few seconds,
   where the chat endpoint sent nothing for 32 minutes. `store: false` opts out of Interactions storage and
@@ -255,8 +255,9 @@ flowchart TD
   or any other error (`claude` has already retried the API itself). Neither is a `claude` stopped by a signal nor
   one that could not start. Only a run that exits without a `result` event is tried again,
   up to 4 times.
-- **Answer**: a strict schema (`CONSULT_SCHEMA` in `src/consult/schema.ts`), checked again here because
-  Gemini ignores some keywords. Every quote is then checked against its cited lines (`src/quote-check.ts`):
+- **Answer**: a strict schema (`CONSULT_SCHEMA` in `src/consult/constants.ts`), checked again here because
+  Gemini ignores some keywords. Every quote is then checked against its cited lines
+  (`src/consult/functions/check-answer.ts`):
   one unbroken excerpt from one line, without the `n→` prefix or ellipses, on a cited line or within 2 lines of
   the cited range (the Grok calibration, 2026-11-08, cited 9 verbatim quotes 1 or 2 lines off). The citation is
   never rewritten: a quote found only in that margin is kept and noted. The check proves a quote is
@@ -276,7 +277,7 @@ flowchart TD
   its citation (with `cited`, the cited lines' text, and `found_on`, where the quote is). A rejected citation
   records `found_on` too whenever the quote is elsewhere in the file. A second position on one question
   is rejected; the first is kept. Every attempt's data is in `raw/` beside it ([Run data](#run-data)).
-- **Synthesis** (`src/consult/synthesize.ts`): each question's positions by round, with what changed them and the
+- **Synthesis** (`src/consult/functions/render-synthesis.ts`): each question's positions by round, with what changed them and the
   stances on them; findings grouped as open disagreement, tradeoff, consensus, single-model catch, or
   retracted, ordered by agreeing seats and then severity; then the rejected items, missing context, and
   experiments needed. No model writes it.
@@ -332,8 +333,9 @@ pnpm nx run tools-review:unit --skip-nx-cache
 
 - **Fakes:** unit tests use a fake process runner, a fake HTTP request, and a fake `bws` that lists a Bitwarden
   project's keys (`src/tests/mocks/fake-vault.mock.ts`), so no test reads a real key.
-- **Real calls:** `src/tests/exec.unit.ts` runs the real request against a local server, and the real
-  `git hash-object --stdin` to check that input reaches a process on stdin.
+- **Real calls:** `src/functions/tests/post-request.unit.ts` runs the real request against a local server, and
+  `src/functions/tests/run-process.unit.ts` the real `git hash-object --stdin` to check that input reaches a process
+  on stdin.
 - **Greptile's format:** the PR tests run on PR #36's real Greptile comments (`tests/unit/fixtures/pr-36-*.json`), so
   the parser follows Greptile's actual format.
 

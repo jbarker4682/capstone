@@ -1,10 +1,10 @@
 {
-  "src/consult/schema.ts": {
+  "src/consult/functions/schema-problem.ts": {
     "@typescript-eslint/no-unsafe-assignment": {
       "count": 1
     }
   },
-  "src/pr-review.ts": {
+  "src/pr-review/functions/pr-check.ts": {
     "@typescript-eslint/no-base-to-string": {
       "count": 1
     }
