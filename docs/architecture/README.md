@@ -122,7 +122,7 @@ apps/platform/<name>/app   Node service (platform-<name>-app), optional e2e besi
 libs/web/pages/<name>      a web app's page (<name>-page): the screen and its feature folders
 libs/<family>/<group>/<name>  libraries by family (web, platform, runtime-agnostic), group (scope), and layer
 libs/design-system, libs/federation/core   earlier libraries outside that layout, moving in the cleanup spec
-packages/<name>            publishable MIT packages (@jrb-capstone/<name>), built into their own dist/; none yet
+packages/<name>            publishable MIT packages (@jrb-capstone/<name>), built into their own dist/; @jrb-capstone/ai-models
 tools/*                    tooling projects (lint, build, test, design tokens, schema, deploy, infra, review,
                            secrets, login, observability, dev, generators)
 docs/                      the executive view, walkthrough, architecture, ADRs, competency register, glossary

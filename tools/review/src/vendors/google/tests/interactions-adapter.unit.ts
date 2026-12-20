@@ -48,7 +48,11 @@ describe('the Interactions API (Gemini seat)', () => {
       stream: true,
       store: false,
     });
+  });
+
+  it('sends the bare key in x-goog-api-key, as Google documents', () => {
     expect(GEMINI_INTERACTIONS.keyHeader).toBe('x-goog-api-key');
+    expect(GEMINI_INTERACTIONS.keyHeaderValue('gemini-key')).toBe('gemini-key');
   });
 
   it('reads the answer from the text deltas, with the model, the usage, and the usage as Google sent it', () => {

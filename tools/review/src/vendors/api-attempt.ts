@@ -130,7 +130,7 @@ async function attempt<T>(io: Io, ask: Ask<T>, request: { key: string; body: str
   const meta = (elapsed: number, more: Record<string, unknown>): Record<string, unknown> => ({ seat: adapter.name, attempt: number, url: adapter.url, model: ask.model, effort: ask.effort ?? null, request_sha256: requestSha, status: got.status ?? null, headers: got.headers ?? null, seconds: elapsed, bytes: received(), ...more });
   const fail = (failure: Failure, more: Record<string, unknown> = {}): Attempt<T> => ({ ok: false, ...failure, meta: meta(failure.seconds, more) });
 
-  const sent = { [adapter.keyHeader]: adapter.keyHeader === 'Authorization' ? `Bearer ${request.key}` : request.key, 'Content-Type': 'application/json' };
+  const sent = { [adapter.keyHeader]: adapter.keyHeaderValue(request.key), 'Content-Type': 'application/json' };
   files.write('request.json', request.body);
   // The key is never written: its header is named, its value redacted.
   files.event('request', { url: adapter.url, headers: { ...sent, [adapter.keyHeader]: '(redacted)' }, bytes: Buffer.byteLength(request.body), sha256: requestSha });

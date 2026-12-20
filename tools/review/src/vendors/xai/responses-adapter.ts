@@ -1,5 +1,5 @@
 import { GROK_4_7 } from '@jrb-capstone/ai-models';
-import { CUT_AT_LIMIT, errorText, failed, isRecord, nothingSeen, numberAt, streamEvents, textAt, type ApiReviewAdapter, type Billed, type ErrorDecision, type Reply, type Usage } from '../api-adapter.ts';
+import { CUT_AT_LIMIT, errorText, failedReply, isRecord, nothingSeen, numberAt, streamEvents, textAt, type ApiReviewAdapter, type Billed, type ErrorDecision, type Reply, type Usage } from '../api-adapter.ts';
 
 // xAI's Responses API, the Grok seat's API for critique-run and consult-run. It streams reasoning summaries while the
 // model thinks; Grok's chat completions sent nothing for about 15 minutes, and a network hop dropped the quiet
@@ -57,7 +57,7 @@ function completedParts(output: unknown): { text: string; refusal: string } {
 function parseResponses(body: string): Reply {
   const parsed = streamEvents(body);
   if (!parsed.ok) {
-    return failed({
+    return failedReply({
       seen: nothingSeen(undefined),
       problem: parsed.problem,
       outcome: 'bad-answer',
@@ -78,7 +78,7 @@ function parseResponses(body: string): Reply {
     if (type === 'response.refusal.delta' && typeof event['delta'] === 'string') {refusal += event['delta'];}
     // A failure after the 200 is an infrastructure failure, retried like a 5xx (owner decision D1, C-K10).
     if (type === 'error') {
-      return failed({
+      return failedReply({
         seen,
         problem: `the stream reported an error: ${errorText(event['message'] ?? event['error'])}`,
         outcome: 'server-error',
@@ -88,7 +88,7 @@ function parseResponses(body: string): Reply {
       });
     }
     if (type === 'response.failed') {
-      return failed({
+      return failedReply({
         seen,
         problem: `the stream reported an error: ${errorText(response['error'])}`,
         outcome: 'server-error',
@@ -102,7 +102,7 @@ function parseResponses(body: string): Reply {
       const details = isRecord(response['incomplete_details']) ? response['incomplete_details'] : {};
       const reason = textAt(details, 'reason');
       const cut = reason === 'max_output_tokens';
-      return failed({
+      return failedReply({
         seen,
         problem: cut ? CUT_AT_LIMIT : `the answer is incomplete: ${errorText(details['reason'])}`,
         outcome: cut ? 'cut' : reason === 'content_filter' ? 'blocked' : 'incomplete',
@@ -118,7 +118,7 @@ function parseResponses(body: string): Reply {
       if (content === '') {content = parts.text;}
       if (refusal !== '') {return { ok: false, problem: `the model refused: ${refusal}`, outcome: 'refused', code: 'refusal', allowance: 0, billed: 'yes', refusal, ...seen };}
       if (content === '') {
-        return failed({
+        return failedReply({
           seen,
           problem: 'the reply has no answer',
           outcome: 'no-answer',
@@ -129,7 +129,7 @@ function parseResponses(body: string): Reply {
       return { ok: true, content, model: textAt(response, 'model'), outcome: 'ok', billed: 'yes', ...seen };
     }
   }
-  return failed({
+  return failedReply({
     seen: nothingSeen(id),
     problem: 'the stream ended before the answer was finished',
     outcome: 'dropped',
@@ -145,11 +145,11 @@ export const GROK_RESPONSES: ApiReviewAdapter = {
   keyName: 'XAI_API_KEY',
   // OpenAI-style APIs take the key as `Authorization: Bearer <key>`.
   keyHeader: 'Authorization',
+  keyHeaderValue: (key) => `Bearer ${key}`,
   defaultModel: GROK_4_7,
   // "`grok-4.7` defaults to `"high"` … Set the effort explicitly on every request so a default never decides your
   // result" (https://docs.x.ai/developers/model-capabilities/text/best-practices.md L253; reasoning.md L28, L38; #134).
   defaultEffort: 'high',
-  extra: {},
   // store false: opts out of response retrieval storage; xAI retains API requests and responses 30 days for audit
   // and abuse prevention (https://docs.x.ai/developers/enterprise/security.md L11; responses.md L13, L89).
   requestBody({ model, effort, prompt, format, cacheKey }) {
@@ -165,7 +165,6 @@ export const GROK_RESPONSES: ApiReviewAdapter = {
       top_p: 0.95,
       max_output_tokens: GROK_OUTPUT_LIMIT,
       ...(cacheKey === undefined ? {} : { prompt_cache_key: cacheKey }),
-      ...this.extra,
       stream: true,
       store: false,
     });

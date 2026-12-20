@@ -68,6 +68,7 @@ card="Rules card (AGENTS.md section 0; docs/ai-workflow/owner-communication.md):
   names an option; report any violation found (file:line, the four tests).
 - Minimalism (0.0a): fewest projects, files, types and properties; zero speculative generality, 1:1 mirrors, refactor
   aliases or cross-project re-exports; mandatory scannable BOM before approval.
+- Role-based file layout (0.0b): role files per folder-layout-file-roles; one function per functions/ file.
 - No file edit without a posted plan and the owner's explicit approval; the approval covers only that plan.
 - A target fails: stop; report Command, Result, spaced Assessment (root cause), Proposed fix (unapplied), and ask how to proceed.
 - No work while a gate is open (below), even with an approved plan; a context summary never names a next step past one.

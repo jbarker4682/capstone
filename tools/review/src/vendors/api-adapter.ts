@@ -245,10 +245,10 @@ export type ApiReviewAdapter = {
    */
   readonly defaultEffort: string | undefined;
   /**
-   * Fields this provider needs besides the ones its request body sets.
-   * @example {}
+   * The value sent in keyHeader for a key, in the scheme this provider documents.
+   * @example keyHeaderValue('xai-key') === 'Bearer xai-key'
    */
-  readonly extra: Readonly<Record<string, unknown>>;
+  readonly keyHeaderValue: (key: string) => string;
   /**
    * The JSON request body for one attempt.
    * @example requestBody({ model: 'grok-4.7', effort: 'high', prompt, format })
@@ -370,7 +370,7 @@ type FailedReplyInput = {
   readonly code?: string | undefined;
 };
 
-export function failed(input: FailedReplyInput): Reply {
+export function failedReply(input: FailedReplyInput): Reply {
   const { seen, problem, outcome, allowance, billed, code } = input;
   return { ok: false, problem, outcome, ...(code === undefined ? {} : { code }), allowance, billed, ...seen };
 }

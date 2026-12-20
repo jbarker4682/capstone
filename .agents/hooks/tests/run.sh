@@ -806,13 +806,14 @@ for agent in claude agy grok; do
   c_expect "$agent" 'a warning for a governance root that is not there' yes "Warning: CAPSTONE_GOVERNANCE_DIR names $TMPDIR/gov-none" "$out"
   c_expect "$agent" 'and the rules card after it' yes 'Rules card' "$out"
 
-  # The 0.0a bullet, and standing-rules.md once for Antigravity and Grok CLI, never for Claude Code (CLAUDE.md loads
-  # it there)
+  # The 0.0a and 0.0b bullets, and standing-rules.md once for Antigravity and Grok CLI, never for Claude Code
+  # (CLAUDE.md loads it there)
   fixture 013-demo gov
   mkdir -p "$fx/docs/ai-workflow"
   printf '# Standing rules marker\n' > "$fx/docs/ai-workflow/standing-rules.md"
   out=$(card "$agent")
   c_expect "$agent" 'the minimalism (0.0a) bullet' yes '- Minimalism (0.0a): fewest projects' "$out"
+  c_expect "$agent" 'the role-based file layout (0.0b) bullet' yes '- Role-based file layout (0.0b):' "$out"
   n=$(grep -c 'Standing rules marker' <<< "$out")
   case "$agent" in claude) want=0 ;; *) want=1 ;; esac
   total=$((total + 1))

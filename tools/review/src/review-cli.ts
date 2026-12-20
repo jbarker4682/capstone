@@ -43,24 +43,31 @@ function seatNames(value: string): string[] {
   return names;
 }
 
+const STRING_OPTION: { readonly type: 'string' } = { type: 'string' };
+
+// critique-run's --<seat>-model flags: one per consult seat, named after it (--grok-model), so a seat added to the
+// registry gets its flag without a change here (AGENTS.md section 0.0).
+const MODEL_FLAGS = CONSULT_SEATS.map((seat) => ({ seat: seat.name, flag: `${seat.name.toLowerCase()}-model` }));
+
 // A Map, not an object literal, so names like `toString` never match a command.
 const COMMANDS = new Map<string, Handler>([
   [
-    'critique-run <spec-dir> [--grok-model <id>] [--gemini-model <id>] [--claude-model <id>] [--effort <level>]',
+    `critique-run <spec-dir> ${MODEL_FLAGS.map(({ flag }) => `[--${flag} <id>]`).join(' ')} [--effort <level>]`,
     (args, io) => {
-      const { positionals, values } = parseArgs({
-        args,
-        allowPositionals: true,
-        options: { 'grok-model': { type: 'string' }, 'gemini-model': { type: 'string' }, 'claude-model': { type: 'string' }, effort: { type: 'string' } },
-      });
-      if (values['grok-model'] !== undefined) {required(values['grok-model'], '--grok-model <id>');}
-      if (values['gemini-model'] !== undefined) {required(values['gemini-model'], '--gemini-model <id>');}
-      if (values['claude-model'] !== undefined) {required(values['claude-model'], '--claude-model <id>');}
+      const options: Readonly<Record<string, { readonly type: 'string' }>> = {
+        ...Object.fromEntries(MODEL_FLAGS.map(({ flag }) => [flag, STRING_OPTION])),
+        effort: STRING_OPTION,
+      };
+      const { positionals, values } = parseArgs({ args, allowPositionals: true, options });
+      // A flag left out keeps the seat's default model; one given empty is refused.
+      const models = Object.fromEntries(
+        MODEL_FLAGS.map(({ seat, flag }): [string, string | undefined] => {
+          const model = values[flag];
+          return [seat, model === undefined ? undefined : required(model, `--${flag} <id>`)];
+        }),
+      );
       const effort = values.effort === undefined ? undefined : effortLevel(values.effort);
-      return critiqueRun(oneFolder(positionals), io, {
-        models: { Grok: values['grok-model'], Gemini: values['gemini-model'], Claude: values['claude-model'] },
-        effort,
-      });
+      return critiqueRun(oneFolder(positionals), io, { models, effort });
     },
   ],
   [

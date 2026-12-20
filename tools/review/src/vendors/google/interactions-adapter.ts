@@ -1,5 +1,5 @@
 import { GEMINI_4_ARGON } from '@jrb-capstone/ai-models';
-import { CUT_AT_LIMIT, errorText, failed, isRecord, NO_USAGE, nothingSeen, numberAt, streamEvents, textAt, type ApiReviewAdapter, type Billed, type ErrorDecision, type Reply, type Seen, type Usage } from '../api-adapter.ts';
+import { CUT_AT_LIMIT, errorText, failedReply, isRecord, NO_USAGE, nothingSeen, numberAt, streamEvents, textAt, type ApiReviewAdapter, type Billed, type ErrorDecision, type Reply, type Seen, type Usage } from '../api-adapter.ts';
 
 // Google's Interactions API, the Gemini seat's API for critique-run and consult-run (#130, #134). It streams thought
 // summaries every few seconds at high effort (#130: one spec 011 brief, 236 s of thinking, no gap over 5 s), where
@@ -70,7 +70,7 @@ function stepText(step: Record<string, unknown>): string {
 function parseInteractions(body: string): Reply {
   const parsed = streamEvents(body);
   if (!parsed.ok) {
-    return failed({
+    return failedReply({
       seen: nothingSeen(undefined),
       problem: parsed.problem,
       outcome: 'bad-answer',
@@ -114,7 +114,7 @@ function parseInteractions(body: string): Reply {
   if (streamError !== undefined) {
     const code = isRecord(streamError) ? textAt(streamError, 'code') : undefined;
     const decision = geminiErrorDecision(code, undefined, true);
-    return failed({
+    return failedReply({
       seen,
       problem: `the stream reported an error: ${errorText(streamError)}`,
       outcome: decision.outcome,
@@ -126,7 +126,7 @@ function parseInteractions(body: string): Reply {
   if (completed !== undefined) {
     const status = textAt(completed, 'status');
     if (status === 'incomplete') {
-      return failed({
+      return failedReply({
         seen,
         problem: CUT_AT_LIMIT,
         outcome: 'cut',
@@ -138,7 +138,7 @@ function parseInteractions(body: string): Reply {
     // "Retry the request. If it fails again, share the interaction `id` with support" (long-decode.md L376); the
     // work done is billed (L421).
     if (status === 'failed') {
-      return failed({
+      return failedReply({
         seen,
         problem: 'the interaction ended failed',
         outcome: 'failed',
@@ -148,7 +148,7 @@ function parseInteractions(body: string): Reply {
       });
     }
     if (status === 'cancelled') {
-      return failed({
+      return failedReply({
         seen,
         problem: 'the interaction ended cancelled',
         outcome: 'cancelled',
@@ -158,7 +158,7 @@ function parseInteractions(body: string): Reply {
       });
     }
     if (status !== 'completed') {
-      return failed({
+      return failedReply({
         seen,
         problem: `the interaction ended ${errorText(completed['status'])}`,
         outcome: 'incomplete',
@@ -168,7 +168,7 @@ function parseInteractions(body: string): Reply {
       });
     }
     if (content === '') {
-      return failed({
+      return failedReply({
         seen,
         problem: 'the reply has no answer',
         outcome: 'no-answer',
@@ -181,7 +181,7 @@ function parseInteractions(body: string): Reply {
   // A stream that stopped after a terminal status_update ends as that status said.
   const partBilled: Billed = rawUsage !== undefined ? 'yes' : 'maybe';
   if (lastStatus === 'failed') {
-    return failed({
+    return failedReply({
       seen,
       problem: 'the interaction ended failed',
       outcome: 'failed',
@@ -191,7 +191,7 @@ function parseInteractions(body: string): Reply {
     });
   }
   if (lastStatus === 'incomplete') {
-    return failed({
+    return failedReply({
       seen,
       problem: CUT_AT_LIMIT,
       outcome: 'cut',
@@ -201,7 +201,7 @@ function parseInteractions(body: string): Reply {
     });
   }
   if (lastStatus === 'cancelled') {
-    return failed({
+    return failedReply({
       seen,
       problem: 'the interaction ended cancelled',
       outcome: 'cancelled',
@@ -210,7 +210,7 @@ function parseInteractions(body: string): Reply {
       code: 'cancelled',
     });
   }
-  return failed({
+  return failedReply({
     seen,
     problem: 'the stream ended before the answer was finished',
     outcome: 'dropped',
@@ -226,12 +226,12 @@ export const GEMINI_INTERACTIONS: ApiReviewAdapter = {
   keyName: 'GEMINI_API_KEY',
   // Google's own APIs take the key as `x-goog-api-key: <key>`.
   keyHeader: 'x-goog-api-key',
+  keyHeaderValue: (key) => key,
   defaultModel: GEMINI_4_ARGON,
   // High: "Complex reasoning, hard math and science, and the most difficult code or agent tasks"
   // (https://aistudio.google.com/docs/latest-model.md, thinking levels; #134). The T059 run cut at high was
   // under a 32,768 cap, half the documented one (#132).
   defaultEffort: 'high',
-  extra: {},
   // store false: opts out of Interactions storage and Google AI Studio logs; the interaction then has no id to
   // fetch later (#130). Paid Services retain prompts and outputs 55 days solely for abuse monitoring
   // (https://ai.google.dev/gemini-api/docs/usage-policies.md L31-41; logs-datasets.md L67). The effort is
@@ -243,7 +243,6 @@ export const GEMINI_INTERACTIONS: ApiReviewAdapter = {
       input: prompt.user,
       response_format: { type: 'text', mime_type: 'application/json', schema: format.schema },
       generation_config: { ...(effort === undefined ? {} : { thinking_level: effort }), thinking_summaries: 'auto', max_output_tokens: GEMINI_OUTPUT_LIMIT, seed: GEMINI_SEED },
-      ...this.extra,
       stream: true,
       store: false,
     });

@@ -22,7 +22,7 @@ const BASELINE_FILES = [CONSTITUTION, STANDING_RULES] as const;
 // "Contention (reviews/round-3-contentions-grok.md, R3-C10), partly: …". The four rules are numbered 1 to 4.
 const KEPT_REASON = /^(Note \(rule [1-4](?: and rule [1-4])*\): |Contention \([^,()]+\.md, R\d+-C\d+\)[,:] )/;
 
-type GrokFinding = {
+type CritiqueFinding = {
   severity: string;
   title: string;
   body: string;
@@ -31,7 +31,7 @@ type GrokFinding = {
   line_end: number;
   recommendation: string;
 };
-type GrokResult = { verdict: string; summary: string; findings: GrokFinding[]; notes: string[] };
+type CritiqueAnswer = { verdict: string; summary: string; findings: CritiqueFinding[]; notes: string[] };
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -62,7 +62,7 @@ function findingProblem(value: unknown): string | undefined {
   return bad === undefined ? undefined : `has a missing or invalid ${bad[0]}`;
 }
 
-function isFinding(value: unknown): value is GrokFinding {
+function isFinding(value: unknown): value is CritiqueFinding {
   return findingProblem(value) === undefined;
 }
 
@@ -97,7 +97,7 @@ function parseNotes(value: unknown): string[] | undefined {
 }
 
 // The answer the model wrote: one JSON object in the output schema's shape.
-function parseAnswer(content: string): Parsed<GrokResult> {
+function parseAnswer(content: string): Parsed<CritiqueAnswer> {
   let result: unknown;
   try {
     result = JSON.parse(content);
@@ -125,11 +125,11 @@ type RejectedCritiqueFinding = {
   reviewer: string;
   title: string;
   reason: string;
-  finding: GrokFinding;
+  finding: CritiqueFinding;
 };
 
 // Every finding's file must be in the bundle and its line range within 1..lines.length (#134, failure seam 29).
-function locationProblem(manifest: Manifest, finding: GrokFinding): string | undefined {
+function locationProblem(manifest: Manifest, finding: CritiqueFinding): string | undefined {
   const lines = manifest.get(finding.file);
   if (lines === undefined) {return `cites ${finding.file}, which is not in the bundle`;}
   if (finding.line_start < 1 || finding.line_end < finding.line_start || finding.line_end > lines.length) {
@@ -189,14 +189,11 @@ function today(io: Io): string {
   return io.now().toISOString().slice(0, 10);
 }
 
-// A model per seat (by name) and one reasoning effort for all three; anything left out keeps the defaults.
-export type ReviewChoice = SeatChoice;
-
 // Rounds per review cycle; findings still valid after the last one go to the backlog.
 export const ROUND_CAP = 3;
 
-type Asked = { seat: Seat; answer: SeatAnswer<GrokResult> };
-type Answered = { seat: Seat; answer: Extract<SeatAnswer<GrokResult>, { ok: true }> };
+type Asked = { seat: Seat; answer: SeatAnswer<CritiqueAnswer> };
+type Answered = { seat: Seat; answer: Extract<SeatAnswer<CritiqueAnswer>, { ok: true }> };
 
 // One seat's answer, tried again on failures that can pass; its attempts are kept in raw/<seat>/ in the run
 // folder.
@@ -272,7 +269,7 @@ function inputsLine(names: string[], prior: PriorRounds, constitutionVersion: st
 
 // At most MAX_HIGH_FINDINGS_PER_SEAT critical or high findings from one seat: critical first, then high, each in
 // the seat's order; medium and low pass through. Cutting instead of failing the answer keeps a paid round (#56).
-function capSeat(findings: GrokFinding[]): { kept: GrokFinding[]; over: GrokFinding[] } {
+function capSeat(findings: CritiqueFinding[]): { kept: CritiqueFinding[]; over: CritiqueFinding[] } {
   const ranked = [...findings.filter((f) => f.severity === 'critical'), ...findings.filter((f) => f.severity === 'high')];
   const over = ranked.slice(MAX_HIGH_FINDINGS_PER_SEAT);
   return { kept: findings.filter((f) => !over.includes(f)), over };
@@ -282,8 +279,8 @@ const CAP_REASON = `exceeds per-seat cap of ${MAX_HIGH_FINDINGS_PER_SEAT} critic
 
 // One seat's findings for the round. A finding that cites a file not sent, or lines the file does not have, is left
 // out (owner decision D4), then any past the seat's cap; each one left out is kept for rejected.json and named.
-function seatFindings(io: Io, manifest: Manifest, one: Answered): { kept: Array<GrokFinding & { reviewer: string }>; rejected: RejectedCritiqueFinding[] } {
-  const located: GrokFinding[] = [];
+function seatFindings(io: Io, manifest: Manifest, one: Answered): { kept: Array<CritiqueFinding & { reviewer: string }>; rejected: RejectedCritiqueFinding[] } {
+  const located: CritiqueFinding[] = [];
   const rejected: RejectedCritiqueFinding[] = [];
   for (const finding of one.answer.result.findings) {
     const problem = locationProblem(manifest, finding);
@@ -316,7 +313,7 @@ async function openRecordForRound(io: Io, dir: string): Promise<Opened> {
   return problem === undefined ? opened : { ok: false, problems: [problem] };
 }
 
-export async function critiqueRun(dirArg: string, io: Io, choice: ReviewChoice = {}): Promise<number> {
+export async function critiqueRun(dirArg: string, io: Io, choice: SeatChoice = {}): Promise<number> {
   const dir = resolve(io.cwd, dirArg);
   const opened = await openRecordForRound(io, dir);
   if (!opened.ok) {

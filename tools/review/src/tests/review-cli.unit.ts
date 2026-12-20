@@ -1,3 +1,4 @@
+import { CONSULT_SEATS } from '../consult/seats.ts';
 import { run } from '../review-cli.ts';
 import type { Io } from '../types.ts';
 
@@ -40,4 +41,15 @@ describe('review cli', () => {
     expect(await run(['consult-run', 'specs/900-sample/consults/sample', ...flags], io)).toBe(2);
     expect(io.errors[0]).toBe(message);
   });
+
+  // Each consult seat gets its own critique-run model flag, named after the seat.
+  it.each(CONSULT_SEATS.map((seat) => [seat.name, `--${seat.name.toLowerCase()}-model`]))(
+    'takes critique-run %s model flag %s, listed in the usage and refused when empty',
+    async (_seat, flag) => {
+      const io = fakeIo();
+      expect(await run(['critique-run', 'specs/900-sample', flag, ''], io)).toBe(2);
+      expect(io.errors[0]).toBe(`critique-run: ${flag} <id> is required`);
+      expect(io.errors.join('\n')).toContain(`[${flag} <id>]`);
+    },
+  );
 });

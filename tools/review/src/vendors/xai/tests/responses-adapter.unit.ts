@@ -36,6 +36,11 @@ describe('the Responses API (Grok)', () => {
     });
   });
 
+  it('sends the key as a bearer token in Authorization, as xAI documents', () => {
+    expect(GROK_RESPONSES.keyHeader).toBe('Authorization');
+    expect(GROK_RESPONSES.keyHeaderValue('xai-key')).toBe('Bearer xai-key');
+  });
+
   it('keeps the response id and the usage as xAI sent it, cached tokens and cost included', () => {
     const raw = { input_tokens: 900, input_tokens_details: { cached_tokens: 600 }, output_tokens: 300, output_tokens_details: { reasoning_tokens: 200 }, cost_in_usd_ticks: 12345 };
     const events = [
