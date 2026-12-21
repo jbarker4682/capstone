@@ -100,7 +100,7 @@ export type SeatChoice = {
   effort?: string | undefined;
 };
 
-export type Group ='Open disagreement' | 'Tradeoff' | 'Consensus' | 'Single-model catch' | 'Retracted';
+export type Group = 'Open disagreement' | 'Tradeoff' | 'Consensus' | 'Single-model catch' | 'Retracted';
 
 export type Standing = { group: Group; agree: string[]; disagree: string[]; tradeoff: string[] };
 

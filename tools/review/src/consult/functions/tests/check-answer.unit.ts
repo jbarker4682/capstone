@@ -1,6 +1,6 @@
 import type { ConsultAnswer, ConsultResponse } from '../../types.ts';
 import { checkAnswer } from '../check-answer.ts';
-import { anchor, finding, manifest, target } from '../../tests/mocks/quote-check.mock.ts';
+import { anchor, consultFinding, manifest, target } from '../../tests/mocks/check-answer.mock.ts';
 
 function answer(change: Partial<ConsultAnswer> = {}): ConsultAnswer {
   return { summary: 'One conflict.', findings: [], positions: [], responses: [], missing_context: [], needs_experiment: [], ...change };
@@ -13,14 +13,14 @@ describe('checkAnswer', () => {
   const planLines = ['Step 1: store every reading.', 'Step 2: delete old readings.'];
 
   it('keeps findings whose citations hold and rejects the others, with the reason, the finding, its failed citation and the cited lines', () => {
-    const wrong = finding({ title: 'Wrong quote', quote: 'keep everything' });
-    const checked = checkAnswer(context, answer({ findings: [finding(), wrong] }));
+    const wrong = consultFinding({ title: 'Wrong quote', quote: 'keep everything' });
+    const checked = checkAnswer(context, answer({ findings: [consultFinding(), wrong] }));
     expect(checked.findings.map((one) => one.title)).toEqual(['Deletion contradicts retention']);
     expect(checked.rejected).toEqual([{ kind: 'finding', title: 'Wrong quote', reason: 'the quote is not on plan.md:2-3', item: wrong, anchor: anchor({ quote: 'keep everything' }), cited: planLines }]);
   });
 
   it('keeps a finding, a citation and a response whose quote is within 2 lines, as cited, and notes where the quote was found', () => {
-    const shifted = finding({ title: 'Shifted finding', ...target(4) });
+    const shifted = consultFinding({ title: 'Shifted finding', ...target(4) });
     const position = { question_id: 'Q1', position: 'Keep a year.', reasons: 'The brief says so.', confidence: 0.9, citations: [target(6)], changed_by: [] };
     const response: ConsultResponse = { item_id: 'B:Q1', stance: 'disagree', reason: 'Because.', anchor: target(7) };
     const checked = checkAnswer(context, answer({ findings: [shifted], positions: [position], responses: [response] }));
@@ -36,21 +36,21 @@ describe('checkAnswer', () => {
   });
 
   it('rejects a quote more than 2 lines away with the cited lines and where the quote really is', () => {
-    const far = finding({ title: 'Far quote', ...target(1) });
+    const far = consultFinding({ title: 'Far quote', ...target(1) });
     const checked = checkAnswer(context, answer({ findings: [far] }));
     expect(checked.rejected).toEqual([{ kind: 'finding', title: 'Far quote', reason: 'the quote is not on brief.md:1-1', item: far, anchor: target(1), cited: ['Line 1'], found_on: [5] }]);
   });
 
   it('records where the quote really is when the cited lines are past the end of the file', () => {
-    const past = finding({ title: 'Past the end', line_end: 4 });
+    const past = consultFinding({ title: 'Past the end', line_end: 4 });
     const checked = checkAnswer(context, answer({ findings: [past] }));
     expect(checked.rejected).toEqual([{ kind: 'finding', title: 'Past the end', reason: 'cites plan.md:2-4, but the file has 3 lines', item: past, anchor: anchor({ line_end: 4 }), found_on: [3] }]);
   });
 
   it('names the second anchor of a finding when that is the one that fails, and records no lines for a file not in the bundle', () => {
     const second = { file: 'tasks.md', line_start: 1, line_end: 1, quote: 'Task 1' };
-    const checked = checkAnswer(context, answer({ findings: [finding({ secondary_anchor: second })] }));
-    expect(checked.rejected).toEqual([{ kind: 'finding', title: 'Deletion contradicts retention', reason: 'cites tasks.md, which is not in the bundle', item: finding({ secondary_anchor: second }), anchor: second }]);
+    const checked = checkAnswer(context, answer({ findings: [consultFinding({ secondary_anchor: second })] }));
+    expect(checked.rejected).toEqual([{ kind: 'finding', title: 'Deletion contradicts retention', reason: 'cites tasks.md, which is not in the bundle', item: consultFinding({ secondary_anchor: second }), anchor: second }]);
   });
 
   it('keeps a position with its citations that hold, and rejects a position on an unknown question', () => {

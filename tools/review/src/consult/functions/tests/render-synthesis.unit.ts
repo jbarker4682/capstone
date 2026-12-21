@@ -1,15 +1,15 @@
 import { renderSynthesis } from '../render-synthesis.ts';
-import { finding, position, response, round, tried } from '../../tests/mocks/round-records.mock.ts';
+import { labeledFinding, position, response, round, tried } from '../../tests/mocks/round-records.mock.ts';
 
 describe('renderSynthesis', () => {
   const rounds = [
     round(1, {
       summaries: [{ label: 'A', summary: 'Grok summary.' }],
-      findings: [finding('A1', 'A', 1, { severity: 'low' }), finding('B1', 'B', 1, { severity: 'critical' }), finding('C1', 'C', 1, { severity: 'low' }), finding('C2', 'C', 1)],
+      findings: [labeledFinding('A1', 'A', 1, { severity: 'low' }), labeledFinding('B1', 'B', 1, { severity: 'critical' }), labeledFinding('C1', 'C', 1, { severity: 'low' }), labeledFinding('C2', 'C', 1)],
       positions: [position('A', 1, 'Yes.'), position('B', 1, 'No.')],
       missing_context: [{ label: 'B', what: 'The retention policy', why: 'Not in the bundle' }],
       needs_experiment: [{ label: 'C', claim: 'The index is used', experiment: 'Run EXPLAIN.' }],
-      rejected: [{ label: 'C', kind: 'finding', title: 'Made-up quote', reason: 'the quote is not on brief.md:1-1', item: finding('C3', 'C', 1, { title: 'Made-up quote', quote: 'invented' }) }],
+      rejected: [{ label: 'C', kind: 'finding', title: 'Made-up quote', reason: 'the quote is not on brief.md:1-1', item: labeledFinding('C3', 'C', 1, { title: 'Made-up quote', quote: 'invented' }) }],
     }),
     round(2, {
       seats: [
@@ -49,13 +49,13 @@ describe('renderSynthesis', () => {
   });
 
   it('says when a finding came in the last round, so no seat could respond to it', () => {
-    const late = renderSynthesis('Sample', [], [round(1), round(2, { findings: [finding('A2', 'A', 2)] })]);
+    const late = renderSynthesis('Sample', [], [round(1), round(2, { findings: [labeledFinding('A2', 'A', 2)] })]);
     expect(late).toContain('Reviewer A (Grok), round 2, confidence 0.5; no responses; raised in the last round, so no seat could respond.');
     expect(text).toContain('Reviewer C (Claude), round 1, confidence 0.5; no responses.');
   });
 
   it('shows a quote verbatim even when it holds backticks', () => {
-    const quoted = renderSynthesis('Sample', [], [round(1, { findings: [finding('A1', 'A', 1, { quote: '`a` and ``b``' })] })]);
+    const quoted = renderSynthesis('Sample', [], [round(1, { findings: [labeledFinding('A1', 'A', 1, { quote: '`a` and ``b``' })] })]);
     expect(quoted).toContain('- Cited: `brief.md:1-1` ``` `a` and ``b`` ```');
   });
 

@@ -1,13 +1,13 @@
 import { existsSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { run } from '../../../review-cli.ts';
-import { MAX_HIGH_FINDINGS_PER_SEAT, PRIOR_ROUNDS_HEADING } from '../../constants.ts';
+import { CONSTITUTION, MAX_HIGH_FINDINGS_PER_SEAT, PRIOR_ROUNDS_HEADING, STANDING_RULES } from '../../constants.ts';
 import { manifestOf } from '../../../functions/manifest-of.ts';
 import { field } from '../field.ts';
 import { parseRecord } from '../parse-record.ts';
 import { gitBlobHash } from '../git-blob-hash.ts';
 import { TOOLING_ENV, TOOLING_TOKEN } from '../../../tests/mocks/fake-vault.mock.ts';
-import { addDesignDocuments, answer, CLAUDE_VALID, claudeReply, CONSTITUTION, DESIGN_FILES, finding, geminiReply, GROK_URL, grokReply, KEYS, PARENT_ENV, reasonFor, recordText, round, setup, STANDING_RULES, VALID } from '../../tests/mocks/critique.mock.ts';
+import { addDesignDocuments, answer, CLAUDE_VALID, claudeReply, DESIGN_FILES, critiqueFinding, geminiReply, GROK_URL, grokReply, KEYS, PARENT_ENV, reasonFor, recordText, round, setup, VALID } from '../../tests/mocks/critique.mock.ts';
 
 const GEMINI_URL = 'https://generativelanguage.googleapis.com/v1beta/interactions';
 
@@ -154,7 +154,7 @@ describe('critique-run', () => {
     const t = setup();
     // The line count the bundle gives the file, so the out-of-range citation starts one line past it.
     const lineCount = manifestOf([{ name: STANDING_RULES, text: readFileSync(join(t.root, STANDING_RULES), 'utf8') }]).get(STANDING_RULES)?.length ?? 0;
-    const grok = grokReply(answer([finding('Inside', STANDING_RULES, 1, lineCount), finding('Outside', STANDING_RULES, lineCount + 1, lineCount + 2)]));
+    const grok = grokReply(answer([critiqueFinding('Inside', STANDING_RULES, 1, lineCount), critiqueFinding('Outside', STANDING_RULES, lineCount + 1, lineCount + 2)]));
     t.state.reply = (reviewer) => (reviewer === 'Grok' ? grok : (VALID[reviewer] ?? new Error('unknown reviewer')));
     expect(await run(['critique-run', t.dirArg], t.io)).toBe(0);
 
@@ -390,7 +390,7 @@ describe('critique-run', () => {
 
   it('rejects findings whose file is not in the bundle or whose line range is outside the file, records rejected.json, and keeps valid findings', async () => {
     const t = setup();
-    const grokFindings = [finding('Kept'), finding('Unknown file', 'missing.md'), finding('Past the end', 'plan.md', 3, 4)];
+    const grokFindings = [critiqueFinding('Kept'), critiqueFinding('Unknown file', 'missing.md'), critiqueFinding('Past the end', 'plan.md', 3, 4)];
     t.state.reply = (reviewer) => (reviewer === 'Grok' ? grokReply(answer(grokFindings)) : (VALID[reviewer] ?? new Error('unknown')));
     expect(await run(['critique-run', t.dirArg], t.io)).toBe(0);
 
@@ -431,7 +431,7 @@ describe('critique-run', () => {
     const t = setup();
     t.writeRecord(recordText(t.dir, { rounds: [round(1, ['kept', 'changed'])] }));
     const earlier = parseRecord(t.record()).rounds[0]?.findings ?? [];
-    t.state.reply = (reviewer) => (reviewer === 'Grok' ? grokReply(answer([finding('Cites the record', 'critique.md')])) : (VALID[reviewer] ?? new Error('unknown')));
+    t.state.reply = (reviewer) => (reviewer === 'Grok' ? grokReply(answer([critiqueFinding('Cites the record', 'critique.md')])) : (VALID[reviewer] ?? new Error('unknown')));
     expect(await run(['critique-run', t.dirArg], t.io)).toBe(0);
 
     const user = t.state.claudeCalls[0]?.input ?? '';
@@ -462,7 +462,7 @@ describe('critique-run', () => {
   it("prints and records the seats' notes, which need no resolution", async () => {
     const t = setup();
     t.state.reply = (reviewer) =>
-      reviewer === 'Grok' ? grokReply(answer([finding('X')], 'Grok summary.', ['  A wording point.  ', ' '])) : geminiReply(answer([finding('Y', 'spec.md')], 'Gemini summary.', ['Two\nlines.']));
+      reviewer === 'Grok' ? grokReply(answer([critiqueFinding('X')], 'Grok summary.', ['  A wording point.  ', ' '])) : geminiReply(answer([critiqueFinding('Y', 'spec.md')], 'Gemini summary.', ['Two\nlines.']));
     expect(await run(['critique-run', t.dirArg], t.io)).toBe(0);
 
     expect(t.out.slice(-3)).toEqual(['notes:', '(Grok) A wording point.', '(Gemini) Two\nlines.']);
@@ -475,7 +475,7 @@ describe('critique-run', () => {
 
   it("keeps a seat's critical and high findings to the cap, critical first, and records the rest in rejected.json", async () => {
     const t = setup();
-    const severe = (title: string, severity: string): Record<string, unknown> => ({ ...finding(title), severity });
+    const severe = (title: string, severity: string): Record<string, unknown> => ({ ...critiqueFinding(title), severity });
     const highs = Array.from({ length: MAX_HIGH_FINDINGS_PER_SEAT - 1 }, (_value, index) => severe(`High ${index + 1}`, 'high'));
     // Three critical findings and one high fewer than the cap: two too many. Two critical findings come last, so the
     // cut has to rank by severity; the seat's last two high findings are the ones over the cap.

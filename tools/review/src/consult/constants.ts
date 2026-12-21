@@ -3,7 +3,7 @@ import type { Seat } from './types.ts';
 
 // The answer every consult seat gives, each round (issue #130). Citations are an anchor plus a verbatim quote,
 // checked by functions/check-answer.ts. No minLength or $schema: Gemini ignores the first and the APIs differ on the
-// second, so the answer is checked again here against this same object.
+// second, so functions/parse-consult-answer.ts checks the answer again against this same object.
 const ANCHOR = {
   type: 'object',
   additionalProperties: false,

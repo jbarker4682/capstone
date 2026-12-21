@@ -1,4 +1,4 @@
-import { manifest, anchor, target } from '../../tests/mocks/quote-check.mock.ts';
+import { manifest, anchor, target } from '../../tests/mocks/check-answer.mock.ts';
 import { anchorProblem } from '../anchor-problem.ts';
 
 describe('anchorProblem', () => {

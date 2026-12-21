@@ -1,4 +1,4 @@
-export const ARTIFACTS =['spec.md', 'plan.md', 'tasks.md'] as const;
+export const ARTIFACTS = ['spec.md', 'plan.md', 'tasks.md'] as const;
 // Plan-phase outputs that decide data shapes and interfaces; reviewed when a spec has them (ADR 0044).
 export const DESIGN_DOCUMENTS = ['data-model.md', 'research.md', 'quickstart.md'];
 

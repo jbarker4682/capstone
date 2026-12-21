@@ -190,7 +190,7 @@ export type Reply = (
 // requests through (AGENTS.md section 0.0).
 export type ApiReviewAdapter = {
   /**
-   * The seat's name, which --seats and --model choose it by.
+   * The seat's name, which --seats and --<seat>-model choose it by.
    * @example 'Grok'
    */
   readonly name: string;
@@ -215,7 +215,7 @@ export type ApiReviewAdapter = {
    */
   readonly keyHeader: string;
   /**
-   * The model sent when critique-run or consult-run gets no --model; its efforts are the levels the seat takes.
+   * The model sent when critique-run or consult-run gets no --<seat>-model; its efforts are the levels the seat takes.
    * @example GROK_4_7
    */
   readonly defaultModel: LanguageModel;

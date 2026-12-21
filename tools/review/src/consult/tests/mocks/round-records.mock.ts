@@ -1,7 +1,7 @@
 import type { AttemptSummary } from '../../../vendors/types.ts';
 import type { LabeledFinding, LabeledPosition, LabeledResponse, RoundRecord } from '../../types.ts';
 
-export function finding(id: string, label: string, round: number, change: Partial<LabeledFinding> = {}): LabeledFinding {
+export function labeledFinding(id: string, label: string, round: number, change: Partial<LabeledFinding> = {}): LabeledFinding {
   return {
     id,
     label,

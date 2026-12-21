@@ -12,7 +12,7 @@ export const target = (line: number) => ({ file: 'brief.md', line_start: line, l
 
 export const anchor = (change: Partial<{ file: string; line_start: number; line_end: number; quote: string }> = {}) => ({ file: 'plan.md', line_start: 2, line_end: 3, quote: 'delete old readings', ...change });
 
-export function finding(change: Partial<ConsultFinding> = {}): ConsultFinding {
+export function consultFinding(change: Partial<ConsultFinding> = {}): ConsultFinding {
   return {
     finding_kind: 'conflict',
     severity: 'high',

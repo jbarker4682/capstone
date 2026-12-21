@@ -3,12 +3,13 @@ import { tmpdir } from 'node:os';
 import { join, dirname } from 'node:path';
 import { fakeVault, TOOLING_ENV } from '../../../tests/mocks/fake-vault.mock.ts';
 import type { Io, RunResult } from '../../../types.ts';
+import { CONSTITUTION, STANDING_RULES } from '../../constants.ts';
 import { gitBlobHash } from '../../functions/git-blob-hash.ts';
 
 export type Request = { url: string; headers: Record<string, string>; body: string; idleMs: number };
 
 // A reply as the server sends it.
-export type Reply = { status: number; body: string };
+export type MockSeatReply = { status: number; body: string };
 
 export const PARENT_ENV = {
   PATH: '/usr/bin',
@@ -17,14 +18,11 @@ export const PARENT_ENV = {
   GITHUB_TOKEN: 'secret',
 };
 
-export const STANDING_RULES = 'docs/ai-workflow/standing-rules.md';
-export const CONSTITUTION = '.specify/memory/constitution.md';
-
 export const GROK_URL = 'https://api.x.ai/v1/responses';
 export const KEYS = { Grok: 'xai-test-key-0123456789', Gemini: 'gemini-test-key-9876543210' };
 
 // The spec files setup() writes have one line each, so a finding cites line 1.
-export function finding(title: string, file = 'plan.md', lineStart = 1, lineEnd = 1): Record<string, unknown> {
+export function critiqueFinding(title: string, file = 'plan.md', lineStart = 1, lineEnd = 1): Record<string, unknown> {
   return { severity: 'high', title, body: `The plan misses ${title}.`, file, line_start: lineStart, line_end: lineEnd, confidence: 0.8, recommendation: `Add ${title}.` };
 }
 
@@ -38,7 +36,7 @@ function events(chunks: unknown[]): string {
 
 // A streamed Interactions API reply as Google sends it: the answer in text deltas, then interaction.completed with
 // the model, the status and the usage.
-export function geminiReply(content: string, model = 'gemini-4-argon'): Reply {
+export function geminiReply(content: string, model = 'gemini-4-argon'): MockSeatReply {
   const half = Math.ceil(content.length / 2);
   return {
     status: 200,
@@ -51,7 +49,7 @@ export function geminiReply(content: string, model = 'gemini-4-argon'): Reply {
 
 // A streamed Responses API reply as xAI sends it: reasoning summaries, the answer in parts, then a closing
 // event (`response.completed` with the model and usage, or another kind given by `end`).
-export function grokReply(content: string, options: { model?: string | null; end?: Record<string, unknown> | null; usage?: unknown } = {}): Reply {
+export function grokReply(content: string, options: { model?: string | null; end?: Record<string, unknown> | null; usage?: unknown } = {}): MockSeatReply {
   const model = options.model === undefined ? { model: 'grok-4.7' } : options.model === null ? {} : { model: options.model };
   const half = Math.ceil(content.length / 2);
   const usage = options.usage ?? { input_tokens: 900, output_tokens: 300, output_tokens_details: { reasoning_tokens: 200 } };
@@ -78,12 +76,12 @@ export function claudeReply(content: string, model = 'claude-opus-5-5'): RunResu
   return { code: 0, stdout: `${lines.map((line) => JSON.stringify(line)).join('\n')}\n`, stderr: '' };
 }
 
-export const VALID: Record<string, Reply> = {
-  Grok: grokReply(answer([finding('X')], 'Grok summary.')),
-  Gemini: geminiReply(answer([finding('Y', 'spec.md')], 'Gemini summary.')),
+export const VALID: Record<string, MockSeatReply> = {
+  Grok: grokReply(answer([critiqueFinding('X')], 'Grok summary.')),
+  Gemini: geminiReply(answer([critiqueFinding('Y', 'spec.md')], 'Gemini summary.')),
 };
 
-export const CLAUDE_VALID = claudeReply(answer([finding('Z', 'tasks.md')], 'Claude summary.'));
+export const CLAUDE_VALID = claudeReply(answer([critiqueFinding('Z', 'tasks.md')], 'Claude summary.'));
 
 export function setup(spec = '008-sample') {
   const root = mkdtempSync(join(tmpdir(), 'review-repo-'));
@@ -118,7 +116,7 @@ export function setup(spec = '008-sample') {
     tracked: new Set<string>(),
     committed: new Set<string>(),
     // The reply each API seat gives on its nth attempt (from 1).
-    reply: (reviewer: string, _attempt: number): Reply | Error => VALID[reviewer] ?? new Error('unknown reviewer'),
+    reply: (reviewer: string, _attempt: number): MockSeatReply | Error => VALID[reviewer] ?? new Error('unknown reviewer'),
     // What claude -p gives on its nth run (from 1).
     claude: (_attempt: number): RunResult => CLAUDE_VALID,
     claudeVersion,
