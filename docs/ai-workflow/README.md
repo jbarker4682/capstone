@@ -13,9 +13,10 @@ reviewable, for anyone who wants to see how the agents are directed or to work i
 [owner-communication.md](owner-communication.md). Claude Code reads both files through `CLAUDE.md`, which loads
 `@AGENTS.md` and `@docs/ai-workflow/standing-rules.md`. The hard rules come first and override everything else:
 
-- **Pluggable by injection, then minimalism.** Swappable parts are interfaces with injected options (section 0.0);
-  every project, file, type and property earns its place, with no speculative generality, refactor aliases or
-  cross-project re-exports (section 0.0a).
+- **Pluggable by injection, minimalism, then role-based file layout.** Swappable parts are interfaces with injected
+  options (section 0.0); every project, file, type and property earns its place, with no speculative generality,
+  refactor aliases or cross-project re-exports (section 0.0a); every project and feature folder keeps role files and
+  folders, one function per `functions/` file and tests beside their files (section 0.0b).
 - **No edits without approval.** The agent posts a plan (files, exact change, why) as a plan file and waits. The
   owner approves it with an `approve <code>` line, and a hook refuses any edit or commit the approval does not cover
   ([ADR 0072](../adrs/records/ai-assisted-workflow/0072-owner-approval-records.md)); "fix it" is not approval.

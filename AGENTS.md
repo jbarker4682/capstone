@@ -77,6 +77,12 @@ These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, s
   workspace `import/export { X as Y }`) and never re-export another workspace project's symbols
   (`export ... from '<workspace-project>'`); update consumers directly to the symbol's home project.
 
+### 0.0b Role-based file layout (third hard rule)
+- Every project and feature folder follows `folder-layout-file-roles` in
+  [standing-rules.md](docs/ai-workflow/standing-rules.md) (role files and folders, one function per `functions/`
+  file, private helpers beside their one caller, tests beside their files), with the priority of this section: it is
+  checked in every plan, change and review, including moves and renames.
+
 ### 0.1 No edits without explicit approval
 - Before creating, modifying, or deleting ANY file, post a plan:
   - files to touch

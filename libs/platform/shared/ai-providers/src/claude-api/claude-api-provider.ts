@@ -1,4 +1,4 @@
-import { claudeHaiku55 } from 'runtime-agnostic-shared-ai-models';
+import { CLAUDE_HAIKU_5_5 } from '@jrb-capstone/ai-models';
 import { nonEmpty, readSetting, type Setting } from 'runtime-agnostic-shared-config';
 import type { ProviderAdapter } from 'runtime-agnostic-shared-model-contracts';
 import { createAnthropicModelClient } from './create-anthropic-model-client.ts';
@@ -18,7 +18,7 @@ const CLAUDE_API_URL = 'https://api.anthropic.com';
 /** The Claude API (Anthropic's Messages API), the demo's model provider while Bedrock's quotas are zero (#272). */
 export const claudeApiProvider: ProviderAdapter = {
   models: {
-    'claude-haiku-5-5': { spec: claudeHaiku55, id: 'claude-haiku-5-5' },
+    'claude-haiku-5-5': { model: CLAUDE_HAIKU_5_5, id: 'claude-haiku-5-5' },
   },
   configure(env) {
     const keyName = readSetting(env, ANTHROPIC_API_KEY_SECRET);
@@ -30,7 +30,7 @@ export const claudeApiProvider: ProviderAdapter = {
           model: model.id,
           baseURL: CLAUDE_API_URL,
           timeoutMs,
-          disableThinking: model.spec.disableThinking,
+          disableThinking: model.model.disableThinking,
           apiKey: () => secrets.get(keyName.value),
         }),
     };

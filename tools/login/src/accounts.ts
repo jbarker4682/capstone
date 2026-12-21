@@ -49,7 +49,7 @@ export function consultSeats(words: readonly string[]): readonly AccountKey[] {
   const flag = words[at];
   if (at < 0 || flag === undefined) {return REVIEW_SEATS;}
   const value = flag === '--seats' ? (words[at + 1] ?? '') : flag.slice('--seats='.length);
-  // Read as consult-run reads them: trimmed, in any case (tools/review/src/cli.ts, seatNames)
+  // Read as consult-run reads them: trimmed, in any case (tools/review/src/review-cli.ts, seatNames)
   const seats = value.split(',').map((seat) => seat.trim().toLowerCase());
   const named = seats.flatMap((seat) => SEAT_ACCOUNTS.get(seat) ?? []);
   return named.length === seats.length ? named : REVIEW_SEATS;

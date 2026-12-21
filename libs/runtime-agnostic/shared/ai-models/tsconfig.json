@@ -1,8 +1,0 @@
-{
-  "extends": "../../../../tsconfig.base.ide.json",
-  "include": [
-    "src/**/*.ts",
-    "src/**/*.tsx",
-    "*.config.ts"
-  ]
-}

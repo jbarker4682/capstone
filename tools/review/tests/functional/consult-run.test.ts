@@ -1,9 +1,8 @@
 import { readFileSync, rmSync, symlinkSync } from 'node:fs';
 import { join } from 'node:path';
-import type { Io } from '../../src/cli.ts';
-import type { RoundRecord } from '../../src/consult-record.ts';
-import { consultRun } from '../../src/consult-run.ts';
-import type { ConsultAnswer } from '../../src/consult-schema.ts';
+import type { Io } from '../../src/types.ts';
+import type { RoundRecord, ConsultAnswer } from '../../src/consult/types.ts';
+import { consultRun } from '../../src/consult/functions/consult-run.ts';
 import { createRepositories, testIo } from './git-fixtures.ts';
 
 // What real Git adds to the unit tests: the consult folder is checked in the governance repository and the scope

@@ -1,0 +1,53 @@
+{
+  "name": "@jrb-capstone/ai-models",
+  "version": "0.0.0",
+  "description": "Vendor-organized core AI language model definitions and LanguageModel contract",
+  "license": "MIT",
+  "repository": {"type":"git","url":"git+https://github.com/jbarker4682/capstone.git","directory":"packages/ai-models"},
+  "type": "module",
+  "exports": {
+    ".": {
+      "@capstone/source": "./src/index.ts",
+      "types": "./.out-tsc/index.d.ts",
+      "default": "./src/index.ts"
+    }
+  },
+  "sideEffects": false,
+  "engines": {
+    "node": ">=22"
+  },
+  "files": ["dist"],
+  "publishConfig": {
+    "access": "public",
+    "exports": {
+      ".": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "types": "./dist/index.d.ts"
+  },
+  "scripts": {
+    "lint": "eslint .",
+    "typecheck": "tsc -p tsconfig.lib.json --pretty false && eslint-typed",
+    "typecheck-unit": "tsc -p tsconfig.unit.json --pretty false",
+    "unit": "vitest run --passWithNoTests",
+    "build": "build package",
+    "package-check": "check-package",
+    "nx-release-publish": "publish-package --dry-run"
+  },
+  "nx": {
+    "tags": ["scope:shared", "type:package", "runtime:agnostic"],
+    "targets": {
+      "build": {
+        "outputs": ["{projectRoot}/dist"]
+      }
+    }
+  },
+  "devDependencies": {
+    "tools-build": "workspace:*",
+    "tools-deploy": "workspace:*",
+    "tools-lint": "workspace:*",
+    "tools-test-isolated": "workspace:*"
+  }
+}

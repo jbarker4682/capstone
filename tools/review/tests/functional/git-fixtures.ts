@@ -2,8 +2,8 @@ import { execFileSync } from 'node:child_process';
 import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
-import type { Io } from '../../src/cli.ts';
-import { runProcess } from '../../src/exec.ts';
+import type { Io } from '../../src/types.ts';
+import { runProcess } from '../../src/functions/run-process.ts';
 
 // The version in the fixture's constitution, which a record's Inputs line names.
 export const CONSTITUTION_VERSION = '1.0.0';

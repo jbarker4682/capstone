@@ -2,6 +2,8 @@
 // policy and the deploy tools refer to by name. The account, the Route 53 zone and the demo domain are not in source:
 // each command reads them from the environment (spec 015 contracts/infra-env-coordinates.md).
 
+import { CLAUDE_HAIKU_5_5 } from '@jrb-capstone/ai-models';
+
 export const REGION = 'us-east-1';
 /** Two named zones, so synth needs no availability-zone lookup or credentials (Phase 4 plan P10). */
 export const AVAILABILITY_ZONES: readonly string[] = ['us-east-1a', 'us-east-1b'];
@@ -140,10 +142,17 @@ export const CONTEXT_SECRET_CURRENT = `${SECRET_NAME_PREFIX}/context/current`;
 export const CONTEXT_SECRET_PREVIOUS = `${SECRET_NAME_PREFIX}/context/previous`;
 /** The Claude API key: created empty; the owner pastes the key in the Secrets Manager console (ADR 0089). */
 export const ANTHROPIC_API_KEY_SECRET_NAME = `${SECRET_NAME_PREFIX}/anthropic-api-key`;
-/** The chat service's model on AWS while Bedrock's quotas are zero (#272): the AI_PROVIDER and AI_MODEL keys. */
+/**
+ * The chat service's model on AWS while Bedrock's quotas are zero (#272): the AI_PROVIDER and AI_MODEL keys. The
+ * provider key belongs to platform-shared-ai-providers' registry, which a tool may not import, so it stays a literal;
+ * the model's name comes from its model module (ADR 0110).
+ */
 export const CHAT_AI_PROVIDER = 'claude-api';
-export const CHAT_AI_MODEL = 'claude-haiku-5-5';
-/** The chat service's model: the US cross-Region inference profile for Claude Haiku 5.5 and its foundation model. */
+export const CHAT_AI_MODEL = CLAUDE_HAIKU_5_5.name;
+/**
+ * The chat service's model: the US cross-Region inference profile for Claude Haiku 5.5 and its foundation model.
+ * Bedrock's own ids, so they stay with the provider side rather than in the model module (ADR 0110).
+ */
 export const BEDROCK_MODEL_ID = 'us.anthropic.claude-haiku-5-5';
 export const BEDROCK_FOUNDATION_MODEL_ID = 'anthropic.claude-haiku-5-5';
 /** The Regions the US profile routes to (the model card's "Geo: US"), each needing a grant on the foundation model. */

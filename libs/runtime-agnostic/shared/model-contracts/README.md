@@ -1,14 +1,14 @@
 # runtime-agnostic-shared-model-contracts
 
 The provider-neutral model contracts: the `ModelClient` interface, its message, tool-definition, tool-call, request
-and response types, and the four `Model*Error` classes, with the provider and model contracts (`ModelSpec`,
-`ProviderAdapter`, ADR 0088). Every provider adapter in `platform-shared-ai-providers` implements it (Ollama, Bedrock,
-the Claude API), `platform-shared-ai` picks one, and `platform-chat-app` calls it.
+and response types, and the four `Model*Error` classes, with the provider contracts (`ServedModel`,
+`ProviderAdapter`, ADR 0088, ADR 0110). Every provider adapter in `platform-shared-ai-providers` implements it
+(Ollama, Bedrock, the Claude API), `platform-shared-ai` picks one, and `platform-chat-app` calls it.
 
 - **Project type:** It is a contracts library (`scope:shared`, `type:contracts`, `runtime:agnostic`) whose only
   dependencies are two other contracts and utility libraries (`runtime-agnostic-shared-config` for `Env`,
-  `runtime-agnostic-shared-secret-contracts` for `SecretSource`), so the shared adapters can import it without pulling
-  in chat or A2UI contracts (spec 012 research R1; `specs/012-agent-chat-mcp/reviews/g4-model-client-scope/02-claude.md`
+  `runtime-agnostic-shared-secret-contracts` for `SecretSource`) and the published package `@jrb-capstone/ai-models`
+  (for `LanguageModel`), so the shared adapters can import it without pulling in chat or A2UI contracts (spec 012 research R1; `specs/012-agent-chat-mcp/reviews/g4-model-client-scope/02-claude.md`
   (private `capstone-governance-logs` archive)).
 
 Spec 012 Phase 2 (T008a) moved the types and errors here from `libs/ollama/src/{client,errors}.ts` (since #272 the
@@ -25,8 +25,9 @@ Spec 012 Phase 2 (T008a) moved the types and errors here from `libs/ollama/src/{
 flowchart LR
   chat["platform-chat-app<br/>(src/cli.ts)"] -->|"AI_PROVIDER, AI_MODEL"| ai["platform-shared-ai<br/>selectAi, createAi"]
   ai -->|"ProviderAdapter: models, configure, createClient"| providers["platform-shared-ai-providers<br/>ollama, bedrock, claude-api"]
-  providers -->|"ModelSpec per model"| models["runtime-agnostic-shared-ai-models"]
-  providers -->|"implements"| contract["runtime-agnostic-shared-model-contracts<br/>ModelClient.chat(ChatRequest): ChatResponse"]
+  providers -->|"imports the models it serves"| models["@jrb-capstone/ai-models<br/>LanguageModel"]
+  providers -->|"implements; a ServedModel per model"| contract["runtime-agnostic-shared-model-contracts<br/>ModelClient.chat(ChatRequest): ChatResponse<br/>ServedModel"]
+  contract -->|"ServedModel.model"| models
   loop["agent loop<br/>(platform-chat-app src/agent/run-turn.ts)"] -->|"model.client.chat"| contract
   providers -->|"ollama, @aws-sdk/client-bedrock-runtime,<br/>@anthropic-ai/sdk"| servers[("Ollama, Amazon Bedrock,<br/>the Claude API")]
   contract -->|"a provider's failures, mapped to"| errors["ModelConfigError, ModelUnavailableError,<br/>ModelResponseError, ModelTimeoutError<br/>(src/model-errors.ts)"]
@@ -53,8 +54,7 @@ flowchart LR
 | `ModelUnavailableError` | `src/model-errors.ts` | the model server could not be reached (connection refused, DNS failure) |
 | `ModelResponseError` | `src/model-errors.ts` | a non-2xx answer (`status` is its HTTP status), or a body the adapter cannot read (`status` 200) |
 | `ModelTimeoutError` | `src/model-errors.ts` | no reply within `timeoutMs`, or the caller's `signal` aborted |
-| `ModelSpec` | `src/provider-adapter.ts` | one model's rules on every provider: `name`, `disableThinking` (ADR 0088) |
-| `ProviderModel` | `src/provider-adapter.ts` | a model as one provider serves it: its `spec` and the provider's own `id` |
+| `ServedModel` | `src/provider-adapter.ts` | a model as one provider serves it: the `LanguageModel` from `@jrb-capstone/ai-models` (`model`) and the provider's own `id` for it (ADR 0110) |
 | `ProviderAdapter` | `src/provider-adapter.ts` | one outside model service: `models` (keyed by the `AI_MODEL` value) and `configure(env)`, its setup or every settings error |
 | `ProviderSetup` | `src/provider-adapter.ts` | a provider's checked settings: `createClient(context)` |
 | `ProviderClientContext` | `src/provider-adapter.ts` | what the AI library hands a provider: the `model`, `timeoutMs`, and the `secrets` source |
@@ -106,9 +106,11 @@ item's status and target. Diagrams: "How it fits together" above and the
     service's choice of it (since #272 `AI_PROVIDER=bedrock`), spec 012 (#221), tested against a stand-in server.
     Diagram: "How it fits together" above.
 - **[One AI library: providers declare their models; Claude API on the demo](../../../../docs/competencies.md#one-ai-library-providers-declare-their-models-claude-api-on-the-demo):**
-  - the provider and model contracts (`ModelSpec`, `ProviderAdapter`) behind provider-then-model selection (#272,
-    [ADR 0088](../../../../docs/adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md)). Diagram:
-    "How it fits together" above.
+  - the provider contracts (`ServedModel`, `ProviderAdapter`) behind provider-then-model selection (#272,
+    [ADR 0088](../../../../docs/adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md)), over the
+    language models of `@jrb-capstone/ai-models` (#55,
+    [ADR 0110](../../../../docs/adrs/records/agent-chat-and-ai/0110-shared-ai-models-package-and-language-model-contract.md)).
+    Diagram: "How it fits together" above.
   - the AI library and the provider adapters on these contracts, the Claude API among them (#272). Diagram: "How it
     fits together" above.
 
