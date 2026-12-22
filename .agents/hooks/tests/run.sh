@@ -1087,7 +1087,7 @@ for agent in claude agy grok; do
 done
 
 # Stop hook for Claude Code only (ADR 0111): runs affected lint/typecheck when uncommitted TypeScript changes exist,
-# exits 2 with first error lines up to 3 blocked attempts per session, then allows stop; skips non-Claude harnesses and
+# exits 2 with the error lines up to 3 blocked attempts in a row, then allows stop; a pass resets the count; skips non-Claude harnesses and
 # non-TypeScript changes.
 sv_dir="$TMPDIR/stop-verify-state"
 mkdir -p "$sv_dir"
@@ -1115,8 +1115,14 @@ sv_run 0 'non-Claude (agy) skips check' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERI
 sv_fail_cmd='for i in $(seq 1 50); do echo "error line $i"; done; exit 1'
 sv_run 2 'failing check blocks attempt 1/3 with first errors' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='$sv_fail_cmd' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-cap)" 'Stop blocked (1/3)'
 sv_run 2 'failing check blocks attempt 2/3' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='$sv_fail_cmd' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-cap)" 'Stop blocked (2/3)'
-sv_run 2 'failing check blocks attempt 3/3 and truncates after 40 lines' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='$sv_fail_cmd' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-cap)" '10 more lines'
+sv_run 2 'failing check blocks attempt 3/3 and shows the end of a log with no known error line' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='$sv_fail_cmd' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-cap)" 'error line 50'
 sv_run 0 '4th attempt in same session allows stop' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='$sv_fail_cmd' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-cap)"
+sv_late_cmd='for i in $(seq 1 60); do echo "- project-$i"; done; echo "src/a.ts(1,7): error TS2322: late error"; exit 1'
+sv_run 2 'a type error after 60 lines of nx output is shown' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='$sv_late_cmd' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-late)" 'late error'
+sv_color_cmd='printf "  \033[2m1:7\033[22m  \033[31merror\033[39m  colored lint error\n"; exit 1'
+sv_run 2 'a colored ESLint error is shown' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='$sv_color_cmd' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-late)" 'colored lint error'
+sv_run 0 'a passing check resets the count' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='exit 0' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-late)"
+sv_run 2 'after a pass the count starts at 1/3 again' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='exit 1' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-late)" 'Stop blocked (1/3)'
 sv_run 2 'new session starts fresh counter at 1/3' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='$sv_fail_cmd' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-fresh)" 'Stop blocked (1/3)'
 
 rm -rf "$TMPDIR"

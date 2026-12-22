@@ -32,17 +32,18 @@ Three workflow rules were causing avoidable stops and churn during implementatio
   Property JSDoc is needed only where the name and type do not explain the property. Member ordering is no longer a
   rule, and `capstone/interface-hygiene` checks `readonly` immutability only.
 - **Claude Code-only `Stop` hook (`.agents/hooks/stop-verify.sh` in `.claude/settings.json`):** When Claude Code
-  prepares to stop with uncommitted TypeScript changes (`.ts`, `.tsx`, `.mts`, `.cts`), the hook runs affected `lint`
-  and `typecheck`. On failure it writes the first 40 error lines to `stderr` and exits `2` so Claude Code fixes them,
-  allowing the stop after 3 blocked attempts per session. Non-Claude harnesses (`AGENT != claude`, including Grok CLI
+  prepares to stop with uncommitted TypeScript changes (`.ts`, `.tsx`, `.mts`, `.cts`), the hook runs `lint`
+  and `typecheck` on the projects those uncommitted changes affect (`--base=HEAD`, Nx cache on; the full uncached run
+  stays in `AGENTS.md` §5). On failure it writes up to 40 error lines to `stderr` and exits `2` so Claude Code fixes
+  them, allowing the stop after 3 blocked attempts in a row; a passing check resets the count. Non-Claude harnesses (`AGENT != claude`, including Grok CLI
   reading `.claude/settings.json`) exit `0` immediately.
 
 ## Consequences
 
 - Agents resolve routine lint, type, and test regressions on their own branch changes locally without pulling in a
   peer or the owner, while pre-existing and off-plan failures still hard-stop.
-- Claude Code gets deterministic end-of-turn verification on uncommitted TypeScript edits, bounded to 3 blocks per
-  session so it cannot loop indefinitely.
+- Claude Code gets deterministic end-of-turn verification on uncommitted TypeScript edits, bounded to 3 blocks in a
+  row so it cannot loop indefinitely.
 - Interface definitions stay `readonly` without boilerplate JSDoc comments or member-sorting diffs.
 
 ## Alternatives considered

@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Stop hook for Claude Code only (ADR 0111): when the repository has uncommitted TypeScript changes, run affected lint
-# and typecheck before letting Claude Code end its turn. On failure, write the first error lines to stderr and exit 2
-# so Claude Code fixes them. Allow the stop after 3 blocked attempts per session to avoid infinite loops.
+# Stop hook for Claude Code only (ADR 0111): when the repository has uncommitted TypeScript changes, run lint and
+# typecheck on the projects those changes affect before letting Claude Code end its turn. On failure, write the error
+# lines to stderr and exit 2 so Claude Code fixes them. Allow the stop after 3 blocked attempts in a row; a pass resets
+# the count.
 set -u
 . "$(dirname "$0")/lib.sh"
 
@@ -33,7 +34,7 @@ while IFS= read -r line; do
 done < <(git -C "$REPO" -c core.quotepath=false status --porcelain 2>/dev/null)
 [ "$has_ts" -eq 1 ] || exit 0
 
-# Per-session block cap (3 blocked attempts per session).
+# Block cap: 3 blocked attempts in a row per session; a passing check clears the count.
 safe_sid=$(printf '%s' "$SID" | tr -cd 'A-Za-z0-9._-')
 [ -n "$safe_sid" ] || safe_sid=unknown
 state_dir=${STOP_VERIFY_STATE_DIR:-${TMPDIR:-/tmp}}
@@ -52,21 +53,23 @@ if [ -n "${STOP_VERIFY_CMD:-}" ]; then
   (cd "$REPO" && bash -c "$STOP_VERIFY_CMD") > "$log" 2>&1
   rc=$?
 else
-  (cd "$REPO" && pnpm nx:local affected -t lint typecheck --skip-nx-cache --output-style=stream) > "$log" 2>&1
+  (cd "$REPO" && pnpm nx:local affected --base=HEAD -t lint typecheck --output-style=static) > "$log" 2>&1
   rc=$?
 fi
 
-[ "$rc" -eq 0 ] && exit 0
+if [ "$rc" -eq 0 ]; then
+  rm -f "$counter"
+  exit 0
+fi
 
 next=$((count + 1))
 printf '%s\n' "$next" > "$counter"
 
 {
   printf 'Stop blocked (%d/3): affected lint/typecheck failed with uncommitted TypeScript changes.\n' "$next"
-  sed -n '1,40p' "$log"
-  total=$(wc -l < "$log")
-  if [ "$total" -gt 40 ]; then
-    printf '... (%d more lines; rerun pnpm nx:local affected -t lint typecheck --skip-nx-cache --output-style=stream for full output)\n' "$((total - 40))"
-  fi
+  # nx prints passing tasks first: keep the error lines, else the end of the log
+  errors=$(sed 's/\x1b\[[0-9;]*m//g' "$log" | grep -E '^/.*\.[cm]?tsx?$|error TS[0-9]+:|^ *[0-9]+:[0-9]+ +error ' | head -n 40)
+  if [ -n "$errors" ]; then printf '%s\n' "$errors"; else tail -n 40 "$log"; fi
+  printf 'Full output: pnpm nx:local affected --base=HEAD -t lint typecheck --output-style=static\n'
 } >&2
 exit 2
