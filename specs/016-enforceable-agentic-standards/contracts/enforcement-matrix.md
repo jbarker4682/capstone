@@ -18,7 +18,7 @@
    - Hosts `@typescript-eslint/switch-exhaustiveness-check` alongside `recommendedTypeCheckedOnly` and `@typescript-eslint/no-deprecated`.
 3. **Rung 4 Fitness Suite (`pnpm nx:local run tools-lint:unit`, Node built-in `node --test`):**
    - Runs `tools/lint/src/**/*.unit.ts` (already executed unconditionally in `.github/workflows/ci.yml`).
-   - Hosts dedicated positive/negative unit suites for every Rung 3a/3b rule (`tools/lint/src/standards/tests/*.unit.ts`), the TypeScript Compiler API workspace entry-point symbol-collision test (`entry-point-symbols.unit.ts`), and deep-import boundary regression tests (`deep-imports.unit.ts`).
+   - Hosts dedicated positive/negative unit suites for every Rung 3a/3b rule (`tools/lint/src/standards/tests/*.unit.ts`), the TypeScript Compiler API workspace entry-point symbol-collision test (`entry-point-symbols.unit.ts`), deep-import boundary regression tests (`deep-imports.unit.ts`), and the approved workspace project-dependency edge test (`project-edges.unit.ts`).
 
 ---
 
@@ -68,17 +68,16 @@ Every custom rule runs at `'error'` across full scope (`src/**` and `tests/**`, 
 
 ### 3.5 `capstone/interface-hygiene` (`FR-019`)
 - **Target AST nodes:** `TSInterfaceDeclaration` and object-shape `TSTypeLiteral` directly inside `TSTypeAliasDeclaration` across `src/**` (and `tests/support/**` / `mocks/**` type declarations).
-- **Three deterministic checks:**
+- **Deterministic check (`readonly` only; JSDoc/`@example` and member-ordering checks dropped by owner decision):**
   1. **Immutability (`readonly`):** Every `TSPropertySignature` must have `readonly === true`; any property whose type (or union branch) is `TSArrayType` (`T[]`) or `TSTupleType` (`[A, B]`) must be wrapped in `TSTypeOperator` (`operator === 'readonly'`) or `ReadonlyArray<T>`.
-  2. **Per-property multi-line JSDoc + `@example`:** Every `TSPropertySignature` in `src/**` (excluding `*.d.ts` vendor ambient declarations) must have an immediately preceding `/** ... */` block comment spanning multiple lines; unless the property's type is `TSBooleanKeyword`, `TSLiteralType`, a `TSUnionType` of `TSLiteralType`s, or a zero-argument void function (`() => void`), the JSDoc block must contain `@example`.
-  3. **Member ordering:** Within each contiguous member group (resetting whenever a single-line `// ...` group comment precedes a member), members must appear in category order: (a) required non-method/non-callback properties (alphabetical by key), (b) required methods / function-typed properties (alphabetical), (c) optional non-method/non-callback properties (alphabetical), (d) optional methods / function-typed properties (alphabetical).
 
 ### 3.6 `capstone/role-layout-and-filename` (`FR-020`)
-- **Four file-role & filename checks (evaluated from `context.filename` relative to project root):**
+- **Five file-role & filename checks (evaluated from `context.filename` relative to project root):**
   1. **No generic `classes/` folder:** Report an error on any file matching `/\/src\/classes\//` (domain role folders `src/errors/`, `src/zod-schemas/`, etc. are required).
   2. **No `*.unit.*` inside `mocks/`:** Report an error on any file matching `/\/mocks\/.*\.unit\.[jt]sx?$/` (`K15`; must use `*.mock.ts` / `*.mock.tsx`).
-  3. **Single runtime export in `functions/`:** Any non-test file matching `/\/functions\/[^/]+\.ts$/` (excluding `index.ts`) may export at most `1` value declaration (function/const), preventing multi-function grab-bag modules.
-  4. **Primary-export filename match (amended ADR 0050, `Q2`):** For `src/**/*.{ts,tsx}` files outside fixed role-bucket names (`index.ts`, `types.ts`, `constants.ts`, `styles.ts`, `functions.ts`, `cli.ts`, `main.tsx`, `mount.tsx`) and outside `generated/**`, `*.d.ts`, `*.mock.{ts,tsx}`, and `tests/**`:
+  3. **No barrel index tests (`no-barrel-index-tests`):** Report an error on any file matching `/\/index\.(unit|test)\.[jt]sx?$/` (`index.ts` is barrel-only; tests belong beside the source module they test).
+  4. **Single runtime export in `functions/`:** Any non-test file matching `/\/functions\/[^/]+\.ts$/` (excluding `index.ts`) may export at most `1` value declaration (function/const), preventing multi-function grab-bag modules.
+  5. **Primary-export filename match (amended ADR 0050, `Q2`):** For `src/**/*.{ts,tsx}` files outside fixed role-bucket names (`index.ts`, `types.ts`, `constants.ts`, `styles.ts`, `functions.ts`, `cli.ts`, `main.tsx`, `mount.tsx`) and outside `generated/**`, `*.d.ts`, `*.mock.{ts,tsx}`, and `tests/**`:
      - Icon files (`<Name>Icon.tsx`) must export `<Name>Icon` as their primary export (one icon component per file).
      - React component `.tsx` files (`PascalCase.tsx`) must export `<PascalCase>` matching the basename.
      - All other `.ts` source modules must use `kebab-case.ts` matching the kebab-case conversion of their primary exported symbol (`valueSchema` -> `value-schema.ts`, `A2UIFormResponse` -> `a2ui-form-response.ts`, `createAnthropicClient` -> `create-anthropic-client.ts`), when the module declares a single primary export. Pre-2026-11-05 legacy files tracked under #125 are recorded in `eslint-suppressions.json`.
@@ -102,6 +101,10 @@ Every custom rule runs at `'error'` across full scope (`src/**` and `tests/**`, 
    - **Nx cache invalidation:** `tools/lint/package.json` `nx.targets.unit.inputs` adds `"{workspaceRoot}/{libs,packages,tools}/**/package.json"` and `"{workspaceRoot}/{libs,packages,tools}/**/src/index.{ts,tsx}"` alongside existing `"^production"` so any entry-point edit re-runs `tools-lint:unit`.
 2. **`deep-imports.unit.ts` (`FR-022`):**
    - Programmatically exercises `createESLintConfig()` (`tools/lint/src/configs/create-config.ts:92-111`) with ESLint's `Linter` / `ESLint` Node API against synthetic positive (root entry point + declared `package.json` subpath export) and negative (`<workspace-project>/src/...` deep import) fixtures, locking Rung 3 deep-import rejection against regression.
+3. **`project-edges.unit.ts` (`FR-022`):**
+   - Reads every workspace project's `package.json` (`apps/**`, `libs/**`, `packages/**`, `tools/**`) and collects all `workspace:*` dependency edges between workspace projects (`dependencies`, `devDependencies`, `peerDependencies`), excluding edges whose target starts with `tools-`.
+   - Compares the live edge set against a checked-in approved edge list and fails on any unlisted edge (unauthorized coupling) and on any stale entry (removed dependency not pruned from the approved list).
+   - `tools/lint/package.json` `nx.targets.unit.inputs` includes `"{workspaceRoot}/apps/**/package.json"` alongside `"{workspaceRoot}/{libs,packages,tools}/**/package.json"` so any workspace manifest change invalidates `tools-lint:unit`.
 
 ---
 
@@ -109,7 +112,7 @@ Every custom rule runs at `'error'` across full scope (`src/**` and `tests/**`, 
 
 1. Every rule in §2 and §3 is configured only at `'error'` severity — never `'warn'` (`AGENTS.md` §5: zero new lint warnings).
 2. When turning on a rule that flags pre-existing untouched `main` files outside Spec 016's own touched files (`tools/lint`, `tools/review`), run `eslint --suppress-rule=<ruleId>` (or `--suppress-all` on a clean baseline, followed by `--prune-suppressions` after in-phase fixes) to record exact per-project counts in `eslint-suppressions.json` (or `eslint-typed-suppressions.json` for `eslint-typed`).
-3. Spec 016 fixes its own touched files and zero/low-hit or autofixable targets (`curly`, `tools/review/src/critique.ts:179` `ReviewChoice` bare alias if touched in Phase 2, etc.) and links deferred legacy suppressions to Batch G code hygiene (#19) or legacy file-rename cleanup (#125).
+3. Spec 016 fixes its own touched files and zero/low-hit or autofixable targets (`curly`, etc.) and links deferred legacy suppressions to Batch G code hygiene (#19) or legacy file-rename cleanup (#125).
 
 ---
 

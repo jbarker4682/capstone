@@ -9,8 +9,8 @@
 
 - **Unifying engineering language and governance (Phases 1–2):** Establishes one shared engineering dictionary, ten foundational design pillars, and one central rules document so every AI coding assistant and automated code reviewer in the repository evaluates designs and pull requests using identical concepts rather than relying on one assistant's private notes. Demonstrates enterprise AI governance, architectural clarity, and single-source-of-truth platform design.
 - **Automating multi-model adversarial collaboration (Phase 3):** Upgrades the local workflow guardrails so three independent AI models trade structured review turns automatically, block premature code edits until all three explicitly agree, and apply identical safety boundaries regardless of which command-line assistant is running. Demonstrates fault-tolerant multi-agent orchestration and defense-in-depth engineering controls.
-- **Shifting quality checks left into automated static analysis (Phases 4–5):** Embeds naming consistency, package encapsulation, immutability, property documentation, and workspace-wide symbol uniqueness checks directly into the existing linter and automated test suite—blocking new defects immediately while tracking older untouched files cleanly for scheduled cleanup. Demonstrates static code analysis, architectural fitness functions, and sustainable technical-debt management.
-- **Proving effectiveness against real refactoring findings (Phase 6):** Tests the new automated checks against twenty-three real findings recorded during recent refactoring work and updates the repository's public capability register and visual architecture diagrams. Demonstrates empirical validation and continuous engineering improvement.
+- **Shifting quality checks left into automated static analysis (Phases 4–5):** Embeds naming consistency, package encapsulation, immutability, workspace-wide symbol uniqueness, and approved project-dependency edge checks directly into the existing linter and automated test suite—blocking new defects immediately while tracking older untouched files cleanly for scheduled cleanup. Demonstrates static code analysis, architectural fitness functions, and sustainable technical-debt management.
+- **Proving effectiveness against real refactoring findings (Phase 6):** Tests the active automated checks against twenty-three real findings recorded during recent refactoring work and updates only the repository documentation facts that changed. Demonstrates empirical validation and continuous engineering improvement.
 
 ---
 
@@ -23,7 +23,7 @@ Eliminate cross-tool agent-rule drift and manual prompt reliance by:
 
    Then consolidating the locked 7-Rung Enforcement Ladder, 25-Term Shared Engineering Dictionary, 10 Core Pillars, and `78` shared standing rules into `docs/ai-workflow/standing-rules.md` and `docs/ai-workflow/owner-communication.md`, loaded from one canonical file across Antigravity, Claude Code CLI, Grok CLI, Cursor, Greptile (which also loads `constitution.md` and gets a PR-scoped Rung 6 + ADR 0080 suppression directive), and `tools-review` (`critique-run`), while unifying the `14` shared workflow skills under `.agents/skills/` (`FR-001`–`FR-008`, [contracts/standing-rules-home.md](contracts/standing-rules-home.md)).
 2. Upgrading `.agents/hooks/{lib,gov,gate-open,approval,session-handoff}.sh` and adding `<repo>/.grok/hooks/capstone.json` so all three CLI harnesses enforce identical `PreToolUse` guards, single-injection `SessionStart` envelopes (`injectSteps` for Antigravity, `{"systemMessage":"..."}` for Grok CLI, `@`-include for Claude Code), numerically sorted `100+` multi-digit turn numbers, `Ring:`-aware three-agent unanimous closure, and the Rung 5 `gate-open.sh` guard that refuses `gh pr create` until the branch's own `reviews/pre-pr-review/` closes with `Reviewed-Head` matching `HEAD` (`FR-009`–`FR-012`, [contracts/exchange-ring.md](contracts/exchange-ring.md)).
-3. Extending existing `tools/lint` (`tools-lint`, zero new Nx projects or npm dependencies) with five built-in Rung 3a gates (`noInlineConfig`, `import-x/no-default-export`, `curly` + mechanical `eslint --fix`, non-`as const` assertion enforcement, and `switch-exhaustiveness-check`), seven custom Rung 3b AST rules (`capstone/*`), two Rung 4 fitness suites (`entry-point-symbols.unit.ts` using the TypeScript Compiler API and `deep-imports.unit.ts`), and ADR 0080 `eslint-suppressions.json` / `eslint-typed-suppressions.json` baselines, verified against all 23 paused Wave 2 audit BOM items (`FR-013`–`FR-024`, [contracts/enforcement-matrix.md](contracts/enforcement-matrix.md)).
+3. Extending existing `tools/lint` (`tools-lint`, zero new Nx projects or npm dependencies) with five built-in Rung 3a gates (`noInlineConfig`, `import-x/no-default-export`, `curly` + mechanical `eslint --fix`, non-`as const` assertion enforcement, and `switch-exhaustiveness-check`), seven custom Rung 3b AST rules (`capstone/*`, with `interface-hygiene` checking `readonly` only and `role-layout-and-filename` banning barrel `index.unit.*`/`index.test.*` files), three Rung 4 fitness suites (`entry-point-symbols.unit.ts` using the TypeScript Compiler API, `deep-imports.unit.ts`, and `project-edges.unit.ts`), and ADR 0080 `eslint-suppressions.json` / `eslint-typed-suppressions.json` baselines, verified against all 23 paused Wave 2 audit BOM items (`FR-013`–`FR-024`, [contracts/enforcement-matrix.md](contracts/enforcement-matrix.md)).
 
 ---
 
@@ -114,7 +114,7 @@ flowchart TD
 - **Project Type**: Monorepo tooling & AI-governance enhancement inside existing `tools/lint`, `tools/review`, `.agents/`, `.grok/`, `.cursor/`, `.greptile/`, and `docs/ai-workflow/`.
 - **Performance Goals**: Custom Rung 3b rules execute purely on `TSESTree` syntax inside `eslint.js` without invoking TypeScript's `TypeChecker`, adding `< 150 ms` per project lint run; Rung 4 symbol-collision fitness test builds one shared `ts.Program` across consumable entry points in `< 5 s`.
 - **Constraints**: Zero new Nx projects; zero new npm dependencies; zero new lint warnings (`AGENTS.md` §5 — all new lint rules run at `error` severity paired with ADR 0080 `eslint-suppressions.json` / `eslint-typed-suppressions.json` for untouched legacy files); zero personal or machine-private data (`D`-class memory items) in tracked files.
-- **Scale/Scope**: 49 Nx workspace projects (`679` production/tooling `.ts`/`.tsx` files), `120` legacy memory topic files audited, `18` doc/config conflicts reconciled, `6` AI consumer loaders unified, `12` new/activated Rung 3 rules + `2` Rung 4 fitness suites + `5` upgraded Rung 5 hook scripts.
+- **Scale/Scope**: 49 Nx workspace projects (`679` production/tooling `.ts`/`.tsx` files), `120` legacy memory topic files audited, `18` doc/config conflicts reconciled, `6` AI consumer loaders unified, `12` new/activated Rung 3 rules + `3` Rung 4 fitness suites + `5` upgraded Rung 5 hook scripts.
 
 ---
 
@@ -230,6 +230,7 @@ tools/
                 ├── no-option-branching.unit.ts
                 ├── entry-point-symbols.unit.ts
                 ├── deep-imports.unit.ts
+                ├── project-edges.unit.ts
                 └── wave-2-bom-recall.unit.ts
 ```
 
@@ -249,8 +250,8 @@ tools/
    - update `tools/review/src/critique.ts`.
 3. **Phase 3 — Three-Agent Ring Gate & Harness-Agnostic Hooks (`T008`–`T011`):** Upgrade `.agents/hooks/{lib,gov,gate-open,approval,session-handoff}.sh` (including the `gh pr create` pre-PR guard), add `.grok/hooks/capstone.json`, and expand `.agents/hooks/tests/run.sh` (including the 8 pre-PR guard cases).
 4. **Phase 4 — Built-In Rung 3a Static Lint Gates & Mechanical `curly` Autofix (`T012`–`T013`):** Activate `noInlineConfig`, `import-x/no-default-export`, `curly` (with mechanical `eslint --fix`), non-`as const` assertion checking, and `switch-exhaustiveness-check`.
-5. **Phase 5 — Custom Rung 3b AST Rules & Rung 4 Entry-Point Symbol Fitness Suite (`T014`–`T018`):** Implement and unit-test all seven `capstone/*` AST rules and `entry-point-symbols.unit.ts` / `deep-imports.unit.ts`, establishing ADR 0080 `eslint-suppressions.json` baselines for untouched legacy packages.
-6. **Phase 6 — Wave 2 Audit BOM Recall Validation & Competencies Close-Out (`T019`–`T021`):** Prove recall across the 23 Wave 2 BOM items, update `tools/lint` and `tools/review` READMEs, `docs/competencies.md`, `docs/README.md`, move Mermaid diagrams from `Drafts` to `AI`, and run full local `CI=true` verification. Then close Phase 6 with `milestone finish`, run Spec 016's own `reviews/pre-pr-review/` (`Reviewed-Head` equal to `HEAD`), and open the PR with `milestone pr`.
+5. **Phase 5 — Custom Rung 3b AST Rules & Rung 4 Entry-Point Symbol Fitness Suite (`T014`–`T018`):** Implement and unit-test all seven `capstone/*` AST rules (`interface-hygiene` checking `readonly` only; `role-layout-and-filename` including `no-barrel-index-tests`) and `entry-point-symbols.unit.ts` / `deep-imports.unit.ts` / `project-edges.unit.ts`, establishing ADR 0080 `eslint-suppressions.json` baselines for untouched legacy packages.
+6. **Phase 6 — Wave 2 Audit BOM Recall Validation & Documentation Close-Out (`T019`–`T021`):** Prove recall across the active Wave 2 BOM checks (marking dropped checks `"not enforced, owner decision"`), update only the facts that changed in `tools/lint` and `tools/review` READMEs, `docs/competencies.md`, and `docs/README.md` (with no new or re-uploaded Mermaid diagrams), and run full local `CI=true` verification. Then close Phase 6 with `milestone finish`, run Spec 016's own `reviews/pre-pr-review/` (`Reviewed-Head` equal to `HEAD`), and open the PR with `milestone pr`.
 
 ---
 
@@ -264,8 +265,8 @@ No Constitution violations exist; zero complexity exemptions are required.
 
 - **Unifying engineering language and governance (Phases 1–2):** Gives every AI coding assistant and automated code reviewer one shared vocabulary, ten core engineering pillars, one shared rules home, and one unified workflow-skills directory, showcasing AI platform governance and single-source-of-truth design.
 - **Automating multi-model adversarial collaboration (Phase 3):** Ensures three distinct AI models cross-examine designs automatically and hold edits gated until unanimous agreement across every local CLI assistant, showcasing resilient multi-agent workflow engineering.
-- **Shifting quality checks left into automated static analysis (Phases 4–5):** Turns naming, boundary, immutability, documentation, and symbol-uniqueness standards into fast, deterministic linter and compiler checks, showcasing static analysis and architectural fitness functions.
-- **Proving effectiveness against real refactoring findings (Phase 6):** Verifies the new automated gates against real findings from recent refactoring work and updates the repository's public competency register and architecture diagrams, showcasing empirical quality engineering.
+- **Shifting quality checks left into automated static analysis (Phases 4–5):** Turns naming, boundary, immutability, project-dependency, and symbol-uniqueness standards into fast, deterministic linter and compiler checks, showcasing static analysis and architectural fitness functions.
+- **Proving effectiveness against real refactoring findings (Phase 6):** Verifies the active automated gates against real findings from recent refactoring work and updates only the repository documentation facts that changed, showcasing empirical quality engineering.
 
 ---
 

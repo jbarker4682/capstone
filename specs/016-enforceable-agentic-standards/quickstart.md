@@ -73,7 +73,7 @@ bash .agents/hooks/tests/run.sh
 pnpm nx:ci run-many -p tools-lint -t typecheck typecheck-unit unit knip --skip-nx-cache --output-style=stream
 ```
 
-- **What & why:** Compiles `tools/lint` (`tsc` + `eslint-typed`), runs all `node --test` unit suites—including positive/negative AST fixtures for every Rung 3a/3b rule (`upper-case-constants`, `no-cross-project-reexport`, `no-refactor-alias`, `no-filler-suffixes`, `interface-hygiene`, `role-layout-and-filename`, `no-option-branching`), the TypeScript Compiler API entry-point symbol-collision fitness test (`entry-point-symbols.unit.ts`), and deep-import boundary regression tests (`deep-imports.unit.ts`)—and runs `knip` unused-code analysis ([contracts/enforcement-matrix.md](contracts/enforcement-matrix.md)).
+- **What & why:** Compiles `tools/lint` (`tsc` + `eslint-typed`), runs all `node --test` unit suites—including positive/negative AST fixtures for every Rung 3a/3b rule (`upper-case-constants`, `no-cross-project-reexport`, `no-refactor-alias`, `no-filler-suffixes`, `interface-hygiene`, `role-layout-and-filename`, `no-option-branching`), the TypeScript Compiler API entry-point symbol-collision fitness test (`entry-point-symbols.unit.ts`), deep-import boundary regression tests (`deep-imports.unit.ts`), and approved workspace project-edge checks (`project-edges.unit.ts`)—and runs `knip` unused-code analysis ([contracts/enforcement-matrix.md](contracts/enforcement-matrix.md)).
 
 ### 4.2 Run Full Workspace Affected Verification (`CI=true`)
 
@@ -89,7 +89,7 @@ pnpm nx:ci affected -t schema-sync lint typecheck typecheck-unit unit typecheck-
 
 Phase 6 proves recall against the 23 defects recorded on paused branch `issue/19-wave-2-runtime-agnostic` (`9d8b68e`, archived in `$GOV_DIR/docs/issues/19-wave-2-runtime-agnostic/handoff.md`):
 
-1. `tools/lint/src/standards/tests/wave-2-bom-recall.unit.ts` feeds representative AST/TypeScript fixtures reproducing the syntactic and structural Wave 2 audit items (`R1`, `A1`–`A6`, `N1`, `N6`, `H1`–`H7`) into `createESLintConfig()` and the entry-point symbol-collision checker, asserting each triggers its expected rule ID (`capstone/no-cross-project-reexport`, `capstone/no-refactor-alias`, `capstone/no-filler-suffixes`, `capstone/interface-hygiene`, `capstone/role-layout-and-filename`, or Rung 4 symbol collision).
+1. `tools/lint/src/standards/tests/wave-2-bom-recall.unit.ts` feeds representative AST/TypeScript fixtures reproducing the active syntactic and structural Wave 2 audit items into `createESLintConfig()` and the entry-point symbol-collision checker, asserting each triggers its expected rule ID (`capstone/no-cross-project-reexport`, `capstone/no-refactor-alias`, `capstone/no-filler-suffixes`, `capstone/interface-hygiene`, `capstone/role-layout-and-filename`, or Rung 4 symbol collision). Items relying on checks dropped by owner decision (mandatory property JSDoc/`@example`, member ordering) are marked `"not enforced, owner decision"` in the 23-item coverage table.
 2. If the owner also approves an optional read-only temporary worktree probe against `9d8b68e`, run `tools-lint` in check-only mode without modifying `issue/19-wave-2-runtime-agnostic` and clean up the temporary worktree immediately afterward.
 
 ---
