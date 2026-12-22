@@ -10,7 +10,9 @@ user-invocable: true
 Implements the milestone workflow in `AGENTS.md` §4. Every step below that writes to git or GitHub needs an
 approved plan first (§0.1); a step that edits files or commits needs the owner's `approve <code>` for its plan file,
 or a closed three-agent plan that covers it outside the protected paths (consensus approval, ADR 0109), so write each
-such plan as a plan file ending in a `files` block (ADR 0072). A failing command means stop and report (§0.2).
+such plan as a plan file ending in a `files` block (ADR 0072). On a failing check, follow `AGENTS.md` §0.2: fix
+own-branch failures inside approved files up to 3 attempts per check, and stop and report if pre-existing, outside the
+plan, or surviving 3 attempts.
 
 Governance records (phase plans and other exchange turns, hand-offs, `resolution.md`, `critique.md`, issue folders)
 live only under the governance root, `$GOV_DIR`, at the path they would have in this repo (`AGENTS.md` §4,
@@ -246,7 +248,7 @@ go-ahead like any other side effect (`AGENTS.md` section 4).
    `gh run list --workflow ci.yml --commit <sha> --json databaseId,status` (it can take a few seconds to appear).
 3. `gh run watch <id> --exit-status`; a long wait runs in the background.
 4. Report the run URL and the status: `gh api repos/{owner}/{repo}/commits/<sha>/status` (context `verify`). A
-   failed run is a target failure (`AGENTS.md` section 0.2): stop and report it.
+   failed CI run stops and reports under `AGENTS.md` section 0.2 (outside local self-fix bounds).
 
 ## `review <pr>`
 
@@ -289,8 +291,8 @@ check the PR body has `Closes #<issue>` (`gh pr view --json body`; stop and repo
 
 On a `main` base, the no-bypass ruleset `Require CI on main` requires the `verify` commit status and the
 `Greptile Review` check (ADR 0065):
-1. `gh pr checks <pr> --required --watch --fail-fast` (in the background); a failed required check is a target
-   failure (`AGENTS.md` section 0.2): stop and report it. No `verify` on `<sha>` yet → `verify <pr>` first; no
+1. `gh pr checks <pr> --required --watch --fail-fast` (in the background); a failed required CI check stops and
+   reports under `AGENTS.md` section 0.2. No `verify` on `<sha>` yet → `verify <pr>` first; no
    `Greptile Review` on `<sha>` → the owner re-triggers Greptile, then `review <pr>` again.
 2. With every required check green: `gh pr merge <pr> --squash --delete-branch --match-head-commit <sha>`. Only when
    GitHub refuses it because a required check is still pending: the same command with `--auto`, then wait (in the

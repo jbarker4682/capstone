@@ -236,10 +236,10 @@ check grok deny 'no-raw-runs: grep include into critique-runs' no-raw-runs.sh < 
 
 # .grok/hooks/capstone.json runs the same hook commands as .claude/settings.json (contracts/exchange-ring.md §3.3),
 # under a top-level "hooks", starting the session hook on new and loaded sessions. Claude Code's UserPromptSubmit
-# (approval.sh record) has no Grok CLI counterpart there.
+# (approval.sh record) and Stop (stop-verify.sh, ADR 0111) have no Grok CLI counterpart there.
 total=$((total + 1))
 grok_cmds=$(jq -c '[.hooks[][].hooks[].command] | unique' "$REPO/.grok/hooks/capstone.json" 2>/dev/null)
-claude_cmds=$(jq -c '.hooks | del(.UserPromptSubmit) | [.[][].hooks[].command] | unique' "$REPO/.claude/settings.json" 2>/dev/null)
+claude_cmds=$(jq -c '.hooks | del(.UserPromptSubmit, .Stop) | [.[][].hooks[].command] | unique' "$REPO/.claude/settings.json" 2>/dev/null)
 if [ -n "$grok_cmds" ] && [ "$grok_cmds" = "$claude_cmds" ] &&
   [ "$(jq -r '.hooks.SessionStart[0].matcher' "$REPO/.grok/hooks/capstone.json")" = 'new|load' ]; then
   echo "ok    grok   .grok/hooks/capstone.json runs the same commands as .claude/settings.json"
@@ -1085,6 +1085,39 @@ for agent in claude agy grok; do
     H=$fx/.agents/hooks check "$agent" deny "pre-pr: a creation with flags: $cmd" gate-open.sh < <(PCWD=$fx payload "$agent" shell "$cmd")
   done
 done
+
+# Stop hook for Claude Code only (ADR 0111): runs affected lint/typecheck when uncommitted TypeScript changes exist,
+# exits 2 with first error lines up to 3 blocked attempts per session, then allows stop; skips non-Claude harnesses and
+# non-TypeScript changes.
+sv_dir="$TMPDIR/stop-verify-state"
+mkdir -p "$sv_dir"
+sv_run() { # sv_run <expect_rc> <label> <env_prefix> <stdin_json> [stderr_substring]
+  local expect=$1 label=$2 envp=$3 input=$4 want=${5:-} out rc
+  total=$((total + 1))
+  out=$(eval "$envp \"\$H\"/stop-verify.sh" <<< "$input" 2>&1)
+  rc=$?
+  if [ "$rc" -eq "$expect" ] && { [ -z "$want" ] || [[ $out == *"$want"* ]]; }; then
+    printf 'ok    %-6s %s\n' claude "stop-verify: $label"
+  else
+    printf 'FAIL  %-6s stop-verify: %s (rc=%s expect=%s out=%s)\n' claude "$label" "$rc" "$expect" "$out"
+    fails=$((fails + 1))
+  fi
+}
+fixture 016-stop
+sv_in() { jq -cn --arg s "$1" --arg c "$fx" '{session_id: $s, cwd: $c, hook_event_name: "Stop", stop_hook_active: false}'; }
+sv_run 0 'clean repo skips check' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='exit 1' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-clean)"
+echo 'note' > "$fx/README.md"
+sv_run 0 'non-TS change skips check' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='exit 1' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-md)"
+echo 'export const x = 1;' > "$fx/sample.ts"
+sv_run 0 'passing check allows stop' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='exit 0' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-pass)"
+sv_run 0 'non-Claude (grok) skips check' "GROK_WORKSPACE_ROOT=$fx STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='exit 1'" "$(sv_in s-grok)"
+sv_run 0 'non-Claude (agy) skips check' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='exit 1'" "$(jq -cn --arg c "$fx" '{conversationId: "s-agy", workspacePaths: [$c]}')"
+sv_fail_cmd='for i in $(seq 1 50); do echo "error line $i"; done; exit 1'
+sv_run 2 'failing check blocks attempt 1/3 with first errors' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='$sv_fail_cmd' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-cap)" 'Stop blocked (1/3)'
+sv_run 2 'failing check blocks attempt 2/3' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='$sv_fail_cmd' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-cap)" 'Stop blocked (2/3)'
+sv_run 2 'failing check blocks attempt 3/3 and truncates after 40 lines' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='$sv_fail_cmd' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-cap)" '10 more lines'
+sv_run 0 '4th attempt in same session allows stop' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='$sv_fail_cmd' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-cap)"
+sv_run 2 'new session starts fresh counter at 1/3' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='$sv_fail_cmd' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-fresh)" 'Stop blocked (1/3)'
 
 rm -rf "$TMPDIR"
 echo "$((total - fails))/$total passed"

@@ -84,6 +84,17 @@
           }
         ]
       }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.agents/hooks/stop-verify.sh",
+            "timeout": 300
+          }
+        ]
+      }
     ]
   },
   "permissions": {

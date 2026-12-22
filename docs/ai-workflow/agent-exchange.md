@@ -165,8 +165,9 @@ Only in these cases. Everything else continues without the owner.
 1. **Unresolvable contention:** the agents still disagree on a point after its proof and one rebuttal.
 2. **Owner-only question:** a preference, budget or cost, scope, or an action in the owner's accounts.
 3. **Design conflict:** a proposal contradicts AGENTS.md, the standing rules, the constitution or an approved spec.
-4. **Target failure:** a build, lint, typecheck or test target fails (AGENTS.md section 0.2, with its bounded
-   exception for the active branch's own changes).
+4. **Target failure:** a build, lint, typecheck or test target fails and is pre-existing, needs a file outside the
+   approved plan, or survives 3 fix attempts (`AGENTS.md` section 0.2, ADR 0111; own-branch failures inside approved
+   files are fixed and rerun up to 3 attempts per check with no peer or owner turn).
 5. **Turn cap:** the cap above is reached without closure; moved turns do not count.
 6. **Agreed plan:** an agreed plan always stops for owner approval before any repo edit (AGENTS.md section 0.1).
 7. **Non-recoverable exception:**

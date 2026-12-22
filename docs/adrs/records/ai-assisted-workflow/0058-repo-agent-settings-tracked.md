@@ -1,6 +1,6 @@
 # 0058. Repo-specific agent settings are tracked; one hook script per guard serves every agent
 
-- Status: Accepted
+- Status: Accepted; amended by [0111](0111-self-fix-target-failures-narrow-stops-and-claude-stop-hook.md) (Claude Code-only `Stop` verification hook)
 - Date: 2026-11-11
 - Source: #156 (with #155 on branch `issue/155-agent-exchange`); owner decision of 2026-11-11
 

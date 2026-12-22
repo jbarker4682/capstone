@@ -70,7 +70,7 @@ card="Rules card (AGENTS.md section 0; docs/ai-workflow/owner-communication.md):
   aliases or cross-project re-exports; mandatory scannable BOM before approval.
 - Role-based file layout (0.0b): role files per folder-layout-file-roles; one function per functions/ file.
 - No file edit without a posted plan and the owner's explicit approval; the approval covers only that plan.
-- A target fails: stop; report Command, Result, spaced Assessment (root cause), Proposed fix (unapplied), and ask how to proceed.
+- A target fails: fix own-branch failures inside approved files up to 3 attempts per check (never suppressions beyond T017 baselines, weaker tests, or rule changes); stop and report only if pre-existing, outside the plan, or surviving 3 attempts.
 - No work while a gate is open (below), even with an approved plan; a context summary never names a next step past one.
 - Reporting to the owner: Terms first; where we are; blocking items in full with the four triage tests; notes one
   line each naming the failing test; contention records with proof; one phone push when you stop to wait.

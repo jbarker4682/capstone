@@ -91,6 +91,7 @@ blind consult cannot.
 
 | The change | Path |
 |---|---|
+| A check fails because of this branch's changes and the fix is inside the approved files | fix and rerun up to 3 attempts per check with no peer or owner turn (`AGENTS.md` section 0.2, ADR 0111); stop only if pre-existing, outside the plan, or surviving 3 attempts |
 | A question, an assumption check or an unexpected issue that changes no decision in the agreed phase plan | the next turn in the phase plan's exchange folder (a moved turn first when Gemini is on standby elsewhere); no owner push |
 | Stays within the current phase's files and changes no decision in the agreed phase plan | micro-plan (AGENTS.md section 0.1), owner approves |
 | A bug, lint or test fix in the current spec's own code, outside the plan's `files` block | a three-agent plan in the exchange; consensus approval covers it when it touches no protected path, and it goes into the auto-approved changes ledger (ADR 0109); otherwise the owner approves |
@@ -154,7 +155,7 @@ flowchart TD
   OA --> IM["Gemini delegates one step at a time;<br/>Claude implements and reports it<br/>reviews/phase-N-execution/"]
   IM --> VF["Claude: verify, AGENTS.md section 5"]
   VF --> Q{"anything new?"}
-  Q -- "target fails" --> ST["Stop and report, AGENTS.md section 0.2"] --> OD2["Owner: how to proceed"] --> IM
+  Q -- "target fails (pre-existing, outside plan, or >3 attempts)" --> ST["Stop and report, AGENTS.md section 0.2"] --> OD2["Owner: how to proceed"] --> IM
   Q -- "change within the phase's files" --> MP["Micro-plan, owner approves"] --> IM
   Q -- "changes a phase plan decision" --> EX
   Q -- "open design question" --> CS{"two or more defensible options,<br/>blind view matters?"}

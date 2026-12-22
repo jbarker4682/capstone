@@ -2,7 +2,8 @@
 
 - Status: Accepted; amended by [0072](0072-owner-approval-records.md) (approval records, exchange gates on issue
   branches); amended by [0108](0108-gemini-led-phase-plans-and-pre-pr-branch-review.md) (three-agent `Ring:` gate
-  closure and the pre-PR `gh pr create` guard)
+  closure and the pre-PR `gh pr create` guard); amended by [0111](0111-self-fix-target-failures-narrow-stops-and-claude-stop-hook.md)
+  (rules card updated for 3-attempt own-branch self-fix)
 - Date: 2026-11-12
 - Source: #176; owner decisions of 2026-11-12 (the plan in
   `specs/013-ci-deploy/issues/176-agent-rule-enforcement/reviews/plan/`, agreed with Gemini and approved); amends

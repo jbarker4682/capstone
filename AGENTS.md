@@ -121,24 +121,23 @@ These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, s
 - Approval covers only the plan as stated. Any deviation needs a new plan and a new approval.
 - Read-only actions (`graphify query`, `graphify path`, `nx show`, `nx graph`, ranged file reads, search) need no approval.
 
-### 0.2 Stop on any target failure
-- If any task target (build, lint, typecheck, test, e2e, or any `nx run`) fails or errors, STOP immediately.
-- Do NOT: rerun it, run it with different flags, grep or filter its output, open dependency
-  source, or apply a fix. Minimal read-only inspection of the failing repository file(s) is allowed to diagnose the error.
-- Format the reply with clearly separated, spaced sections (never inlining `Assessment` or `Proposed fix` into a cramped one-liner):
-  - `Command`: exact command run
-  - `Result`: exit code + the 3–10 most relevant error lines, verbatim
-  - `Assessment`: likely caused by my change / pre-existing / unknown, followed by a brief root-cause analysis in spaced paragraphs
-  - `Proposed fix`: concise suggested fix and any notable alternatives in spaced paragraphs (unapplied)
-  - `Question`: "How do you want to proceed?"
-- Continue only once the user says how.
-- Bounded exception: when a check fails unambiguously because of changes introduced on the active branch and the fix
-  stays inside the agreed plan's decisions and `files` block (such as mechanical `eslint --fix` or a straightforward
-  type/test fix in new branch code), the implementing and reviewing agents confirm and apply the fix through the
-  exchange and note it in the step report. Pre-existing, unclear, or off-plan failures always hard-stop as above.
-  Under ADR 0109 such a current-spec bug, lint or test fix outside the plan's `files` block goes through a new
-  three-agent plan in place of the owner's `approve <code>`, unless it touches a protected path (§0.1); it is
-  recorded in the auto-approved changes ledger.
+### 0.2 Target failures: fix own-branch failures up to 3 attempts
+- When a check (build, lint, typecheck, test, or any `nx run`) fails because of this branch's changes and the fix is
+  inside the approved files, fix it and rerun, up to 3 attempts per check, with no peer or owner turn.
+- Never pass a check by adding suppressions (except `T017` ADR 0080 baselines), skipping or weakening tests, or
+  changing rule settings.
+- Stop only if the failure is pre-existing, needs a file outside the plan, or survives 3 attempts. When stopping:
+  - Do NOT rerun with different flags, grep or filter output, or apply unapproved fixes. Minimal read-only inspection
+    of the failing repository file(s) is allowed to diagnose the error.
+  - Format the reply with clearly separated, spaced sections (never inlining `Assessment` or `Proposed fix` into a
+    cramped one-liner):
+    - `Command`: exact command run
+    - `Result`: exit code + the 3–10 most relevant error lines, verbatim
+    - `Assessment`: likely caused by my change / pre-existing / unknown, followed by a brief root-cause analysis in
+      spaced paragraphs
+    - `Proposed fix`: concise suggested fix and any notable alternatives in spaced paragraphs (unapplied)
+    - `Question`: "How do you want to proceed?"
+  - Continue only once the user says how.
 
 ### 0.3 Budget discipline
 - Do the minimum work the request needs. No speculative exploration.
@@ -217,7 +216,7 @@ The stages around these steps (who plans, which review applies, how work passes 
 5. **Verify** (§5) before declaring done.
 6. **Report** (§9).
 
-Stop and ask instead of improvising when: a prompt or task wording is ambiguous, appears to contradict an existing rule/directive, a test you didn't write fails for unclear reasons, or the fix requires changing something listed under "Ask first."
+Stop and ask instead of improvising only when an ambiguous or conflicting prompt involves a choice that is hard to undo, touches a protected path, or changes a public contract or the spec, or when a failure stops under §0.2 or needs something listed under "Ask first." Otherwise take the safer reading, record the assumption in the report, and continue.
 
 A finding outside the current task: if the phase checkpoint or §5 cannot pass without it, propose folding it into the
 phase; otherwise propose a new issue: if it blocks the work, the owner decides by its size whether it gets its own
@@ -362,8 +361,8 @@ A summary; the full engineering dictionary and standing rules are in
 - ESM only. Named exports over default exports, except where a tool requires a default export: `*.config.{ts,js,mjs}`
   files and generator config templates.
 - Match the surrounding file's style over personal preference.
-- Comments explain *why*, not *what*, with one exception: every type property carries a multi-line JSDoc saying what
-  it is, with a single-line `@example`. No commented-out code.
+- Comments explain *why*, not *what*. Property JSDoc is needed only where the name and type don't explain the property.
+  Member ordering is no longer a rule. No commented-out code.
 - Keep public APIs minimal; export from the project's entry point only.
 - Respect Nx project boundaries — no deep imports into another project's `src/`.
 - New unit tests go in a `tests/` folder next to the file they test (`src/foo/bar.ts` → `src/foo/tests/bar.unit.ts`);

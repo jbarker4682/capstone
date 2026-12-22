@@ -96,7 +96,8 @@ continues in its own session.
    - the work commit, when there is one: `git add <paths>`, `git commit`, `git push`;
    - then write the hand-off under `$GOV_DIR`, its stamp set to `git rev-parse HEAD`, and
      `git -C "$GOV_DIR" add <paths>`, `git -C "$GOV_DIR" commit`, `git -C "$GOV_DIR" push`.
-   A failing git hook or push: stop and report (`AGENTS.md` §0.2).
+   A failing git hook or push: follow `AGENTS.md` §0.2 (fix own-branch failures inside approved files up to 3 attempts
+   per check; stop and report if pre-existing, outside the plan, or surviving 3 attempts).
 5. Report both commits, then tell the owner: type `/clear`, then any message (`go`). The SessionStart hook
    (`.agents/hooks/session-start-handoff.sh`, run by all three agents) names this branch's hand-off and, from its stamp, the
    commits since it; the session starts by reading it.
