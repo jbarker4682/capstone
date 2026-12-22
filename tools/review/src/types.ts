@@ -58,10 +58,10 @@ export type Io = {
 
 // Why a process could not be started (ENOENT when the command is not on PATH), as Node reports it (#134, failure
 // seam 19): the exit code alone reads as "exited 1".
-export type SpawnError = { code: string; errno?: number; syscall?: string; path?: string; message: string };
+export type SpawnError = { readonly code: string; readonly errno?: number; readonly syscall?: string; readonly path?: string; readonly message: string };
 
 // `signal` is set when a signal ended the process.
-export type RunResult = { code: number; stdout: string; stderr: string; signal?: string; spawnError?: SpawnError };
+export type RunResult = { readonly code: number; readonly stdout: string; readonly stderr: string; readonly signal?: string; readonly spawnError?: SpawnError };
 
 // `env` is required so no caller can pass the parent's environment on by default: the consult's Claude seat sees
 // only the variables claudeEnv passes. `input` goes to the process on stdin: a consult bundle is larger than Linux allows for one argument
@@ -75,7 +75,7 @@ export type Runner = (
 
 // What a caller sees of a reply while it arrives: the status and every header once, then each chunk as received.
 // The caller keeps them on disk as they come, so a dropped or killed stream keeps what arrived (#134).
-export type Sink = { response: (status: number, headers: IncomingHttpHeaders) => void; data: (chunk: Buffer) => void };
+export type Sink = { readonly response: (status: number, headers: IncomingHttpHeaders) => void; readonly data: (chunk: Buffer) => void };
 
 // An HTTP POST whose reply goes to `sink`; it resolves when the reply ends, and rejects with Node's own error
 // (its code, errno and syscall kept) on a failure, or when no data arrives for `idleMs`.

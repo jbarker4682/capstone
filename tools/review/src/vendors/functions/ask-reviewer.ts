@@ -25,16 +25,16 @@ import { tokens } from './tokens.ts';
 const IDLE_MS = 15 * 60 * 1000;
 
 type Ask<T> = {
-  adapter: ApiReviewAdapter;
-  model: string;
-  effort: string | undefined;
-  prompt: Prompt;
-  format: AnswerFormat;
-  parse: (content: string) => Parsed<T>;
+  readonly adapter: ApiReviewAdapter;
+  readonly model: string;
+  readonly effort: string | undefined;
+  readonly prompt: Prompt;
+  readonly format: AnswerFormat;
+  readonly parse: (content: string) => Parsed<T>;
   // This reviewer's folder for the round: each attempt keeps all of its data in attempt-<n>/ there (#134).
-  folder: string;
+  readonly folder: string;
   // Sent as xAI's prompt_cache_key, so every attempt and round of one seat in a run reaches the same cache (#134).
-  cacheKey?: string | undefined;
+  readonly cacheKey?: string | undefined;
 };
 
 // `meta` is the attempt's meta.json before the retry decision is added to it.

@@ -58,7 +58,7 @@ function agree(itemId: string, stance: ConsultResponse['stance'] = 'agree'): Con
 }
 
 // A reply as the server sends it; `drop` is the error the connection fails with after the body arrived.
-type Reply = { status: number; body: string; drop?: Error };
+type Reply = { readonly status: number; readonly body: string; readonly drop?: Error };
 
 // What each seat answers in each round, unless a test says otherwise.
 type Script = Record<string, (round: number) => ConsultAnswer | Reply>;
@@ -113,7 +113,7 @@ function filesUnder(folder: string): string[] {
   return readdirSync(folder, { recursive: true, encoding: 'utf8' }).map((name) => join(folder, name)).filter((path) => statSync(path).isFile());
 }
 
-type Sent = { seat: string; system: string; user: string; headers: Record<string, string>; body: string };
+type Sent = { readonly seat: string; readonly system: string; readonly user: string; readonly headers: Record<string, string>; readonly body: string };
 
 function setup(script: Script = defaultScript()) {
   const root = mkdtempSync(join(tmpdir(), 'consult-repo-'));

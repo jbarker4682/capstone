@@ -28,7 +28,7 @@ const PROCESS: Host = {
 // Ctrl-C, a stopped background task, a closed terminal.
 const SIGNALS: readonly NodeJS.Signals[] = ['SIGINT', 'SIGTERM', 'SIGHUP'];
 
-type RunFolder = { io: Io; folder: string };
+type RunFolder = { readonly io: Io; readonly folder: string };
 
 function running(host: Host, pid: number): boolean {
   try {

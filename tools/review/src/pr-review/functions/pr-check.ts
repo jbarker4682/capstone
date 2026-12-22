@@ -13,7 +13,7 @@ const CONFIDENCE_FIVE = '<!-- greptile_confidence_score:5 -->';
 // Greptile's summary footer: `Last reviewed commit: ["…"](https://github.com/<repo>/commit/<sha>)`.
 const REVIEWED_COMMIT = /Last reviewed commit:.*?\/commit\/([0-9a-f]{40})/;
 
-type Comment = { url: string; body: string; createdAt: string };
+type Comment = { readonly url: string; readonly body: string; readonly createdAt: string };
 
 // `--slurp` wraps the pages in one array, so the output is an array of pages.
 async function botComments(io: Io, path: string): Promise<Comment[]> {
@@ -43,7 +43,7 @@ function plainText(body: string): string[] {
   return lines.map((line) => line.trimEnd()).filter((line, i, all) => line !== '' || (all[i - 1] ?? '').trimEnd() !== '');
 }
 
-type Status = { label: string; ok: boolean };
+type Status = { readonly label: string; readonly ok: boolean };
 
 // A 5/5 summary needs no answer of its own; each inline comment still does, because the score is not a list of open
 // findings (ADR 0102).

@@ -1,0 +1,22 @@
+{
+  "src/aws-ssm-parameter-store/aws-ssm-parameter-store-source.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/env/env-parameter-source.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/index.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/tests/index.unit.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  }
+}

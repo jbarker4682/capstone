@@ -1,4 +1,9 @@
 {
+  "src/helpers/audit-messages.ts": {
+    "capstone/upper-case-constants": {
+      "count": 2
+    }
+  },
   "src/helpers/helper-sql.ts": {
     "max-depth": {
       "count": 1
@@ -7,14 +12,92 @@
       "count": 1
     }
   },
+  "src/helpers/matcher.ts": {
+    "capstone/no-refactor-alias": {
+      "count": 1
+    },
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/helpers/names.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/helpers/records.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 2
+    },
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/helpers/roles.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    }
+  },
   "src/helpers/table.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    },
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    },
+    "capstone/upper-case-constants": {
+      "count": 1
+    },
     "max-params": {
       "count": 1
+    }
+  },
+  "src/helpers/tests/audit-domain.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 2
     }
   },
   "src/operations/errors.ts": {
     "max-params": {
       "count": 1
+    }
+  },
+  "src/schema/domain.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/tests/index.unit.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/tests/internal-context.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "tests/functional/helpers.test.ts": {
+    "capstone/upper-case-constants": {
+      "count": 5
+    }
+  },
+  "tests/functional/schema-upgrade.test.ts": {
+    "capstone/upper-case-constants": {
+      "count": 2
+    }
+  },
+  "tests/functional/support/generated-domain.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 2
+    },
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "tests/functional/unit-of-work.test.ts": {
+    "capstone/upper-case-constants": {
+      "count": 3
     }
   }
 }

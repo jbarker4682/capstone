@@ -6,10 +6,10 @@ import type { Io, RunResult } from '../../../types.ts';
 import { CONSTITUTION, STANDING_RULES } from '../../constants.ts';
 import { gitBlobHash } from '../../functions/git-blob-hash.ts';
 
-export type Request = { url: string; headers: Record<string, string>; body: string; idleMs: number };
+export type Request = { readonly url: string; readonly headers: Record<string, string>; readonly body: string; readonly idleMs: number };
 
 // A reply as the server sends it.
-export type MockSeatReply = { status: number; body: string };
+export type MockSeatReply = { readonly status: number; readonly body: string };
 
 export const PARENT_ENV = {
   PATH: '/usr/bin',

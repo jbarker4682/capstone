@@ -1,2 +1,97 @@
 {
+  "src/commands.ts": {
+    "capstone/interface-hygiene": {
+      "count": 14
+    }
+  },
+  "src/config.ts": {
+    "capstone/interface-hygiene": {
+      "count": 5
+    }
+  },
+  "src/job-command.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/job-commands/bootstrap-command.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/job-commands/drop-undeclared-groups-command.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/job-commands/go-live-command.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/job-commands/install-command.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/job-commands/migrate-command.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/job-commands/recreate-command.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/job-commands/reset-command.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/job-commands/seed-command.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/job.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/lambda-handler.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    }
+  },
+  "src/seed.ts": {
+    "capstone/interface-hygiene": {
+      "count": 9
+    }
+  },
+  "src/tests/lambda-handler.unit.ts": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    }
+  },
+  "tests/functional/installed-tenant.ts": {
+    "capstone/upper-case-constants": {
+      "count": 3
+    }
+  },
+  "tests/functional/job-logging.test.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "tests/functional/schema-rules.ts": {
+    "capstone/interface-hygiene": {
+      "count": 9
+    }
+  },
+  "tests/functional/seed.test.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    }
+  }
 }

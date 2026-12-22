@@ -14,7 +14,7 @@ const TYPE_AWARE = new Set(Object.keys(tseslint.configs.disableTypeChecked.rules
 const SEVERITIES: readonly unknown[] = [0, 1, 2, 'off', 'warn', 'error'];
 
 // typescript-eslint declares a config's rules only as `object` (compatibility-types.d.ts), so each entry is checked
-function isRuleEntry(value: unknown): value is Linter.RuleEntry {
+function isRuleConfig(value: unknown): value is Linter.RuleEntry {
   return SEVERITIES.includes(Array.isArray(value) ? value[0] : value);
 }
 
@@ -28,7 +28,7 @@ function typeAwareRules(): Linter.RulesRecord {
       if (!TYPE_AWARE.has(rule)) {
         continue;
       }
-      if (!isRuleEntry(entry)) {
+      if (!isRuleConfig(entry)) {
         throw new Error(`tools-lint: typescript-eslint's ${rule} has no severity`);
       }
       rules[rule] = entry;

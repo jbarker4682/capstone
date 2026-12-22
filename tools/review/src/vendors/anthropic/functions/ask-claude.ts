@@ -24,13 +24,13 @@ import { claudeEnv } from './claude-env.ts';
 // memory or skills list. --bare would be stricter but reads only ANTHROPIC_API_KEY, which bills separately.
 
 type ClaudeAsk<T> = {
-  model: string;
-  effort: string;
-  prompt: Prompt;
-  format: AnswerFormat;
-  parse: (content: string) => Parsed<T>;
+  readonly model: string;
+  readonly effort: string;
+  readonly prompt: Prompt;
+  readonly format: AnswerFormat;
+  readonly parse: (content: string) => Parsed<T>;
   // The seat's folder for the round: each attempt keeps all of its data in attempt-<n>/ there (#134).
-  folder: string;
+  readonly folder: string;
 };
 
 // `meta` is the attempt's meta.json before the retry decision is added to it.

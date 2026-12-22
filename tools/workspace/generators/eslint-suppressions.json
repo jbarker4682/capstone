@@ -1,0 +1,90 @@
+{
+  "src/create-library/generator.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/create-library/schema.d.ts": {
+    "capstone/interface-hygiene": {
+      "count": 5
+    }
+  },
+  "src/create-library/tests/generator.unit.ts": {
+    "capstone/interface-hygiene": {
+      "count": 10
+    }
+  },
+  "src/create-package/generator.ts": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    },
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/create-package/schema.d.ts": {
+    "capstone/interface-hygiene": {
+      "count": 4
+    }
+  },
+  "src/create-package/tests/generator.unit.ts": {
+    "capstone/interface-hygiene": {
+      "count": 18
+    }
+  },
+  "src/create-platform-app/generator.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/create-platform-app/schema.d.ts": {
+    "capstone/interface-hygiene": {
+      "count": 3
+    }
+  },
+  "src/create-platform-app/tests/generator.unit.ts": {
+    "capstone/interface-hygiene": {
+      "count": 8
+    }
+  },
+  "src/create-tooling-project/generator.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/create-tooling-project/generator.unit.ts": {
+    "capstone/interface-hygiene": {
+      "count": 8
+    }
+  },
+  "src/create-tooling-project/schema.d.ts": {
+    "capstone/interface-hygiene": {
+      "count": 3
+    }
+  },
+  "src/create-web-app/generator.ts": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    }
+  },
+  "src/create-web-app/schema.d.ts": {
+    "capstone/interface-hygiene": {
+      "count": 4
+    }
+  },
+  "src/create-web-app/tests/generator.unit.ts": {
+    "capstone/interface-hygiene": {
+      "count": 9
+    }
+  },
+  "src/shared/install.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/shared/paths.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  }
+}

@@ -1,5 +1,8 @@
 {
   "src/consult/functions/consult-run.ts": {
+    "capstone/interface-hygiene": {
+      "count": 5
+    },
     "complexity": {
       "count": 1
     },
@@ -12,7 +15,23 @@
       "count": 1
     }
   },
+  "src/consult/functions/seats-with.ts": {
+    "capstone/no-option-branching": {
+      "count": 3
+    }
+  },
+  "src/consult/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 16
+    },
+    "capstone/no-option-branching": {
+      "count": 1
+    }
+  },
   "src/critique/functions/critique-run.ts": {
+    "capstone/interface-hygiene": {
+      "count": 3
+    },
     "max-params": {
       "count": 1
     }
@@ -35,6 +54,16 @@
   "src/pr-review/functions/write-section.ts": {
     "max-params": {
       "count": 1
+    }
+  },
+  "src/tests/mocks/fake-vault.mock.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    }
+  },
+  "src/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 10
     }
   },
   "src/vendors/anthropic/functions/ask-claude.ts": {

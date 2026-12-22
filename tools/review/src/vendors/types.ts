@@ -250,20 +250,20 @@ export type ApiReviewAdapter = {
 // root). `outcome` names how it ended, `code` is the provider's error code, `retry` whether that outcome is sent
 // again, and `wait_ms` the wait before the next attempt when there is one (#134).
 export type AttemptSummary = {
-  attempt: number;
-  folder: string;
-  seconds: number;
-  outcome?: string;
-  code?: string;
-  billed?: Billed;
-  problem?: string;
-  retry?: boolean;
-  wait_ms?: number;
+  readonly attempt: number;
+  readonly folder: string;
+  readonly seconds: number;
+  readonly outcome?: string;
+  readonly code?: string;
+  readonly billed?: Billed;
+  readonly problem?: string;
+  readonly retry?: boolean;
+  readonly wait_ms?: number;
 };
 
 export type Answer<T> = { adapter: ApiReviewAdapter; attempts: AttemptSummary[] } & ({ ok: true; model: string; result: T; usage: Usage } | { ok: false; problem: string });
 
 // A failed attempt: how it ended and how many retries that outcome allows (0, 1 or 4).
-export type Failure = { problem: string; outcome: string; code?: string | undefined; allowance: number; billed: Billed; seconds: number };
+export type Failure = { readonly problem: string; readonly outcome: string; readonly code?: string | undefined; readonly allowance: number; readonly billed: Billed; readonly seconds: number };
 
-export type RetryDecision = { retry: boolean; willRetry: boolean; waitMs: number | undefined };
+export type RetryDecision = { readonly retry: boolean; readonly willRetry: boolean; readonly waitMs: number | undefined };

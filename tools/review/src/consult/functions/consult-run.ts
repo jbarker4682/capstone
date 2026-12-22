@@ -46,7 +46,7 @@ const REPORTS = 'dist/reports/tools/review/consult';
 
 // The paths preflight checks are committed, in the repository that owns them: consult.json and brief.md in the
 // governance root, the scope files in capstone.
-type PathGroup = { cwd: string; paths: string[] };
+type PathGroup = { readonly cwd: string; readonly paths: readonly string[] };
 
 // One repository's paths: each file by its path there and, for a link, the file it points to. git status on a link
 // reports the link, not that file, which can be changed or uncommitted.
@@ -155,7 +155,7 @@ async function preflight(io: Io, checks: readonly PathGroup[], seats: readonly S
   return problems.length > 0 ? { ok: false, problems } : { ok: true, claudeVersion };
 }
 
-type Asked = { label: string; seat: Seat; seconds: number; answer: SeatAnswer<ConsultAnswer> };
+type Asked = { readonly label: string; readonly seat: Seat; readonly seconds: number; readonly answer: SeatAnswer<ConsultAnswer> };
 
 // `folder` is the seat's folder for the round, raw/round-<n>/<seat>/ in the run folder; `cacheKey` is the same for
 // every round of one seat in one run (owner decision D2).

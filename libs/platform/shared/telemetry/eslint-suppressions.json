@@ -1,0 +1,22 @@
+{
+  "src/tests/relayed-span.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/tests/sigv4-fetch.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 2
+    }
+  },
+  "src/tests/sigv4-otlp-trace-exporter.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 2
+    }
+  },
+  "src/tests/start-tracing.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  }
+}

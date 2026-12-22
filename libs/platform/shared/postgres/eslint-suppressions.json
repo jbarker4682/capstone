@@ -1,7 +1,40 @@
 {
-  "src/materialize-ssm-secrets.ts": {
-    "max-depth": {
+  "src/config.ts": {
+    "capstone/interface-hygiene": {
+      "count": 6
+    },
+    "capstone/role-layout-and-filename": {
       "count": 1
+    }
+  },
+  "src/role-names.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/tenant-login.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/tests/scram-sha256-verifier.unit.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    }
+  },
+  "tests/functional/bootstrap.test.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "tests/functional/migrations.test.ts": {
+    "capstone/interface-hygiene": {
+      "count": 3
+    }
+  },
+  "tests/functional/support/sample-table.ts": {
+    "capstone/interface-hygiene": {
+      "count": 4
     }
   }
 }

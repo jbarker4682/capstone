@@ -7,7 +7,7 @@ import { relativeLinks, type MarkdownLink } from './markdown-links.ts';
 // slashes.
 
 // One numbered record under records/<topic>/ (spec 015 data-model.md section 2)
-interface AdrFileEntry {
+interface AdrRecordFile {
   readonly number: string;
   readonly topic: string;
   readonly fileName: string;
@@ -30,7 +30,7 @@ interface AdrValidationProblem {
 const README = 'README.md';
 const RECORDS = 'records';
 const ROOT_ENTRIES: ReadonlySet<string> = new Set([README, '0000-template.md', RECORDS]);
-const TOPIC_ENTRY = /^([a-z0-9-]+)-000\.md$/;
+const TOPIC_FILE = /^([a-z0-9-]+)-000\.md$/;
 const RECORD = /^(\d{4})-.*\.md$/;
 
 function problem(code: AdrValidationProblem['code'], path: string, detail: string): AdrValidationProblem {
@@ -46,7 +46,7 @@ function entriesOf(dir: string): Dirent[] {
   return readdirSync(dir, { withFileTypes: true }).sort((a, b) => Number(a.name > b.name) - Number(a.name < b.name));
 }
 
-function recordsOf(adrsRootDir: string, topic: string): AdrFileEntry[] {
+function recordsOf(adrsRootDir: string, topic: string): AdrRecordFile[] {
   return entriesOf(join(adrsRootDir, RECORDS, topic)).flatMap((entry) => {
     const number = RECORD.exec(entry.name)?.[1];
     return number === undefined ? [] : [{ number, topic, fileName: entry.name, relativePath: posix.join(RECORDS, topic, entry.name) }];
@@ -72,7 +72,7 @@ function linksTo(links: readonly MarkdownLink[], path: string): boolean {
 
 // Rule 1 (contract section 5.1, which the plan follows over data-model.md: D36)
 function looseEntries(root: readonly Dirent[], recordsFolder: readonly Dirent[]): AdrValidationProblem[] {
-  const inRoot = root.filter((entry) => !ROOT_ENTRIES.has(entry.name) && !TOPIC_ENTRY.test(entry.name));
+  const inRoot = root.filter((entry) => !ROOT_ENTRIES.has(entry.name) && !TOPIC_FILE.test(entry.name));
   const inRecords = recordsFolder.filter((entry) => !entry.isDirectory() && RECORD.test(entry.name));
   const allowed = `the ADR root holds only ${README}, 0000-template.md, ${RECORDS}/ and <topic>-000.md files`;
   const belongs = `a numbered record belongs in ${RECORDS}/<topic>/`;
@@ -86,7 +86,7 @@ function looseEntries(root: readonly Dirent[], recordsFolder: readonly Dirent[])
 function topicProblems(
   entryTopics: readonly string[],
   folderTopics: readonly string[],
-  records: readonly AdrFileEntry[],
+  records: readonly AdrRecordFile[],
 ): AdrValidationProblem[] {
   const missing = folderTopics.filter((topic) => !entryTopics.includes(topic));
   const orphan = entryTopics.filter((topic) => !records.some((record) => record.topic === topic));
@@ -97,7 +97,7 @@ function topicProblems(
 }
 
 // Rule 4: every record after the first to use a number
-function duplicateNumbers(records: readonly AdrFileEntry[]): AdrValidationProblem[] {
+function duplicateNumbers(records: readonly AdrRecordFile[]): AdrValidationProblem[] {
   const firstUse = new Map<string, string>();
   const problems: AdrValidationProblem[] = [];
   for (const record of records) {
@@ -111,7 +111,7 @@ function duplicateNumbers(records: readonly AdrFileEntry[]): AdrValidationProble
 type IndexLinks = ReadonlyMap<string, readonly MarkdownLink[]>;
 
 // Rule 5. A topic with no entry file is already reported as missing-topic-entry
-function missingFromTopicEntries(records: readonly AdrFileEntry[], index: IndexLinks): AdrValidationProblem[] {
+function missingFromTopicEntries(records: readonly AdrRecordFile[], index: IndexLinks): AdrValidationProblem[] {
   return records.flatMap((record) => {
     const links = index.get(entryFile(record.topic));
     if (links === undefined || linksTo(links, record.relativePath)) return [];
@@ -144,7 +144,7 @@ export function validateAdrTopics(adrsRootDir: string): AdrValidationProblem[] {
   // mistake, and readdirSync says so
   const recordsFolder = existsSync(join(adrsRootDir, RECORDS)) ? entriesOf(join(adrsRootDir, RECORDS)) : [];
   const entryTopics = root.flatMap((entry) => {
-    const topic = TOPIC_ENTRY.exec(entry.name)?.[1];
+    const topic = TOPIC_FILE.exec(entry.name)?.[1];
     return topic === undefined ? [] : [topic];
   });
   const folderTopics = recordsFolder.filter((entry) => entry.isDirectory()).map((entry) => entry.name);

@@ -4,22 +4,97 @@
       "count": 1
     }
   },
+  "fixtures/shell-loader/src/main.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "fixtures/tests/e2e/web.spec.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    }
+  },
+  "fixtures/web/src/catalog/Card.tsx": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "fixtures/web/src/main.tsx": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "fixtures/web/src/styles.ts": {
+    "capstone/upper-case-constants": {
+      "count": 4
+    }
+  },
+  "src/api-extractor.ts": {
+    "capstone/interface-hygiene": {
+      "count": 3
+    }
+  },
+  "src/check-package.ts": {
+    "capstone/interface-hygiene": {
+      "count": 14
+    },
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
   "src/cli.ts": {
     "no-restricted-syntax": {
       "count": 2
     }
   },
   "src/config.ts": {
+    "capstone/interface-hygiene": {
+      "count": 25
+    },
+    "capstone/no-filler-suffixes": {
+      "count": 2
+    },
     "complexity": {
       "count": 1
     }
   },
+  "src/errors.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/federation.ts": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    }
+  },
+  "src/manifest.ts": {
+    "capstone/interface-hygiene": {
+      "count": 8
+    }
+  },
+  "src/manifest.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 3
+    }
+  },
+  "src/node.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 2
+    }
+  },
   "src/package.ts": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    },
     "no-restricted-syntax": {
       "count": 1
     }
   },
   "src/plugins/deps.ts": {
+    "capstone/interface-hygiene": {
+      "count": 10
+    },
     "complexity": {
       "count": 1
     },
@@ -28,6 +103,16 @@
     },
     "no-restricted-syntax": {
       "count": 1
+    }
+  },
+  "src/web.ts": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    }
+  },
+  "src/web.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 2
     }
   }
 }

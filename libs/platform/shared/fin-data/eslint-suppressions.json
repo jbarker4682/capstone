@@ -1,7 +1,91 @@
 {
+  "src/fin-messages.ts": {
+    "capstone/upper-case-constants": {
+      "count": 2
+    }
+  },
+  "src/index.ts": {
+    "capstone/no-cross-project-reexport": {
+      "count": 1
+    }
+  },
+  "src/operations/datasets.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
   "src/operations/summary.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    },
     "complexity": {
       "count": 1
+    }
+  },
+  "src/operations/tests/check.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 3
+    }
+  },
+  "src/operations/tests/expense-commands.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 3
+    }
+  },
+  "src/operations/tests/record-history.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/tests/fin-messages.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/tests/index.unit.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "tests/functional/audit-fin.test.ts": {
+    "capstone/upper-case-constants": {
+      "count": 3
+    }
+  },
+  "tests/functional/expense-commands.test.ts": {
+    "capstone/no-refactor-alias": {
+      "count": 1
+    },
+    "capstone/upper-case-constants": {
+      "count": 2
+    }
+  },
+  "tests/functional/identity-history.test.ts": {
+    "capstone/upper-case-constants": {
+      "count": 4
+    }
+  },
+  "tests/functional/isolation.test.ts": {
+    "capstone/upper-case-constants": {
+      "count": 3
+    }
+  },
+  "tests/functional/logging.test.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    },
+    "capstone/upper-case-constants": {
+      "count": 2
+    }
+  },
+  "tests/functional/login-reads.test.ts": {
+    "capstone/no-refactor-alias": {
+      "count": 1
+    }
+  },
+  "tests/functional/record-history.test.ts": {
+    "capstone/upper-case-constants": {
+      "count": 2
     }
   }
 }

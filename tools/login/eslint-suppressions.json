@@ -1,0 +1,72 @@
+{
+  "src/accounts/aws-capstone-demo/aws-capstone-demo.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/accounts/bitwarden-tooling/bitwarden-tooling.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/accounts/bitwarden-tooling/tests/bitwarden-tooling.unit.ts": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    }
+  },
+  "src/accounts/claude-subscription/claude-subscription.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/accounts/docker/docker.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/accounts/github-cli/github-cli.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/accounts/github-ssh/github-ssh.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/accounts/nx-cloud/nx-cloud.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/accounts/ollama/ollama.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/cli.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/command-words.ts": {
+    "capstone/interface-hygiene": {
+      "count": 6
+    }
+  },
+  "src/login-cache.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 2
+    }
+  },
+  "src/match-accounts.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/tests/fresh.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  }
+}

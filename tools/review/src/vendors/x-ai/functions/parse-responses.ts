@@ -24,7 +24,7 @@ function responsesUsage(value: unknown): Usage {
 // The text and refusal parts of a completed response's output messages: `output_text`, or `{"type": "refusal",
 // "refusal": "The reason for the refusal."}` (https://docs.x.ai/openapi.json,
 // #/components/schemas/OutputMessageContent/oneOf/1).
-function completedParts(output: unknown): { text: string; refusal: string } {
+function completedContent(output: unknown): { text: string; refusal: string } {
   const parts = { text: '', refusal: '' };
   const items: unknown[] = Array.isArray(output) ? output : [];
   for (const item of items) {
@@ -100,7 +100,7 @@ export function parseResponses(body: string): Reply {
       });
     }
     if (type === 'response.completed') {
-      const parts = completedParts(response['output']);
+      const parts = completedContent(response['output']);
       // The final response repeats what the deltas streamed; it is read only when they sent nothing.
       if (refusal === '') {refusal = parts.refusal;}
       if (content === '') {content = parts.text;}

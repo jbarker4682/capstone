@@ -1,0 +1,7 @@
+{
+  "src/functions/tests/trace-relay.unit.ts": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    }
+  }
+}

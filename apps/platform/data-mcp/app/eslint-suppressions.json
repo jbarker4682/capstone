@@ -1,6 +1,29 @@
 {
+  "src/app-version.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/config.ts": {
+    "capstone/interface-hygiene": {
+      "count": 8
+    }
+  },
+  "src/main.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
   "src/server.ts": {
+    "capstone/interface-hygiene": {
+      "count": 3
+    },
     "max-nested-callbacks": {
+      "count": 1
+    }
+  },
+  "tests/functional/red-team.test.ts": {
+    "capstone/upper-case-constants": {
       "count": 1
     }
   }

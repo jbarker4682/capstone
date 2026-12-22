@@ -6,8 +6,8 @@ export type DepConstraint =
   | { allSourceTags: string[]; onlyDependOnLibsWithTags: string[] };
 
 export interface TaggedProject {
-  name: string;
-  tags: readonly string[];
+  readonly name: string;
+  readonly tags: readonly string[];
 }
 
 /** `source`: runtime source (`src/**` minus tests); `files`: configs and tests, which may also use tools. */

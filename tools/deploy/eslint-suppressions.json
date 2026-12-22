@@ -1,16 +1,47 @@
 {
+  "src/publish-package.ts": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    }
+  },
   "src/publish.ts": {
+    "capstone/interface-hygiene": {
+      "count": 7
+    },
     "no-restricted-syntax": {
       "count": 1
     }
   },
+  "src/release.ts": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    }
+  },
   "src/serve.ts": {
+    "capstone/interface-hygiene": {
+      "count": 4
+    },
     "max-params": {
       "count": 1
     }
   },
   "src/serve.unit.ts": {
     "no-restricted-syntax": {
+      "count": 1
+    }
+  },
+  "src/tests/memory-cdn.unit.ts": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    }
+  },
+  "src/tests/publish-package.unit.ts": {
+    "capstone/interface-hygiene": {
+      "count": 3
+    }
+  },
+  "src/tests/release-s3.unit.ts": {
+    "capstone/upper-case-constants": {
       "count": 1
     }
   }

@@ -1,0 +1,50 @@
+{
+  "src/cdk-app.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/index.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/names.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    }
+  },
+  "src/tests/aws-check.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/tests/cognito-probe-handler.unit.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    }
+  },
+  "src/tests/demo-stack.unit.ts": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    },
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    }
+  },
+  "src/tests/github-oidc-stack.unit.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    }
+  },
+  "src/tests/pre-commit.unit.ts": {
+    "capstone/interface-hygiene": {
+      "count": 5
+    }
+  },
+  "src/tests/verify-guardrails.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  }
+}

@@ -9,7 +9,7 @@ import { defineConfig } from 'eslint/config';
 // declares global variables that exist per JS environment (e.g. window, document, etc... for browser)
 import globals from 'globals';
 
-import type { LintOptions, LintConfig } from './types';
+import type { LintOptions, LintConfig } from './types.ts';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
@@ -22,6 +22,7 @@ import jsxA11y from 'eslint-plugin-jsx-a11y';
 import importX, { createNodeResolver } from 'eslint-plugin-import-x';
 
 import { assertTags, depConstraints, type FileSet, type TaggedProject } from '../boundaries/constraints.ts';
+import { CAPSTONE_PLUGIN, capstoneRules } from '../standards/plugin.ts';
 import { complexityRules } from './complexity-limits.ts';
 import { TEST_FILES } from './test-files.ts';
 
@@ -135,6 +136,7 @@ export function createESLintConfig(opts: LintOptions = {}): LintConfig[] {
   const runtime = opts.env ?? projectRuntime(process.cwd());
   const env = RUNTIME_GLOBALS[runtime];
   const { ignores, overrides, jsxA11y: a11yLevel } = opts;
+  const projects = workspaceProjects();
   return defineConfig(
     js.configs.recommended,
     tseslint.configs.recommended,
@@ -160,7 +162,7 @@ export function createESLintConfig(opts: LintOptions = {}): LintConfig[] {
     { ignores: TEST_FILES, rules: complexityRules() },
     // Only runtime source: configs and tests run in Node whatever the project's runtime
     { ...RUNTIME_SOURCE, rules: { 'no-restricted-globals': ['error', ...foreignGlobals(runtime)] } },
-    ...boundaries(workspaceProjects()),
+    ...boundaries(projects),
     // Rung 3a built-in gates (spec 016 T012): a rule is never switched off from inside a file (ADR 0080 suppressions
     // files are the one record of exceptions), and no type assertion other than `as const` (standing rules, Pillar 7)
     {
@@ -179,6 +181,9 @@ export function createESLintConfig(opts: LintOptions = {}): LintConfig[] {
         ],
       },
     },
+    // Rung 3b standing-rule checks (spec 016 T017) on every linted file, tests included (full-scope parity). Without a
+    // cached project graph the workspace rules know no projects, as the boundary rule above knows no scopes.
+    { plugins: { capstone: CAPSTONE_PLUGIN }, rules: capstoneRules(projects?.map((project) => project.name) ?? []) },
     // Tool config modules and Playwright globalSetup modules are loaded by their tool through a default export.
     // Generator *.template files need no entry: no files glob names them, so ESLint never reads them
     { files: ['**/*.config.{ts,js,mjs}', '**/global-setup.ts'], rules: { 'import-x/no-default-export': 'off' } },

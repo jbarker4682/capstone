@@ -1,0 +1,22 @@
+{
+  "src/components/SampleGrid/components/Note/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    }
+  },
+  "src/components/SampleTable/mocks/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 19
+    }
+  },
+  "src/components/SampleTable/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    }
+  },
+  "src/lazy/Form/Form.tsx": {
+    "capstone/no-refactor-alias": {
+      "count": 1
+    }
+  }
+}

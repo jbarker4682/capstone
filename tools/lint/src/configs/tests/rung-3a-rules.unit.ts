@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { describe, test } from 'node:test';
 import { ESLint } from 'eslint';
-import { createESLintConfig } from '../create-config.ts';
+import { createESLintConfig } from '../create-eslint-config.ts';
 import { PROJECT_DIR, SOURCE_SAMPLES } from './test-file-samples.unit.ts';
 
 const lint = new ESLint({ cwd: PROJECT_DIR, overrideConfigFile: true, overrideConfig: createESLintConfig({ env: 'node' }) });

@@ -15,9 +15,9 @@
       "default": "./src/index.ts"
     },
     "./boundaries": {
-      "@capstone/source": "./src/boundaries/layers.ts",
-      "types": "./.out-tsc/boundaries/layers.d.ts",
-      "default": "./src/boundaries/layers.ts"
+      "@capstone/source": "./src/boundaries/family-layers.ts",
+      "types": "./.out-tsc/boundaries/family-layers.d.ts",
+      "default": "./src/boundaries/family-layers.ts"
     },
     "./vendors.d.ts": {
       "types": "./types/vendors.d.ts"
@@ -58,7 +58,9 @@
           "{projectRoot}/vitest.config.ts",
           "^production",
           "^packageJson",
-          "{workspaceRoot}/docs/adrs/**"
+          "{workspaceRoot}/docs/adrs/**",
+          "{workspaceRoot}/{apps,libs,packages,tools}/**/package.json",
+          "{workspaceRoot}/{libs,packages,tools}/**/src/**/*.{ts,tsx}"
         ]
       }
     }

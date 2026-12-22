@@ -1,0 +1,15 @@
+{
+  "src/config.ts": {
+    "capstone/interface-hygiene": {
+      "count": 3
+    }
+  },
+  "tests/functional/export.test.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    },
+    "capstone/upper-case-constants": {
+      "count": 3
+    }
+  }
+}

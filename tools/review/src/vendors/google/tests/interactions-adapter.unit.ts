@@ -21,7 +21,7 @@ function stream(answer: string, completed: Record<string, unknown> | null): stri
   return `${events.map((event) => `event: ${String(event['event_type'])}\ndata: ${JSON.stringify(event)}\n\n`).join('')}event: done\ndata: [DONE]\n\n`;
 }
 
-const usage = { total_input_tokens: 14654, total_output_tokens: 5070, total_thought_tokens: 20835 };
+const USAGE = { total_input_tokens: 14654, total_output_tokens: 5070, total_thought_tokens: 20835 };
 
 describe('the Interactions API (Gemini seat)', () => {
   it('defaults to Gemini 4 Argon at an effort that model documents', () => {
@@ -56,14 +56,14 @@ describe('the Interactions API (Gemini seat)', () => {
   });
 
   it('reads the answer from the text deltas, with the model, the usage, and the usage as Google sent it', () => {
-    const reply = GEMINI_INTERACTIONS.parseReply(stream('{"summary":"ok"}', { status: 'completed', model: 'gemini-4-argon', usage }));
-    expect(reply).toEqual({ ok: true, content: '{"summary":"ok"}', model: 'gemini-4-argon', outcome: 'ok', billed: 'yes', usage: { input: 14654, output: 5070, reasoning: 20835 }, rawUsage: usage, id: undefined });
+    const reply = GEMINI_INTERACTIONS.parseReply(stream('{"summary":"ok"}', { status: 'completed', model: 'gemini-4-argon', usage: USAGE }));
+    expect(reply).toEqual({ ok: true, content: '{"summary":"ok"}', model: 'gemini-4-argon', outcome: 'ok', billed: 'yes', usage: { input: 14654, output: 5070, reasoning: 20835 }, rawUsage: USAGE, id: undefined });
   });
 
   it.each([
-    ['cut at the output limit', { status: 'incomplete', usage }, 'the answer was cut at the output limit', 'cut', 0],
-    ['failed', { status: 'failed', usage }, 'the interaction ended failed', 'failed', 1],
-    ['cancelled', { status: 'cancelled', usage }, 'the interaction ended cancelled', 'cancelled', 0],
+    ['cut at the output limit', { status: 'incomplete', usage: USAGE }, 'the answer was cut at the output limit', 'cut', 0],
+    ['failed', { status: 'failed', usage: USAGE }, 'the interaction ended failed', 'failed', 1],
+    ['cancelled', { status: 'cancelled', usage: USAGE }, 'the interaction ended cancelled', 'cancelled', 0],
     ['never completed', null, 'the stream ended before the answer was finished', 'dropped', 4],
   ])('reports an answer that was %s, and how often it is sent again', (_case, completed, problem, outcome, allowance) => {
     const reply = GEMINI_INTERACTIONS.parseReply(stream('{"summary":', completed));
@@ -75,7 +75,7 @@ describe('the Interactions API (Gemini seat)', () => {
       { event_type: 'interaction.created', interaction: { id: 'int_1', model: 'gemini-4-argon' } },
       { event_type: 'step.start', index: 1, step: { type: 'model_output', content: [{ type: 'text', text: '{"summary":' }] } },
       { event_type: 'step.delta', index: 1, delta: { type: 'text', text: '"ok"}' } },
-      { event_type: 'interaction.completed', interaction: { status: 'completed', usage } },
+      { event_type: 'interaction.completed', interaction: { status: 'completed', usage: USAGE } },
     ];
     const reply = GEMINI_INTERACTIONS.parseReply(events.map((event) => `data: ${JSON.stringify(event)}\n\n`).join(''));
     expect(reply).toMatchObject({ ok: true, content: '{"summary":"ok"}', model: 'gemini-4-argon', id: 'int_1' });

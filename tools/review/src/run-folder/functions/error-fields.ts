@@ -1,6 +1,6 @@
 // Everything Node puts on an error that says where it failed: ECONNRESET, ENOTFOUND, the syscall, the address.
 // What errorFields keeps of a thrown error: Node's network errors carry code, errno, syscall, address and port.
-type ErrorFields = { message: string; name?: string; code?: string; errno?: number; syscall?: string; address?: string; port?: number };
+type ErrorFields = { readonly message: string; readonly name?: string; readonly code?: string; readonly errno?: number; readonly syscall?: string; readonly address?: string; readonly port?: number };
 
 export function errorFields(error: unknown): ErrorFields {
   if (!(error instanceof Error)) {return { message: String(error) };}

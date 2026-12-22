@@ -5,7 +5,7 @@ import { join, matchesGlob } from 'node:path';
 import { after, before, describe, test } from 'node:test';
 import { ESLint, type Linter } from 'eslint';
 import tseslint from 'typescript-eslint';
-import { createESLintConfig } from '../create-config.ts';
+import { createESLintConfig } from '../create-eslint-config.ts';
 import { createTypedConfig, NOT_TYPED } from '../typed-config.ts';
 import { CONFIG_AND_BIN_SAMPLES, PROJECT_DIR, SOURCE_SAMPLES, TEST_FILE_SAMPLES, UNTYPED_SAMPLES } from './test-file-samples.unit.ts';
 
@@ -15,7 +15,7 @@ const TYPE_AWARE = new Set(Object.keys(tseslint.configs.disableTypeChecked.rules
 // A TypeScript file's resolved config: Linter.Config types languageOptions generically (@eslint/core's
 // Record<string, unknown>); for the JavaScript language ESLint declares them as Linter.LanguageOptions, with parserOptions
 interface ScriptConfig extends Linter.Config {
-  languageOptions?: Linter.LanguageOptions;
+  readonly languageOptions?: Linter.LanguageOptions;
 }
 
 const cwd = PROJECT_DIR;

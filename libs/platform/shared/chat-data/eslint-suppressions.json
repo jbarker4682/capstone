@@ -1,0 +1,22 @@
+{
+  "src/operations/errors.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/operations/tests/turn-bundle.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/operations/turn-bundle.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/tests/index.unit.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  }
+}

@@ -4,7 +4,7 @@ import { numberedFiles } from '../../functions/numbered-files.ts';
 import { lineCount } from '../../functions/line-count.ts';
 
 // What a seat sees of the debate from round 2: its own label, and every checked item so far by label only.
-type Debate = { round: number; label: string; findings: LabeledFinding[]; positions: LabeledPosition[]; responses: LabeledResponse[] };
+type Debate = { readonly round: number; readonly label: string; readonly findings: readonly LabeledFinding[]; readonly positions: readonly LabeledPosition[]; readonly responses: readonly LabeledResponse[] };
 
 // One text for every round and seat, so round 1 is the same for all three and the providers can reuse the
 // cached prefix in later rounds.

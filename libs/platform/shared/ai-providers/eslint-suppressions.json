@@ -1,0 +1,77 @@
+{
+  "live/converse-check.ts": {
+    "capstone/interface-hygiene": {
+      "count": 21
+    },
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    },
+    "capstone/upper-case-constants": {
+      "count": 6
+    }
+  },
+  "src/bedrock/bedrock-provider.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/bedrock/create-bedrock-model-client.ts": {
+    "capstone/interface-hygiene": {
+      "count": 5
+    }
+  },
+  "src/bedrock/tests/create-bedrock-model-client.unit.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    },
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/claude-api/claude-api-provider.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/claude-api/create-anthropic-model-client.ts": {
+    "capstone/interface-hygiene": {
+      "count": 8
+    }
+  },
+  "src/claude-api/tests/create-anthropic-model-client.unit.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    }
+  },
+  "src/index.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/ollama/client.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    },
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/ollama/ollama-provider.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    },
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/ollama/tests/client.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 3
+    }
+  },
+  "src/tests/providers.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  }
+}

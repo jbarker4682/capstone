@@ -14,7 +14,7 @@ import type { NewRound } from '../../types.ts';
 
 const fixture = readFileSync(join(import.meta.dirname, '../../../../tests/unit/fixtures/critique-008-round5.md'), 'utf8');
 
-const hashes = { 'spec.md': 'a'.repeat(40), 'plan.md': 'b'.repeat(40), 'tasks.md': 'c'.repeat(40) };
+const HASHES = { 'spec.md': 'a'.repeat(40), 'plan.md': 'b'.repeat(40), 'tasks.md': 'c'.repeat(40) };
 
 function newRound(findings: NewRound['findings']): NewRound {
   return {
@@ -23,7 +23,7 @@ function newRound(findings: NewRound['findings']): NewRound {
     date: '2026-10-22',
     reviewedCommit: 'd'.repeat(40),
     inputs: 'spec.md, plan.md, tasks.md (full text), constitution 1.7.0',
-    hashes,
+    hashes: HASHES,
     verdict: 'needs-attention',
     summary: 'One finding.',
     findings,
@@ -60,7 +60,7 @@ describe('critique record', () => {
     expect(after.rounds[1]?.text).toContain('- **Model**: grok-4.7-build **Date**: 2026-10-22');
     expect(field(after, 'Status')).toBe('open');
     expect(field(after, 'Reviewer')).toMatch(/via tools-review$/);
-    expect(after.hashes).toEqual(hashes);
+    expect(after.hashes).toEqual(HASHES);
   });
 
   it('writes No findings. for an empty round, and the earlier ? cells stay', () => {
@@ -77,14 +77,14 @@ describe('critique record', () => {
   });
 
   it('writes a skip record with its reason and hashes', () => {
-    const record = parseRecord(renderRecord(skipRecord(undefined, 'T', { reason: 'reviewer down', date: '2026-10-22', hashes })));
+    const record = parseRecord(renderRecord(skipRecord(undefined, 'T', { reason: 'reviewer down', date: '2026-10-22', hashes: HASHES })));
     expect(field(record, 'Status')).toBe('skipped');
     expect(field(record, 'Reason')).toBe('reviewer down');
-    expect(record.hashes).toEqual(hashes);
+    expect(record.hashes).toEqual(HASHES);
   });
 
   it('keeps the latest round details when a skip replaces the header', () => {
-    const record = parseRecord(renderRecord(skipRecord(parseRecord(fixture), 'unused', { reason: 'reviewer down', date: '2026-10-23', hashes })));
+    const record = parseRecord(renderRecord(skipRecord(parseRecord(fixture), 'unused', { reason: 'reviewer down', date: '2026-10-23', hashes: HASHES })));
     expect(record.rounds[0]?.text).toContain('- **Model**: grok-4.7-build **Date**: 2026-10-22');
   });
 
@@ -126,7 +126,7 @@ describe('critique record', () => {
       '',
     ]);
 
-    const skipped = parseRecord(renderRecord(skipRecord(second, 'unused', { reason: 'down', date: '2026-11-03', hashes })));
+    const skipped = parseRecord(renderRecord(skipRecord(second, 'unused', { reason: 'down', date: '2026-11-03', hashes: HASHES })));
     expect(roundReviewers(skipped)[0]).toBe('Gemini (Google API), via tools-review');
   });
 

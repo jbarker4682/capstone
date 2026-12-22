@@ -1,5 +1,34 @@
 {
+  "fixtures/nav-sample/src/main.tsx": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    },
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "fixtures/throws-on-mount/src/main.tsx": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    }
+  },
+  "playwright.smoke.config.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "smoke/live.spec.ts": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    },
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    }
+  },
   "tests/shared.spec.ts": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    },
     "no-restricted-syntax": {
       "count": 1
     }

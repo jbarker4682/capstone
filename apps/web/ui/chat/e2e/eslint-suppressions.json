@@ -1,0 +1,7 @@
+{
+  "tests/e2e/scripted-plan.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    }
+  }
+}

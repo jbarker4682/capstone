@@ -1,6 +1,74 @@
 {
+  "fixtures/postgres/tests/functional/tenant.test.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
   "src/css.ts": {
+    "capstone/interface-hygiene": {
+      "count": 15
+    },
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    },
     "max-depth": {
+      "count": 1
+    }
+  },
+  "src/functional/config.ts": {
+    "capstone/interface-hygiene": {
+      "count": 3
+    },
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/generate.ts": {
+    "capstone/no-cross-project-reexport": {
+      "count": 2
+    }
+  },
+  "src/oauth/jwt-signer.ts": {
+    "capstone/interface-hygiene": {
+      "count": 10
+    },
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/oauth/tests/jwt-signer.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/oauth/token-endpoint.ts": {
+    "capstone/interface-hygiene": {
+      "count": 6
+    }
+  },
+  "src/postgres/global-setup.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/postgres/provided.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    },
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/react.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/unit/config.ts": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    },
+    "capstone/role-layout-and-filename": {
       "count": 1
     }
   }

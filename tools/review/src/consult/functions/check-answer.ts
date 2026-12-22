@@ -8,14 +8,14 @@ import { findingProblem } from './finding-problem.ts';
 
 // What the answer is checked against: the bundle, the consult's question ids, every item id so far, and the
 // seat's own earlier item ids.
-type CheckContext = { manifest: Manifest; questionIds: ReadonlySet<string>; knownIds: ReadonlySet<string>; ownIds: ReadonlySet<string> };
+type CheckContext = { readonly manifest: Manifest; readonly questionIds: ReadonlySet<string>; readonly knownIds: ReadonlySet<string>; readonly ownIds: ReadonlySet<string> };
 
 type CheckedAnswer = {
-  findings: ConsultFinding[];
-  positions: ConsultPosition[];
-  responses: ConsultResponse[];
-  rejected: Rejection[];
-  notes: Note[];
+  readonly findings: readonly ConsultFinding[];
+  readonly positions: readonly ConsultPosition[];
+  readonly responses: readonly ConsultResponse[];
+  readonly rejected: readonly Rejection[];
+  readonly notes: readonly Note[];
 };
 
 // The lines an anchor cites, when its file is in the bundle and the range exists.

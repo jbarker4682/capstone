@@ -31,15 +31,15 @@ import { cycleRounds } from './cycle-rounds.ts';
 const SEVERITIES = ['critical', 'high', 'medium', 'low'];
 
 type CritiqueFinding = {
-  severity: string;
-  title: string;
-  body: string;
-  file: string;
-  line_start: number;
-  line_end: number;
-  recommendation: string;
+  readonly severity: string;
+  readonly title: string;
+  readonly body: string;
+  readonly file: string;
+  readonly line_start: number;
+  readonly line_end: number;
+  readonly recommendation: string;
 };
-type CritiqueAnswer = { verdict: string; summary: string; findings: CritiqueFinding[]; notes: string[] };
+type CritiqueAnswer = { readonly verdict: string; readonly summary: string; readonly findings: readonly CritiqueFinding[]; readonly notes: readonly string[] };
 
 function isText(value: unknown): value is string {
   return typeof value === 'string' && value.length > 0;
@@ -126,10 +126,10 @@ function parseAnswer(content: string): Parsed<CritiqueAnswer> {
 
 // A finding left out of the round, kept in rejected.json in the run folder.
 type RejectedCritiqueFinding = {
-  reviewer: string;
-  title: string;
-  reason: string;
-  finding: CritiqueFinding;
+  readonly reviewer: string;
+  readonly title: string;
+  readonly reason: string;
+  readonly finding: CritiqueFinding;
 };
 
 // Every finding's file must be in the bundle and its line range within 1..lines.length (#134, failure seam 29).
@@ -142,8 +142,8 @@ function locationProblem(manifest: Manifest, finding: CritiqueFinding): string |
   return undefined;
 }
 
-type Asked = { seat: Seat; answer: SeatAnswer<CritiqueAnswer> };
-type Answered = { seat: Seat; answer: Extract<SeatAnswer<CritiqueAnswer>, { ok: true }> };
+type Asked = { readonly seat: Seat; readonly answer: SeatAnswer<CritiqueAnswer> };
+type Answered = { readonly seat: Seat; readonly answer: Extract<SeatAnswer<CritiqueAnswer>, { ok: true }> };
 
 // One seat's answer, tried again on failures that can pass; its attempts are kept in raw/<seat>/ in the run
 // folder.
@@ -184,7 +184,7 @@ function priorRounds(record: ParsedRecord | undefined): PriorRounds {
 }
 
 // The run data names the earlier rounds sent, when there were any.
-function priorRunData(prior: PriorRounds): { prior_rounds?: number[] } {
+function priorRoundsField(prior: PriorRounds): { prior_rounds?: number[] } {
   return prior.numbers.length === 0 ? {} : { prior_rounds: prior.numbers };
 }
 
@@ -285,7 +285,7 @@ export async function critiqueRun(dirArg: string, io: Io, choice: SeatChoice = {
     commit: head,
     ...(claudeVersion === undefined ? {} : { claude_version: claudeVersion }),
     bundle: bundleSizes(files),
-    ...priorRunData(prior),
+    ...priorRoundsField(prior),
   };
 
   // A spec's first run makes its folder under the governance root, for the lock that is taken next.

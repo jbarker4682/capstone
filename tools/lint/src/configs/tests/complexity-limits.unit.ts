@@ -3,7 +3,7 @@ import { matchesGlob } from 'node:path';
 import { describe, test } from 'node:test';
 import { ESLint, type Linter } from 'eslint';
 import { COMPLEXITY_LIMITS } from '../complexity-limits.ts';
-import { createESLintConfig } from '../create-config.ts';
+import { createESLintConfig } from '../create-eslint-config.ts';
 import { TEST_FILES } from '../test-files.ts';
 import { CONFIG_AND_BIN_SAMPLES, PROJECT_DIR, SOURCE_SAMPLES, TEST_FILE_SAMPLES } from './test-file-samples.unit.ts';
 

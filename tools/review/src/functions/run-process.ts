@@ -4,7 +4,7 @@ import type { SpawnError, Runner } from '../types.ts';
 const MAX_BUFFER = 64 * 1024 * 1024;
 
 // execFile's error carries the exit code as a number, or a spawn failure's code as a string.
-type ExecError = { code?: string | number | null | undefined; errno?: number | undefined; syscall?: string | undefined; path?: string | undefined; message: string };
+type ExecError = { readonly code?: string | number | null | undefined; readonly errno?: number | undefined; readonly syscall?: string | undefined; readonly path?: string | undefined; readonly message: string };
 
 function spawnError(error: ExecError): SpawnError | undefined {
   if (typeof error.code !== 'string') {return undefined;}

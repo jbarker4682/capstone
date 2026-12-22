@@ -2,7 +2,7 @@ import { isRecord } from '../../functions/is-record.ts';
 import type { Io } from '../../types.ts';
 import { gh } from './gh.ts';
 
-type Pr = { head: string; body: string };
+type Pr = { readonly head: string; readonly body: string };
 
 export async function readPr(io: Io, pr: string): Promise<Pr> {
   const output: unknown = JSON.parse(await gh(io, ['pr', 'view', pr, '--json', 'headRefOid,body']));

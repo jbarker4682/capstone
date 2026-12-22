@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { describe, test } from 'node:test';
 import { workspaceRoot } from '@nx/devkit';
-import { validateAdrTopics } from '../adr-topics.ts';
+import { validateAdrTopics } from '../validate-adr-topics.ts';
 
 // Each topic's record files. The rule tests generate every tree in a temporary folder; the last test checks the
 // workspace's own docs/adrs/ (spec 015 Phase 3, T013)

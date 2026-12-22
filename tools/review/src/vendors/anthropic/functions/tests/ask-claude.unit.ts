@@ -4,7 +4,7 @@ import { join, relative } from 'node:path';
 import { askClaude } from '../ask-claude.ts';
 import type { Parsed, Io, RunResult } from '../../../../types.ts';
 
-type Call = { command: string; args: readonly string[]; cwd: string; env: NodeJS.ProcessEnv; input: string | undefined; cwdExisted: boolean };
+type Call = { readonly command: string; readonly args: readonly string[]; readonly cwd: string; readonly env: NodeJS.ProcessEnv; readonly input: string | undefined; readonly cwdExisted: boolean };
 
 const START = Date.UTC(2026, 10, 6);
 // The seat's folder for the round, relative to the repository root.
