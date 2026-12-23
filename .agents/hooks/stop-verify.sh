@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Stop hook for Claude Code only (ADR 0111): when the repository has uncommitted TypeScript changes, run lint and
 # typecheck on the projects those changes affect before letting Claude Code end its turn. On failure, write the error
-# lines to stderr and exit 2 so Claude Code fixes them. Allow the stop after 3 blocked attempts in a row; a pass resets
-# the count.
+# lines to stderr and exit 2 so Claude Code fixes them. Allow one stop after 3 blocked attempts in a row, which also
+# resets the count; a pass resets it too.
 set -u
 . "$(dirname "$0")/lib.sh"
 
@@ -44,7 +44,11 @@ if [ -f "$counter" ]; then
   raw=$(cat "$counter" 2>/dev/null)
   case "$raw" in '' | *[!0-9]*) count=0 ;; *) count=$raw ;; esac
 fi
-[ "$count" -ge 3 ] && exit 0
+# After 3 blocks, allow this one stop and clear the count, so the next failing stop is checked again (ADR 0111)
+if [ "$count" -ge 3 ]; then
+  rm -f "$counter"
+  exit 0
+fi
 
 log=$(mktemp "${TMPDIR:-/tmp}/stop-verify-out.XXXXXX")
 trap 'rm -f "$log"' EXIT

@@ -1,4 +1,4 @@
-# 0108. Gemini leads three-agent phase plans, Claude Code implements delegated steps, and Gemini and Grok review the branch before `milestone pr`
+# 0108. Gemini leads three-agent phase plans, Claude Code implements delegated steps, and Gemini, Claude Code and Grok CLI review the branch before `milestone pr`
 
 - Status: Accepted
 - Date: 2026-12-17

@@ -124,8 +124,9 @@ A contention is never dropped silently: an agent that changes its mind says so i
   records it ([agent-exchange.md](agent-exchange.md)).
 - One push every time the agent stops to wait on the owner (a question or an approval, not only after a long run),
   never per step; none during a quick back-and-forth while the owner is at the terminal.
-- In an exchange, push only in the cases agent-exchange.md lists: an agreed plan ready for approval, an owner-only
-  question, an unresolvable contention, a finding that changes the phase plan or spec, and the failure cases.
+- In an exchange, push only in the cases agent-exchange.md lists: an agreed plan that consensus approval does not
+  cover, an owner-only question, an unresolvable contention, a design conflict with the rules or an approved spec,
+  and the failure cases.
 - Keep the `notify` title plain ASCII (no em dashes or other characters outside Latin-1): `ntfy` sends the title as
   an HTTP header, which is Latin-1 encoded.
 - No secrets or repo content beyond a summary.

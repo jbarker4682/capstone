@@ -1001,7 +1001,9 @@ for p in .githooks/pre-commit .agents/skills/milestone/SKILL.md .agents/exchange
   ai.config.json .specify/memory/constitution.md docs/adrs/README.md AGENTS.md CLAUDE.md docs/ai-workflow/standing-rules.md \
   .agents/hooks/gate-open.sh .agents/hooks.json .agents/bin/approve .claude/settings.json .greptile/files.json nx.json \
   pnpm-workspace.yaml pnpm-lock.yaml package.json libs/x/package.json apps/x/app/project.json tsconfig.json \
-  tsconfig.base.json .github/workflows/ci.yml; do
+  tsconfig.base.json .github/workflows/ci.yml tools/lint/src/standards/rules/no-option-branching.ts tools/lint/README.md \
+  libs/x/eslint-suppressions.json tools/x/eslint-typed-suppressions.json libs/x/eslint.config.ts \
+  libs/x/tsconfig.lib.json apps/x/app/tsconfig.json sonar-project.properties; do
   cs_expect 'a protected path, even under *' no "$p"
 done
 cs_expect 'an unprotected path under *' yes docs/b.md
@@ -1067,6 +1069,7 @@ sp='$gx/specs/013-demo'
 p_check deny 'no pre-pr-review' 013-demo ':'
 p_check deny 'a stacked issue branch, only the parent spec reviewed' issue/9-x "mkdir -p \"$sp/issues/9-x\"; p_setup \"$sp\""
 p_check deny 'a Ring: without grok' 013-demo "P_RING='gemini claude' p_setup \"$sp\""
+p_check deny 'a Ring: without claude' 013-demo "P_RING='gemini grok' p_setup \"$sp\""
 p_check deny 'partial agreement' 013-demo "p_setup \"$sp\"; p_turn \"$sp/reviews/pre-pr-review/03-grok.md\" grok your-turn"
 p_check deny 'a stale Reviewed-Head after a fix commit' 013-demo "p_setup \"$sp\"; q_commit"
 p_check deny 'an owner turn newest, too few agent turns' 013-demo "p_setup \"$sp\"; rm \"$sp/reviews/pre-pr-review/03-grok.md\"; printf 'From: owner\n\nStatus: your-turn\n' > \"$sp/reviews/pre-pr-review/03-owner.md\""
@@ -1087,8 +1090,8 @@ for agent in claude agy grok; do
 done
 
 # Stop hook for Claude Code only (ADR 0111): runs affected lint/typecheck when uncommitted TypeScript changes exist,
-# exits 2 with the error lines up to 3 blocked attempts in a row, then allows stop; a pass resets the count; skips non-Claude harnesses and
-# non-TypeScript changes.
+# exits 2 with the error lines up to 3 blocked attempts in a row, then allows one stop and resets the count; a pass
+# resets the count too; skips non-Claude harnesses and non-TypeScript changes.
 sv_dir="$TMPDIR/stop-verify-state"
 mkdir -p "$sv_dir"
 sv_run() { # sv_run <expect_rc> <label> <env_prefix> <stdin_json> [stderr_substring]
@@ -1117,6 +1120,7 @@ sv_run 2 'failing check blocks attempt 1/3 with first errors' "STOP_VERIFY_STATE
 sv_run 2 'failing check blocks attempt 2/3' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='$sv_fail_cmd' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-cap)" 'Stop blocked (2/3)'
 sv_run 2 'failing check blocks attempt 3/3 and shows the end of a log with no known error line' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='$sv_fail_cmd' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-cap)" 'error line 50'
 sv_run 0 '4th attempt in same session allows stop' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='$sv_fail_cmd' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-cap)"
+sv_run 2 'the allowed stop resets the count: the next failure blocks at 1/3' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='$sv_fail_cmd' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-cap)" 'Stop blocked (1/3)'
 sv_late_cmd='for i in $(seq 1 60); do echo "- project-$i"; done; echo "src/a.ts(1,7): error TS2322: late error"; exit 1'
 sv_run 2 'a type error after 60 lines of nx output is shown' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='$sv_late_cmd' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-late)" 'late error'
 sv_color_cmd='printf "  \033[2m1:7\033[22m  \033[31merror\033[39m  colored lint error\n"; exit 1'

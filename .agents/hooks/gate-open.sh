@@ -424,8 +424,9 @@ check_pre_pr() {
   pr=$own/reviews/pre-pr-review/
   { [ -n "$own" ] && [ -d "$pr" ]; } || deny "$why this branch's governance folder has no reviews/pre-pr-review/."
   read_ring "$pr" || deny "$why gov:${pr#"$GOV_DIR"/} has no valid Ring: line."
-  [[ " ${RING_MEMBERS[*]} " == *" gemini "* && " ${RING_MEMBERS[*]} " == *" grok "* ]] ||
-    deny "$why the Ring: line of gov:${pr#"$GOV_DIR"/} does not name both gemini and grok."
+  [[ " ${RING_MEMBERS[*]} " == *" gemini "* && " ${RING_MEMBERS[*]} " == *" claude "* &&
+    " ${RING_MEMBERS[*]} " == *" grok "* ]] ||
+    deny "$why the Ring: line of gov:${pr#"$GOV_DIR"/} does not name gemini, claude and grok."
   [ -z "$(waiting "$GOV_DIR" gov: "$pr")" ] || deny "$why gov:${pr#"$GOV_DIR"/} is still open."
   # The last RING_SIZE turns that are not the owner's: each agreed, one per ring member, each stamped with the
   # commit it reviewed, which must be HEAD, and each saying the ledger was reviewed

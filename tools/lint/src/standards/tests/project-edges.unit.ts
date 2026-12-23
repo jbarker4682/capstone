@@ -1,9 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { workspaceManifests } from './workspace/manifests.ts';
+import { workspaceDependencies, workspaceManifests } from './workspace/manifests.ts';
 
-const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'peerDependencies'];
-const WORKSPACE_PROTOCOL = 'workspace:';
 // Tooling may be taken by any project as a development dependency (standing rules, tooling-only-through-tools)
 const TOOLING = 'tools-';
 
@@ -113,14 +111,9 @@ test('every workspace dependency edge between projects is approved, and every ap
   const projects = new Set(manifests.map(({ project }) => project));
   const edges = new Set<string>();
   for (const { project, manifest } of manifests) {
-    for (const field of DEPENDENCY_FIELDS) {
-      const declared: unknown = manifest[field];
-      const dependencies = typeof declared === 'object' && declared !== null ? Object.entries(declared) : [];
-      for (const [dependency, version] of dependencies) {
-        const isWorkspace = typeof version === 'string' && version.startsWith(WORKSPACE_PROTOCOL);
-        if (isWorkspace && projects.has(dependency) && !dependency.startsWith(TOOLING)) {
-          edges.add(`${project} -> ${dependency}`);
-        }
+    for (const dependency of workspaceDependencies(manifest)) {
+      if (projects.has(dependency) && !dependency.startsWith(TOOLING)) {
+        edges.add(`${project} -> ${dependency}`);
       }
     }
   }

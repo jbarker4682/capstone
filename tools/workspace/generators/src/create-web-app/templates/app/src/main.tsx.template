@@ -5,14 +5,14 @@ import type { MicroFrontendModule } from 'federation-core';
 import { <%= className %>Page } from '<%= pageName %>';
 
 // The app only mounts its page in the host; its UI and features live in <%= pageName %>
-const roots = new Map<Element, Root>();
+const ROOTS = new Map<Element, Root>();
 
 // Mounting an already mounted container re-renders it in place (e.g. a new path)
 export const mount: MicroFrontendModule['mount'] = (container, props) => {
-  let root = roots.get(container);
+  let root = ROOTS.get(container);
   if (!root) {
     root = createRoot(container);
-    roots.set(container, root);
+    ROOTS.set(container, root);
   }
   root.render(
     <StrictMode>
@@ -24,6 +24,6 @@ export const mount: MicroFrontendModule['mount'] = (container, props) => {
 };
 
 export const unmount: MicroFrontendModule['unmount'] = (container) => {
-  roots.get(container)?.unmount();
-  roots.delete(container);
+  ROOTS.get(container)?.unmount();
+  ROOTS.delete(container);
 };

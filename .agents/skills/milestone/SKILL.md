@@ -51,8 +51,9 @@ Arguments: `$ARGUMENTS`
 - One PR per spec, opened by `pr` after the last phase (Greptile reviews only open PRs, so the whole spec is
   reviewed then). Each phase ends with its commit pushed and its issue closed; `finish` never opens a PR. After the
   last phase's `finish` (or an `issue/…` branch's), Gemini, Claude Code and Grok CLI review `git diff <base>...HEAD` in
-  the branch's own `reviews/pre-pr-review/`, with its `reviews/auto-approved-ledger.md`, until every agreed turn's
-  `Reviewed-Head` matches `HEAD` and carries `Ledger-Reviewed: yes`; then `pr`. Between phases there is no owner stop:
+  the branch's own `reviews/pre-pr-review/`, with its `reviews/auto-approved-ledger.md`, until its last three turns
+  that are not the owner's are agreed, one per agent, each with a `Reviewed-Head` that matches `HEAD` and
+  `Ledger-Reviewed: yes`; then `pr`. Between phases there is no owner stop:
   after a phase's `finish`, Gemini starts the next one (continuous phase progression, ADR 0109).
 - Other issues (bugs, backlog items; git-tracked changes only): branch `issue/<N>-<slug>`, slug from the issue
   title (3–4 words), and one PR per issue. The branch starts from its parent, the current branch (a spec branch,

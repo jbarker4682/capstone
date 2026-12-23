@@ -304,7 +304,8 @@ check() {
 
 # is_protected_path <path relative to the capstone checkout>: true for the paths a consensus plan never covers, so
 # only the owner's approve <code> does (ADR 0109): the constitution, ADRs, the agents' directives, hooks, skills,
-# exchange and review tooling, agent and MCP settings, dependency manifests, Nx and TypeScript root settings, and CI.
+# exchange and review tooling, agent and MCP settings, dependency manifests, Nx and TypeScript settings, the lint
+# tool, every ESLint config and suppressions baseline, the Sonar settings, and CI.
 is_protected_path() {
   case "$1" in
     .specify/memory/constitution.md | \
@@ -320,11 +321,13 @@ is_protected_path() {
     .githooks/* | \
     .cursor/rules/* | \
     .mcp.json | \
-    tools/review/* | \
+    tools/review/* | tools/lint/* | \
+    *eslint-suppressions.json | *eslint-typed-suppressions.json | */eslint.config.* | \
+    sonar-project.properties | \
     ai.config.json | \
     nx.json | pnpm-workspace.yaml | pnpm-lock.yaml | \
     package.json | */package.json | */project.json | \
-    tsconfig.json | tsconfig.*.json | \
+    tsconfig.json | tsconfig.*.json | */tsconfig*.json | \
     .github/workflows/*)
       return 0 ;;
   esac

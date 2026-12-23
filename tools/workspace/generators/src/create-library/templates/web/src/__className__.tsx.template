@@ -1,7 +1,7 @@
 import { vars } from 'design-system';
 
 export interface <%= className %>Props {
-  label: string;
+  readonly label: string;
 }
 
 // Styled from design-system tokens only, so it follows the theme of the DesignSystemRoot it renders in

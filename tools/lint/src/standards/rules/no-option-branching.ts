@@ -1,16 +1,16 @@
 import { posix } from 'node:path';
 import type { AST, Rule } from 'eslint';
-import { UPPER_CASE_NAME } from '../constants.ts';
+import { COMPOSITION_FILE, TEST_FILE_SUFFIXES, UPPER_CASE_NAME } from '../constants.ts';
 import { isNode } from '../functions/is-node.ts';
 import { isRelativeSpecifier } from '../functions/is-relative-specifier.ts';
 import { projectPath } from '../functions/project-path.ts';
 
 // Spec 016 contracts/enforcement-matrix.md section 3.7, with the phase 5 plan's C6 additions (the vendors folder, the
-// Vendor selector and *-cli.ts composition modules). A concrete option lives in a sub-folder of an option-kind folder;
-// a role folder there (vendors/functions/) holds generic code shared by the options, so it is not an option.
-const OPTION_FOLDER = /\/(providers|accounts|sources|vendors)\/(?!(functions|tests|mocks|components|containers|hooks|errors|zod-schemas)\/)[^/]+\//;
-const CONCRETE_FOLDER = /\/(auth\/cognito|auth\/local|generated\/systems)\//;
-const COMPOSITION_FILE = /\/(cli|main|registry|[^/]+-cli)\.tsx?$/;
+// Vendor selector and *-cli.ts composition modules), and the pre-PR review's auth option kind. A concrete option lives
+// in a sub-folder of an option-kind folder; a role folder there (vendors/functions/) holds generic code shared by the
+// options, so it is not an option.
+const OPTION_FOLDER = /\/(providers|accounts|sources|vendors|auth)\/(?!(functions|tests|mocks|components|containers|hooks|errors|zod-schemas)\/)[^/]+\//;
+const CONCRETE_FOLDER = /\/generated\/systems\//;
 const SELECTOR = /(Provider|Source|Strategy|Harness|Vendor|AI_PROVIDER|SECRET_SOURCE)/i;
 const COMPARISONS = new Set(['===', '!==']);
 
@@ -25,7 +25,7 @@ function importTarget(path: string, specifier: string): string {
 }
 
 // The module a test file tests, by the tests-beside-their-files layout: src/foo/tests/bar.unit.ts tests src/foo/bar.ts
-const TEST_FILE = /\/tests\/([^/]+)\.(unit|functional|test)(\.tsx?)$/;
+const TEST_FILE = new RegExp(String.raw`\/tests\/([^/]+)\.(${TEST_FILE_SUFFIXES})(\.tsx?)$`);
 
 // A composition module, or a test of one: concrete data belongs in tests of the composition module that binds it
 // (standing rules, agnostic-tests-generated-data)

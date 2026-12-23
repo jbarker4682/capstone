@@ -107,7 +107,9 @@ compiled `.d.ts` are what the two share.
 
 The findings that existed when these rules came in are recorded, not fixed (owner, 2026-11-19); #258 fixes them. The
 spec 016 rules came in the same way: their existing findings are recorded for Batch G code hygiene (#19) and Batch
-I's injection fixes (#33).
+I's injection fixes (#33), except tools-review's 4 `capstone/no-option-branching` findings (the Anthropic option
+imported by `consult/functions/seats-with.ts` and `consult/types.ts`), which go with making Claude a normal reviewer
+option in tools-review (#60).
 
 - `eslint-suppressions.json`: a project's `lint` findings, read by `eslint` from the project folder.
 - `eslint-typed-suppressions.json`: its type-aware findings. A project without one reads

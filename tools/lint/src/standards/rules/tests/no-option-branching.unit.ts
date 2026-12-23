@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { TEST_FILE_SUFFIXES } from '../../constants.ts';
 import { NO_OPTION_BRANCHING } from '../no-option-branching.ts';
 import { ruleTester } from './rule-tester.ts';
 
@@ -11,12 +12,13 @@ const GENERIC = 'src/chat/send.ts';
 ruleTester.run('capstone/no-option-branching', NO_OPTION_BRANCHING, {
   valid: [
     // Inside a concrete option, and in composition modules
-    ...['providers', 'accounts', 'sources', 'vendors'].map((kind) => ({
+    ...['providers', 'accounts', 'sources', 'vendors', 'auth'].map((kind) => ({
       code: `if (provider === '${OPTION}') {}`,
       filename: `src/${kind}/${OPTION}/client.ts`,
     })),
-    { code: `if (source === '${OPTION}') {}`, filename: 'src/auth/cognito/sign-in.ts' },
     { code: `if (source === '${OPTION}') {}`, filename: 'src/generated/systems/sample.ts' },
+    // An auth option may import the shared code beside it, as a vendor may
+    { code: "import { cookieValue } from '../cookie-value.ts';", filename: `src/auth/${OPTION}/session.ts` },
     { code: `if (provider === '${OPTION}') {}`, filename: 'src/cli.ts' },
     { code: `if (provider === '${OPTION}') {}`, filename: 'src/main.ts' },
     { code: `if (vendor === '${OPTION}') {}`, filename: 'src/vendors/registry.ts' },
@@ -29,8 +31,12 @@ ruleTester.run('capstone/no-option-branching', NO_OPTION_BRANCHING, {
       code: `import { first } from './accounts/${OPTION}/first.ts'; export const SAMPLE_OPTIONS = { first } as const satisfies Readonly<Record<string, number>>;`,
       filename: GENERIC,
     },
-    // A test of a composition module binds the concrete options it registers
-    { code: `import { first } from '../providers/${OPTION}/first.ts';`, filename: 'src/tests/cli.unit.ts' },
+    // A test of a composition module binds the concrete options it registers, whatever its test suffix
+    ...TEST_FILE_SUFFIXES.split('|').map((suffix) => ({
+      code: `import { first } from '../providers/${OPTION}/first.ts';`,
+      filename: `src/tests/cli.${suffix}.ts`,
+    })),
+    { code: `import { first } from '../providers/${OPTION}/first.ts';`, filename: 'src/tests/main.unit.ts' },
     { code: `import { first } from '../../providers/${OPTION}/first.ts';`, filename: 'src/vendors/tests/registry.unit.ts' },
     // Outside src, comparisons of other names, and comparisons with no string literal
     { code: `if (provider === '${OPTION}') {}`, filename: 'bin/run.ts' },
@@ -52,7 +58,10 @@ ruleTester.run('capstone/no-option-branching', NO_OPTION_BRANCHING, {
     { code: `if (vendor === '${OPTION}') {}`, filename: 'src/vendors/functions/ask.ts', errors: BRANCH },
     { code: `import { client } from './providers/${OPTION}/client.ts';`, filename: GENERIC, errors: OPTION_IMPORT },
     { code: `import { client } from '../vendors/${OPTION}';`, filename: 'src/vendors/functions/ask.ts', errors: OPTION_IMPORT },
-    { code: "import { signIn } from '../auth/local/sign-in.ts';", filename: GENERIC, errors: OPTION_IMPORT },
+    { code: `import { signIn } from '../auth/${OPTION}/sign-in.ts';`, filename: GENERIC, errors: OPTION_IMPORT },
+    // Code beside the auth options picks no option by name and imports none: only a composition module may
+    { code: `if (strategy === '${OPTION}') {}`, filename: 'src/auth/select-auth.ts', errors: BRANCH },
+    { code: `import { signIn } from './${OPTION}/sign-in.ts';`, filename: 'src/auth/select-auth.ts', errors: OPTION_IMPORT },
     // A registry needs `satisfies Record<...>`, and a test of generic code is generic
     { code: `import { first } from './accounts/${OPTION}/first.ts'; export const SAMPLE_OPTIONS = { first } as const;`, filename: GENERIC, errors: OPTION_IMPORT },
     { code: `import { first } from '../providers/${OPTION}/first.ts';`, filename: 'src/tests/send.unit.ts', errors: OPTION_IMPORT },

@@ -6,10 +6,8 @@ import { ESLint } from 'eslint';
 import ts from 'typescript';
 import { createESLintConfig } from '../../configs/create-eslint-config.ts';
 import { workspaceCompilerOptions } from './workspace/compiler-options.ts';
-import { sourceEntries, workspaceManifests, type WorkspaceManifest } from './workspace/manifests.ts';
+import { sourceEntries, workspaceDependencies, workspaceManifests } from './workspace/manifests.ts';
 
-const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'peerDependencies'];
-const WORKSPACE_PROTOCOL = 'workspace:';
 const RELATIVE_PREFIX = /^\.\//;
 const BOUNDARY_RULE = '@nx/enforce-module-boundaries';
 // A test file of the dependent: the boundary constraints for configs, tests and bins (create-eslint-config.ts:119)
@@ -28,19 +26,11 @@ interface DependencyEdge {
   readonly entries: ReadonlyMap<string, string>;
 }
 
-function dependsOn(dependent: WorkspaceManifest, project: string): boolean {
-  return DEPENDENCY_FIELDS.some((field) => {
-    const declared: unknown = dependent.manifest[field];
-    const version: unknown = typeof declared === 'object' && declared !== null ? new Map(Object.entries(declared)).get(project) : undefined;
-    return typeof version === 'string' && version.startsWith(WORKSPACE_PROTOCOL);
-  });
-}
-
 // Every project that another project depends on, from the first dependent found
 async function dependencyEdges(): Promise<readonly DependencyEdge[]> {
   const manifests = await workspaceManifests();
   return manifests.flatMap(({ project, root, manifest }) => {
-    const dependent = manifests.find((other) => dependsOn(other, project));
+    const dependent = manifests.find((other) => workspaceDependencies(other.manifest).has(project));
     const entries = sourceEntries(manifest);
     return dependent === undefined || entries.size === 0 ? [] : [{ project, root, dependent: dependent.root, entries }];
   });

@@ -51,9 +51,11 @@ session starts, and the `handoff` skill writes one when a session ends. Agents a
     - `.agents/hooks/*`, `.agents/hooks.json`, `.agents/bin/*`, `.agents/skills/*`, `.agents/exchange/*` and
       `.agents/plugins/*`;
     - `.claude/settings.json`, `.grok/*`, `.greptile/*`, `.githooks/*`, `.cursor/rules/*` and `.mcp.json`;
-    - `tools/review/*` and `ai.config.json`;
+    - `tools/review/*`, `tools/lint/*` and `ai.config.json`;
+    - `*eslint-suppressions.json`, `*eslint-typed-suppressions.json`, `*/eslint.config.*` and
+      `sonar-project.properties`;
     - `nx.json`, `pnpm-workspace.yaml`, `pnpm-lock.yaml`, `package.json`, `*/package.json` and `*/project.json`;
-    - `tsconfig.json`, `tsconfig.*.json` and `.github/workflows/*`.
+    - `tsconfig.json`, `tsconfig.*.json`, `*/tsconfig*.json` and `.github/workflows/*`.
 
   An agent writes `Escalation-Required: yes` on a turn when the plan changes what an ADR, the constitution or a
   mandatory directive says, and the owner then approves the plan as before. The owner also decides when a ring

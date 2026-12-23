@@ -117,7 +117,9 @@ empty one.
 
 One folder per generator under `src/<generator>/`: `generator.ts`, `schema.json`, `schema.d.ts`, templates under
 `templates/<kind>/`, and unit tests in `tests/`. Shared checks (names, paths, tags, install) live in `src/shared/`.
-Generators are registered in `generators.json`. Unit tests: `pnpm nx run tools-workspace-generators:unit`.
+`src/tests/templates-lint.unit.ts` renders every template and lints each rendered project with this project's lint
+config, failing on any error or warning. Generators are registered in `generators.json`. Unit tests:
+`pnpm nx run tools-workspace-generators:unit`.
 
 ---
 

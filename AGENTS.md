@@ -103,10 +103,11 @@ These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, s
   grok`, at most three rounds, and a last three turns that are agreed, one per member, each with
   `Escalation-Required: no`. It covers changes only while its `Base-Head` (or `Gov-Base-Head` for the governance root)
   is still `HEAD`. It never covers a protected path (`is_protected_path()` in `.agents/hooks/approval.sh`: the
-  constitution, ADRs, this file, `CLAUDE.md`, the standing and owner-communication rules, agent hooks, skills,
-  exchange, plugins and settings, `.grok/`, `.greptile/`, `.githooks/`, `.cursor/rules/`, `.mcp.json`,
-  `tools/review/`, `ai.config.json`, Nx, pnpm and TypeScript root configs, every `package.json` and `project.json`,
-  and CI workflows), a write the hook cannot name, a plan an agent marked `Escalation-Required: yes` (any change to
+  constitution, ADRs, this file, `CLAUDE.md`, the standing and owner-communication rules, agent hooks, `.agents/bin/`,
+  skills, exchange, plugins and settings, `.grok/`, `.greptile/`, `.githooks/`, `.cursor/rules/`, `.mcp.json`,
+  `tools/review/`, `tools/lint/`, every ESLint config and `eslint-suppressions.json` or `eslint-typed-suppressions.json`
+  baseline, `sonar-project.properties`, `ai.config.json`, Nx and pnpm root configs, every `tsconfig*.json`,
+  `package.json` and `project.json`, and CI workflows), a write the hook cannot name, a plan an agent marked `Escalation-Required: yes` (any change to
   what an ADR, the constitution or a mandatory directive says), more than three rounds, `milestone pr` or `merge`.
   Every change made under it is recorded in the branch's `reviews/auto-approved-ledger.md`.
 - A message that asks the owner anything (a plan, an approval request, a question) ends your turn: run every check,
@@ -234,7 +235,8 @@ Recorded in [ADR 0108](docs/adrs/records/ai-assisted-workflow/0108-gemini-led-ph
   approved steps one at a time to Claude Code in `reviews/phase-<N>-execution/`. Reviews the whole branch in
   `reviews/pre-pr-review/` before `milestone pr`.
 - **Claude Code (local CLI) — phase-plan critic and implementer:** critiques each phase plan in the ring, implements
-  each delegated step after the owner approves the plan, reports it, runs verification (§5) and `milestone finish`.
+  each delegated step once the owner approves the plan or consensus approval covers it (§0.1, ADR 0109), reports it,
+  runs verification (§5) and `milestone finish`.
   Reviews the branch in `reviews/pre-pr-review/`. Does not author spec artifacts unless the owner asks.
 - **Grok CLI — phase-plan critic and branch reviewer:** critiques each phase plan in the ring, stays on standby during
   `reviews/phase-<N>-execution/` unless a turn addresses it, and reviews `git diff <base>...HEAD` in
@@ -277,8 +279,9 @@ Gemini creates the next phase's issue and opens its `reviews/phase-<N+1>-plan/01
 owner (continuous phase progression); one branch per spec (`<NNN>-<name>`, e.g. `008-ai-review-agents`); one
 squash-merged PR per spec, opened after its last phase. On a spec's last phase (or an `issue/<N>-<slug>` branch)
 `milestone finish` stops before opening a PR, and Gemini opens `reviews/pre-pr-review/01-gemini.md`; Gemini, Claude
-Code and Grok CLI review the whole branch and the branch's `reviews/auto-approved-ledger.md` there until each agreed
-turn's `Reviewed-Head` matches `HEAD` and carries `Ledger-Reviewed: yes`, and only then does `milestone pr` show the
+Code and Grok CLI review the whole branch and the branch's `reviews/auto-approved-ledger.md` there until its last three
+turns that are not the owner's are agreed, one per member, each with a `Reviewed-Head` that matches `HEAD` and
+`Ledger-Reviewed: yes`, and only then does `milestone pr` show the
 owner the ledger in full and open the pull request. After the user approves the
 step's plan, the agent may create the milestone/issue, create and switch to the branch, stage the listed paths,
 commit on that branch, push that branch, close the phase issue, and open the PR. Merging needs a separate explicit

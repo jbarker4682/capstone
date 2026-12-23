@@ -1,6 +1,6 @@
 import { posix } from 'node:path';
 import type { AST, Rule } from 'eslint';
-import { UPPER_CASE_NAME } from '../constants.ts';
+import { COMPOSITION_FILE, ROLE_FILES, TEST_FILE_SUFFIXES, UPPER_CASE_NAME } from '../constants.ts';
 import { projectPath } from '../functions/project-path.ts';
 
 // Spec 016 contracts/enforcement-matrix.md section 3.6, with the phase 5 plan's C5 (a)-(c) and C10: checks 1-3 judge
@@ -9,9 +9,7 @@ const CLASSES_FOLDER = /\/src\/classes\//;
 const UNIT_IN_MOCKS = /\/mocks\/.*\.unit\.[jt]sx?$/;
 const BARREL_TEST = /\/index\.(unit|test)\.[jt]sx?$/;
 const FUNCTIONS_FILE = /\/functions\/[^/]+\.ts$/;
-const NOT_JUDGED = /(\/tests\/|\/generated\/|\.d\.ts$|\.mock\.tsx?$|\.(unit|test|spec)\.tsx?$|\.config\.ts$)/;
-const ROLE_FILES = new Set(['index.ts', 'types.ts', 'constants.ts', 'styles.ts', 'functions.ts', 'cli.ts', 'main.tsx', 'mount.tsx', 'registry.ts']);
-const COMPOSITION_FILE = /-cli\.ts$/;
+const NOT_JUDGED = new RegExp(String.raw`(\/tests\/|\/generated\/|\.d\.ts$|\.mock\.tsx?$|\.(${TEST_FILE_SUFFIXES})\.tsx?$|\.config\.ts$)`);
 // An option's configuration file keeps its role suffix and exports one UPPER_CASE configuration object
 // (folder-layout-file-roles: vendors/x-ai/responses-adapter.ts exports GROK_RESPONSES)
 const OPTION_CONFIGURATION_FILE = /-(adapter|provider|source|client)\.ts$/;
@@ -57,7 +55,7 @@ function matchesExport(fileName: string, exported: string): boolean {
 }
 
 function isNameJudged(path: string, fileName: string, exported: string): boolean {
-  if (!SOURCE_FILE.test(path) || NOT_JUDGED.test(path) || ROLE_FILES.has(fileName) || COMPOSITION_FILE.test(fileName)) {
+  if (!SOURCE_FILE.test(path) || NOT_JUDGED.test(path) || ROLE_FILES.has(fileName) || COMPOSITION_FILE.test(path)) {
     return false;
   }
   return !(OPTION_CONFIGURATION_FILE.test(fileName) && UPPER_CASE_NAME.test(exported));

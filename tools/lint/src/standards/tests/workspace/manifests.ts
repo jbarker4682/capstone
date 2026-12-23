@@ -12,6 +12,8 @@ export interface WorkspaceManifest {
 // Test micro-frontends and sample apps under fixtures/ are test data, not workspace projects of their own
 const FIXTURES = /(^|\/)fixtures\//;
 const TYPESCRIPT_TARGET = /\.tsx?$/;
+const DEPENDENCY_FIELDS = ['dependencies', 'devDependencies', 'peerDependencies'];
+const WORKSPACE_PROTOCOL = 'workspace:';
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -26,6 +28,15 @@ export async function workspaceManifests(): Promise<readonly WorkspaceManifest[]
       const manifest: unknown = JSON.parse(readFileSync(join(workspaceRoot, data.root, 'package.json'), 'utf8'));
       return isRecord(manifest) ? [{ project: name, root: data.root, manifest }] : [];
     });
+}
+
+// The packages a manifest takes from the workspace (a workspace: version), in any of its dependency fields
+export function workspaceDependencies(manifest: WorkspaceManifest['manifest']): ReadonlySet<string> {
+  const declared = DEPENDENCY_FIELDS.flatMap((field) => {
+    const dependencies = manifest[field];
+    return isRecord(dependencies) ? Object.entries(dependencies) : [];
+  });
+  return new Set(declared.flatMap(([name, version]) => (typeof version === 'string' && version.startsWith(WORKSPACE_PROTOCOL) ? [name] : [])));
 }
 
 // The TypeScript file each declared exports subpath names, by subpath ('.' for the root): the `@capstone/source`

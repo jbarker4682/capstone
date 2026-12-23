@@ -30,8 +30,10 @@ The owner's model (2026-12-17, ADR 0108):
 3. **During implementation** Gemini delegates the approved steps one at a time to Claude Code in
    `reviews/phase-<N>-execution/`; Claude Code does each step and reports it. The same exchange carries questions,
    checks of core concepts and implementation details, and confirmations or corrections of the plan's assumptions,
-   so work goes on while the owner is away. The owner is pushed only for an approval, an owner-only question, a
-   contention the agents cannot resolve, or a finding that changes the phase plan or the spec.
+   so work goes on while the owner is away. The owner is pushed only in the cases
+   [agent-exchange.md](agent-exchange.md#when-an-agent-stops-and-pushes-the-owner) lists: an approval that consensus
+   approval does not cover, an owner-only question, a contention the agents cannot resolve, a design conflict with the
+   rules or an approved spec, and the failure cases.
 4. **Before the pull request:** after the last phase's `milestone finish`, Gemini, Claude Code and Grok CLI review the
    whole branch (`git diff <base>...HEAD`) in `reviews/pre-pr-review/`; `milestone pr` opens the pull request only
    when that ring has agreed on the current `HEAD`.

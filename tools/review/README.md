@@ -79,7 +79,10 @@ Exit codes: `0` pass, `1` a check failed (one line per reason on stderr), `2` us
 one `ApiReviewAdapter` (`src/vendors/types.ts`) in its vendor's folder (`src/vendors/x-ai/responses-adapter.ts`,
 `src/vendors/google/interactions-adapter.ts`), registered in `src/vendors/registry.ts`, with its default model
 from [`@jrb-capstone/ai-models`](../../packages/ai-models/README.md) (ADR 0110); `src/vendors/functions/ask-reviewer.ts`
-sends every adapter's requests the same way. A round counts only when all three answer:
+sends every adapter's requests the same way. The Claude seat is not yet one of those adapters:
+`src/consult/functions/seats-with.ts` and `src/consult/types.ts` import the Anthropic option by name, and their 4
+`capstone/no-option-branching` findings are recorded in this project's `eslint-suppressions.json` until Claude becomes a
+registered reviewer option like the others (#60). A round counts only when all three answer:
 
 [View in Mermaid Chart](https://mermaid.ai/d/727eda87-cf08-40d5-a6ab-6fe7d0b6df92)
 

@@ -1,20 +1,20 @@
 import type { Prompt, PromptFile } from '../../types.ts';
 import { numberedFiles } from '../../functions/numbered-files.ts';
-import { MAX_HIGH_FINDINGS_PER_SEAT, PRIOR_ROUNDS_HEADING } from '../constants.ts';
+import { MAX_HIGH_FINDINGS_PER_SEAT, PRIOR_ROUNDS_HEADING, STANDING_RULES } from '../constants.ts';
 
 // The files are inline and numbered, so the model has nothing to read and no way to skip reading (#116).
 const INSTRUCTIONS = `You are reviewing a feature plan before any code is written. Critique it as a plan, not as code.
 
 The user message holds, in full, a feature's spec.md, plan.md and tasks.md, its design documents when it
-has them (data-model.md, research.md, quickstart.md and the contracts/ files), and the project's
-constitution.md. Each file starts with a line === <path> (<n> lines) ===, and each of its lines starts with
-its line number and →. Look for:
+has them (data-model.md, research.md, quickstart.md and the contracts/ files), the project's
+constitution.md, and its shared standing rules, ${STANDING_RULES}. Each file starts with a line
+=== <path> (<n> lines) ===, and each of its lines starts with its line number and →. Look for:
 - gaps: requirements or normal-path failure handling the plan does not cover;
 - contradictions between spec.md, plan.md and tasks.md;
 - contradictions between the contracts or the data model and spec.md, plan.md or tasks.md;
 - risky or unverified assumptions the design depends on;
 - missing requirements or tasks: something the spec requires that no task delivers;
-- violations of constitution.md.
+- violations of constitution.md or of ${STANDING_RULES}.
 
 Question whether the chosen approach is the right one, not only whether it is written correctly.
 Each finding names the file by its path as its === line gives it (for example plan.md or contracts/cli.md)

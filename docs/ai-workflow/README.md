@@ -18,10 +18,16 @@ reviewable, for anyone who wants to see how the agents are directed or to work i
   refactor aliases or cross-project re-exports (section 0.0a); every project and feature folder keeps role files and
   folders, one function per `functions/` file and tests beside their files (section 0.0b).
 - **No edits without approval.** The agent posts a plan (files, exact change, why) as a plan file and waits. The
-  owner approves it with an `approve <code>` line, and a hook refuses any edit or commit the approval does not cover
+  owner approves it with an `approve <code>` line, or a closed three-agent plan that names no protected path covers it
+  (consensus approval, [ADR 0109](../adrs/records/ai-assisted-workflow/0109-consensus-auto-approval-and-handoff-disambiguation.md)),
+  and a hook refuses any edit or commit neither covers
   ([ADR 0072](../adrs/records/ai-assisted-workflow/0072-owner-approval-records.md)); "fix it" is not approval.
-- **Stop on any failing target.** No reruns, no filtering output, no unapproved fixes: report the command,
-  result, a spaced assessment with brief root-cause analysis, and a proposed fix, then ask how to proceed.
+- **Fix own-branch failures, stop on the rest.** A check that fails because of the branch's own changes is fixed
+  inside the approved files and rerun, up to 3 attempts per check, never by suppressions, weaker tests or rule
+  changes. A failure that is pre-existing, needs a file outside the plan or survives 3 attempts stops the work: no
+  filtering output, no unapproved fixes; report the command, result, a spaced assessment with brief root-cause
+  analysis, and a proposed fix, then ask how to proceed
+  ([ADR 0111](../adrs/records/ai-assisted-workflow/0111-self-fix-target-failures-narrow-stops-and-claude-stop-hook.md)).
 - **Budget discipline.** The minimum work the request needs.
 
 It also defines the repository shape, the commands, the definition of done, autonomy boundaries
@@ -122,7 +128,8 @@ rules, a flowchart and a sequence diagram: [process.md](process.md).
   (state, decisions, open questions, files to read first), and the next chat starts by reading it.
 - Every change to tracked files is tied to an issue. Future specs wait in the `Backlog` milestone.
 - On a spec's last phase `milestone finish` stops before the pull request: the three agents review the whole branch in
-  `reviews/pre-pr-review/` until each agreed turn's `Reviewed-Head` matches `HEAD`, then `milestone pr` opens it
+  `reviews/pre-pr-review/` until its last three turns that are not the owner's are agreed, one per agent, each with a
+  `Reviewed-Head` that matches `HEAD` and `Ledger-Reviewed: yes`, then `milestone pr` opens it
   ([ADR 0108](../adrs/records/ai-assisted-workflow/0108-gemini-led-phase-plans-and-pre-pr-branch-review.md)).
 - A phase plan the three agents close, with no protected path and no turn marked `Escalation-Required: yes`, needs no
   owner `approve <code>`: the hooks accept its changes and commits (consensus approval), each is recorded in the
@@ -242,7 +249,7 @@ live once here:
 - **`milestone pr`:** the milestone step that opens a branch's pull request, only after the pre-PR review ring has
   agreed on the current `HEAD` ([ADR 0108](../adrs/records/ai-assisted-workflow/0108-gemini-led-phase-plans-and-pre-pr-branch-review.md)).
 - **Reviewed-Head:** the header of a pre-PR review turn naming the commit its agent reviewed; the ring closes only
-  when every agreed turn's `Reviewed-Head` matches `HEAD`.
+  when the `Reviewed-Head` of each of its last three agreed turns, one per agent, matches `HEAD`.
 - **Ring:** a 3-agent exchange whose first turn declares its agents in speaking order (`Ring: gemini claude grok`);
   it closes on three consecutive agreed turns from three different agents
   ([agent-exchange.md](agent-exchange.md#three-agent-rings)).

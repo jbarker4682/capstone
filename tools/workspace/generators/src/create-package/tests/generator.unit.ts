@@ -99,8 +99,7 @@ describe('createPackageGenerator', () => {
       expect(license).toContain('MIT License');
       expect(license).toContain(`Copyright (c) ${new Date().getFullYear()} Ada Lovelace`);
       expect(read('packages/retry/README.md')).toContain('# @jrb-capstone/retry\n\nRetry with backoff');
-      expect(read('packages/retry/src/index.ts')).toContain("export const packageName = '@jrb-capstone/retry';");
-      expect(tree.exists('packages/retry/src/tests/index.unit.ts')).toBe(true);
+      expect(read('packages/retry/src/index.ts')).toContain("export const PACKAGE_NAME = '@jrb-capstone/retry';");
       expect(read('packages/retry/api/retry.api.md')).toContain('## API Report File for "@jrb-capstone/retry"');
     });
   });

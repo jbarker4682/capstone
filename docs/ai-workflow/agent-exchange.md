@@ -122,8 +122,8 @@ session resumes from the hand-off's standby lines, or from its own latest turn f
   both `Status: agreed`) do not count toward the cap.
 - **Pre-PR review:** each agent's turn in `reviews/pre-pr-review/` carries `Reviewed-Head: <sha>`, the commit it
   reviewed, and `Ledger-Reviewed: yes` once it has read the branch's `reviews/auto-approved-ledger.md`; the ring
-  closes only when all three agreed turns name the current `HEAD` and carry that line, and `gate-open.sh` refuses
-  `gh pr create` until then.
+  closes only when its last three turns that are not the owner's are agreed, one per member, and each names the
+  current `HEAD` and carries that line, and `gate-open.sh` refuses `gh pr create` until then.
 - **Consensus approval (ADR 0109):** a closed phase-plan ring approves the plan's own changes without the owner when:
   - it has at most three rounds (at most `3R` turns, not counting owner and `moved` turns);
   - each of its closing `R` turns carries `Escalation-Required: no`;
@@ -169,7 +169,8 @@ Only in these cases. Everything else continues without the owner.
    approved plan, or survives 3 fix attempts (`AGENTS.md` section 0.2, ADR 0111; own-branch failures inside approved
    files are fixed and rerun up to 3 attempts per check with no peer or owner turn).
 5. **Turn cap:** the cap above is reached without closure; moved turns do not count.
-6. **Agreed plan:** an agreed plan always stops for owner approval before any repo edit (AGENTS.md section 0.1).
+6. **Agreed plan:** an agreed plan stops for owner approval before any repo edit (AGENTS.md section 0.1), unless
+   consensus approval covers it (above, ADR 0109).
 7. **Non-recoverable exception:**
    - a token, spend or usage limit
    - context nearly full (write the hand-off first)

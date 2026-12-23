@@ -1,2 +1,2 @@
 /** The package's npm name. */
-export const packageName = '<%= packageName %>';
+export const PACKAGE_NAME = '<%= packageName %>';

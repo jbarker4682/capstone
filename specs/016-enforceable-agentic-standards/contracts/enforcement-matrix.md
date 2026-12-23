@@ -80,10 +80,10 @@ Every custom rule runs at `'error'` across full scope (`src/**` and `tests/**`, 
   5. **Primary-export filename match (amended ADR 0050, `Q2`):** For `src/**/*.{ts,tsx}` files outside fixed role-bucket names (`index.ts`, `types.ts`, `constants.ts`, `styles.ts`, `functions.ts`, `cli.ts`, `main.tsx`, `mount.tsx`) and outside `generated/**`, `*.d.ts`, `*.mock.{ts,tsx}`, and `tests/**`:
      - Icon files (`<Name>Icon.tsx`) must export `<Name>Icon` as their primary export (one icon component per file).
      - React component `.tsx` files (`PascalCase.tsx`) must export `<PascalCase>` matching the basename.
-     - All other `.ts` source modules must use `kebab-case.ts` matching the kebab-case conversion of their primary exported symbol (`valueSchema` -> `value-schema.ts`, `A2UIFormResponse` -> `a2ui-form-response.ts`, `createAnthropicClient` -> `create-anthropic-client.ts`), when the module declares a single primary export. Pre-2026-11-05 legacy files tracked under #125 are recorded in `eslint-suppressions.json`.
+     - All other `.ts` source modules must use `kebab-case.ts` matching the kebab-case conversion of their primary exported symbol (`valueSchema` -> `value-schema.ts`, `A2UIFormResponse` -> `a2ui-form-response.ts`, `createAnthropicClient` -> `create-anthropic-client.ts`), when the module declares a single primary export. Pre-2026-11-05 legacy files are recorded in `eslint-suppressions.json`.
 
 ### 3.7 `capstone/no-option-branching` (`FR-021`)
-- **Scope:** Generic source files under `apps/**/src/**`, `libs/**/src/**`, and `tools/**/src/**` outside composition modules (modules declaring an `UPPER_CASE` option registry or `cli.ts` / `main.ts` wiring) and outside concrete option folders (`**/providers/*/**`, `**/accounts/*/**`, `**/sources/*/**`, `**/auth/cognito/**`, `**/auth/local/**`, `**/generated/systems/**`).
+- **Scope:** Generic source files under `apps/**/src/**`, `libs/**/src/**`, and `tools/**/src/**` outside composition modules (modules declaring an `UPPER_CASE` option registry or `cli.ts` / `main.ts` wiring) and outside concrete option folders (`**/providers/*/**`, `**/accounts/*/**`, `**/sources/*/**`, `**/vendors/*/**`, `**/auth/*/**`, `**/generated/systems/**`; a role folder there, such as `functions/` or `tests/`, is not an option).
 - **Checks:**
   1. Flags direct relative imports into a concrete option sibling subfolder from a non-composition module.
   2. Flags `BinaryExpression` (`===`, `!==`) or `SwitchCase` tests comparing a setting/selector identifier (`/(Provider|Source|Strategy|Harness|AI_PROVIDER|SECRET_SOURCE)/i`) against string literals naming concrete options, catching ADR 0081 violations deterministically while leaving fixed-contract **Data-conversion switches** inside a concrete option untouched.
@@ -112,7 +112,7 @@ Every custom rule runs at `'error'` across full scope (`src/**` and `tests/**`, 
 
 1. Every rule in §2 and §3 is configured only at `'error'` severity — never `'warn'` (`AGENTS.md` §5: zero new lint warnings).
 2. When turning on a rule that flags pre-existing untouched `main` files outside Spec 016's own touched files (`tools/lint`, `tools/review`), run `eslint --suppress-rule=<ruleId>` (or `--suppress-all` on a clean baseline, followed by `--prune-suppressions` after in-phase fixes) to record exact per-project counts in `eslint-suppressions.json` (or `eslint-typed-suppressions.json` for `eslint-typed`).
-3. Spec 016 fixes its own touched files and zero/low-hit or autofixable targets (`curly`, etc.) and links deferred legacy suppressions to Batch G code hygiene (#19) or legacy file-rename cleanup (#125).
+3. Spec 016 fixes its own touched files and zero/low-hit or autofixable targets (`curly`, etc.) and links deferred legacy suppressions to Batch G code hygiene (#19).
 
 ---
 

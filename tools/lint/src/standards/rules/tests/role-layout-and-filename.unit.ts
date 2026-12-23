@@ -1,8 +1,20 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { TEST_FILES } from '../../../configs/test-files.ts';
+import { ROLE_FILES, TEST_FILE_SUFFIXES } from '../../constants.ts';
 import { ROLE_LAYOUT_AND_FILENAME } from '../role-layout-and-filename.ts';
 import { ruleTester } from './rule-tester.ts';
 
 const ONE_VALUE = 'export const first = 1;';
 const TWO_VALUES = 'export const first = 1; export const second = 2;';
+const SUFFIXES = TEST_FILE_SUFFIXES.split('|');
+const SUFFIX_GLOB = /^\*\*\/\*\.([a-z]+)\.\{ts,tsx,js,jsx\}$/;
+
+// One list of test-file suffixes: the rules' TEST_FILE_SUFFIXES names the same suffixes as the TEST_FILES globs
+test('TEST_FILE_SUFFIXES names the suffixes of the TEST_FILES globs', () => {
+  const globbed = TEST_FILES.flatMap((glob) => SUFFIX_GLOB.exec(glob)?.[1] ?? []);
+  assert.deepEqual([...globbed].sort(), [...SUFFIXES].sort());
+});
 
 ruleTester.run('capstone/role-layout-and-filename', ROLE_LAYOUT_AND_FILENAME, {
   valid: [
@@ -19,12 +31,14 @@ ruleTester.run('capstone/role-layout-and-filename', ROLE_LAYOUT_AND_FILENAME, {
     { code: 'export interface Sample {} export type Other = string;', filename: 'src/anything.ts' },
     { code: "export * from './first.ts';", filename: 'src/anything.ts' },
     // Role files, composition modules (C5 b), config files (C10 2) and files outside the judged sources
-    ...['index.ts', 'types.ts', 'constants.ts', 'styles.ts', 'functions.ts', 'cli.ts', 'main.tsx', 'mount.tsx'].map((name) => ({
+    ...[...ROLE_FILES].map((name) => ({
       code: ONE_VALUE,
       filename: `src/${name}`,
     })),
     { code: ONE_VALUE, filename: 'src/vendors/registry.ts' },
     { code: ONE_VALUE, filename: 'src/review-cli.ts' },
+    { code: ONE_VALUE, filename: 'src/main.ts' },
+    ...SUFFIXES.map((suffix) => ({ code: ONE_VALUE, filename: `src/sample.${suffix}.ts` })),
     { code: 'export default {};', filename: 'src/sample.config.ts' },
     { code: ONE_VALUE, filename: 'src/sample.config.ts' },
     { code: ONE_VALUE, filename: 'src/generated/systems/sample.ts' },

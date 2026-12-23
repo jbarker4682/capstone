@@ -1,19 +1,18 @@
 <!--
 Sync Impact Report
-- Version: 2.10.0 → 2.11.0 (MINOR: Principle I drops the retired `libs/ollama` layout exception; Principle IV
-  adds per-property multi-line JSDoc with `@example` tags; Principle V names the live AI libraries
-  `platform-shared-ai` and `platform-shared-ai-providers` and adds `docs/ai-workflow/standing-rules.md` to the plan
-  critique inputs; the Definition of Done command matches `AGENTS.md` sections 2 and 5)
-- Modified principles: I. Monorepo Discipline; IV. Strict, Minimal TypeScript; V. Accessible UI & Bounded AI
-  Integration; Development Workflow & Quality Gates
+- Version: 2.11.0 → 2.12.0 (MINOR: the failing-target rule in Development Workflow & Quality Gates changes a MUST.
+  A check that fails because of the branch's own changes, with the fix inside the approved files, is fixed and
+  rerun up to 3 attempts per check; work halts for a human only on a failure that is pre-existing, needs a file
+  outside the approved plan or survives 3 attempts. This matches `AGENTS.md` section 0.2 and ADR 0111)
+- Modified principles: Development Workflow & Quality Gates
 - Added sections: none
 - Removed sections: none
-- Templates: plan-template.md reads its gates from the constitution; spec and tasks templates name no principle; no
-  edits made
-- Follow-up: the spec 016 branch is open, but the constitution is not in `critique.md`'s covered set (ADR 0044), so
-  no critique record goes stale. Spec 016's `tasks.md` T001 names `platform-shared-service-providers`; the live
-  libraries are `platform-shared-ai` and `platform-shared-ai-providers` (ADR 0088)
-- Source: owner decisions 2026-12-17 (spec 016, #46 and #50: Q1, K1, K13, K16)
+- Templates: plan-template.md reads its gates from the constitution; spec and tasks templates name no principle and
+  restate no failing-target rule; no edits needed
+- Follow-up: spec 016's `critique.md` is an owner skip with no `Inputs` line, so `critique-verify` compares no
+  constitution version there; the same commit's edits to spec 016's `spec.md`, `tasks.md` and
+  `contracts/enforcement-matrix.md` need the owner's `critique-skip`
+- Source: spec 016 pre-PR review, owner-approved fix plan (reviews/pre-pr-review/07-gemini.md, item 3), 2026-12-23
 - Deferred TODOs: none
 -->
 # Capstone Constitution
@@ -194,8 +193,12 @@ generic code, and keep generic code testable on generated data.
   `pnpm nx:local affected -t schema-sync lint typecheck typecheck-unit unit typecheck-functional functional
   --skip-nx-cache --output-style=stream` (or `pnpm nx:ci` under `CI=true`) passes with zero new lint warnings
   and zero type errors, and no unrelated diffs.
-- Any failing target halts work until a human decides how to proceed; failures MUST NOT be
-  retried blindly or worked around.
+- A check that fails because of the branch's own changes, with the fix inside the approved files,
+  is fixed and rerun, up to 3 attempts per check, with no peer or owner turn; it MUST NOT be passed
+  by suppressions (other than owner-approved ADR 0080 baselines), skipped or weakened tests, or
+  changed rule settings. A failure that is pre-existing, needs a file outside the approved plan, or
+  survives 3 attempts halts work until a human decides how to proceed (`AGENTS.md` section 0.2,
+  ADR 0111).
 - Changes are small and single-concern; commits follow the AGENTS.md milestone
   workflow; history rewrites are human-only.
 
@@ -211,4 +214,4 @@ generic code, and keep generic code testable on generated data.
 - Every `/speckit-plan` Constitution Check MUST check Principle VII first, then the others; any
   violation MUST be justified in the plan's Complexity Tracking section or the plan is rejected.
 
-**Version**: 2.11.0 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-12-17
+**Version**: 2.12.0 | **Ratified**: 2026-10-14 | **Last Amended**: 2026-12-23
