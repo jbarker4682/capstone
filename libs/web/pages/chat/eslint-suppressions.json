@@ -159,6 +159,11 @@
       "count": 2
     }
   },
+  "src/features/welcome/tests/greeting.unit.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    }
+  },
   "tests/functional/chat-page.test.tsx": {
     "capstone/no-refactor-alias": {
       "count": 3

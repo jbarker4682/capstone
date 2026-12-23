@@ -49,7 +49,7 @@ Exit codes: `0` pass, `1` a check failed (one line per reason on stderr), `2` us
 
 | Command | Does |
 |---|---|
-| `critique-run <spec-dir> [--grok-model <id>] [--gemini-model <id>] [--claude-model <id>] [--effort <level>]` | sends spec, plan, tasks, design documents, and the constitution to the three consult seats (Grok, Gemini and a blind Claude), one request each, and records one round in `$GOV_DIR/<spec-dir>/critique.md` when all three answer; when `critique.md` already has rounds, the request also carries their findings and resolutions, which no finding may cite; each seat keeps at most 5 `critical` or `high` findings (the rest go to `rejected.json`) and lists points below the four-test triage rule as notes, written under `### Notes` in the round; models default to `grok-4.7`, `gemini-4-argon` and `claude-opus-5-5`, effort to `high` for all three, and `--effort` must be a level all three take (`low`, `medium` or `high`); at most 3 rounds per change |
+| `critique-run <spec-dir> [--grok-model <id>] [--gemini-model <id>] [--claude-model <id>] [--effort <level>]` | sends spec, plan, tasks, design documents, the constitution and the standing rules (`docs/ai-workflow/standing-rules.md`) to the three consult seats (Grok, Gemini and a blind Claude), one request each, and records one round in `$GOV_DIR/<spec-dir>/critique.md` when all three answer; when `critique.md` already has rounds, the request also carries their findings and resolutions, which no finding may cite; each seat keeps at most 5 `critical` or `high` findings (the rest go to `rejected.json`) and lists points below the four-test triage rule as notes, written under `### Notes` in the round; models default to `grok-4.7`, `gemini-4-argon` and `claude-opus-5-5`, effort to `high` for all three, and `--effort` must be a level all three take (`low`, `medium` or `high`); at most 3 rounds per change |
 | `critique-verify <spec-dir> [--update-status]` | checks the record is complete (every finding `changed`, `kept`, or `backlog` with an issue number, each with a reason), each `kept` reason in the latest round starts with `Note (rule N): ` or `Contention (<record file>, <finding id>): ` (the triage rule in [`docs/ai-workflow/owner-communication.md`](../../docs/ai-workflow/owner-communication.md), ADR 0066; earlier rounds are not checked), and its hashes match the files; `--update-status` writes `complete` or `open` |
 | `critique-skip <spec-dir> --reason <text>` | owner only: records a skip bound to the current files |
 | `consult-run <consult-dir> [--max-rounds <2\|3>] [--seats <grok,gemini,claude>]` | puts the question in `<consult-dir>`, a folder under `$GOV_DIR` (`brief.md`, `consult.json`), to Grok, Gemini and a blind Claude for 2 rounds (a third only with `--max-rounds 3` and an open disagreement); writes `round-<n>.json` and `synthesis.md` there; see [How a consult works](#how-a-consult-works). `--seats` is a calibration: only the named seats answer round 1 alone (the exact request a full run sends), recorded in `dist/reports/tools/review/consult/<consult>/<time>/`, never in the consult folder |
@@ -107,10 +107,14 @@ flowchart LR
   endpoint sent nothing for 32 minutes at high effort (#116), so the critique's Gemini is on the Interactions API
   too.
 - **Timeouts**: there is no wall-clock round deadline; a request with no data for 15 minutes fails (Google's and xAI's documented read timeouts; #134), and every socket has TCP keep-alive (30 s). A run stopped with Ctrl-C, SIGTERM or SIGHUP records `outcome: "interrupted"` in `run.json` and removes the lock.
-- **Preflight**, before the lock, the run folder or any call, every problem printed at once: every artifact and
-  design document committed (`commit the artifacts first: <name>`), both keys readable from the Bitwarden tooling
-  project, and `claude --version` starting with the Claude seat's own environment (its output goes in `run.json` as
-  `claude_version`). A key that cannot be read prints `<Seat>: API key not readable: <why>`, where the reason names
+- **Uncommitted check**, first: every artifact and design document committed, and the constitution and standing
+  rules too, since every round sends them as citable context without hashing them into the record (`commit the
+  artifacts first: <name>`, every one printed at once; `uncommitted()` in `src/critique/functions/open-record.ts`,
+  which `critique-skip` runs without the two, as it sends nothing); then `critique.md` itself committed in the
+  governance repository (`commit the critique record first: ...`).
+- **Preflight**, before the lock, the run folder or any call, every problem printed at once: both keys readable
+  from the Bitwarden tooling project, and `claude --version` starting with the Claude seat's own environment (its
+  output goes in `run.json` as `claude_version`). A key that cannot be read prints `<Seat>: API key not readable: <why>`, where the reason names
   a setting that is not set (`CAPSTONE_TOOLING_BWS_TOKEN`, `CAPSTONE_TOOLING_BWS_PROJECT_ID`), what `bws` said
   (its first stderr line, the token masked), or a key that is missing, held twice or empty; never a value.
 - **Keys** come from the developer's Bitwarden tooling project, read with `bws` inside this process by

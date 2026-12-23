@@ -2,8 +2,8 @@ import assert from 'node:assert/strict';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { workspaceRoot } from '@nx/devkit';
-import ts from 'typescript';
 import { workspaceCompilerOptions } from './workspace/compiler-options.ts';
+import { exportCollisions } from './workspace/export-collisions.ts';
 import { sourceEntries, workspaceManifests } from './workspace/manifests.ts';
 
 // The consumable projects (contracts/enforcement-matrix.md section 4.1): apps are entry points of their own, not imported
@@ -52,27 +52,6 @@ async function entryPoints(): Promise<ReadonlyMap<string, string>> {
   );
 }
 
-// The standing rules' dictionary ("workspace export name collision") is the controlling rule, so names are compared
-// as exported: a vendor type re-exported by one project collides with another project's own symbol of that name
-// (phase 5 plan, note N3), and no alias is resolved to its declaration
 test('no two workspace projects export the same name, past the known legacy collisions (spec 016 T018)', async () => {
-  const entries = await entryPoints();
-  const program = ts.createProgram([...entries.keys()], workspaceCompilerOptions());
-  const checker = program.getTypeChecker();
-  const exporters = new Map<string, Set<string>>();
-  for (const [file, project] of entries) {
-    const source = program.getSourceFile(file);
-    const moduleSymbol = source === undefined ? undefined : checker.getSymbolAtLocation(source);
-    assert.ok(moduleSymbol, `${file} is not a module the compiler can read`);
-    for (const { name } of checker.getExportsOfModule(moduleSymbol)) {
-      exporters.set(name, (exporters.get(name) ?? new Set()).add(project));
-    }
-  }
-  const collisions = Object.fromEntries(
-    [...exporters]
-      .filter(([, projects]) => projects.size > 1)
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([name, projects]) => [name, [...projects].sort()]),
-  );
-  assert.deepEqual(collisions, KNOWN_LEGACY_COLLISIONS);
+  assert.deepEqual(exportCollisions(await entryPoints(), workspaceCompilerOptions()), KNOWN_LEGACY_COLLISIONS);
 });

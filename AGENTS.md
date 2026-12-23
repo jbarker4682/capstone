@@ -124,7 +124,7 @@ These rules override every other section, nested `AGENTS.md`, `.cursor/rules`, s
 ### 0.2 Target failures: fix own-branch failures up to 3 attempts
 - When a check (build, lint, typecheck, test, or any `nx run`) fails because of this branch's changes and the fix is
   inside the approved files, fix it and rerun, up to 3 attempts per check, with no peer or owner turn.
-- Never pass a check by adding suppressions (except `T017` ADR 0080 baselines), skipping or weakening tests, or
+- Never pass a check by adding suppressions (except owner-approved ADR 0080 baselines), skipping or weakening tests, or
   changing rule settings.
 - Stop only if the failure is pre-existing, needs a file outside the plan, or survives 3 attempts. When stopping:
   - Do NOT rerun with different flags, grep or filter output, or apply unapproved fixes. Minimal read-only inspection

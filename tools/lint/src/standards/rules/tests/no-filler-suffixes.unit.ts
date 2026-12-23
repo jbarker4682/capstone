@@ -20,6 +20,8 @@ ruleTester.run('capstone/no-filler-suffixes', NO_FILLER_SUFFIXES, {
   invalid: [
     ...FILLERS.map((suffix) => ({ code: `interface Sample${suffix} { readonly id: string }`, errors: [{ messageId: 'filler' }] })),
     ...FILLERS.map((suffix) => ({ code: `const SAMPLE_${suffix.toUpperCase()} = 1;`, errors: [{ messageId: 'filler' }] })),
+    // A filler word alone, as the PascalCase cases above are (Wave 2 BOM N3)
+    ...FILLERS.map((suffix) => ({ code: `const ${suffix.toUpperCase()} = 1;`, errors: [{ messageId: 'filler' }] })),
     { code: 'class SampleManager {}', errors: [{ messageId: 'filler' }] },
     { code: 'function readSupportedModel() { return 1; }', errors: [{ messageId: 'model' }] },
     { code: 'type Model = { readonly id: string };', errors: [{ messageId: 'model' }] },

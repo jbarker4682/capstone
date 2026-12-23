@@ -6,7 +6,8 @@ import { topLevelDeclarations } from '../functions/top-level-declarations.ts';
 // The filler suffixes and the Model exceptions of spec 016 contracts/enforcement-matrix.md section 3.4; *Item is not
 // filler (D1), and prefixes, file names and project names are not judged
 const FILLER_SUFFIX = /(Entry|Data|Info|Helper|Manager|Util|Spec|Parts)$/;
-const UPPER_FILLER_SUFFIX = /_(ENTRY|DATA|INFO|HELPER|MANAGER|UTIL|SPEC|PARTS)$/;
+// A filler word alone is filler too (`PARTS`, as `Parts` is): spec 016 phase 6 recall, Wave 2 BOM N3
+const UPPER_FILLER_SUFFIX = /(^|_)(ENTRY|DATA|INFO|HELPER|MANAGER|UTIL|SPEC|PARTS)$/;
 const MODEL_SUFFIX = /Model$/;
 const LANGUAGE_MODEL_SUFFIX = /LanguageModel$/;
 const UPPER_MODEL_SUFFIX = /(^|_)MODEL$/;

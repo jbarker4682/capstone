@@ -11,7 +11,7 @@
   },
   "src/catalog.ts": {
     "capstone/no-filler-suffixes": {
-      "count": 4
+      "count": 5
     },
     "capstone/upper-case-constants": {
       "count": 4

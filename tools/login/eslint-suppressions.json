@@ -68,5 +68,10 @@
     "capstone/upper-case-constants": {
       "count": 1
     }
+  },
+  "src/tests/login-cache.unit.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    }
   }
 }

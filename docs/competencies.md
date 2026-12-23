@@ -188,6 +188,19 @@ Shared repository concepts and domain acronyms are defined in the [glossary](glo
   [tools-lint](../tools/lint/README.md#competencies) ·
   [tools-workspace-generators](../tools/workspace/generators/README.md#competencies)
 
+### Standing rules checked by lint and fitness tests
+
+- **What:** Seven `capstone/*` lint rules check the standing rules' naming, re-export, alias, `readonly`, file-role and
+  option-branching tests on every file, tests included. `tools-lint`'s unit run adds four fitness suites: no name
+  exported by two projects' entry points, no deep import into a project, only approved dependencies between projects,
+  and a recall suite seeded with the Wave 2 audit's defects. Older findings are recorded, not fixed.
+- **Why:** The standing rules were checked only in review, so each audit found the same kinds of defect again. What a
+  parser can decide now fails a check on every pull request, and review keeps the judgment calls.
+- **Status:** Built
+- **Read more:** [Standing rules](ai-workflow/standing-rules.md#1-the-7-rung-enforcement-ladder) ·
+  [ADR 0080](adrs/records/testing-and-quality/0080-code-analysis-next-to-greptile.md) ·
+  [tools-lint](../tools/lint/README.md#competencies)
+
 ### Unused files, exports and dependencies found on every CI run (knip)
 
 - **What:** `tools-lint:knip` runs knip over the whole workspace in the `verify` job of `ci.yml`, never cached, and

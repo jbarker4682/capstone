@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { setup, OVERRIDE } from '../../tests/mocks/governance-root.mock.ts';
 import { recordFolder } from '../record-folder.ts';
 
-const SPEC = 'specs/015-sample';
+const SPEC_DIR = 'specs/015-sample';
 
 describe('recordFolder', () => {
   // Post-migration (T024a): the record folder is always in the governance root, even if a stale critique.md exists in
@@ -16,8 +16,8 @@ describe('recordFolder', () => {
 
   it.each(places)('when %s, the record folder is always in the governance root', async (_case, holds) => {
     const t = setup();
-    const specDir = join(t.capstone, SPEC);
-    const governed = join(t.nested, SPEC);
+    const specDir = join(t.capstone, SPEC_DIR);
+    const governed = join(t.nested, SPEC_DIR);
     if (holds.governance) {t.writeRecord(governed);}
     if (holds.capstone) {t.writeRecord(specDir);}
     expect(await recordFolder(t.io(), specDir)).toEqual({ ok: true, capstoneRoot: t.capstone, dir: governed, root: t.nested });
@@ -25,8 +25,8 @@ describe('recordFolder', () => {
 
   it('puts the record under an override root', async () => {
     const t = setup();
-    const found = await recordFolder(t.io({ [OVERRIDE]: t.outside }), join(t.capstone, SPEC));
-    expect(found).toEqual({ ok: true, capstoneRoot: t.capstone, dir: join(t.outside, SPEC), root: t.outside });
+    const found = await recordFolder(t.io({ [OVERRIDE]: t.outside }), join(t.capstone, SPEC_DIR));
+    expect(found).toEqual({ ok: true, capstoneRoot: t.capstone, dir: join(t.outside, SPEC_DIR), root: t.outside });
   });
 
   it('refuses a folder that is not under specs/', async () => {
