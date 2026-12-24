@@ -50,7 +50,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function headersOf(value: unknown): Record<string, string> {
-  if (!isRecord(value)) return {};
+  if (!isRecord(value)) {return {};}
   return Object.fromEntries(
     Object.entries(value)
       .filter(([, item]) => item !== undefined)
@@ -59,7 +59,7 @@ function headersOf(value: unknown): Record<string, string> {
 }
 
 function errorOf(error: unknown): ErrorRecord | string {
-  if (!(error instanceof Error)) return String(error);
+  if (!(error instanceof Error)) {return String(error);}
   return {
     name: error.name,
     message: error.message,
@@ -75,30 +75,30 @@ function errorOf(error: unknown): ErrorRecord | string {
 const exchanges: Exchange[] = [];
 const byStream = new Map<EventEmitter, Exchange>();
 dc.subscribe('http2.client.stream.created', (message) => {
-  if (!isRecord(message)) return;
+  if (!isRecord(message)) {return;}
   const { stream, headers } = message;
-  if (!(stream instanceof EventEmitter)) return;
+  if (!(stream instanceof EventEmitter)) {return;}
   const exchange: Exchange = { requestHeaders: headersOf(headers), body: [] };
   exchanges.push(exchange);
   byStream.set(stream, exchange);
   stream.on('data', (chunk: unknown) => {
-    if (Buffer.isBuffer(chunk)) exchange.body.push(chunk);
-    else if (typeof chunk === 'string') exchange.body.push(Buffer.from(chunk));
+    if (Buffer.isBuffer(chunk)) {exchange.body.push(chunk);}
+    else if (typeof chunk === 'string') {exchange.body.push(Buffer.from(chunk));}
   });
 });
 dc.subscribe('http2.client.stream.finish', (message) => {
-  if (!isRecord(message) || !(message['stream'] instanceof EventEmitter)) return;
+  if (!isRecord(message) || !(message['stream'] instanceof EventEmitter)) {return;}
   const exchange = byStream.get(message['stream']);
-  if (exchange === undefined) return;
+  if (exchange === undefined) {return;}
   const headers = headersOf(message['headers']);
   const { ':status': status, ...rest } = headers;
-  if (status !== undefined) exchange.status = status;
+  if (status !== undefined) {exchange.status = status;}
   exchange.responseHeaders = rest;
 });
 dc.subscribe('http2.client.stream.error', (message) => {
-  if (!isRecord(message) || !(message['stream'] instanceof EventEmitter)) return;
+  if (!isRecord(message) || !(message['stream'] instanceof EventEmitter)) {return;}
   const exchange = byStream.get(message['stream']);
-  if (exchange !== undefined) exchange.error = String(message['error']);
+  if (exchange !== undefined) {exchange.error = String(message['error']);}
 });
 
 type Verdict = { passed: true } | { passed: false; reason: string };
@@ -155,8 +155,8 @@ const records: CheckRecord[] = [];
 // Phase 1's shape: the model asks for a tool
 const toolCall = await check('tool call', toolPhase, ({ toolCalls }) => {
   const call = toolCalls[0];
-  if (toolCalls.length !== 1 || call?.name !== weatherTool.name) return { passed: false, reason: 'expected one get_weather call' };
-  if (!isRecord(call.arguments) || typeof call.arguments['city'] !== 'string') return { passed: false, reason: 'expected a string city argument' };
+  if (toolCalls.length !== 1 || call?.name !== weatherTool.name) {return { passed: false, reason: 'expected one get_weather call' };}
+  if (!isRecord(call.arguments) || typeof call.arguments['city'] !== 'string') {return { passed: false, reason: 'expected a string city argument' };}
   return { passed: true };
 });
 records.push(toolCall);
@@ -197,10 +197,10 @@ records.push(
       } catch {
         return { passed: false, reason: 'the reply is not JSON' };
       }
-      if (!isRecord(parsed)) return { passed: false, reason: 'the reply is not a JSON object' };
+      if (!isRecord(parsed)) {return { passed: false, reason: 'the reply is not a JSON object' };}
       const keys = Object.keys(parsed).sort();
-      if (keys.join() !== Object.keys(reportSchema.properties).sort().join()) return { passed: false, reason: `unexpected keys ${keys.join()}` };
-      if (typeof parsed['city'] !== 'string' || typeof parsed['celsius'] !== 'number') return { passed: false, reason: 'wrong field types' };
+      if (keys.join() !== Object.keys(reportSchema.properties).sort().join()) {return { passed: false, reason: `unexpected keys ${keys.join()}` };}
+      if (typeof parsed['city'] !== 'string' || typeof parsed['celsius'] !== 'number') {return { passed: false, reason: 'wrong field types' };}
       return { passed: true };
     },
   ),
@@ -210,7 +210,7 @@ const passed = records.length === 3 && records.every((record) => record.passed);
 await mkdir(REPORT_DIR, { recursive: true });
 const file = resolve(REPORT_DIR, `converse-check-${new Date().toISOString().replaceAll(':', '-')}.json`);
 await writeFile(file, `${JSON.stringify({ model: MODEL, region: REGION, passed, checks: records }, null, 2)}\n`);
-for (const record of records) console.log(`${record.passed ? 'pass' : 'FAIL'}  ${record.name}: ${record.reason} (${record.durationMs} ms)`);
-if (records.length < 3) console.log('FAIL  tool result replay: skipped, the tool call did not pass');
+for (const record of records) {console.log(`${record.passed ? 'pass' : 'FAIL'}  ${record.name}: ${record.reason} (${record.durationMs} ms)`);}
+if (records.length < 3) {console.log('FAIL  tool result replay: skipped, the tool call did not pass');}
 console.log(`record: ${file}`);
 process.exitCode = passed ? 0 : 1;

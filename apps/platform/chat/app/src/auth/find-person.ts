@@ -62,6 +62,6 @@ export async function resolvePerson(people: () => Promise<Queryable>, login: str
     logger.warn('person lookup failed', { login, ...failureFields(error) });
     return { ok: false, refusal: { error: 'unavailable', reason: 'lookup_failed', login } };
   }
-  if (caller === undefined) return { ok: false, refusal: { error: 'unauthorized', reason: 'no_active_person', login } };
+  if (caller === undefined) {return { ok: false, refusal: { error: 'unauthorized', reason: 'no_active_person', login } };}
   return { ok: true, caller };
 }

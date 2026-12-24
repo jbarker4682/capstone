@@ -70,14 +70,14 @@ export function sessionRoutes({ redirectUri, exchange, verify, callerOf, logger 
   };
   const start = async (request: IncomingMessage, response: ServerResponse, context: PublicContext): Promise<void> => {
     response.setHeader('cache-control', 'no-store');
-    if (request.headers.origin !== origin) return refuse(response, logger, context, { error: 'unauthorized', reason: 'origin' });
+    if (request.headers.origin !== origin) {return refuse(response, logger, context, { error: 'unauthorized', reason: 'origin' });}
     const body = await readJson(request, sessionRequest);
-    if (!body.ok) return sendJson(response, body.status, body.body);
-    if (body.value.redirectUri !== redirectUri) return refuse(response, logger, context, { error: 'unauthorized', reason: 'redirect_uri' });
+    if (!body.ok) {return sendJson(response, body.status, body.body);}
+    if (body.value.redirectUri !== redirectUri) {return refuse(response, logger, context, { error: 'unauthorized', reason: 'redirect_uri' });}
     const exchanged = await exchange({ code: body.value.code, codeVerifier: body.value.codeVerifier });
-    if (!exchanged.ok) return refuse(response, logger, context, exchanged.refusal);
+    if (!exchanged.ok) {return refuse(response, logger, context, exchanged.refusal);}
     const resolved = await callerOf(exchanged.accessToken);
-    if (!resolved.ok) return refuse(response, logger, context, resolved.refusal);
+    if (!resolved.ok) {return refuse(response, logger, context, resolved.refusal);}
     logger.info('session started', { traceId: context.ids.traceId, route: START, login: resolved.caller.login, expiresIn: exchanged.expiresIn });
     response.writeHead(204, { 'set-cookie': sessionCookie(exchanged.accessToken, exchanged.expiresIn) });
     response.end();

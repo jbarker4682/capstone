@@ -12,10 +12,10 @@ const MINUTE_MS = 60_000;
  * when it never counts: a failure, a check from another terminal, or an account checked every time.
  */
 export function freshUntil(entry: CacheEntry | undefined, account: Pick<Account, 'recheckAfterMinutes'>, terminalKey: string): Date | undefined {
-  if (entry === undefined || !entry.ok || entry.lastSuccessAt === null) return undefined;
-  if (entry.terminalKey !== terminalKey || account.recheckAfterMinutes <= 0) return undefined;
+  if (entry === undefined || !entry.ok || entry.lastSuccessAt === null) {return undefined;}
+  if (entry.terminalKey !== terminalKey || account.recheckAfterMinutes <= 0) {return undefined;}
   const ends = [Date.parse(entry.lastSuccessAt) + account.recheckAfterMinutes * MINUTE_MS];
-  if (entry.expiresAt !== null) ends.push(Date.parse(entry.expiresAt) - MARGIN_MINUTES * MINUTE_MS);
+  if (entry.expiresAt !== null) {ends.push(Date.parse(entry.expiresAt) - MARGIN_MINUTES * MINUTE_MS);}
   const until = Math.min(...ends);
   return Number.isNaN(until) ? undefined : new Date(until);
 }

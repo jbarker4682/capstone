@@ -20,15 +20,15 @@ export function main(argv: readonly string[]): number {
     const root = resolve(values.root ?? process.cwd());
     const cdn = values.cdn === undefined ? join(root, 'dist', 'cdn') : resolve(root, values.cdn);
     if (positionals[0] === 'host-page') {
-      if (values.version === undefined || values.version === '') throw new Error('dev-stack: host-page requires --version');
+      if (values.version === undefined || values.version === '') {throw new Error('dev-stack: host-page requires --version');}
       process.stdout.write(`${writeHostPage(root, cdn, values.version)}\n`);
       return 0;
     }
-    if (positionals[0] !== 'plan') throw new Error('dev-stack: use `dev-stack plan` or `dev-stack host-page`');
+    if (positionals[0] !== 'plan') {throw new Error('dev-stack: use `dev-stack plan` or `dev-stack host-page`');}
     const registryOut = resolve(root, values['registry-out'] ?? join('.local', 'dev-up', 'registry.json'));
     const plan = planStack(root, cdn);
     const versions: Record<string, string> = {};
-    for (const app of plan.web) versions[app.id] = app.version;
+    for (const app of plan.web) {versions[app.id] = app.version;}
     const committed: unknown = JSON.parse(readFileSync(join(root, COMMITTED_REGISTRY), 'utf8'));
     mkdirSync(dirname(registryOut), { recursive: true });
     writeFileSync(registryOut, `${JSON.stringify(rewriteLocations(committed, versions), null, 2)}\n`);

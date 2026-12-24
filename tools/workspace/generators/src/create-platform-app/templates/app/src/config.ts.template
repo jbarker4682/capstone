@@ -27,12 +27,14 @@ export const LOG_LEVEL: Setting<LogLevel> = {
 };
 
 export interface AppConfig {
-  port: number;
-  shutdownTimeoutMs: number;
-  logLevel: LogLevel;
+  readonly port: number;
+  readonly shutdownTimeoutMs: number;
+  readonly logLevel: LogLevel;
 }
 
-export type ConfigResult = { ok: true; config: AppConfig } | { ok: false; errors: string[] };
+export type ConfigResult =
+  | { readonly ok: true; readonly config: AppConfig }
+  | { readonly ok: false; readonly errors: readonly string[] };
 
 const errorOf = (result: SettingResult<unknown>): string[] => ('error' in result ? [result.error] : []);
 

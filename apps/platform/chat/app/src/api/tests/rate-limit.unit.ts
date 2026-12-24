@@ -70,7 +70,7 @@ describe('rateLimited', () => {
     });
     await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
     const address = server.address();
-    if (address === null || typeof address === 'string') throw new Error('expected a TCP address');
+    if (address === null || typeof address === 'string') {throw new Error('expected a TCP address');}
     base = `http://127.0.0.1:${address.port}`;
   });
 

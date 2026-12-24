@@ -42,6 +42,6 @@ const VALUE_RENDERERS:{ readonly [Kind in ValueKind]: ValueRenderer } = {
  * `aria-label`: a screen reader reads the mark, and a label on an element with no role fails axe.
  */
 export function renderValue(format: ValueFormat, value: CellValue | undefined, currency: string | undefined): ReactElement | string {
-  if (value === undefined || value === null) return NO_VALUE;
+  if (value === undefined || value === null) {return NO_VALUE;}
   return VALUE_RENDERERS[valueKindOf(format)](value, { currency, measure: format.measure ?? null });
 }

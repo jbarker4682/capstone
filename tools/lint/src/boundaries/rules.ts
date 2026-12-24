@@ -1,4 +1,4 @@
-import { FAMILY_LAYERS } from './layers.ts';
+import { FAMILY_LAYERS } from './family-layers.ts';
 
 // The boundary rules as data (spec 009 contracts/boundary-rules.md): each row is a tag and the tags a project
 // carrying it may depend on. An import is allowed only when every dimension allows it.

@@ -5,7 +5,7 @@ import { Button, DesignSystemRoot, TextField, type Theme } from '../../src/index
 // A theme is the set of token values on the root; read them there (custom properties are not animated)
 function accentOf(element: Element): string {
   const root = element.closest('[data-ds]');
-  if (!root) throw new Error('element is not inside a DesignSystemRoot');
+  if (!root) {throw new Error('element is not inside a DesignSystemRoot');}
   return getComputedStyle(root).getPropertyValue('--ds-theme-accent').trim();
 }
 

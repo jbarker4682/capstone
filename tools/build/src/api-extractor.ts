@@ -47,7 +47,7 @@ export function extractorConfig(packageName: string, mode: ExtractorMode): IConf
 
 // Console warnings narrate the report (copied, not copied); a changed report reaches the caller as apiReportChanged
 function isProblem(message: ExtractorMessage): boolean {
-  if (message.logLevel === ExtractorLogLevel.Error) return true;
+  if (message.logLevel === ExtractorLogLevel.Error) {return true;}
   return message.logLevel === ExtractorLogLevel.Warning && message.category !== ExtractorMessageCategory.Console;
 }
 
@@ -65,7 +65,7 @@ export function runExtractor(cwd: string, packageName: string, mode: ExtractorMo
     localBuild: mode.kind === 'report' && mode.local,
     showVerboseMessages: false,
     messageCallback: (message) => {
-      if (isProblem(message)) messages.push(message.formatMessageWithLocation(cwd));
+      if (isProblem(message)) {messages.push(message.formatMessageWithLocation(cwd));}
       message.handled = true;
     },
   });

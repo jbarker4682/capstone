@@ -8,5 +8,10 @@
     "complexity": {
       "count": 1
     }
+  },
+  "src/tests/pattern-string.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 2
+    }
   }
 }

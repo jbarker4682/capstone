@@ -50,12 +50,12 @@ function fitsOllama(schema: Record<string, unknown>): schema is Record<string, u
 }
 
 function toolOf({ name, description, parameters }: ToolDefinition): Tool {
-  if (!fitsOllama(parameters)) throw new ModelConfigError(`tool ${name}'s parameters are outside the JSON Schema Ollama accepts`, 'tools');
+  if (!fitsOllama(parameters)) {throw new ModelConfigError(`tool ${name}'s parameters are outside the JSON Schema Ollama accepts`, 'tools');}
   return { type: 'function', function: { name, description, parameters } };
 }
 
 function callOf({ name, arguments: args }: ToolCall): NonNullable<Message['tool_calls']>[number] {
-  if (!isRecord(args)) throw new ModelConfigError(`tool call ${name}'s arguments must be an object`, 'messages');
+  if (!isRecord(args)) {throw new ModelConfigError(`tool call ${name}'s arguments must be an object`, 'messages');}
   return { function: { name, arguments: args } };
 }
 
@@ -68,7 +68,8 @@ function messageOf(message: ChatMessage): Message {
       return message.toolCalls === undefined
         ? { role: 'assistant', content: message.content }
         : { role: 'assistant', content: message.content, tool_calls: message.toolCalls.map(callOf) };
-    default:
+    case 'system':
+    case 'user':
       return { role: message.role, content: message.content };
   }
 }
@@ -79,8 +80,8 @@ function joinSystem(messages: readonly ChatMessage[]): ChatMessage[] {
   const joined: ChatMessage[] = [];
   for (const message of messages) {
     const last = joined.at(-1);
-    if (message.role === 'system' && last?.role === 'system') joined[joined.length - 1] = { role: 'system', content: `${last.content}\n${message.content}` };
-    else joined.push(message);
+    if (message.role === 'system' && last?.role === 'system') {joined[joined.length - 1] = { role: 'system', content: `${last.content}\n${message.content}` };}
+    else {joined.push(message);}
   }
   return joined;
 }
@@ -95,12 +96,12 @@ function responseStatus(error: unknown): number | undefined {
 
 // Ollama's tool calls have no id, so each gets one here for the agent host to pair with its result
 function replyToolCalls(calls: unknown): ToolCall[] | undefined {
-  if (calls === undefined) return [];
-  if (!Array.isArray(calls)) return undefined;
+  if (calls === undefined) {return [];}
+  if (!Array.isArray(calls)) {return undefined;}
   const found: ToolCall[] = [];
   for (const call of calls) {
     const fn = isRecord(call) ? call['function'] : undefined;
-    if (!isRecord(fn) || typeof fn['name'] !== 'string') return undefined;
+    if (!isRecord(fn) || typeof fn['name'] !== 'string') {return undefined;}
     found.push({ id: randomUUID(), name: fn['name'], arguments: fn['arguments'] });
   }
   return found;
@@ -108,7 +109,7 @@ function replyToolCalls(calls: unknown): ToolCall[] | undefined {
 
 function replyOf(reply: unknown): ChatResponse | undefined {
   const message = isRecord(reply) ? reply['message'] : undefined;
-  if (!isRecord(message) || typeof message['content'] !== 'string') return undefined;
+  if (!isRecord(message) || typeof message['content'] !== 'string') {return undefined;}
   const toolCalls = replyToolCalls(message['tool_calls']);
   return toolCalls === undefined ? undefined : { content: message['content'], toolCalls };
 }
@@ -131,7 +132,7 @@ export function createModelClient({ host, model, timeoutMs = 120_000 }: OllamaCl
   return {
     chat: async ({ messages, tools, format, signal }: ChatRequest) => {
       // A turn's tool phase and its answer phase are separate requests (ADR 0041)
-      if (format !== undefined && tools !== undefined) throw new ModelConfigError('format and tools cannot be sent together', 'format');
+      if (format !== undefined && tools !== undefined) {throw new ModelConfigError('format and tools cannot be sent together', 'format');}
       // Ollama's non-streamed overload takes `stream: false`
       const request: OllamaChatRequest & { stream: false } = {
         model,
@@ -155,14 +156,14 @@ export function createModelClient({ host, model, timeoutMs = 120_000 }: OllamaCl
         try {
           reply = await ollama.chat(request);
         } catch (error) {
-          if (stop.aborted) throw new ModelTimeoutError(`no reply from ${model} within ${timeoutMs} ms or the request was cancelled`);
+          if (stop.aborted) {throw new ModelTimeoutError(`no reply from ${model} within ${timeoutMs} ms or the request was cancelled`);}
           const status = responseStatus(error);
-          if (status !== undefined) throw new ModelResponseError(`${model} answered with HTTP ${status}`, status);
-          if (error instanceof TypeError) throw new ModelUnavailableError(`cannot reach the model server at ${host}`);
+          if (status !== undefined) {throw new ModelResponseError(`${model} answered with HTTP ${status}`, status);}
+          if (error instanceof TypeError) {throw new ModelUnavailableError(`cannot reach the model server at ${host}`);}
           throw error;
         }
         const response = replyOf(reply);
-        if (response === undefined) throw new ModelResponseError(`${model} answered without message.content or with malformed tool_calls`, 200);
+        if (response === undefined) {throw new ModelResponseError(`${model} answered without message.content or with malformed tool_calls`, 200);}
         return response;
       });
     },

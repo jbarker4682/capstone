@@ -15,7 +15,7 @@ const names: TenantRoleNames = {
 // pg lets a URL's empty password override a separate password option, so the password goes into a copy of the URL
 async function run(url: string, text: string, password?: string): Promise<unknown[]> {
   const withPassword = new URL(url);
-  if (password !== undefined) withPassword.password = encodeURIComponent(password);
+  if (password !== undefined) {withPassword.password = encodeURIComponent(password);}
   const client = new Client({ connectionString: withPassword.href });
   await client.connect();
   try {
@@ -57,7 +57,7 @@ test('each login connects with its password and a URL that holds no password; dr
   }
 
   const reader = tenant.logins[READER];
-  if (!reader) throw new Error('the reader login is missing');
+  if (!reader) {throw new Error('the reader login is missing');}
   await tenant.drop();
   await expect(run(reader.url, 'SELECT 1', reader.password)).rejects.toThrow();
 });

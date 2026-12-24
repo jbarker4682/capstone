@@ -15,7 +15,7 @@ const ZONE_NAME_START = /^[A-Za-z]/;
 
 /** Whether `Intl` knows `zone` as a time zone name; it throws a RangeError for one it does not. */
 function isTimeZoneName(zone: string): boolean {
-  if (!ZONE_NAME_START.test(zone)) return false;
+  if (!ZONE_NAME_START.test(zone)) {return false;}
   try {
     return new Intl.DateTimeFormat('en-US', { timeZone: zone }).resolvedOptions().timeZone !== '';
   } catch {
@@ -50,7 +50,7 @@ export class RequestContextError extends Error {
 /** The context as the schema checks it, or a `RequestContextError` naming the first bad field, before any SQL. */
 export function checkedContext(context: RequestContext): RequestContext {
   const result = requestContext.safeParse(context);
-  if (result.success) return result.data;
+  if (result.success) {return result.data;}
   const [issue] = result.error.issues;
   throw new RequestContextError(String(issue?.path[0] ?? 'context'), 'is malformed');
 }
@@ -69,8 +69,8 @@ export async function openDataContext(tx: Queryable, context: RequestContext): P
       EXISTS (SELECT 1 FROM iam.apps WHERE id = ${appId} AND deleted_at IS NULL) AS app_ok`,
     (row) => known.parse(row),
   );
-  if (found?.user_ok !== true) throw new RequestContextError('userId', 'names no current user');
-  if (found.app_ok !== true) throw new RequestContextError('appId', 'names no current app');
+  if (found?.user_ok !== true) {throw new RequestContextError('userId', 'names no current user');}
+  if (found.app_ok !== true) {throw new RequestContextError('appId', 'names no current app');}
   await setSettings(tx, {
     'ctx.user_id': userId,
     'ctx.app_id': appId,

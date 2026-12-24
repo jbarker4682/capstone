@@ -68,7 +68,7 @@ export function generated(seed: number): Generated {
     random,
     fresh: () => {
       let key = random.key();
-      while (used.has(key)) key = random.key();
+      while (used.has(key)) {key = random.key();}
       used.add(key);
       return key;
     },
@@ -279,7 +279,7 @@ type HistoryEvent = RowHistoryResponse['events'][number];
 /** A row's history: created with each column's value, then its amount changed, both by one generated user. */
 export function historyOf(source: Generated, table: TableAnswer, row: Row): { readonly by: string; readonly after: string; readonly history: RowHistoryResponse } {
   const ref = row['ref'];
-  if (typeof ref !== 'string') throw new TypeError('the row has no handle');
+  if (typeof ref !== 'string') {throw new TypeError('the row has no handle');}
   const by = source.fresh();
   const after = `${source.random.int(100, 999)}.00`;
   const events: HistoryEvent[] = [
@@ -355,8 +355,8 @@ export function scriptedFetch(events: readonly (AnswerEvent | ErrorEvent)[], gat
   const bodies: unknown[] = [];
   let index = 0;
   const send: typeof fetch = async (input, init) => {
-    if (isList(input, init)) return json(200, { conversations: [] });
-    if (isMe(input, init)) return json(200, ME);
+    if (isList(input, init)) {return json(200, { conversations: [] });}
+    if (isMe(input, init)) {return json(200, ME);}
     bodies.push(JSON.parse(String(init?.body)));
     const event = events[Math.min(index++, events.length - 1)];
     const encoder = new TextEncoder();
@@ -382,7 +382,7 @@ export function actionFetch(answer: AnswerEvent, replies: readonly { readonly st
   const turns = scriptedFetch([answer]);
   let index = 0;
   const send: typeof fetch = async (input, init) => {
-    if (isList(input, init) || !String(input).endsWith('/actions')) return turns.send(input, init);
+    if (isList(input, init) || !String(input).endsWith('/actions')) {return turns.send(input, init);}
     actions.push(JSON.parse(String(init?.body)));
     const reply = replies[Math.min(index++, replies.length - 1)];
     return json(reply?.status ?? 500, reply?.body ?? { error: 'internal' });

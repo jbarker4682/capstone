@@ -45,13 +45,13 @@ export function generated(seed: number): Generated {
     random,
     fresh: () => {
       let key = random.key();
-      while (used.has(key)) key = random.key();
+      while (used.has(key)) {key = random.key();}
       used.add(key);
       return key;
     },
     freshId: () => {
       let id = drawId();
-      while (ids.has(id)) id = drawId();
+      while (ids.has(id)) {id = drawId();}
       ids.add(id);
       return id;
     },
@@ -123,7 +123,7 @@ export function fixture(seed: number): Fixture {
     options,
     dataset: (name) => {
       const found = datasets[name];
-      if (found === undefined) throw new RangeError(`no dataset ${name}`);
+      if (found === undefined) {throw new RangeError(`no dataset ${name}`);}
       return found;
     },
   };

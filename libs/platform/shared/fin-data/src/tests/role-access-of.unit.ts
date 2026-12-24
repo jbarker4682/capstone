@@ -32,7 +32,7 @@ describe('fin role access (ADR 0090)', () => {
   it.each(ROLE_KEYS)("%s resolves to its declared read group, that group's login base, and whether it writes", (key) => {
     const declared = finDomain.access.get(key);
     expect(declared).toBeDefined();
-    if (declared === undefined) return;
+    if (declared === undefined) {return;}
     expect(roleAccessOf(key)).toEqual({ readGroup: declared.read, readLogin: baseOfGroup(declared.read), writes: declared.write !== undefined });
   });
 
@@ -40,12 +40,12 @@ describe('fin role access (ADR 0090)', () => {
     const random = randomSource(1);
     const words = Array.from({ length: 20 }, () => random.word(3, 8)).filter((word) => !finDomain.access.has(word));
     expect(words.length).toBeGreaterThan(0);
-    for (const word of words) expect(roleAccessOf(word)).toBeUndefined();
+    for (const word of words) {expect(roleAccessOf(word)).toBeUndefined();}
   });
 
   it.each(ROLE_KEYS)("%s's read group is granted select on every fin record table", (key) => {
     const group = roleAccessOf(key)?.readGroup ?? '';
-    for (const table of recordTables) expect(tableSelect(group, table)).toBe(true);
+    for (const table of recordTables) {expect(tableSelect(group, table)).toBe(true);}
   });
 
   it.each(ROLE_KEYS)("%s's write group, if any, is one of fin's write groups; without one, its read group writes nothing", (key) => {

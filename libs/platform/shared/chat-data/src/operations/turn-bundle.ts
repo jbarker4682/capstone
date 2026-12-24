@@ -87,16 +87,16 @@ export const turnBundle = z
     ];
     for (const [name, rows] of children) {
       rows.forEach((row, index) => {
-        if (row.turnId !== turnId) context.addIssue({ code: 'custom', path: [name, index, 'turnId'], message: 'is not this turn' });
+        if (row.turnId !== turnId) {context.addIssue({ code: 'custom', path: [name, index, 'turnId'], message: 'is not this turn' });}
       });
     }
     const steps = new Set(bundle.agentSteps.map((step) => step.id));
     bundle.toolCalls.forEach((call, index) => {
-      if (!steps.has(call.agentStepId)) context.addIssue({ code: 'custom', path: ['toolCalls', index, 'agentStepId'], message: 'is not a step of this turn' });
+      if (!steps.has(call.agentStepId)) {context.addIssue({ code: 'custom', path: ['toolCalls', index, 'agentStepId'], message: 'is not a step of this turn' });}
     });
     const seen = new Set<string>();
     bundle.turnResults.forEach((result, index) => {
-      if (seen.has(result.resultId)) context.addIssue({ code: 'custom', path: ['turnResults', index, 'resultId'], message: 'is repeated' });
+      if (seen.has(result.resultId)) {context.addIssue({ code: 'custom', path: ['turnResults', index, 'resultId'], message: 'is repeated' });}
       seen.add(result.resultId);
     });
   });

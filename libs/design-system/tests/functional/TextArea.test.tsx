@@ -13,7 +13,7 @@ const themes: Theme[] = ['light', 'dark'];
 
 /** The text area itself, for measuring. */
 function textAreaOf(element: Element): HTMLTextAreaElement {
-  if (!(element instanceof HTMLTextAreaElement)) throw new Error('the field is not a text area');
+  if (!(element instanceof HTMLTextAreaElement)) {throw new Error('the field is not a text area');}
   return element;
 }
 

@@ -10,7 +10,7 @@ async function receive(write: (response: ServerResponse) => Promise<void>): Prom
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   try {
     const address = server.address();
-    if (address === null || typeof address === 'string') throw new Error('the server has no port');
+    if (address === null || typeof address === 'string') {throw new Error('the server has no port');}
     const reply = await fetch(`http://127.0.0.1:${address.port}/`);
     return { headers: reply.headers, body: await reply.text() };
   } finally {

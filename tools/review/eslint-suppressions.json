@@ -1,10 +1,8 @@
 {
-  "src/ask-claude.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/ask-reviewer.ts": {
+  "src/consult/functions/consult-run.ts": {
+    "capstone/interface-hygiene": {
+      "count": 5
+    },
     "complexity": {
       "count": 1
     },
@@ -12,46 +10,86 @@
       "count": 1
     }
   },
-  "src/consult-run.ts": {
+  "src/consult/functions/render-synthesis.ts": {
     "complexity": {
       "count": 1
+    }
+  },
+  "src/consult/functions/seats-with.ts": {
+    "capstone/no-option-branching": {
+      "count": 3
+    }
+  },
+  "src/consult/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 16
     },
-    "max-params": {
+    "capstone/no-option-branching": {
       "count": 1
     }
   },
-  "src/critique.ts": {
-    "complexity": {
-      "count": 1
-    },
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/exec.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/pr.ts": {
-    "max-params": {
-      "count": 1
-    }
-  },
-  "src/record.ts": {
-    "complexity": {
-      "count": 1
-    }
-  },
-  "src/reviewers.ts": {
-    "complexity": {
+  "src/critique/functions/critique-run.ts": {
+    "capstone/interface-hygiene": {
       "count": 3
     },
     "max-params": {
-      "count": 2
+      "count": 1
     }
   },
-  "src/synthesize.ts": {
+  "src/critique/functions/critique-verify.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/critique/functions/parse-record.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/functions/post-request.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/pr-review/functions/write-section.ts": {
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/tests/mocks/fake-vault.mock.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    }
+  },
+  "src/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 10
+    }
+  },
+  "src/vendors/anthropic/functions/ask-claude.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/vendors/functions/ask-reviewer.ts": {
+    "complexity": {
+      "count": 1
+    },
+    "max-params": {
+      "count": 1
+    }
+  },
+  "src/vendors/google/functions/gemini-error-decision.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/vendors/google/functions/parse-interactions.ts": {
+    "complexity": {
+      "count": 1
+    }
+  },
+  "src/vendors/x-ai/functions/parse-responses.ts": {
     "complexity": {
       "count": 1
     }

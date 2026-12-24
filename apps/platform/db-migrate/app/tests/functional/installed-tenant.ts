@@ -64,9 +64,9 @@ export function jobSecretEnv(passwords: Readonly<Record<string, string>>, admin?
   };
   for (const [base, password] of Object.entries(passwords)) {
     const setting = LOGIN_PASSWORD_SECRETS[base];
-    if (setting !== undefined) add(setting.name, password);
+    if (setting !== undefined) {add(setting.name, password);}
   }
-  if (admin !== undefined) add(ADMIN_PASSWORD_SECRET.name, admin);
+  if (admin !== undefined) {add(ADMIN_PASSWORD_SECRET.name, admin);}
   return env;
 }
 
@@ -78,7 +78,7 @@ const tempDirs: string[] = [];
 /** The tenant's login for a base (`DB_MIGRATOR_BASE`, `baseOfGroup(FIN_WRITER)`). */
 export function login(tenant: TestTenant, base: string): TenantLogin {
   const found = tenant.logins[base];
-  if (found === undefined) throw new Error(`the test tenant has no ${base} login`);
+  if (found === undefined) {throw new Error(`the test tenant has no ${base} login`);}
   return found;
 }
 
@@ -174,9 +174,9 @@ export async function migrateFixtureDomain(
 /** Closes every opened database, drops every tenant, and removes the temporary folders; for `afterAll`. */
 export async function cleanUp(): Promise<void> {
   await Promise.all(databases.map((database) => database.close()));
-  for (const { tenant } of installed) await tenant.drop();
+  for (const { tenant } of installed) {await tenant.drop();}
   for (const dir of tempDirs) {
     await rm(dir, { recursive: true, force: true });
   }
-  if (migrationsDir !== undefined) await rm(await migrationsDir, { recursive: true, force: true });
+  if (migrationsDir !== undefined) {await rm(await migrationsDir, { recursive: true, force: true });}
 }

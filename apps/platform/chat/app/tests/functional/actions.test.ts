@@ -106,7 +106,7 @@ async function seedTurn(owner: string): Promise<Seeded> {
     ],
   };
   const surface = buildSurface(turnId, plan, new Map<string, ToolResult>([rows, totals].map((result) => [result.resultId, result])), SURFACE_OPTIONS);
-  if (!surface.ok) throw new Error(surface.issues.join('; '));
+  if (!surface.ok) {throw new Error(surface.issues.join('; '));}
   const call = (toolName: string, resultId: string) => ({
     id: randomUUID(),
     agentStepId: stepId,
@@ -243,7 +243,7 @@ test('a submit saves the expense, its change row and the turn event with one tra
 // What the Form's own check of a column says of a value (fieldSchema, the check the browser runs): the server refuses
 // with the same descriptor, so the user reads one message whichever side caught it (#239)
 function refusalOf(column: ColumnMetadata | undefined, value: unknown): MessageDescriptor | undefined {
-  if (column === undefined) return undefined;
+  if (column === undefined) {return undefined;}
   const [issue] = fieldSchema(column).safeParse(value).error?.issues ?? [];
   return issue === undefined ? undefined : fieldRefusal(issue);
 }
@@ -285,7 +285,7 @@ test('only a published action runs: an unknown one and the system-create turn ev
   const { turnId } = await seedTurn(LOCAL_USER_ID);
   const description = `Unpublished ${hex(4)}`;
   await withActions({ tools: anyTools() }, async (url) => {
-    for (const name of ['deleteExpense', RECORD_TURN_EVENT]) expect((await postAction(url, turnId, valid(description), { name })).status).toBe(400);
+    for (const name of ['deleteExpense', RECORD_TURN_EVENT]) {expect((await postAction(url, turnId, valid(description), { name })).status).toBe(400);}
   });
   expect(await expensesOf(description)).toEqual([]);
   expect(await eventsOf(turnId)).toEqual([]);
@@ -298,8 +298,8 @@ test("another user's turn, a deleted or unknown turn, and a component that is no
   await withDataContext(chat.chatApp, { userId: LOCAL_USER_ID, ...APP, traceId: hex(16) }, (tx) => softDeleteConversation(tx, deleted.conversationId));
   const description = `Scoped ${hex(4)}`;
   await withActions({ tools: anyTools() }, async (url) => {
-    for (const turnId of [theirs.turnId, deleted.turnId, randomUUID()]) expect((await postAction(url, turnId, valid(description))).status).toBe(404);
-    for (const sourceComponentId of [TABLE, 'c9']) expect((await postAction(url, mine.turnId, valid(description), { sourceComponentId })).status).toBe(400);
+    for (const turnId of [theirs.turnId, deleted.turnId, randomUUID()]) {expect((await postAction(url, turnId, valid(description))).status).toBe(404);}
+    for (const sourceComponentId of [TABLE, 'c9']) {expect((await postAction(url, mine.turnId, valid(description), { sourceComponentId })).status).toBe(400);}
   });
   expect(await expensesOf(description)).toEqual([]);
   expect(await eventsOf(mine.turnId)).toEqual([]);

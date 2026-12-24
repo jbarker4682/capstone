@@ -20,7 +20,7 @@ async function serveFor(caller: Caller): Promise<string> {
   server = createAppServer({ logger: quiet, resolveCaller: () => Promise.resolve({ ok: true, caller }), routes: [meRoute()] });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
-  if (address === null || typeof address === 'string') throw new Error('expected a TCP address');
+  if (address === null || typeof address === 'string') {throw new Error('expected a TCP address');}
   return `http://127.0.0.1:${address.port}`;
 }
 

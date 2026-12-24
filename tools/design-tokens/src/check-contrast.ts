@@ -29,7 +29,7 @@ function isPair(value: unknown): value is ContrastPair {
 // Other fields (a `usedBy` note) are documentation for people and are not passed on
 export function readContrastPairs(cwd: string): ContrastPair[] {
   const file = join(cwd, CONTRAST);
-  if (!existsSync(file)) throw new Error(`design-tokens: ${CONTRAST} not found`);
+  if (!existsSync(file)) {throw new Error(`design-tokens: ${CONTRAST} not found`);}
   const value: unknown = JSON.parse(readFileSync(file, 'utf8'));
   if (!Array.isArray(value) || !value.every(isPair)) {
     throw new Error(`design-tokens: ${CONTRAST} must be a list of { foreground, background, largeText? }`);
@@ -70,5 +70,5 @@ export async function checkContrast({ option, resolver, pairs, sources, cwd }: C
       }
     }
   }
-  if (failures.length > 0) throw new Error(`design-tokens: contrast below the WCAG AA minimum: ${failures.join('; ')}`);
+  if (failures.length > 0) {throw new Error(`design-tokens: contrast below the WCAG AA minimum: ${failures.join('; ')}`);}
 }

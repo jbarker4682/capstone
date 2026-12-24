@@ -56,7 +56,7 @@ describe.each(SEEDS)('value comparators (seed %i)', (seed) => {
 
   it('compares dates by their YYYY-MM-DD text, and text by the reader locale', () => {
     const [first, second] = [random.date(), random.date()].sort();
-    if (first === undefined || second === undefined) throw new Error('expected two dates');
+    if (first === undefined || second === undefined) {throw new Error('expected two dates');}
     expect(compareValues(day, first, second)).toBe(first === second ? 0 : -1);
     const [a, b] = [random.word(), random.word()];
     expect(compareValues(text, a, b)).toBe(a.localeCompare(b));

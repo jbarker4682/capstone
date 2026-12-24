@@ -24,6 +24,6 @@ export const ROLE_KEYS: readonly RoleKey[] = [...fin.access.keys()].filter(isRol
 /** What `role` may do in fin; undefined for a role with no access here, whatever its source. */
 export function roleAccessOf(role: string): ResolvedAccess | undefined {
   const access = fin.access.get(role);
-  if (access === undefined) return undefined;
+  if (access === undefined) {return undefined;}
   return { readGroup: access.read, readLogin: baseOfGroup(access.read), writes: access.write !== undefined };
 }

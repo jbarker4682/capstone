@@ -24,7 +24,7 @@ export function createTokenBucket({ capacity, refillPerSecond, now = () => perfo
       const at = now();
       tokens = Math.min(capacity, tokens + ((at - last) / 1000) * refillPerSecond);
       last = at;
-      if (tokens < 1) return false;
+      if (tokens < 1) {return false;}
       tokens -= 1;
       return true;
     },

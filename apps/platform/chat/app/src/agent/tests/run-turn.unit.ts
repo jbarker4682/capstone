@@ -30,8 +30,8 @@ function scripted(replies: Reply[]): ModelClient & { readonly requests: ChatRequ
     async chat(request) {
       requests.push(request);
       const reply = replies.shift();
-      if (reply === undefined) throw new Error('the script has no more replies');
-      if (reply instanceof Error) throw reply;
+      if (reply === undefined) {throw new Error('the script has no more replies');}
+      if (reply instanceof Error) {throw reply;}
       return typeof reply === 'function' ? reply(request) : reply;
     },
   };
@@ -56,7 +56,7 @@ describe.each(SEEDS)('runTurn (seed %i)', (seed) => {
   const [shower] = planComponentName.options.filter((name) => isShowing(name, 'result') && chatCatalog[name].shows.accepts(RESULT));
   const [actor] = planComponentName.options.filter((name) => isShowing(name, 'action'));
   const [published] = [...options.actions.values()];
-  if (shower === undefined || actor === undefined || published === undefined) throw new Error('nothing to show these rows or an action with');
+  if (shower === undefined || actor === undefined || published === undefined) {throw new Error('nothing to show these rows or an action with');}
   // The read tool's name is the data service's; the loop checks none
   const tool = fresh();
   // The day and time zone the turn route hands in; the loop passes them on to the model as they are
@@ -88,7 +88,7 @@ describe.each(SEEDS)('runTurn (seed %i)', (seed) => {
       ...tools(),
       call: async () => {
         const result = left.shift();
-        if (result === undefined) throw new Error('no result is left to answer with');
+        if (result === undefined) {throw new Error('no result is left to answer with');}
         return { outcome: 'ok', content: JSON.stringify(resultShape(result)), result };
       },
     };
@@ -174,7 +174,7 @@ describe.each(SEEDS)('runTurn (seed %i)', (seed) => {
     await turn(model, { tools: answering(cases.map((item) => item.result)) }).outcome;
 
     const listed = model.requests.at(-1)?.messages.find((message) => message.content.startsWith(RESULTS_LISTED));
-    if (listed === undefined) throw new Error('the plan step lists no results');
+    if (listed === undefined) {throw new Error('the plan step lists no results');}
     const marked = z.array(z.object({ resultId: z.string(), empty: z.boolean() })).parse(JSON.parse(listed.content.slice(RESULTS_LISTED.length)));
     const labels = new Map(cases.map((item) => [item.result.resultId, item.label]));
     expect(marked.map((item) => [labels.get(item.resultId), item.empty])).toEqual(cases.map((item) => [item.label, item.empty]));
@@ -239,7 +239,7 @@ describe.each(SEEDS)('runTurn (seed %i)', (seed) => {
     const result = await turn(model).outcome;
     expect([result.status, result.reason]).toEqual(['answered', null]);
     const listed = model.requests[1]?.messages.find((message) => message.content.startsWith('The actions the user can take'));
-    for (const name of options.actions.keys()) expect(listed?.content).toContain(name);
+    for (const name of options.actions.keys()) {expect(listed?.content).toContain(name);}
     for (const { columns } of options.actions.values()) {
       const fields = columns.map((column) => options.messages[column.messageKey]);
       expect(listed?.content).toContain(`"fields":${JSON.stringify(fields)}`);
@@ -263,7 +263,7 @@ describe.each(SEEDS)('runTurn (seed %i)', (seed) => {
     expect(toolMessages.length).toBeGreaterThan(0);
     for (const message of toolMessages) {
       expect(message.content).toBe(JSON.stringify(resultShape(RESULT)));
-      for (const value of RESULT.rows.flatMap((row) => Object.values(row.values))) expect(message.content).not.toContain(String(value));
+      for (const value of RESULT.rows.flatMap((row) => Object.values(row.values))) {expect(message.content).not.toContain(String(value));}
     }
   });
 

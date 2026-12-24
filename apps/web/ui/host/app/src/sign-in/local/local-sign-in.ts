@@ -12,7 +12,7 @@ const HEADING = 'Test as (local runs only)';
 function personOf(body: unknown, route: string): Person {
   const field = (name: keyof Person): string => {
     const value: unknown = typeof body === 'object' && body !== null ? Reflect.get(body, name) : undefined;
-    if (typeof value !== 'string' || value.trim() === '') throw new Error(`sign-in local: ${route} has no ${name}`);
+    if (typeof value !== 'string' || value.trim() === '') {throw new Error(`sign-in local: ${route} has no ${name}`);}
     return value;
   };
   return { firstName: field('firstName'), lastName: field('lastName'), login: field('login'), title: field('title') };
@@ -20,7 +20,7 @@ function personOf(body: unknown, route: string): Person {
 
 function peopleOf(body: unknown): readonly Person[] {
   const people: unknown = typeof body === 'object' && body !== null ? Reflect.get(body, 'people') : undefined;
-  if (!Array.isArray(people)) throw new Error('sign-in local: GET /people has no people');
+  if (!Array.isArray(people)) {throw new Error('sign-in local: GET /people has no people');}
   const entries: readonly unknown[] = people;
   return entries.map((entry) => personOf(entry, 'GET /people'));
 }
@@ -31,7 +31,7 @@ function createLocalSignIn(deps: SignInDeps): SignIn {
 
   const read = async (path: string): Promise<unknown> => {
     const response = await deps.fetch(`${API}${path}`, SAME_ORIGIN);
-    if (response.status !== 200) throw new Error(`sign-in local: GET ${path} answered ${response.status}`);
+    if (response.status !== 200) {throw new Error(`sign-in local: GET ${path} answered ${response.status}`);}
     const body: unknown = await response.json();
     return body;
   };

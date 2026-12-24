@@ -24,13 +24,13 @@ function parse(pattern: string): Sequence[] {
 
   function escape(): readonly string[] {
     const name = take('a backslash');
-    if (!ESCAPE_NAMES.has(name)) return [name];
+    if (!ESCAPE_NAMES.has(name)) {return [name];}
     return NAMED_ESCAPES[name] ?? fail(`the escape \\${name}`);
   }
 
   function charClass(): readonly string[] {
     const negated = peek() === '^';
-    if (negated) at += 1;
+    if (negated) {at += 1;}
     const members = new Set<string>();
     while (peek() !== ']') {
       const first = take('a character class');
@@ -42,13 +42,13 @@ function parse(pattern: string): Sequence[] {
         const last = take('a range');
         const ends = last === '\\' ? escape() : [last];
         const [end] = ends;
-        if (ends.length !== 1 || end === undefined) fail('a range that ends in a class escape');
+        if (ends.length !== 1 || end === undefined) {fail('a range that ends in a class escape');}
         const [from, to] = [single.charCodeAt(0), end.charCodeAt(0)];
-        if (to < from) fail('a reversed range');
-        for (let code = from; code <= to; code += 1) members.add(String.fromCharCode(code));
+        if (to < from) {fail('a reversed range');}
+        for (let code = from; code <= to; code += 1) {members.add(String.fromCharCode(code));}
         continue;
       }
-      for (const char of chars) members.add(char);
+      for (const char of chars) {members.add(char);}
     }
     at += 1;
     const chosen = negated ? PRINTABLE.filter((char) => !members.has(char)) : [...members];
@@ -57,17 +57,17 @@ function parse(pattern: string): Sequence[] {
 
   function count(): number {
     let digits = '';
-    while (DIGITS.includes(peek() ?? '')) digits += take('a count');
+    while (DIGITS.includes(peek() ?? '')) {digits += take('a count');}
     return digits === '' ? fail('a repeat count that is not a number') : Number(digits);
   }
 
   function quantifier(): { min: number; max: number } {
     const next = peek();
     let bounds = { min: 1, max: 1 };
-    if (next === '*') bounds = { min: 0, max: UNBOUNDED_EXTRA };
-    else if (next === '+') bounds = { min: 1, max: 1 + UNBOUNDED_EXTRA };
-    else if (next === '?') bounds = { min: 0, max: 1 };
-    else if (next !== '{') return bounds;
+    if (next === '*') {bounds = { min: 0, max: UNBOUNDED_EXTRA };}
+    else if (next === '+') {bounds = { min: 1, max: 1 + UNBOUNDED_EXTRA };}
+    else if (next === '?') {bounds = { min: 0, max: 1 };}
+    else if (next !== '{') {return bounds;}
     at += 1;
     if (next === '{') {
       const min = count();
@@ -76,31 +76,31 @@ function parse(pattern: string): Sequence[] {
         at += 1;
         max = peek() === '}' ? min + UNBOUNDED_EXTRA : count();
       }
-      if (take('a repeat') !== '}') fail('an unclosed repeat');
-      if (max < min) fail('a repeat whose maximum is below its minimum');
+      if (take('a repeat') !== '}') {fail('an unclosed repeat');}
+      if (max < min) {fail('a repeat whose maximum is below its minimum');}
       bounds = { min, max };
     }
     // A lazy repeat matches the same strings
-    if (peek() === '?') at += 1;
+    if (peek() === '?') {at += 1;}
     return bounds;
   }
 
   function atom(): Term | undefined {
     const char = take('an atom');
     // Anchors: the generated string is the whole match, so they hold wherever the pattern puts them at its ends
-    if (char === '^' || char === '$') return undefined;
+    if (char === '^' || char === '$') {return undefined;}
     if (char === '(') {
-      if (pattern.startsWith('?:', at)) at += 2;
-      else if (peek() === '?') fail('a lookaround or named group');
+      if (pattern.startsWith('?:', at)) {at += 2;}
+      else if (peek() === '?') {fail('a lookaround or named group');}
       const options = alternation();
-      if (peek() !== ')') fail('an unclosed group');
+      if (peek() !== ')') {fail('an unclosed group');}
       at += 1;
       return { kind: 'group', options };
     }
-    if (char === '[') return { kind: 'set', chars: charClass() };
-    if (char === '.') return { kind: 'set', chars: PRINTABLE };
-    if (char === '\\') return { kind: 'set', chars: escape() };
-    if ('*+?{'.includes(char)) fail('a repeat with nothing before it');
+    if (char === '[') {return { kind: 'set', chars: charClass() };}
+    if (char === '.') {return { kind: 'set', chars: PRINTABLE };}
+    if (char === '\\') {return { kind: 'set', chars: escape() };}
+    if ('*+?{'.includes(char)) {fail('a repeat with nothing before it');}
     return { kind: 'set', chars: [char] };
   }
 
@@ -108,7 +108,7 @@ function parse(pattern: string): Sequence[] {
     const items: Item[] = [];
     while (at < pattern.length && peek() !== '|' && peek() !== ')') {
       const term = atom();
-      if (term !== undefined) items.push({ term, ...quantifier() });
+      if (term !== undefined) {items.push({ term, ...quantifier() });}
     }
     return items;
   }
@@ -123,7 +123,7 @@ function parse(pattern: string): Sequence[] {
   }
 
   const tree = alternation();
-  if (at < pattern.length) fail('an unmatched ")"');
+  if (at < pattern.length) {fail('an unmatched ")"');}
   return tree;
 }
 

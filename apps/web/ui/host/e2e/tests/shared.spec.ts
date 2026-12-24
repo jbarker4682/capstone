@@ -20,7 +20,7 @@ async function ownSharedFiles(page: Page, location: string): Promise<string[]> {
 // The design system tags each bundle's styles with its own instance id; the host frame's styles have another
 async function dssInstance(page: Page): Promise<string> {
   const instance = await containers(page).locator('[data-ds]').first().getAttribute('data-ds');
-  if (!instance) throw new Error('the design-system sample rendered no design-system root');
+  if (!instance) {throw new Error('the design-system sample rendered no design-system root');}
   return instance;
 }
 
@@ -64,7 +64,7 @@ test.describe('the design-system sample keeps its behavior in the host', () => {
   test('the form loads in its own chunk and its popover stays inside the container', async ({ page }) => {
     const chunks: string[] = [];
     page.on('request', (request) => {
-      if (request.url().includes('/chunks/form-')) chunks.push(request.url());
+      if (request.url().includes('/chunks/form-')) {chunks.push(request.url());}
     });
 
     await page.goto(DSS);

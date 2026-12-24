@@ -82,7 +82,7 @@ describe('a row naming another owner is refused on every chat table, and nothing
     const [step] = mine.agentSteps;
     const [call] = next.toolCalls;
     const [result] = next.turnResults;
-    if (step === undefined || call === undefined || result === undefined) throw new Error('the fixture has no step, call, or result');
+    if (step === undefined || call === undefined || result === undefined) {throw new Error('the fixture has no step, call, or result');}
     const rows: [PgTable, Record<string, unknown>][] = [
       [conversations, next.conversation],
       [turns, { ...next.turn, conversationId: mine.conversation.id }],

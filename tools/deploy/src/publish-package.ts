@@ -18,12 +18,12 @@ export const runCommand: Run = (command, args, cwd) => execFileSync(command, arg
 // What nx release runs to publish a package: for now only a dry run, which packs the package as pnpm would publish
 // it (workspace: ranges replaced) and prints it; never pnpm publish, a registry, or credentials (research R12)
 export function publishPackage({ cwd, dryRun }: PublishPackageOptions, run: Run = runCommand): string {
-  if (!dryRun) throw new Error(NOT_ENABLED);
+  if (!dryRun) {throw new Error(NOT_ENABLED);}
   const folder = mkdtempSync(join(tmpdir(), 'publish-package-'));
   try {
     run('pnpm', ['pack', '--pack-destination', folder], cwd);
     const [tarball] = readdirSync(folder).filter((file) => file.endsWith('.tgz'));
-    if (tarball === undefined) throw new Error('publish-package: pnpm pack wrote no tarball');
+    if (tarball === undefined) {throw new Error('publish-package: pnpm pack wrote no tarball');}
     const file = join(folder, tarball);
     const files = run('tar', ['-tzf', file], cwd);
     const manifest = run('tar', ['-xOzf', file, 'package/package.json'], cwd);

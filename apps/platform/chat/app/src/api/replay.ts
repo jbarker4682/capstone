@@ -38,12 +38,12 @@ export async function replay(tools: DataTools, plan: AnsweredPlan, source: TurnS
   const signal = AbortSignal.timeout(REPLAY_TIMEOUT_MS);
   const results = new Map<string, ToolResult>();
   for (const call of source.toolCalls) {
-    if (!named.has(call.resultId)) continue;
+    if (!named.has(call.resultId)) {continue;}
     const outcome = await tools.call(call.toolName, call.arguments, signal);
-    if (outcome.outcome !== 'ok' || outcome.result === undefined) return undefined;
+    if (outcome.outcome !== 'ok' || outcome.result === undefined) {return undefined;}
     results.set(call.resultId, outcome.result);
   }
   const built = buildSurface(surfaceId, plan, results, surface);
-  if (!built.ok) return undefined;
+  if (!built.ok) {return undefined;}
   return { messages: built.messages, asOf: latestIso([...results.values()].map((result) => result.asOf)) };
 }

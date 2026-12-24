@@ -123,7 +123,7 @@ describe('published A2UI v0.9.1 examples', () => {
       throw new Error('client_messages.json has an unexpected shape');
     }
     const valid = cases.tests.find((test: unknown) => typeof test === 'object' && test !== null && 'description' in test && test.description === 'Valid action message');
-    if (typeof valid !== 'object' || valid === null || !('data' in valid)) throw new Error('the valid action case is missing');
+    if (typeof valid !== 'object' || valid === null || !('data' in valid)) {throw new Error('the valid action case is missing');}
     expect(a2uiClientMessage.safeParse(valid.data).success).toBe(true);
   });
 });

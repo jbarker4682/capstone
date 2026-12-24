@@ -17,7 +17,7 @@ describe('iam user profiles', () => {
   });
 
   it('mark the login and the first and last names as possibly personal text', () => {
-    for (const key of ['login', 'firstName', 'lastName']) expect(metadataOf(key)).toMatchObject({ type: 'text', pii: 'possible' });
+    for (const key of ['login', 'firstName', 'lastName']) {expect(metadataOf(key)).toMatchObject({ type: 'text', pii: 'possible' });}
   });
 
   it("show a role reference as the role's label and a title reference as the title's label", () => {
@@ -32,6 +32,6 @@ describe('iam user profiles', () => {
   it("make the audit user columns of iam.users show the user's display name", () => {
     const userColumns = columnRoles(users).filter((info) => info.role === 'audit_user');
     expect(userColumns.map((info) => info.key)).toEqual(['createdByUserId', 'updatedByUserId']);
-    for (const info of userColumns) expect(info.value).toBe(userProfiles.displayName);
+    for (const info of userColumns) {expect(info.value).toBe(userProfiles.displayName);}
   });
 });

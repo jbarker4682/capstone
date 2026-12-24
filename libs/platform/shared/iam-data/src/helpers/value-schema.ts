@@ -15,7 +15,7 @@ export type ValueSchema = z.ZodObject<Record<string, z.ZodType>, z.core.$strict>
  * does (a uuid key, any JSON value for jsonb, a timestamp).
  */
 function narrowed(field: FieldMetadata): boolean {
-  if (field.values !== null) return true;
+  if (field.values !== null) {return true;}
   switch (field.type) {
     case 'date':
     case 'decimal':
@@ -51,7 +51,7 @@ function schemaOf(table: PgTable, columns: readonly ColumnInfo[]): ValueSchema {
       field === undefined || !narrowed(field)
         ? inserted.get(info.key)
         : presence(info.column, fieldSchema({ ...field, constraints: { ...field.constraints, required: true } }));
-    if (!(checked instanceof z.ZodType)) throw new TypeError(`${record.domain.name}.${record.name}: no schema for ${info.key}`);
+    if (!(checked instanceof z.ZodType)) {throw new TypeError(`${record.domain.name}.${record.name}: no schema for ${info.key}`);}
     shape[info.key] = checked;
   }
   return z.strictObject(shape);

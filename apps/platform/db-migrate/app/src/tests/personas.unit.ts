@@ -13,14 +13,14 @@ const sets = PERSONA_LOGINS.flatMap((login) => {
 describe('PERSONAS', () => {
   it('lists every login, each matching iam’s login rule', () => {
     expect(PERSONA_LOGINS).toEqual(Object.keys(PERSONAS));
-    for (const login of PERSONA_LOGINS) expect(login).toMatch(new RegExp(iam.LOGIN_RULE));
+    for (const login of PERSONA_LOGINS) {expect(login).toMatch(new RegExp(iam.LOGIN_RULE));}
   });
 
   it('gives each persona a distinct user id exported by iam', () => {
     const iamUserIds = Object.entries(iam).flatMap(([name, value]) => (name.endsWith('_USER_ID') && typeof value === 'string' ? [value] : []));
     const userIds = PERSONA_LOGINS.map((login) => personaOf(login).userId);
     expect(new Set(userIds).size).toBe(userIds.length);
-    for (const userId of userIds) expect(iamUserIds).toContain(userId);
+    for (const userId of userIds) {expect(iamUserIds).toContain(userId);}
   });
 
   it('files every sample item under a fin.categories label', () => {
@@ -28,7 +28,7 @@ describe('PERSONAS', () => {
     expect(sets.length).toBeGreaterThan(0);
     for (const { samples } of sets) {
       expect(samples.items.length).toBeGreaterThan(0);
-      for (const item of samples.items) expect(labels).toContain(item.category);
+      for (const item of samples.items) {expect(labels).toContain(item.category);}
     }
   });
 

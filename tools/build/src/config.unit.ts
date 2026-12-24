@@ -135,7 +135,7 @@ describe('resolveConfig', () => {
     const dir = join(cwd, name);
     mkdirSync(join(dir, 'src'), { recursive: true });
     writeFileSync(join(dir, 'src/main.tsx'), '');
-    if (source !== undefined) writeFileSync(join(dir, 'build.config.ts'), source);
+    if (source !== undefined) {writeFileSync(join(dir, 'build.config.ts'), source);}
     return dir;
   }
 

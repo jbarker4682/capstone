@@ -1,8 +1,8 @@
 # tools-lint
 
-ESLint for every project: one flat config with the module boundaries, import cycles, runtime globals and
-complexity limits, run by each project's `lint` target; and typescript-eslint's type-aware rules, run inside each
-project's `typecheck` target.
+ESLint for every project: one flat config with the module boundaries, import cycles, runtime globals, complexity
+limits and the standing-rule checks, run by each project's `lint` target; and typescript-eslint's type-aware rules, run
+inside each project's `typecheck` target.
 
 - **Decision:** Projects call this tool's bins and config, and never import ESLint or its plugins themselves
   ([ADR 0004](../../docs/adrs/records/tooling-and-build/0004-tooling-through-tool-projects.md)).
@@ -59,7 +59,8 @@ Both pass any further arguments on to ESLint, such as `--prune-suppressions`.
 
 ## `createESLintConfig(options)`
 
-The `tools-lint` export a project's `eslint.config.ts` default-exports. In order:
+The `tools-lint` export a project's `eslint.config.ts` default-exports (`src/configs/create-eslint-config.ts`). In
+order:
 
 - ESLint's and typescript-eslint's `recommended` rules, with a `_` prefix marking an intentionally unused name;
 - the globals of the project's `runtime:*` tag, and on runtime source the other runtimes' globals forbidden by name
@@ -70,17 +71,28 @@ The `tools-lint` export a project's `eslint.config.ts` default-exports. In order
 - the module boundaries between projects (`@nx/enforce-module-boundaries`, the rule table in `src/boundaries/`) and
   no import cycles between files (`import-x/no-cycle`)
   ([ADR 0026](../../docs/adrs/records/workspace-and-boundaries/0026-module-boundaries.md));
+- on every linted file, tests included: braces on every block (`curly`), no default export outside `*.config.*` and
+  `global-setup.ts` files, no inline ESLint configuration, and no type assertion other than `as const`
+  (`@typescript-eslint/consistent-type-assertions` and `no-restricted-syntax`);
+- the seven `capstone/*` standing-rule checks, also on every linted file (`CAPSTONE_PLUGIN` and `capstoneRules`,
+  `src/standards/plugin.ts`): `upper-case-constants`, `no-filler-suffixes`, `no-cross-project-reexport`,
+  `no-refactor-alias`, `interface-hygiene` (`readonly`, which `--fix` adds), `role-layout-and-filename` and
+  `no-option-branching`, as the [spec 016 contract](../../specs/016-enforceable-agentic-standards/contracts/enforcement-matrix.md)
+  defines them; each gate is listed in the [standing rules](../../docs/ai-workflow/standing-rules.md);
 - `jsxA11y: 'recommended' | 'strict'` adds jsx-a11y's rules for `.jsx` and `.tsx`; `ignores` and `overrides` extend
   the config.
 
-`tools-lint/boundaries` exports the layer table (`FAMILY_LAYERS`) that the boundary rules and the generators read.
+`tools-lint/boundaries` exports the layer table (`FAMILY_LAYERS`, `src/boundaries/family-layers.ts`) that the boundary
+rules and the generators read.
 
 ---
 
 ## Type-aware rules (`eslint-typed`)
 
 `createTypedConfig` (`src/configs/typed-config.ts`) takes only the type-aware rules of typescript-eslint's
-`recommendedTypeCheckedOnly`, the ones its `disableTypeChecked` lists, so no rule runs twice. Type information comes
+`recommendedTypeCheckedOnly`, the ones its `disableTypeChecked` lists, so no rule runs twice, plus
+`@typescript-eslint/no-deprecated` and `@typescript-eslint/switch-exhaustiveness-check` (a `switch` over a union names
+every member, so a new member fails instead of falling into `default`). Type information comes
 from `./tsconfig.lib.json`, the check config `typecheck` compiles (rather than the project service, which always loads
 the nearest `tsconfig.json`, now the editor config: [ADR 0105](../../docs/adrs/records/tooling-and-build/0105-editor-source-resolution-via-custom-conditions.md)),
 so a production file outside `tsconfig.lib.json` fails with the parser's message.
@@ -93,7 +105,11 @@ compiled `.d.ts` are what the two share.
 
 ## Suppressions
 
-The findings that existed when these rules came in are recorded, not fixed (owner, 2026-11-19); #258 fixes them.
+The findings that existed when these rules came in are recorded, not fixed (owner, 2026-11-19); #258 fixes them. The
+spec 016 rules came in the same way: their existing findings are recorded for Batch G code hygiene (#19) and Batch
+I's injection fixes (#33), except tools-review's 4 `capstone/no-option-branching` findings (the Anthropic option
+imported by `consult/functions/seats-with.ts` and `consult/types.ts`), which go with making Claude a normal reviewer
+option in tools-review (#60).
 
 - `eslint-suppressions.json`: a project's `lint` findings, read by `eslint` from the project folder.
 - `eslint-typed-suppressions.json`: its type-aware findings. A project without one reads
@@ -148,7 +164,7 @@ Two checks keep the docs' links and the ADR folder's layout right. Neither is ES
   into an ignored folder fails. URLs with a scheme, links inside code and anchors are not checked (#111). It prints
   each broken link as `file:line: target`, then the counts, and exits 1 when a link is broken. Nx never caches the
   target.
-- **ADR topic layout (`validateAdrTopics`).** The seven rules of the ADR folder
+- **ADR topic layout (`validateAdrTopics`, `src/docs/validate-adr-topics.ts`).** The seven rules of the ADR folder
   ([index](../../docs/adrs/README.md)): its root holds only `README.md`, `0000-template.md`, `records/` and the
   `<topic>-000.md` entry files; every topic folder under `records/` has an entry file, and every entry file has a
   topic folder that holds an ADR; no ADR number is used twice; every ADR is linked from its topic's entry file and
@@ -166,7 +182,18 @@ Two checks keep the docs' links and the ADR folder's layout right. Neither is ES
   (through ESLint's own `calculateConfigForFile`), that only type-aware rules run in `typecheck` and none in `lint`,
   and which suppressions file `eslint-typed` reads;
 - **Docs checks:** the link scanner and each ADR topic rule on generated folders, then the rules on the workspace's
-  own `docs/adrs/`.
+  own `docs/adrs/`;
+- **Standing-rule checks:** each `capstone/*` rule's passing and failing cases through ESLint's `RuleTester`
+  (`src/standards/rules/tests/`), and that `createESLintConfig()` turns all seven on as errors in source and test
+  files (`plugin.unit.ts`);
+- **Fitness suites** (`src/standards/tests/`): no name exported by two projects' entry points past the recorded legacy
+  collisions (`entry-point-symbols.unit.ts`, TypeScript's compiler API); a dependent reaches each declared entry point
+  and no internal file, which `package.json` `exports` refuses for a bare path and the boundary rule for a relative one
+  (`deep-imports.unit.ts`); every dependency between projects is on the approved list, and every listed one exists
+  (`project-edges.unit.ts`); and each item of the Wave 2 audit BOM either triggers its gate on a seeded fixture or
+  names what covers it (`wave-2-bom-recall.unit.ts`). The `unit` target's inputs include every project's
+  `package.json` and the source of every library, package and tool, so a change to any of them runs the suites
+  again.
 
 `tools-lint` has no `lint` target of its own; its `typecheck` runs `node bin/eslint-typed.js`. The `unit` script runs
 from the repo root with Node's coverage on and writes `dist/reports/tools/lint/unit/coverage/lcov.info`, each file
@@ -189,6 +216,9 @@ item's status and target. Diagrams: ["How it fits together"](#how-it-fits-togeth
 - **[Complexity limits in lint, type-aware rules in typecheck](../../docs/competencies.md#complexity-limits-in-lint-type-aware-rules-in-typecheck):**
   complexity limits in lint and type-aware rules in typecheck, on production and tooling code (#255,
   [ADR 0080](../../docs/adrs/records/testing-and-quality/0080-code-analysis-next-to-greptile.md)).
+- **[Standing rules checked by lint and fitness tests](../../docs/competencies.md#standing-rules-checked-by-lint-and-fitness-tests):**
+  the seven `capstone/*` rules in every project's `lint`, and the four fitness suites in this project's `unit` (spec
+  016).
 - **[Code coverage from every unit and functional run (LCOV)](../../docs/competencies.md#code-coverage-from-every-unit-and-functional-run-lcov):**
   code coverage from its own unit run (LCOV) (#255).
 - **[Unused files, exports and dependencies found on every CI run (knip)](../../docs/competencies.md#unused-files-exports-and-dependencies-found-on-every-ci-run-knip):**

@@ -22,7 +22,7 @@ function createMcpServer(): McpServer {
 
 async function readJson(req: IncomingMessage): Promise<unknown> {
   const chunks: Buffer[] = [];
-  for await (const chunk of req) chunks.push(Buffer.from(chunk as Uint8Array));
+  for await (const chunk of req) {chunks.push(Buffer.from(chunk as Uint8Array));}
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
@@ -54,7 +54,7 @@ createServer((req, res) => {
       return;
     }
     handleMcp(req, res).catch(() => {
-      if (!res.headersSent) sendJson(res, 500, { error: 'internal error' });
+      if (!res.headersSent) {sendJson(res, 500, { error: 'internal error' });}
     });
     return;
   }

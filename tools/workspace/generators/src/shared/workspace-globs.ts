@@ -13,10 +13,10 @@ export function readWorkspaceGlobs(tree: Tree): string[] {
       inPackages = /^packages:\s*$/.test(line);
       continue;
     }
-    if (!inPackages) continue;
+    if (!inPackages) {continue;}
 
     const item = /^\s+-\s+(["']?)([^"'#]+?)\1\s*(#.*)?$/.exec(line);
-    if (item?.[2]) globs.push(item[2]);
+    if (item?.[2]) {globs.push(item[2]);}
   }
 
   return globs;

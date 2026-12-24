@@ -132,7 +132,7 @@ async function readRecord() {
 /** The diff the fixture's lookupSql was given for an upgrade, read back from the migration. */
 function upgradeOf(text: string): unknown {
   const start = text.indexOf('-- upgrade ');
-  if (start === -1) return undefined;
+  if (start === -1) {return undefined;}
   const line = text.slice(start + '-- upgrade '.length);
   return JSON.parse(line.slice(0, line.indexOf('\n')));
 }
@@ -141,7 +141,7 @@ function upgradeOf(text: string): unknown {
 async function helperLines(name: string): Promise<string[]> {
   const text = await readMigration(name);
   const start = text.indexOf('-- Helper objects');
-  if (start === -1) return [];
+  if (start === -1) {return [];}
   const end = text.indexOf('\n\n-- Lookup rows', start);
   return text
     .slice(start, end === -1 ? undefined : end)

@@ -57,10 +57,10 @@ const TRACE_ID = /^(?!0{32})[0-9a-f]{32}$/;
  * "Validation rules"), checked before any SQL so a bad value never reaches a column default (critique R5-C1).
  */
 export function identitySettings(identity: MigrationIdentity): Settings {
-  if (!UUID.test(identity.userId)) throw new TypeError('identity.userId must be a lowercase uuid');
-  if (!APP_ID.test(identity.appId)) throw new TypeError('identity.appId must match ^[a-z][a-z0-9-]*$');
-  if (!SEMVER.test(identity.appVersion)) throw new TypeError('identity.appVersion must be a semver version');
-  if (!TRACE_ID.test(identity.traceId)) throw new TypeError('identity.traceId must be 32 lowercase hex characters');
+  if (!UUID.test(identity.userId)) {throw new TypeError('identity.userId must be a lowercase uuid');}
+  if (!APP_ID.test(identity.appId)) {throw new TypeError('identity.appId must match ^[a-z][a-z0-9-]*$');}
+  if (!SEMVER.test(identity.appVersion)) {throw new TypeError('identity.appVersion must be a semver version');}
+  if (!TRACE_ID.test(identity.traceId)) {throw new TypeError('identity.traceId must be 32 lowercase hex characters');}
   return {
     'ctx.user_id': identity.userId,
     'ctx.app_id': identity.appId,
@@ -70,10 +70,10 @@ export function identitySettings(identity: MigrationIdentity): Settings {
 }
 
 function checkOptions(options: MigrateOptions): Settings {
-  if (!DOMAIN.test(options.domain)) throw new TypeError('domain must match ^[a-z]{3,4}$');
+  if (!DOMAIN.test(options.domain)) {throw new TypeError('domain must match ^[a-z]{3,4}$');}
   const settings = identitySettings(options.identity);
   for (const extension of options.extensions) {
-    if (!EXTENSION.test(extension)) throw new TypeError(`extension ${extension} must match ^[a-z][a-z0-9_]*$`);
+    if (!EXTENSION.test(extension)) {throw new TypeError(`extension ${extension} must match ^[a-z][a-z0-9_]*$`);}
   }
   return settings;
 }
@@ -95,7 +95,7 @@ function parseApplied(row: unknown): AppliedMigration {
 }
 
 export function parseExists(row: unknown): boolean {
-  if (typeof row === 'object' && row !== null && 'exists' in row && typeof row.exists === 'boolean') return row.exists;
+  if (typeof row === 'object' && row !== null && 'exists' in row && typeof row.exists === 'boolean') {return row.exists;}
   throw new TypeError('to_regclass row has an unexpected shape');
 }
 
@@ -192,9 +192,9 @@ export async function migrate(database: Database, options: MigrateOptions): Prom
   // Two concurrent creations can still collide on the catalog, so this step takes the lock too
   await locked(database, settings, async (tx) => {
     const [exists] = await tx.query(sql`SELECT to_regclass('sys.schema_migrations') IS NOT NULL AS exists`, parseExists);
-    if (!exists) await createHistory(tx);
+    if (!exists) {await createHistory(tx);}
     const [goLive] = await tx.query(sql`SELECT to_regclass('sys.go_live') IS NOT NULL AS exists`, parseExists);
-    if (!goLive) await createGoLive(tx);
+    if (!goLive) {await createGoLive(tx);}
     for (const extension of options.extensions) {
       await tx.execute(compiledStatement(`CREATE EXTENSION IF NOT EXISTS ${quoteIdent(extension)} SCHEMA sys`, []));
     }
@@ -231,12 +231,12 @@ export async function migrate(database: Database, options: MigrateOptions): Prom
         return true;
       });
     } catch (error) {
-      if (error instanceof MigrationError) throw error;
+      if (error instanceof MigrationError) {throw error;}
       // The database reason is already redacted by the library's own errors
       const reason = error instanceof Error ? error.message : String(error);
       throw new MigrationError(`${file.fileName} failed: ${reason}`, '', file.fileName);
     }
-    if (ran) applied.push(file.fileName);
+    if (ran) {applied.push(file.fileName);}
   }
   return { applied };
 }

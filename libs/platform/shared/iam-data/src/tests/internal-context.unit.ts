@@ -43,7 +43,7 @@ function refusal(run: () => unknown): InternalContextError {
   try {
     run();
   } catch (error) {
-    if (error instanceof InternalContextError) return error;
+    if (error instanceof InternalContextError) {return error;}
     throw error;
   }
   throw new Error('the context was accepted');
@@ -100,8 +100,8 @@ describe('signed internal context (spec 012 contracts/mcp-server.md)', () => {
   });
 
   it(`accepts a context up to ${CONTEXT_WINDOW_MS} ms either side of the clock, and refuses one further with 403`, () => {
-    for (const offset of [-CONTEXT_WINDOW_MS, CONTEXT_WINDOW_MS]) expect(verify({ ...sign({}, now + offset) })).toMatchObject({ userId: request.userId });
-    for (const offset of [-CONTEXT_WINDOW_MS - 1, CONTEXT_WINDOW_MS + 1]) expectRefused(() => verify({ ...sign({}, now + offset) }), 'expired', 403);
+    for (const offset of [-CONTEXT_WINDOW_MS, CONTEXT_WINDOW_MS]) {expect(verify({ ...sign({}, now + offset) })).toMatchObject({ userId: request.userId });}
+    for (const offset of [-CONTEXT_WINDOW_MS - 1, CONTEXT_WINDOW_MS + 1]) {expectRefused(() => verify({ ...sign({}, now + offset) }), 'expired', 403);}
   });
 
   it('refuses a context signed for another method, path or body with 403', () => {
@@ -116,7 +116,7 @@ describe('signed internal context (spec 012 contracts/mcp-server.md)', () => {
     verify({ ...headers }, { cache });
     const error = refusal(() => verify({ ...headers }, { cache }));
     expect(error).toMatchObject({ reason: 'replayed', status: 403 });
-    for (const value of Object.values(headers)) expect(error.message).not.toContain(value);
+    for (const value of Object.values(headers)) {expect(error.message).not.toContain(value);}
   });
 
   it('does not use up a nonce on a refused request', () => {

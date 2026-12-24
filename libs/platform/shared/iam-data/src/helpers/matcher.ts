@@ -52,7 +52,7 @@ export const REQUIRED_EXTENSIONS: readonly string[] = [matcher.extension];
 export function matchColumns(table: PgTable): PgColumn[] {
   // A table the helpers did not define has no options, so nothing in it is marked
   const record = findRecord(table);
-  if (record === undefined) return [];
+  if (record === undefined) {return [];}
   const marked = columnRoles(table).filter((info) => record.columns[info.key]?.searchable === true);
   const matched = marked.filter((info) => {
     const type = info.column.getSQLType();

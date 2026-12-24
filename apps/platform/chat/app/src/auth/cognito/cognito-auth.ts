@@ -21,13 +21,13 @@ export function createCognitoAuth(settings: CognitoSettings, { people, logger }:
   const verify = createSessionVerifier({ userPoolId: settings.userPoolId, clientId: settings.clientId, ...(fetcher !== undefined && { fetcher }) });
   const callerOf = async (token: string): Promise<Resolution> => {
     const checked = await verify(token);
-    if (!checked.ok) return checked;
+    if (!checked.ok) {return checked;}
     return resolvePerson(people, checked.login, logger);
   };
   return {
     resolve: async (request) => {
       const token = sessionTokenOf(request);
-      if (token === undefined) return { ok: false, refusal: { error: 'unauthorized', reason: 'no_session' } };
+      if (token === undefined) {return { ok: false, refusal: { error: 'unauthorized', reason: 'no_session' } };}
       return callerOf(token);
     },
     routes: sessionRoutes({ redirectUri: settings.redirectUri, exchange: (grant) => exchangeCode(settings, grant), verify, callerOf, logger }),
@@ -49,9 +49,9 @@ function unavailableCognitoAuth(names: readonly string[], { logger }: AuthInputs
 
 export const cognitoAuth: AuthOption = {
   read(env) {
-    if (env[COGNITO_ISSUER] !== undefined) return { ok: false, errors: [`${COGNITO_ISSUER} must not be set: the issuer comes from COGNITO_USER_POOL_ID`] };
+    if (env[COGNITO_ISSUER] !== undefined) {return { ok: false, errors: [`${COGNITO_ISSUER} must not be set: the issuer comes from COGNITO_USER_POOL_ID`] };}
     const read = readCognitoSettings(env);
-    if (!read.ok) return { ok: true, build: (inputs) => unavailableCognitoAuth(read.names, inputs) };
+    if (!read.ok) {return { ok: true, build: (inputs) => unavailableCognitoAuth(read.names, inputs) };}
     return { ok: true, build: (inputs) => createCognitoAuth(read.settings, inputs) };
   },
 };

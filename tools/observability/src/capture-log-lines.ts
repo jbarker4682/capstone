@@ -15,7 +15,7 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function parseLine(line: string): Record<string, unknown> {
   const value: unknown = JSON.parse(line);
-  if (!isRecord(value)) throw new TypeError(`expected a JSON object per line, got: ${line}`);
+  if (!isRecord(value)) {throw new TypeError(`expected a JSON object per line, got: ${line}`);}
   return value;
 }
 

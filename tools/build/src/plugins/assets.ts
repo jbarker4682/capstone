@@ -14,7 +14,7 @@ export function assetsPlugin(limit: number, root: string): Plugin {
     enforce: 'pre',
     load(id) {
       const file = id.split('?')[0] ?? id;
-      if (id.startsWith('\0') || CODE_FILE.test(file) || !existsSync(file)) return null;
+      if (id.startsWith('\0') || CODE_FILE.test(file) || !existsSync(file)) {return null;}
       const { size } = statSync(file);
       return size > limit ? this.error(assetMessage(relative(root, file), size, limit)) : null;
     },

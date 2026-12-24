@@ -33,9 +33,9 @@ export interface Tracing {
 }
 
 function exporterFor(options: TracingOptions): SpanExporter | undefined {
-  if (options.exporter !== undefined) return options.exporter;
+  if (options.exporter !== undefined) {return options.exporter;}
   const endpoint = options.env[TRACES_ENDPOINT];
-  if (endpoint === undefined || endpoint === '') return undefined;
+  if (endpoint === undefined || endpoint === '') {return undefined;}
   const region = options.env['AWS_REGION'];
   if (region === undefined || region === '') {
     throw new Error(`${TRACES_ENDPOINT} is set but AWS_REGION is not; the exporter signs requests for one region`);
@@ -46,8 +46,8 @@ function exporterFor(options: TracingOptions): SpanExporter | undefined {
 function exportWith(exporter: SpanExporter, spans: ReadableSpan[]): Promise<void> {
   return new Promise((resolve, reject) => {
     exporter.export(spans, (result) => {
-      if (result.code === ExportResultCode.SUCCESS) resolve();
-      else reject(result.error ?? new Error('exporting spans failed'));
+      if (result.code === ExportResultCode.SUCCESS) {resolve();}
+      else {reject(result.error ?? new Error('exporting spans failed'));}
     });
   });
 }

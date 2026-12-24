@@ -56,7 +56,7 @@ export async function exchangeCode(
       return unavailable;
     }
     const reply = tokenReply.safeParse(await response.json());
-    if (!reply.success) return unavailable;
+    if (!reply.success) {return unavailable;}
     return { ok: true, accessToken: reply.data.access_token, expiresIn: reply.data.expires_in };
   } catch {
     // A network error, the timeout, or a body that is not JSON

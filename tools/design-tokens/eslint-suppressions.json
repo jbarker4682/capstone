@@ -1,0 +1,12 @@
+{
+  "src/check-contrast.ts": {
+    "capstone/interface-hygiene": {
+      "count": 8
+    }
+  },
+  "src/generate.ts": {
+    "capstone/interface-hygiene": {
+      "count": 6
+    }
+  }
+}

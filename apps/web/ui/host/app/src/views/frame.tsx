@@ -93,7 +93,7 @@ export function Frame({ entries, overrides, viewKey, person, menu, children }: F
 
   // Not on first load (the page itself is the change) and not within an entry (its own routing owns focus)
   useEffect(() => {
-    if (shownKey.current === viewKey) return;
+    if (shownKey.current === viewKey) {return;}
     shownKey.current = viewKey;
     main.current?.focus();
   }, [viewKey]);

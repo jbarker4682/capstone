@@ -29,7 +29,7 @@ describe.each(SEEDS)('selectAuth (seed %i)', (seed) => {
     const result = selectAuth({}, options);
 
     expect(result).toEqual({ ok: false, errors: [expect.stringContaining(`${AUTH_MODE} is required`)] });
-    for (const key of Object.keys(options)) expect(JSON.stringify(result)).toContain(key);
+    for (const key of Object.keys(options)) {expect(JSON.stringify(result)).toContain(key);}
     expect(read).toEqual([]);
   });
 
@@ -38,7 +38,7 @@ describe.each(SEEDS)('selectAuth (seed %i)', (seed) => {
     const result = selectAuth({ [AUTH_MODE]: fresh() }, options);
 
     expect(result).toEqual({ ok: false, errors: [expect.stringContaining(`${AUTH_MODE} must be`)] });
-    for (const key of Object.keys(options)) expect(JSON.stringify(result)).toContain(key);
+    for (const key of Object.keys(options)) {expect(JSON.stringify(result)).toContain(key);}
     expect(read).toEqual([]);
   });
 

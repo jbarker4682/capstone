@@ -15,7 +15,7 @@ import { FULL_HEIGHT } from '../../src/components/DesignSystemRoot/constants.ts'
 const other = Object.keys(designSystems)
   .filter(isDesignSystemKey)
   .find((key) => key !== defaultDesignSystem);
-if (other === undefined) throw new Error('the registry has only one option');
+if (other === undefined) {throw new Error('the registry has only one option');}
 
 const rootOf = (element: Element) => element.closest('[data-ds]');
 
@@ -108,7 +108,7 @@ describe('a full-height window', () => {
     );
     const pageRoot = rootOf(screen.getByRole('button', { name: 'Above' }).element());
     const fillRoot = rootOf(screen.getByRole('button', { name: 'Fill' }).element());
-    if (!pageRoot || !fillRoot) throw new Error('a root did not render');
+    if (!pageRoot || !fillRoot) {throw new Error('a root did not render');}
     expect(pageRoot.hasAttribute('data-ds-fill')).toBe(false);
     expect(fillRoot.hasAttribute('data-ds-fill')).toBe(true);
     await vi.waitFor(() => expect(pageRoot.getBoundingClientRect().height).toBeCloseTo(window.innerHeight, 0));

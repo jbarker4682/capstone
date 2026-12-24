@@ -1,0 +1,12 @@
+{
+  "src/model-client.ts": {
+    "capstone/interface-hygiene": {
+      "count": 17
+    }
+  },
+  "src/provider-adapter.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    }
+  }
+}

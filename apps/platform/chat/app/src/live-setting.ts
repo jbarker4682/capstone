@@ -11,7 +11,7 @@ export function liveSetting<T>(source: ParameterSource, setting: Setting<T> & { 
   return async () => {
     try {
       const read = await readLiveSetting(source, setting);
-      if ('value' in read) return read.value;
+      if ('value' in read) {return read.value;}
       logger.warn('setting unreadable', { setting: setting.name, expected: setting.expected });
     } catch (error) {
       logger.warn('setting unreadable', { setting: setting.name, ...failureFields(error) });

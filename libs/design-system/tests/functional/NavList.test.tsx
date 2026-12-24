@@ -91,7 +91,7 @@ describe.each<Theme>(['light', 'dark'])('NavList, horizontal (%s)', (theme) => {
     }
     expect(new Set(boxes.map((box) => box.top)).size).toBe(1);
     expect(boxes.map((box) => box.left)).toEqual([...boxes.map((box) => box.left)].sort((a, b) => a - b));
-    for (const box of boxes) expect(box.height).toBeGreaterThanOrEqual(44);
+    for (const box of boxes) {expect(box.height).toBeGreaterThanOrEqual(44);}
     expect(await axe(screen.container)).toHaveNoViolations();
   });
 });
@@ -172,7 +172,7 @@ describe.each<Theme>(['light', 'dark'])('NavList, vertical labels (%s)', (theme)
       </DesignSystemRoot>,
     );
     const [short, long] = shown.map((item) => screen.getByRole('link', { name: item.label }).element());
-    if (!short || !long) throw new Error('the list did not render both links');
+    if (!short || !long) {throw new Error('the list did not render both links');}
     return { screen, short, long };
   }
 
@@ -189,7 +189,7 @@ describe.each<Theme>(['light', 'dark'])('NavList, vertical labels (%s)', (theme)
     const shown = items();
     const { screen, short, long } = await renderNarrowList(shown);
     const [, longItem] = shown;
-    if (!longItem) throw new Error('the list has no long label');
+    if (!longItem) {throw new Error('the list has no long label');}
     const longLabel = screen.getByRole('link', { name: longItem.label }).getByTitle(longItem.label).element();
 
     await page.viewport(1280, 800);
@@ -222,7 +222,7 @@ describe.each<Theme>(['light', 'dark'])('NavList, vertical labels (%s)', (theme)
       await expect.element(link).toHaveAccessibleDescription(item.description);
       const label = link.getByTitle(item.label).element();
       const description = document.getElementById(link.element().getAttribute('aria-describedby') ?? '');
-      if (!description) throw new Error('the link names no description');
+      if (!description) {throw new Error('the link names no description');}
       expect(description.textContent).toBe(item.description);
       const box = description.getBoundingClientRect();
       expect(box.top).toBeGreaterThanOrEqual(label.getBoundingClientRect().bottom - 1);
@@ -230,14 +230,14 @@ describe.each<Theme>(['light', 'dark'])('NavList, vertical labels (%s)', (theme)
       expect(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2)?.closest('a')).toBe(link.element());
       // Muted on a resting item; on the current item's tint, the item's text colour (muted text would fall under 4.5:1)
       const block = link.element().closest('li');
-      if (!block) throw new Error('a link is not in a list item');
+      if (!block) {throw new Error('a link is not in a list item');}
       // The pointer may rest on an item from an earlier test, and a hovered item is tinted too
-      if (block.matches(':hover')) continue;
+      if (block.matches(':hover')) {continue;}
       const expected = item.current === true ? getComputedStyle(block).color : getComputedStyle(screen.getByTestId('probe').element()).color;
       expect(getComputedStyle(description).color).toBe(expected);
     }
     const [, longItem] = shown;
-    if (!longItem) throw new Error('the list has no long label');
+    if (!longItem) {throw new Error('the list has no long label');}
     const longLabel = screen.getByRole('link', { name: longItem.label, exact: true }).getByTitle(longItem.label).element();
     expect(longLabel.scrollWidth).toBeGreaterThan(longLabel.clientWidth);
     expect(await axe(screen.container)).toHaveNoViolations();
@@ -268,7 +268,7 @@ describe.each(options.flatMap((system) => themes.map((theme) => ({ system, theme
     const links = items.map((item) => screen.getByRole('link', { name: item.label }).element());
     const blocks = links.map((each) => {
       const block = each.closest('li');
-      if (!block) throw new Error('a link is not in a list item');
+      if (!block) {throw new Error('a link is not in a list item');}
       return block;
     });
     return { screen, items, links, blocks, expected: getComputedStyle(screen.getByTestId('probe').element()) };
@@ -280,13 +280,13 @@ describe.each(options.flatMap((system) => themes.map((theme) => ({ system, theme
     // The pointer may rest on an item from an earlier test, so only items it is not over are compared
     const resting = blocks.filter((block, index) => items[index]?.current !== true && !block.matches(':hover'));
     expect(resting.length).toBeGreaterThan(0);
-    for (const block of resting) expect(getComputedStyle(block).backgroundColor).toBe(expected.backgroundColor);
+    for (const block of resting) {expect(getComputedStyle(block).backgroundColor).toBe(expected.backgroundColor);}
     for (const [index, block] of blocks.slice(1).entries()) {
       const above = blocks[index]?.getBoundingClientRect();
-      if (!above) throw new Error('the list lost an item');
+      if (!above) {throw new Error('the list lost an item');}
       expect(block.getBoundingClientRect().top - above.bottom).toBeCloseTo(gap, 0);
     }
-    for (const each of links) expect(each.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);
+    for (const each of links) {expect(each.getBoundingClientRect().height).toBeGreaterThanOrEqual(44);}
     expect(await axe(screen.container)).toHaveNoViolations();
   });
 
@@ -296,7 +296,7 @@ describe.each(options.flatMap((system) => themes.map((theme) => ({ system, theme
     const [currentItem, nextItem] = [items[index], items[index + 1]];
     const [block, nextBlock] = [blocks[index], blocks[index + 1]];
     const current = links[index];
-    if (!currentItem || !nextItem || !block || !nextBlock || !current) throw new Error('the list has no current item with one after it');
+    if (!currentItem || !nextItem || !block || !nextBlock || !current) {throw new Error('the list has no current item with one after it');}
     await expect.element(screen.getByRole('link', { name: currentItem.label })).toHaveAttribute('aria-current', 'page');
     const style = getComputedStyle(block);
     expect(style.borderTopStyle).toBe('solid');

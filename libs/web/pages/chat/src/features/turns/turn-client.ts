@@ -55,7 +55,7 @@ function readEvent(event: SseEvent, onProgress: PostTurnOptions['onProgress']): 
   }
   if (event.name === 'progress') {
     const parsed = progressEvent.safeParse(data);
-    if (!parsed.success) return { kind: 'invalid' };
+    if (!parsed.success) {return { kind: 'invalid' };}
     onProgress(parsed.data);
     return undefined;
   }
@@ -99,8 +99,8 @@ export async function postTurn(apiUrl: string, body: PostTurnRequest, options: P
     return { kind: 'request-failed', failure: 'network' };
   }
   options.onStatus?.(response.status);
-  if (!response.ok) return { kind: 'request-failed', failure: await failureOf(response) };
-  if (response.body === null) return { kind: 'request-failed', failure: 'invalid_response' };
+  if (!response.ok) {return { kind: 'request-failed', failure: await failureOf(response) };}
+  if (response.body === null) {return { kind: 'request-failed', failure: 'invalid_response' };}
 
   // Held in an object: the parser callback sets it, which control-flow narrowing of a plain variable would miss
   const state: { outcome: Outcome } = { outcome: undefined };
@@ -111,7 +111,7 @@ export async function postTurn(apiUrl: string, body: PostTurnRequest, options: P
   try {
     while (state.outcome === undefined) {
       const chunk = await reader.read();
-      if (chunk.done) break;
+      if (chunk.done) {break;}
       parser.push(chunk.value);
     }
   } catch {
@@ -121,6 +121,6 @@ export async function postTurn(apiUrl: string, body: PostTurnRequest, options: P
     void reader.cancel().catch(() => undefined);
   }
   const { outcome } = state;
-  if (outcome === undefined || outcome.kind === 'invalid') return { kind: 'request-failed', failure: 'invalid_response' };
+  if (outcome === undefined || outcome.kind === 'invalid') {return { kind: 'request-failed', failure: 'invalid_response' };}
   return outcome;
 }

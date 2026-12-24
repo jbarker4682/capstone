@@ -8,7 +8,7 @@ import { loginName } from './role-names.ts';
 export function tenantLoginUrl(url: string, base: string): string {
   const login = new URL(url);
   const tenant = decodeURIComponent(login.pathname.slice(1));
-  if (tenant === '') throw new TypeError('url must name the tenant database');
+  if (tenant === '') {throw new TypeError('url must name the tenant database');}
   login.username = encodeURIComponent(loginName(tenant, base));
   return login.href;
 }

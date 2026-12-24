@@ -1,6 +1,6 @@
 # 0006. Spec-driven workflow with an operating contract and approval gates
 
-- Status: Accepted; amended by [0060](0060-one-spec-workflow.md) (who plans and reviews each stage)
+- Status: Accepted; amended by [0060](0060-one-spec-workflow.md) (who plans and reviews each stage); amended by [0111](0111-self-fix-target-failures-narrow-stops-and-claude-stop-hook.md) (self-fix own-branch target failures up to 3 attempts, narrowed ambiguity stops)
 - Date: 2026-10-14
 - Source: `.specify/memory/constitution.md` (ratified 2026-10-14); `AGENTS.md`
 

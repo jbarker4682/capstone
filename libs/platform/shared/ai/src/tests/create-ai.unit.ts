@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import type { ModelClient, ProviderAdapter, ProviderClientContext, ProviderModel } from 'runtime-agnostic-shared-model-contracts';
+import type { ModelClient, ProviderAdapter, ProviderClientContext, ServedModel } from 'runtime-agnostic-shared-model-contracts';
 import type { SecretSource } from 'runtime-agnostic-shared-secret-contracts';
 import { AI_MODEL, AI_PROVIDER, createAi, selectAi } from '../create-ai.ts';
 
@@ -15,8 +15,8 @@ interface Generated {
 function generatedProvider(modelKeys: string[], settingErrors: string[] = []): Generated {
   const made: ProviderClientContext[] = [];
   const client: ModelClient = { chat: () => Promise.resolve({ content: '', toolCalls: [] }) };
-  const models: Record<string, ProviderModel> = Object.fromEntries(
-    modelKeys.map((key) => [key, { spec: { name: word(), disableThinking: true }, id: word() }]),
+  const models: Record<string, ServedModel> = Object.fromEntries(
+    modelKeys.map((key) => [key, { model: { name: word(), disableThinking: true }, id: word() }]),
   );
   const provider: ProviderAdapter = {
     models,
@@ -42,7 +42,7 @@ describe('selectAi and createAi', () => {
     const other = generatedProvider([modelKey]);
     const timeoutMs = 1 + Math.floor(Math.random() * 10_000);
     const selected = selectAi({ [AI_PROVIDER]: providerKey, [AI_MODEL]: modelKey }, { [otherKey]: other.provider, [providerKey]: chosen.provider });
-    if ('errors' in selected) throw new Error(selected.errors.join('; '));
+    if ('errors' in selected) {throw new Error(selected.errors.join('; '));}
     const model = chosen.provider.models[modelKey];
     expect(chosen.made).toEqual([]);
     expect(createAi(selected.choice, { secrets, timeoutMs })).toEqual({ client: chosen.client, provider: providerKey, model: model?.id });

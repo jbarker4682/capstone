@@ -33,7 +33,7 @@ export function packageRuntime(manifest: PackageManifest): PackageRuntime {
 
 export function assertPackageFiles(cwd: string): void {
   const missing = ['LICENSE', 'README.md'].filter((file) => !existsSync(join(cwd, file)));
-  if (missing.length > 0) throw new Error(`a package needs ${missing.join(' and ')} next to its package.json`);
+  if (missing.length > 0) {throw new Error(`a package needs ${missing.join(' and ')} next to its package.json`);}
 }
 
 // Library mode: one ESM entry; every declared dependency stays external (contracts/package-tooling.md)

@@ -53,7 +53,7 @@ describe('platform-shared-iam-data', () => {
       'role_changes',
       'title_changes',
     ]);
-    for (const table of tables) expect(getTableConfig(table).schema).toBe('iam');
+    for (const table of tables) {expect(getTableConfig(table).schema).toBe('iam');}
   });
 
   it('describes its domain, dependencies, migration folder, groups, user-data tables, and matched columns', () => {
@@ -70,7 +70,7 @@ describe('platform-shared-iam-data', () => {
     for (const entry of iamDomain.matchedColumns) {
       const table = recordTables.find((item) => qualified(item) === entry.table);
       const columns = Object.values(table === undefined ? {} : getTableColumns(table));
-      for (const name of entry.columns) expect(columns.find((column) => column.name === name)?.getSQLType()).toBe('text');
+      for (const name of entry.columns) {expect(columns.find((column) => column.name === name)?.getSQLType()).toBe('text');}
     }
     // The owner's D3 (ADR 0099): of iam's columns only the name a reference to a user shows is searchable
     expect(iamDomain.matchedColumns.filter((entry) => entry.columns.length > 0)).toEqual([{ table: 'iam.user_profiles', columns: ['display_name'] }]);

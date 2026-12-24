@@ -97,7 +97,7 @@ function functionEntry(name: string, from: Template = template): { id: string; p
   expect(found).toHaveLength(1);
   const [id, resource] = found[0] ?? [];
   const properties: unknown = resource?.['Properties'];
-  if (id === undefined || !isRecord(properties)) throw new Error(`no properties on ${name}`);
+  if (id === undefined || !isRecord(properties)) {throw new Error(`no properties on ${name}`);}
   return { id, properties };
 }
 
@@ -112,7 +112,7 @@ function settingsOf(name: string): Record<string, unknown> {
 
 function environmentOf(name: string): Record<string, unknown> {
   const variables = settingsOf(name);
-  if (Object.keys(variables).length === 0) throw new Error(`no environment on ${name}`);
+  if (Object.keys(variables).length === 0) {throw new Error(`no environment on ${name}`);}
   return variables;
 }
 
@@ -122,7 +122,7 @@ function onlyResource(type: string): { id: string; properties: Record<string, un
   expect(found).toHaveLength(1);
   const [id, resource] = found[0] ?? [];
   const properties: unknown = resource?.['Properties'];
-  if (id === undefined || !isRecord(properties)) throw new Error(`no properties on ${type}`);
+  if (id === undefined || !isRecord(properties)) {throw new Error(`no properties on ${type}`);}
   return { id, properties };
 }
 
@@ -130,20 +130,20 @@ function resourceProperties(id: string): Record<string, unknown> {
   const resources: unknown = template.toJSON()['Resources'];
   const resource: unknown = isRecord(resources) ? resources[id] : undefined;
   const properties: unknown = isRecord(resource) ? resource['Properties'] : undefined;
-  if (!isRecord(properties)) throw new Error(`no resource ${id}`);
+  if (!isRecord(properties)) {throw new Error(`no resource ${id}`);}
   return properties;
 }
 
 // A value as text, each CloudFormation reference written as <Ref id> or <GetAtt id.attribute>, so values that hold
 // the same references compare equal, and JSON built around them still parses
 function rendered(value: unknown): string {
-  if (typeof value === 'string') return value;
+  if (typeof value === 'string') {return value;}
   if (isRecord(value)) {
     const join = value['Fn::Join'];
-    if (Array.isArray(join) && join[0] === '' && Array.isArray(join[1])) return join[1].map(rendered).join('');
-    if (typeof value['Ref'] === 'string') return `<Ref ${value['Ref']}>`;
+    if (Array.isArray(join) && join[0] === '' && Array.isArray(join[1])) {return join[1].map(rendered).join('');}
+    if (typeof value['Ref'] === 'string') {return `<Ref ${value['Ref']}>`;}
     const getAtt = value['Fn::GetAtt'];
-    if (Array.isArray(getAtt)) return `<GetAtt ${getAtt.map(String).join('.')}>`;
+    if (Array.isArray(getAtt)) {return `<GetAtt ${getAtt.map(String).join('.')}>`;}
   }
   throw new Error(`cannot render ${JSON.stringify(value)}`);
 }
@@ -152,9 +152,9 @@ const outputValue = (name: string): unknown => template.findOutputs(name)[name]?
 
 // Every string the template holds, at any depth
 function strings(value: unknown): string[] {
-  if (typeof value === 'string') return [value];
-  if (Array.isArray(value)) return value.flatMap(strings);
-  if (isRecord(value)) return Object.values(value).flatMap(strings);
+  if (typeof value === 'string') {return [value];}
+  if (Array.isArray(value)) {return value.flatMap(strings);}
+  if (isRecord(value)) {return Object.values(value).flatMap(strings);}
   return [];
 }
 
@@ -245,7 +245,7 @@ describe('network', () => {
     expect(rules.filter((rule) => rule?.FromPort === 5432 && rule?.ToPort === 5432 && rule?.IpProtocol === 'tcp')).toHaveLength(3);
     expect(rules.filter((rule) => rule?.FromPort === 443 && rule?.ToPort === 443 && rule?.IpProtocol === 'tcp')).toHaveLength(2);
     expect(rules).toHaveLength(5);
-    for (const rule of rules) expect(rule).toHaveProperty('SourceSecurityGroupId');
+    for (const rule of rules) {expect(rule).toHaveProperty('SourceSecurityGroupId');}
   });
 
   it('has interface endpoints for Bedrock runtime and X-Ray, in one zone, with private DNS', () => {
@@ -363,7 +363,7 @@ describe('daily demo data reset', () => {
   const schedule = () => onlyResource('AWS::Scheduler::Schedule').properties;
   const target = (): Record<string, unknown> => {
     const value = schedule()['Target'];
-    if (!isRecord(value)) throw new Error('the schedule has no target');
+    if (!isRecord(value)) {throw new Error('the schedule has no target');}
     return value;
   };
 
@@ -406,7 +406,7 @@ describe('daily demo data reset', () => {
     const migrateArn = rendered({ 'Fn::GetAtt': [functionEntry(MIGRATE_FUNCTION_NAME).id, 'Arn'] });
     expect(granted).toContain(migrateArn);
     // The function and its versions and aliases (CDK's grantInvoke)
-    for (const resource of granted) expect([migrateArn, `${migrateArn}:*`]).toContain(resource);
+    for (const resource of granted) {expect([migrateArn, `${migrateArn}:*`]).toContain(resource);}
   });
 });
 
@@ -433,15 +433,15 @@ describe('secrets', () => {
       ...Object.values(DATA_MCP_SECRETS),
     ]);
     expect(declared().map(([, resource]) => String(resource['Properties']?.Name)).sort()).toEqual([...named].sort());
-    for (const [, resource] of declared()) expect(resource['DeletionPolicy']).toBe('Retain');
+    for (const [, resource] of declared()) {expect(resource['DeletionPolicy']).toBe('Retain');}
   });
 
   // No value is ever in the template (ADR 0089): Secrets Manager generates each one, and the Claude key starts empty
   it('holds no secret value: generated values, and an empty Claude API key', () => {
     for (const [id, resource] of declared()) {
       expect(resource['Properties']).not.toHaveProperty('SecretString');
-      if (id === secretId(ANTHROPIC_API_KEY_SECRET_NAME)) expect(resource['Properties']).not.toHaveProperty('GenerateSecretString');
-      else expect(resource['Properties']?.GenerateSecretString).toEqual({ PasswordLength: 32, ExcludePunctuation: true });
+      if (id === secretId(ANTHROPIC_API_KEY_SECRET_NAME)) {expect(resource['Properties']).not.toHaveProperty('GenerateSecretString');}
+      else {expect(resource['Properties']?.GenerateSecretString).toEqual({ PasswordLength: 32, ExcludePunctuation: true });}
     }
   });
 
@@ -572,8 +572,8 @@ describe('chat function', () => {
     const dataMcpId = functionEntry(DATA_MCP_FUNCTION_NAME).id;
     for (const name of FUNCTIONS) {
       const granted = resourcesFor(name, 'lambda:InvokeFunctionUrl');
-      if (name === CHAT_FUNCTION_NAME) expect(JSON.stringify(granted)).toContain(dataMcpId);
-      else expect(granted).toEqual([]);
+      if (name === CHAT_FUNCTION_NAME) {expect(JSON.stringify(granted)).toContain(dataMcpId);}
+      else {expect(granted).toEqual([]);}
     }
   });
 
@@ -589,7 +589,7 @@ describe('Bedrock grant (Phase 7 plan Q12)', () => {
   ];
 
   it(`grants nothing on Bedrock unless ${BEDROCK_ENABLED_CONTEXT} is set`, () => {
-    for (const name of FUNCTIONS) expect(resourcesFor(name, 'bedrock:InvokeModel')).toEqual([]);
+    for (const name of FUNCTIONS) {expect(resourcesFor(name, 'bedrock:InvokeModel')).toEqual([]);}
   });
 
   it(`with ${BEDROCK_ENABLED_CONTEXT}, lets only the chat function invoke the profile and its foundation model`, () => {
@@ -888,12 +888,12 @@ describe('Cognito probe', () => {
 describe('dependencies', () => {
   // Each resource's references: Ref and Fn::GetAtt at any depth, and DependsOn
   function referencesIn(value: unknown): string[] {
-    if (Array.isArray(value)) return value.flatMap(referencesIn);
-    if (!isRecord(value)) return [];
+    if (Array.isArray(value)) {return value.flatMap(referencesIn);}
+    if (!isRecord(value)) {return [];}
     const own: string[] = [];
-    if (typeof value['Ref'] === 'string') own.push(value['Ref']);
+    if (typeof value['Ref'] === 'string') {own.push(value['Ref']);}
     const getAtt = value['Fn::GetAtt'];
-    if (Array.isArray(getAtt) && typeof getAtt[0] === 'string') own.push(getAtt[0]);
+    if (Array.isArray(getAtt) && typeof getAtt[0] === 'string') {own.push(getAtt[0]);}
     return [...own, ...Object.values(value).flatMap(referencesIn)];
   }
 
@@ -903,12 +903,12 @@ describe('dependencies', () => {
     const path: string[] = [];
     const visit = (node: string): string[] => {
       const seen = path.indexOf(node);
-      if (seen !== -1) return [...path.slice(seen), node];
-      if (done.has(node)) return [];
+      if (seen !== -1) {return [...path.slice(seen), node];}
+      if (done.has(node)) {return [];}
       path.push(node);
       for (const next of graph.get(node) ?? []) {
         const cycle = visit(next);
-        if (cycle.length > 0) return cycle;
+        if (cycle.length > 0) {return cycle;}
       }
       path.pop();
       done.add(node);
@@ -916,7 +916,7 @@ describe('dependencies', () => {
     };
     for (const node of graph.keys()) {
       const cycle = visit(node);
-      if (cycle.length > 0) return cycle;
+      if (cycle.length > 0) {return cycle;}
     }
     return [];
   }
@@ -924,7 +924,7 @@ describe('dependencies', () => {
   // The fixed return URL keeps the client off the distribution, which reaches the chat function, which reads the client
   it('has no CloudFormation cycle', () => {
     const resources: unknown = template.toJSON()['Resources'];
-    if (!isRecord(resources)) throw new Error('no resources');
+    if (!isRecord(resources)) {throw new Error('no resources');}
     const graph = new Map<string, string[]>();
     for (const [id, resource] of Object.entries(resources)) {
       const dependsOn = isRecord(resource) ? list(resource['DependsOn']).map(String) : [];
@@ -963,7 +963,7 @@ describe('outputs', () => {
   // only the host's cognito option reads
   it("gives HostAuth: the chat service's sign-in key, and the domain, client and return URL", () => {
     const hostAuth: unknown = JSON.parse(rendered(outputValue('HostAuth')));
-    if (!isRecord(hostAuth) || !isRecord(hostAuth['settings'])) throw new Error('HostAuth is not { kind, settings }');
+    if (!isRecord(hostAuth) || !isRecord(hostAuth['settings'])) {throw new Error('HostAuth is not { kind, settings }');}
     expect(Object.keys(hostAuth).sort()).toEqual(['kind', 'settings']);
     expect(hostAuth['kind']).toBe(environmentOf(CHAT_FUNCTION_NAME)['AUTH_MODE']);
     expect(hostAuth['settings']).toEqual({

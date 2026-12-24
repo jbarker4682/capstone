@@ -69,6 +69,6 @@ export function inSpan<T>(name: string, options: SpanOptions, work: (span: SpanH
 /** The active span's ids, when there is a valid one (for log lines, spec 013 FR-016). */
 export function activeTraceIds(): { traceId: string; spanId: string } | undefined {
   const spanContext = trace.getActiveSpan()?.spanContext();
-  if (spanContext === undefined || !isSpanContextValid(spanContext)) return undefined;
+  if (spanContext === undefined || !isSpanContextValid(spanContext)) {return undefined;}
   return { traceId: spanContext.traceId, spanId: spanContext.spanId };
 }

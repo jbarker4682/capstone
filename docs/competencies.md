@@ -188,6 +188,19 @@ Shared repository concepts and domain acronyms are defined in the [glossary](glo
   [tools-lint](../tools/lint/README.md#competencies) ·
   [tools-workspace-generators](../tools/workspace/generators/README.md#competencies)
 
+### Standing rules checked by lint and fitness tests
+
+- **What:** Seven `capstone/*` lint rules check the standing rules' naming, re-export, alias, `readonly`, file-role and
+  option-branching tests on every file, tests included. `tools-lint`'s unit run adds four fitness suites: no name
+  exported by two projects' entry points, no deep import into a project, only approved dependencies between projects,
+  and a recall suite seeded with the Wave 2 audit's defects. Older findings are recorded, not fixed.
+- **Why:** The standing rules were checked only in review, so each audit found the same kinds of defect again. What a
+  parser can decide now fails a check on every pull request, and review keeps the judgment calls.
+- **Status:** Built
+- **Read more:** [Standing rules](ai-workflow/standing-rules.md#1-the-7-rung-enforcement-ladder) ·
+  [ADR 0080](adrs/records/testing-and-quality/0080-code-analysis-next-to-greptile.md) ·
+  [tools-lint](../tools/lint/README.md#competencies)
+
 ### Unused files, exports and dependencies found on every CI run (knip)
 
 - **What:** `tools-lint:knip` runs knip over the whole workspace in the `verify` job of `ci.yml`, never cached, and
@@ -1531,7 +1544,7 @@ Shared repository concepts and domain acronyms are defined in the [glossary](glo
 
 - **What:** Features are specified with Spec Kit before code; Grok, Gemini and a blind Claude critique each plan, a
   three-model consult takes open design questions, and Greptile reviews every pull request. The checks are code in
-  `tools-review`, run from skills in `.claude/skills`.
+  `tools-review`, run from skills in `.agents/skills`.
 - **Why:** AI agents write the code: without fixed rules they guess APIs, widen scope and edit files nobody approved,
   and a reviewer from the author's own model family tends to share its blind spots.
 - **Status:** Built
@@ -1618,9 +1631,10 @@ Shared repository concepts and domain acronyms are defined in the [glossary](glo
   account's Bedrock quotas are zero.
 - **Status:** Built
 - **Read more:** [ADR 0088](adrs/records/agent-chat-and-ai/0088-ai-library-providers-and-models.md) ·
+  [ADR 0110](adrs/records/agent-chat-and-ai/0110-shared-ai-models-package-and-language-model-contract.md) ·
   [platform-shared-ai](../libs/platform/shared/ai/README.md#competencies) ·
   [platform-shared-ai-providers](../libs/platform/shared/ai-providers/README.md#competencies) ·
-  [runtime-agnostic-shared-ai-models](../libs/runtime-agnostic/shared/ai-models/README.md#competencies) ·
+  [@jrb-capstone/ai-models](../packages/ai-models/README.md#competencies) ·
   [runtime-agnostic-shared-model-contracts](../libs/runtime-agnostic/shared/model-contracts/README.md#competencies)
 
 ### Generated replies versioned under the audit standard

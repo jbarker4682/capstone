@@ -36,8 +36,8 @@ export function publish(options: PublishOptions): string {
   const id = appId(pkg.name);
   const version = options.version ?? pkg.version;
   const target = join(options.cdn, id, version);
-  if (!existsSync(options.buildDir)) throw new Error(`publish: no build output at ${options.buildDir}; run build first`);
-  if (existsSync(target)) throw new Error(`publish: ${target} already exists; versions are immutable (bump package.json version)`);
+  if (!existsSync(options.buildDir)) {throw new Error(`publish: no build output at ${options.buildDir}; run build first`);}
+  if (existsSync(target)) {throw new Error(`publish: ${target} already exists; versions are immutable (bump package.json version)`);}
 
   const pagePath = join(options.projectDir, 'page', 'index.html');
   // Read before copying so a missing page leaves no half-published version behind
@@ -61,6 +61,6 @@ export function publish(options: PublishOptions): string {
 }
 
 function readTemplate(path: string): string {
-  if (!existsSync(path)) throw new Error(`publish: no host page at ${path}`);
+  if (!existsSync(path)) {throw new Error(`publish: no host page at ${path}`);}
   return readFileSync(path, 'utf8');
 }

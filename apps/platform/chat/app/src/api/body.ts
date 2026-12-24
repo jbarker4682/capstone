@@ -25,10 +25,10 @@ async function readText(request: IncomingMessage): Promise<string | undefined> {
   let tooLarge = Number.isFinite(declared) && declared > BODY_LIMIT_BYTES;
   const chunks: Buffer[] = [];
   for await (const chunk of request) {
-    if (!(chunk instanceof Buffer) || tooLarge) continue;
+    if (!(chunk instanceof Buffer) || tooLarge) {continue;}
     size += chunk.length;
-    if (size > BODY_LIMIT_BYTES) tooLarge = true;
-    else chunks.push(chunk);
+    if (size > BODY_LIMIT_BYTES) {tooLarge = true;}
+    else {chunks.push(chunk);}
   }
   return tooLarge ? undefined : Buffer.concat(chunks).toString('utf8');
 }
@@ -41,7 +41,7 @@ export function refusedFields(issues: readonly { path: readonly PropertyKey[] }[
 /** Reads a JSON body and validates it; 400 `invalid_input` for bad JSON or values, 413 over 64 KiB. */
 export async function readJson<T>(request: IncomingMessage, schema: ZodType<T>): Promise<BodyResult<T>> {
   const text = await readText(request);
-  if (text === undefined) return { ok: false, status: 413, body: { error: 'invalid_input' }, fields: [] };
+  if (text === undefined) {return { ok: false, status: 413, body: { error: 'invalid_input' }, fields: [] };}
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -49,6 +49,6 @@ export async function readJson<T>(request: IncomingMessage, schema: ZodType<T>):
     return { ok: false, status: 400, body: { error: 'invalid_input' }, fields: [] };
   }
   const result = schema.safeParse(data);
-  if (result.success) return { ok: true, value: result.data };
+  if (result.success) {return { ok: true, value: result.data };}
   return { ok: false, status: 400, body: { error: 'invalid_input' }, fields: refusedFields(result.error.issues) };
 }

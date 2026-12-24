@@ -17,7 +17,7 @@
         "hooks": [
           {
             "type": "command",
-            "command": "\"$CLAUDE_PROJECT_DIR\"/.agents/hooks/session-handoff.sh"
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.agents/hooks/session-start-handoff.sh"
           }
         ]
       }
@@ -81,6 +81,17 @@
           {
             "type": "command",
             "command": "\"$CLAUDE_PROJECT_DIR\"/.agents/hooks/graphify-first.sh mark"
+          }
+        ]
+      }
+    ],
+    "Stop": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "\"$CLAUDE_PROJECT_DIR\"/.agents/hooks/stop-verify.sh",
+            "timeout": 300
           }
         ]
       }

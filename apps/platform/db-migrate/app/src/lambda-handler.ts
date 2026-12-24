@@ -42,8 +42,8 @@ export interface HandlerDeps {
 export function parseMigrateEvent(event: unknown, uses: UrlKey): MigrateEvent {
   const command: unknown = typeof event === 'object' && event !== null ? Reflect.get(event, 'command') : undefined;
   const tenant: unknown = typeof event === 'object' && event !== null ? Reflect.get(event, 'tenant') : undefined;
-  if (!isCommand(command) || JOB_COMMANDS[command].uses !== uses) throw new Error(`command must be one of ${commandsUsing(uses).join(', ')}`);
-  if (typeof tenant !== 'string' || !isTenantName(tenant)) throw new Error(`tenant must be ${TENANT_NAME_RULE}`);
+  if (!isCommand(command) || JOB_COMMANDS[command].uses !== uses) {throw new Error(`command must be one of ${commandsUsing(uses).join(', ')}`);}
+  if (typeof tenant !== 'string' || !isTenantName(tenant)) {throw new Error(`tenant must be ${TENANT_NAME_RULE}`);}
   return { command, tenant };
 }
 
@@ -51,7 +51,7 @@ export function parseMigrateEvent(event: unknown, uses: UrlKey): MigrateEvent {
 function lineSink(onLine: (line: string) => void): Writable {
   return new Writable({
     write(chunk: Buffer | string, _encoding, done) {
-      for (const line of String(chunk).split('\n')) if (line !== '') onLine(line);
+      for (const line of String(chunk).split('\n')) {if (line !== '') {onLine(line);}}
       done();
     },
   });

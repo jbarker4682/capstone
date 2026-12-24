@@ -8,12 +8,12 @@ export function literal(value: string): string {
 }
 
 function length(value: number, rule: string): number {
-  if (!Number.isInteger(value) || value < 0) throw new TypeError(`${rule} must be a whole number of 0 or more`);
+  if (!Number.isInteger(value) || value < 0) {throw new TypeError(`${rule} must be a whole number of 0 or more`);}
   return value;
 }
 
 function decimal(value: string, rule: string): string {
-  if (!DECIMAL.test(value)) throw new TypeError(`${rule} ${value} must be a decimal string`);
+  if (!DECIMAL.test(value)) {throw new TypeError(`${rule} ${value} must be a decimal string`);}
   return value;
 }
 
@@ -22,7 +22,7 @@ function decimal(value: string, rule: string): string {
  * caller input; they are still checked and quoted, since a DDL statement takes no parameters.
  */
 export function ruleCheck(columnName: string, rules: ColumnRules | undefined): string | undefined {
-  if (rules === undefined) return undefined;
+  if (rules === undefined) {return undefined;}
   const name = `"${columnName}"`;
   const measured = rules.trim === true ? `char_length(btrim(${name}))` : `char_length(${name})`;
   const clauses: string[] = [];
@@ -34,11 +34,11 @@ export function ruleCheck(columnName: string, rules: ColumnRules | undefined): s
   } else if (maxLength !== undefined) {
     clauses.push(`${measured} <= ${length(maxLength, 'maxLength')}`);
   }
-  if (minValue !== undefined) clauses.push(`${name} ${minValue.exclusive ? '>' : '>='} ${decimal(minValue.value, 'minValue')}`);
-  if (maxValue !== undefined) clauses.push(`${name} ${maxValue.exclusive ? '<' : '<='} ${decimal(maxValue.value, 'maxValue')}`);
-  if (pattern !== undefined) clauses.push(`${name} ~ ${literal(pattern)}`);
+  if (minValue !== undefined) {clauses.push(`${name} ${minValue.exclusive ? '>' : '>='} ${decimal(minValue.value, 'minValue')}`);}
+  if (maxValue !== undefined) {clauses.push(`${name} ${maxValue.exclusive ? '<' : '<='} ${decimal(maxValue.value, 'maxValue')}`);}
+  if (pattern !== undefined) {clauses.push(`${name} ~ ${literal(pattern)}`);}
   if (oneOf !== undefined) {
-    if (oneOf.length === 0) throw new TypeError('oneOf needs at least one value');
+    if (oneOf.length === 0) {throw new TypeError('oneOf needs at least one value');}
     clauses.push(`${name} IN (${oneOf.map(literal).join(', ')})`);
   }
   return clauses.length === 0 ? undefined : clauses.join(' AND ');

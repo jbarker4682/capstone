@@ -30,7 +30,7 @@ function orderUpdates(updated: readonly LookupRow[], oldValues: ReadonlyMap<stri
   const path: string[] = [];
   let cycle: string[] = [];
   const visit = (row: LookupRow): void => {
-    if (done.has(row.key) || cycle.length > 0) return;
+    if (done.has(row.key) || cycle.length > 0) {return;}
     const at = path.indexOf(row.key);
     if (at !== -1) {
       cycle = path.slice(at).sort((a, b) => a.localeCompare(b));
@@ -38,12 +38,12 @@ function orderUpdates(updated: readonly LookupRow[], oldValues: ReadonlyMap<stri
     }
     path.push(row.key);
     const holder = holderOf.get(row.value);
-    if (holder !== undefined) visit(holder);
+    if (holder !== undefined) {visit(holder);}
     path.pop();
     done.add(row.key);
     ordered.push(row);
   };
-  for (const row of [...updated].sort(byKey)) visit(row);
+  for (const row of [...updated].sort(byKey)) {visit(row);}
   return { ordered, cycle };
 }
 
@@ -69,12 +69,12 @@ export function diffLookupRows(
   const problems: string[] = [];
   const retiredKeys = new Set(retired.map((row) => row.key));
   for (const row of added) {
-    if (retiredKeys.has(row.key)) problems.push(`${table}: key ${row.key} was retired by an earlier migration and cannot be declared again`);
+    if (retiredKeys.has(row.key)) {problems.push(`${table}: key ${row.key} was retired by an earlier migration and cannot be declared again`);}
   }
   const retiredValues = new Map(nextRetired.map((row) => [row.value, row.key]));
   for (const row of [...added, ...changed].sort(byKey)) {
     const holder = retiredValues.get(row.value);
-    if (holder !== undefined) problems.push(`${table}: value ${row.value} belongs to retired key ${holder} and cannot be used again`);
+    if (holder !== undefined) {problems.push(`${table}: value ${row.value} belongs to retired key ${holder} and cannot be used again`);}
   }
   const { ordered, cycle } = orderUpdates(changed, before);
   if (cycle.length > 0) {

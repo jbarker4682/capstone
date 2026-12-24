@@ -74,7 +74,7 @@ export interface BootstrapInput {
 /** Each login's password, by login base, for `bootstrapTenant`. */
 async function loginPasswords(secrets: JobSecrets): Promise<Record<string, string>> {
   const passwords: Record<string, string> = {};
-  for (const base of TENANT_LOGINS) passwords[base] = await secrets.login(base);
+  for (const base of TENANT_LOGINS) {passwords[base] = await secrets.login(base);}
   return passwords;
 }
 
@@ -110,7 +110,7 @@ export async function runDrop({ adminUrl, tenant, secrets }: DropInput): Promise
 
 /** The line `recreate` prints for its drop. */
 export function droppedMessage(tenant: string, { database, logins }: Dropped): string {
-  if (!database) return `no database ${tenant} to drop`;
+  if (!database) {return `no database ${tenant} to drop`;}
   return `dropped database ${tenant} and ${logins.length} logins${logins.length > 0 ? `: ${logins.join(', ')}` : ''}`;
 }
 

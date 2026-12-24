@@ -153,6 +153,7 @@
     "@aws-sdk/client-cognito-identity-provider": "catalog:",
     "@aws-sdk/client-cost-explorer": "catalog:",
     "@aws-sdk/client-lambda": "catalog:",
+    "@jrb-capstone/ai-models": "workspace:*",
     "@modelcontextprotocol/sdk": "catalog:",
     "aws-cdk-lib": "catalog:",
     "constructs": "catalog:",

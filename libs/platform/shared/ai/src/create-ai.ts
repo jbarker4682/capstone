@@ -1,5 +1,5 @@
 import { readSetting, type Env, type Setting } from 'runtime-agnostic-shared-config';
-import type { ModelClient, ProviderAdapter, ProviderModel, ProviderSetup } from 'runtime-agnostic-shared-model-contracts';
+import type { ModelClient, ProviderAdapter, ProviderSetup, ServedModel } from 'runtime-agnostic-shared-model-contracts';
 import type { SecretSource } from 'runtime-agnostic-shared-secret-contracts';
 
 // The AI library (ADR 0088): it picks a provider by AI_PROVIDER, then one of the models that provider lists by
@@ -17,7 +17,7 @@ export interface Ai {
 /** A valid provider and model choice, before the process hands in what the client needs at run time. */
 export interface AiChoice {
   readonly provider: string;
-  readonly model: ProviderModel;
+  readonly model: ServedModel;
   readonly setup: ProviderSetup;
 }
 
@@ -39,14 +39,14 @@ function keyOf(name: string, table: Readonly<Record<string, unknown>>, of: strin
  */
 export function selectAi(env: Env, providers: Readonly<Record<string, ProviderAdapter>>): { choice: AiChoice } | { errors: string[] } {
   const provider = readSetting(env, keyOf(AI_PROVIDER, providers, 'the providers'));
-  if ('error' in provider) return { errors: [provider.error] };
+  if ('error' in provider) {return { errors: [provider.error] };}
   const adapter = providers[provider.value];
-  if (adapter === undefined) return { errors: [`${AI_PROVIDER} names no provider`] };
+  if (adapter === undefined) {return { errors: [`${AI_PROVIDER} names no provider`] };}
   const model = readSetting(env, keyOf(AI_MODEL, adapter.models, `the models ${provider.value} serves`));
   const setup = adapter.configure(env);
-  if ('error' in model || 'errors' in setup) return { errors: [...('error' in model ? [model.error] : []), ...('errors' in setup ? setup.errors : [])] };
+  if ('error' in model || 'errors' in setup) {return { errors: [...('error' in model ? [model.error] : []), ...('errors' in setup ? setup.errors : [])] };}
   const chosen = adapter.models[model.value];
-  if (chosen === undefined) return { errors: [`${AI_MODEL} names no model of ${provider.value}`] };
+  if (chosen === undefined) {return { errors: [`${AI_MODEL} names no model of ${provider.value}`] };}
   return { choice: { provider: provider.value, model: chosen, setup } };
 }
 

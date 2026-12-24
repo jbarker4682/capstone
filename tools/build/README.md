@@ -181,7 +181,9 @@ A package's `package-check` script (after `build`, cached). Reports every proble
 1. publint on the packed package (warnings and errors);
 2. manifest rules: `license` is `MIT`, `LICENSE` exists, `private` is not set;
 3. type resolution with arethetypeswrong (`node10`, `node16` ESM, `bundler`; `node16` CommonJS is ignored, as
-   packages are ESM-only);
+   packages are ESM-only), on the tarball `pnpm pack` writes: attw's own `--pack` runs `npm pack`, which ignores
+   pnpm's `publishConfig` overrides
+   ([ADR 0110](../../docs/adrs/records/agent-chat-and-ai/0110-shared-ai-models-package-and-language-model-contract.md));
 4. API report: API Extractor compares the API with `api/<name>.api.md`. A match leaves it untouched; locally a
    difference rewrites it with a notice (review and commit it); with `CI=true` a difference fails.
 

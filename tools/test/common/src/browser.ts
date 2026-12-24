@@ -16,5 +16,5 @@ export function assertBrowserInstalled(
   browser: BrowserName = 'chromium',
   executablePath: string = LAUNCHERS[browser].executablePath(),
 ): void {
-  if (!existsSync(executablePath)) throw new Error(BROWSER_MISSING(browser));
+  if (!existsSync(executablePath)) {throw new Error(BROWSER_MISSING(browser));}
 }

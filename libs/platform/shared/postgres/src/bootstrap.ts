@@ -60,16 +60,16 @@ interface Orchestrator {
 function checkOrchestrations(options: BootstrapOptions): Orchestrator[] {
   return (options.orchestrations ?? []).map(({ base, members }) => {
     const group = groupName(base);
-    if (members.length === 0) throw new TypeError(`orchestrator ${group} needs at least one member`);
+    if (members.length === 0) {throw new TypeError(`orchestrator ${group} needs at least one member`);}
     // So every member is a group name loginBases has checked
     const outside = members.find((member) => !options.groups.includes(member));
-    if (outside !== undefined) throw new TypeError(`orchestrator ${group}: ${outside} is not one of the tenant's groups`);
+    if (outside !== undefined) {throw new TypeError(`orchestrator ${group}: ${outside} is not one of the tenant's groups`);}
     return { group, members: [...new Set(members)] };
   });
 }
 
 function checkOptions(options: BootstrapOptions): { logins: Login[]; orchestrators: Orchestrator[] } {
-  if (!isTenantName(options.tenant)) throw new TypeError(`tenant must be ${TENANT_NAME_RULE}`);
+  if (!isTenantName(options.tenant)) {throw new TypeError(`tenant must be ${TENANT_NAME_RULE}`);}
   const orchestrators = checkOrchestrations(options);
   const orchestratorGroups = new Set(orchestrators.map(({ group }) => group));
   const bases = loginBases([...options.groups, ...orchestratorGroups]);
@@ -109,13 +109,13 @@ async function exists(db: Queryable, statement: SqlStatement): Promise<boolean> 
 export async function createGroupRoles(tx: Queryable, groups: Iterable<string>): Promise<boolean> {
   let created = false;
   for (const group of [...new Set(groups)].sort()) {
-    if (await exists(tx, sql`SELECT 1 FROM pg_roles WHERE rolname = ${group}`)) continue;
+    if (await exists(tx, sql`SELECT 1 FROM pg_roles WHERE rolname = ${group}`)) {continue;}
     await tx.execute(sql`SAVEPOINT create_group`);
     try {
       await tx.execute(ddl(`CREATE ROLE ${quoteIdent(group)} NOLOGIN`));
       created = true;
     } catch (error) {
-      if (!(error instanceof DatabaseQueryError) || !ROLE_EXISTS.has(error.code ?? '')) throw error;
+      if (!(error instanceof DatabaseQueryError) || !ROLE_EXISTS.has(error.code ?? '')) {throw error;}
       await tx.execute(sql`ROLLBACK TO SAVEPOINT create_group`);
     }
     await tx.execute(sql`RELEASE SAVEPOINT create_group`);
@@ -150,7 +150,7 @@ async function grantMembers(tx: Queryable, orchestrators: readonly Orchestrator[
     .sort((a, b) => byName(a.role, b.role) || byName(a.member, b.member));
   let granted = false;
   for (const { role, member } of grants) {
-    if (await holdsSwitchOnly(tx, role, member)) continue;
+    if (await holdsSwitchOnly(tx, role, member)) {continue;}
     await tx.execute(ddl(`GRANT ${quoteIdent(role)} TO ${quoteIdent(member)} ${SWITCH_ONLY}`));
     granted = true;
   }
@@ -168,7 +168,7 @@ async function createGroups(admin: Database, groups: readonly string[], orchestr
 async function createDatabaseFor(admin: Database, tenant: string): Promise<boolean> {
   const created = !(await exists(admin, sql`SELECT 1 FROM pg_database WHERE datname = ${tenant}`));
   // PostgreSQL refuses CREATE DATABASE inside a transaction; the pool runs it on its own
-  if (created) await admin.execute(ddl(`CREATE DATABASE ${quoteIdent(tenant)}`));
+  if (created) {await admin.execute(ddl(`CREATE DATABASE ${quoteIdent(tenant)}`));}
   await admin.execute(ddl(`REVOKE CONNECT, TEMPORARY ON DATABASE ${quoteIdent(tenant)} FROM PUBLIC`));
   return created;
 }
@@ -178,7 +178,7 @@ async function createDatabaseFor(admin: Database, tenant: string): Promise<boole
 // test guesses offline, so statement logging stays off for this transaction where the admin may turn it off, and a
 // failure keeps only its code: the server's message and the statement never leave this function (critique R4-C16).
 async function createLogin(admin: Database, login: Login): Promise<boolean> {
-  if (await exists(admin, sql`SELECT 1 FROM pg_roles WHERE rolname = ${login.name}`)) return false;
+  if (await exists(admin, sql`SELECT 1 FROM pg_roles WHERE rolname = ${login.name}`)) {return false;}
   const verifier = await scramSha256Verifier(login.password);
   try {
     await admin.transaction(async (tx) => {
@@ -215,7 +215,7 @@ async function prepareTenantDatabase(tenantDb: Database, tenant: string, migrato
     // On every run, so an interrupted run resumes; a repeat grant is a notice, not an error.
     await tx.execute(ddl(`GRANT ${quoteIdent(migrator)} TO CURRENT_USER WITH INHERIT FALSE, SET TRUE`));
     const created = !(await exists(tx, sql`SELECT 1 FROM pg_namespace WHERE nspname = 'sys'`));
-    if (created) await tx.execute(ddl(`CREATE SCHEMA sys AUTHORIZATION ${quoteIdent(migrator)}`));
+    if (created) {await tx.execute(ddl(`CREATE SCHEMA sys AUTHORIZATION ${quoteIdent(migrator)}`));}
     // So the migrator's migrations can create each domain's schema
     await tx.execute(ddl(`GRANT CREATE ON DATABASE ${quoteIdent(tenant)} TO ${quoteIdent(migrator)}`));
     return created;
@@ -270,7 +270,7 @@ export async function bootstrapTenant(admin: DatabaseConfig, options: BootstrapO
 }
 
 function parseRoleName(row: unknown): string {
-  if (typeof row === 'object' && row !== null && 'rolname' in row && typeof row.rolname === 'string') return row.rolname;
+  if (typeof row === 'object' && row !== null && 'rolname' in row && typeof row.rolname === 'string') {return row.rolname;}
   throw new TypeError('pg_roles row has an unexpected shape');
 }
 
@@ -311,7 +311,7 @@ async function refuseIfLive(admin: DatabaseConfig, tenant: string): Promise<void
     // Closed before the drop, whose FORCE would end this session too
     await tenantDb.close();
   }
-  if (record !== undefined) throw new Error(`dropping ${tenant} is refused: it is live since ${record.since}, and a live tenant is never dropped`);
+  if (record !== undefined) {throw new Error(`dropping ${tenant} is refused: it is live since ${record.since}, and a live tenant is never dropped`);}
 }
 
 /**
@@ -322,10 +322,10 @@ async function refuseIfLive(admin: DatabaseConfig, tenant: string): Promise<void
  * second run drops nothing.
  */
 export async function dropTenant(admin: DatabaseConfig, tenant: string): Promise<{ database: boolean; logins: string[] }> {
-  if (!isTenantName(tenant)) throw new TypeError(`tenant must be ${TENANT_NAME_RULE}`);
+  if (!isTenantName(tenant)) {throw new TypeError(`tenant must be ${TENANT_NAME_RULE}`);}
   const adminDb = createDatabase({ ...admin, maxConnections: 1 });
   try {
-    if (!(await exists(adminDb, sql`SELECT 1 FROM pg_database WHERE datname = ${tenant}`))) return { database: false, logins: [] };
+    if (!(await exists(adminDb, sql`SELECT 1 FROM pg_database WHERE datname = ${tenant}`))) {return { database: false, logins: [] };}
     await refuseIfLive(admin, tenant);
     const logins = await connectGrantees(adminDb, tenant);
     // PostgreSQL refuses DROP DATABASE inside a transaction. FORCE first ends the sessions services still hold, which
@@ -335,7 +335,7 @@ export async function dropTenant(admin: DatabaseConfig, tenant: string): Promise
     try {
       // Names read from the catalog, quoted here; all or none, so the error below names every login still there
       await adminDb.transaction(async (tx) => {
-        for (const login of logins) await tx.execute(ddl(`DROP ROLE ${quoteIdent(login)}`));
+        for (const login of logins) {await tx.execute(ddl(`DROP ROLE ${quoteIdent(login)}`));}
       });
     } catch (error) {
       const reason = error instanceof DatabaseQueryError && error.code !== undefined ? { code: error.code } : {};

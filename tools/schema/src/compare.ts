@@ -19,10 +19,10 @@ function tableChanges(before: TableDescription, after: TableDescription): Change
   const altered = [...now.keys()].filter((name) => old.has(name) && old.get(name) !== now.get(name)).sort();
   const table = after.name;
   const changes: Change[] = [];
-  if (added.length > 0) changes.push({ kind: 'add-columns', table, columns: added });
-  if (altered.length > 0) changes.push({ kind: 'alter-columns', table, columns: altered });
-  if (dropped.length > 0) changes.push({ kind: 'drop-columns', table, columns: dropped });
-  if (JSON.stringify(before.other) !== JSON.stringify(after.other)) changes.push({ kind: 'alter-table', table });
+  if (added.length > 0) {changes.push({ kind: 'add-columns', table, columns: added });}
+  if (altered.length > 0) {changes.push({ kind: 'alter-columns', table, columns: altered });}
+  if (dropped.length > 0) {changes.push({ kind: 'drop-columns', table, columns: dropped });}
+  if (JSON.stringify(before.other) !== JSON.stringify(after.other)) {changes.push({ kind: 'alter-table', table });}
   return changes;
 }
 

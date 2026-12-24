@@ -30,11 +30,11 @@ function groupOf(plan: DatasetPlan, field: string, key: { column: string; part?:
     throw new QueryRefusedError(plan.name, field, 'not-groupable', `${column.key} can't be grouped by`, groupableColumns(plan));
   }
   if (allowed === true) {
-    if (key.part !== undefined) throw new QueryRefusedError(plan.name, field, 'part-not-allowed', `${column.key} groups by its value, without a part`);
+    if (key.part !== undefined) {throw new QueryRefusedError(plan.name, field, 'part-not-allowed', `${column.key} groups by its value, without a part`);}
     return { column, expr: sql`${column.expr}` };
   }
-  if (key.part === undefined) throw new QueryRefusedError(plan.name, field, 'part-required', `${column.key} groups by part`, allowed);
-  if (!allowed.includes(key.part)) throw new QueryRefusedError(plan.name, field, 'part-not-allowed', `${column.key} can't be grouped by that part`, allowed);
+  if (key.part === undefined) {throw new QueryRefusedError(plan.name, field, 'part-required', `${column.key} groups by part`, allowed);}
+  if (!allowed.includes(key.part)) {throw new QueryRefusedError(plan.name, field, 'part-not-allowed', `${column.key} can't be grouped by that part`, allowed);}
   // The format is SQL text, not a parameter: the select list and GROUP BY would get separate parameters, which
   // PostgreSQL does not treat as one expression. It comes only from PART_FORMATS, after the part was checked
   return { column, expr: sql`to_char(${column.expr}, ${sql.raw(`'${PART_FORMATS[key.part]}'`)})` };
@@ -107,13 +107,13 @@ export async function summarizeDataset(tx: Queryable, input: unknown, options: R
   measures.forEach((item, index) => {
     fields[`m${index}`] = item.expr.as(`m${index}`);
   });
-  if (groups.length === 0 && measures.length === 0) fields['n'] = sql`count(*)::integer`.as('n');
+  if (groups.length === 0 && measures.length === 0) {fields['n'] = sql`count(*)::integer`.as('n');}
 
   const terms: OrderTerm[] = query.sort.map((key, index) => {
     const field = `sort[${index}]`;
     if ('measure' in key) {
       const position = measures.findIndex((item) => sameMeasure(item.measure, key.measure));
-      if (position === -1) throw new QueryRefusedError(plan.name, field, 'unknown-measure', 'sorts by a measure the query does not ask for');
+      if (position === -1) {throw new QueryRefusedError(plan.name, field, 'unknown-measure', 'sorts by a measure the query does not ask for');}
       return { expr: s(`m${position}`), direction: key.direction };
     }
     const position = groups.findIndex((group) => group.column.key === key.column);
@@ -131,9 +131,9 @@ export async function summarizeDataset(tx: Queryable, input: unknown, options: R
 
   const qb = new QueryBuilder();
   let inner = qb.select(fields).from(plan.table).$dynamic();
-  for (const join of plan.joins) inner = inner.leftJoin(join.table, join.on);
-  if (where !== undefined) inner = inner.where(where);
-  if (groups.length > 0) inner = inner.groupBy(...groups.map((group) => group.expr));
+  for (const join of plan.joins) {inner = inner.leftJoin(join.table, join.on);}
+  if (where !== undefined) {inner = inner.where(where);}
+  if (groups.length > 0) {inner = inner.groupBy(...groups.map((group) => group.expr));}
 
   const hash = queryHash('summary', { dataset: query.dataset, filters: query.filters, sort: query.sort, groupBy: query.groupBy, measures: query.measures });
   const keyset = query.page.after === null ? sql`true` : keysetCondition(terms, decodeCursor(plan.name, query.page.after, hash, terms.length));
@@ -158,8 +158,8 @@ export async function summarizeDataset(tx: Queryable, input: unknown, options: R
   const last = rows.at(-1);
   const more = found.length > query.page.size && last !== undefined;
   const involved = new Map<string, ColumnMetadata>();
-  for (const group of groups) involved.set(group.column.key, group.column.meta);
-  for (const item of measures) if (!involved.has(item.column.key)) involved.set(item.column.key, item.column.meta);
+  for (const group of groups) {involved.set(group.column.key, group.column.meta);}
+  for (const item of measures) {if (!involved.has(item.column.key)) {involved.set(item.column.key, item.column.meta);}}
   return {
     kind: 'summary',
     resultId: randomUUID(),

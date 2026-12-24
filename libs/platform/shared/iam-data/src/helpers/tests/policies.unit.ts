@@ -7,8 +7,8 @@ import { changePolicies } from '../policies.ts';
 const dialect = new PgDialect();
 
 function roleNames(to: PgPolicyToOption | undefined): string[] {
-  if (to === undefined) return [];
-  if (Array.isArray(to)) return to.flatMap((item) => roleNames(item));
+  if (to === undefined) {return [];}
+  if (Array.isArray(to)) {return to.flatMap((item) => roleNames(item));}
   return [typeof to === 'string' ? to : to.name];
 }
 

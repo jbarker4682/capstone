@@ -6,7 +6,7 @@ describe('readSecretSource', () => {
     const key = `S_${randomUUID().replaceAll('-', '_')}`;
     const value = randomUUID();
     const read = readSecretSource({ [key]: value });
-    if (!('source' in read)) throw new Error('expected a source');
+    if (!('source' in read)) {throw new Error('expected a source');}
     await expect(read.source.get(key)).resolves.toBe(value);
   });
 
@@ -22,8 +22,8 @@ describe('readSecretSource', () => {
       const env = { [SECRET_SOURCE.name]: key };
       const expected = option.create(env);
       const read = readSecretSource(env);
-      if ('errors' in expected) expect(read).toEqual(expected);
-      else expect(read).toHaveProperty('source');
+      if ('errors' in expected) {expect(read).toEqual(expected);}
+      else {expect(read).toHaveProperty('source');}
     }
   });
 });

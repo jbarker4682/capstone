@@ -14,7 +14,7 @@ function orderBy<Key>(read: (value: PresentValue) => Key | undefined, compare: (
   const keyOf = (value: CellValue | undefined) => (value === undefined || value === null ? undefined : read(value));
   return (a, b, direction) => {
     const [x, y] = [keyOf(a), keyOf(b)];
-    if (x === undefined || y === undefined) return Number(x === undefined) - Number(y === undefined);
+    if (x === undefined || y === undefined) {return Number(x === undefined) - Number(y === undefined);}
     const order = compare(x, y);
     // A tie stays 0 either way, never -0
     return order === 0 ? 0 : direction * order;
@@ -24,14 +24,14 @@ function orderBy<Key>(read: (value: PresentValue) => Key | undefined, compare: (
 // Decimals arrive as strings and are compared exactly from their digits, never through a JavaScript number
 function compareDecimal(a: string, b: string): number {
   const negative = (text: string) => text.startsWith('-');
-  if (negative(a) !== negative(b)) return negative(a) ? -1 : 1;
+  if (negative(a) !== negative(b)) {return negative(a) ? -1 : 1;}
   const sign = negative(a) ? -1 : 1;
   const [aWhole = '', aFraction = ''] = a.replace(/^[-+]/, '').split('.');
   const [bWhole = '', bFraction = ''] = b.replace(/^[-+]/, '').split('.');
   const whole = (text: string) => text.replace(/^0+(?=\d)/, '');
   const [aw, bw] = [whole(aWhole), whole(bWhole)];
-  if (aw.length !== bw.length) return sign * (aw.length - bw.length);
-  if (aw !== bw) return sign * (aw < bw ? -1 : 1);
+  if (aw.length !== bw.length) {return sign * (aw.length - bw.length);}
+  if (aw !== bw) {return sign * (aw < bw ? -1 : 1);}
   const width = Math.max(aFraction.length, bFraction.length);
   const [af, bf] = [aFraction.padEnd(width, '0'), bFraction.padEnd(width, '0')];
   return af === bf ? 0 : sign * (af < bf ? -1 : 1);

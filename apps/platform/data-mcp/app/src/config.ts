@@ -85,7 +85,7 @@ const errorOf = (result: SettingResult<unknown>): string[] => ('error' in result
 
 // readConfig returns every error before it reads a value, so this throws only on a programming error
 function valueOf<T>(result: SettingResult<T>): T {
-  if ('error' in result) throw new Error(result.error);
+  if ('error' in result) {throw new Error(result.error);}
   return result.value;
 }
 
@@ -102,7 +102,7 @@ export function readConfig(env: Env): ConfigResult {
     tableRowLimit: readSetting(env, TABLE_ROW_LIMIT),
   };
   const errors = Object.values(read).flatMap(errorOf);
-  if (errors.length > 0) return { ok: false, errors };
+  if (errors.length > 0) {return { ok: false, errors };}
   return {
     ok: true,
     config: {

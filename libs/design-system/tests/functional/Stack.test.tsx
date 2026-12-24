@@ -20,7 +20,7 @@ describe.each(options.flatMap((system) => themes.map((theme) => ({ system, theme
       const first = screen.getByText('First').element();
       const stack = first.parentElement;
       const root = first.closest('[data-ds]');
-      if (!stack || !root) throw new Error('Stack did not render inside its root');
+      if (!stack || !root) {throw new Error('Stack did not render inside its root');}
       expect(getComputedStyle(stack).flexDirection).toBe('column');
       expect(getComputedStyle(stack).rowGap).toBe(getComputedStyle(root).getPropertyValue('--ds-space-2').trim());
       expect(await axe(screen.container)).toHaveNoViolations();

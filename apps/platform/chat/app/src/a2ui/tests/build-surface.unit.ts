@@ -34,7 +34,7 @@ const ACTION_NAMES = planComponentName.options.filter((name) => isShowing(name, 
 /** The text the composition point registered for a message key; the generated options register one for every column. */
 function registered(messages: Messages, id: string): string {
   const text = Object.hasOwn(messages, id) ? messages[id] : undefined;
-  if (text === undefined) throw new RangeError(`no registered message ${id}`);
+  if (text === undefined) {throw new RangeError(`no registered message ${id}`);}
   return text;
 }
 
@@ -45,7 +45,7 @@ const columnLabel = (column: ColumnMetadata, messages: Messages): MessageDescrip
 
 function measuredColumn(result: SummaryResult, item: Measure): ColumnMetadata {
   const measured = result.columns.find((column) => column.key === item.column);
-  if (measured === undefined) throw new RangeError(`the result lists no column ${item.column}`);
+  if (measured === undefined) {throw new RangeError(`the result lists no column ${item.column}`);}
   return measured;
 }
 
@@ -62,12 +62,12 @@ function measureColumn(result: SummaryResult, item: Measure, messages: Messages)
 }
 
 function messagesOf(built: SurfaceResult): A2uiServerMessage[] {
-  if (!built.ok) throw new Error(built.issues.join('; '));
+  if (!built.ok) {throw new Error(built.issues.join('; '));}
   return built.messages;
 }
 
 function componentsOf(messages: readonly A2uiServerMessage[]): CatalogComponent[] {
-  for (const message of messages) if ('updateComponents' in message) return catalogComponents.parse(message.updateComponents.components);
+  for (const message of messages) {if ('updateComponents' in message) {return catalogComponents.parse(message.updateComponents.components);}}
   throw new Error('no updateComponents message');
 }
 
@@ -99,7 +99,7 @@ describe.each(SEEDS)('buildSurface (seed %i)', (seed) => {
       expect(showing(result).length).toBeGreaterThan(0);
       for (const name of showing(result)) {
         const messages = messagesOf(build([{ component: name, resultId: result.resultId }]));
-        for (const message of messages) expect(a2uiServerMessage.safeParse(message).success).toBe(true);
+        for (const message of messages) {expect(a2uiServerMessage.safeParse(message).success).toBe(true);}
         expect(messages[0]).toEqual({ version: A2UI_VERSION, createSurface: { surfaceId, catalogId: CHAT_CATALOG_ID } });
         const root = shownAt(messages, ROOT_COMPONENT_ID);
         expect(root?.component).toBe(ROOT_LAYOUT);
@@ -112,7 +112,7 @@ describe.each(SEEDS)('buildSurface (seed %i)', (seed) => {
 
   it('refuses a result an entry does not accept, saying what the entry needs', () => {
     for (const name of RESULT_NAMES) {
-      if (!isShowing(name, 'result')) continue;
+      if (!isShowing(name, 'result')) {continue;}
       const { accepts, needs } = chatCatalog[name].shows;
       for (const result of RESULTS.filter((item) => !accepts(item))) {
         const built = build([{ component: name, resultId: result.resultId }]);
@@ -200,7 +200,7 @@ describe.each(SEEDS)('buildSurface (seed %i)', (seed) => {
 
   it('puts the components under the root in plan order, each under the id of its place', () => {
     const [action] = published;
-    if (action === undefined) throw new Error('no published action');
+    if (action === undefined) {throw new Error('no published action');}
     const items: PlanComponent[] = [
       { component: 'DataTable', resultId: keptRows.resultId },
       { component: 'Card', resultId: totals.resultId },
@@ -227,7 +227,7 @@ describe.each(SEEDS)('buildSurface (seed %i)', (seed) => {
       const unpublished = fresh();
       const built = build([{ component: name, action: unpublished }]);
       expect(built.ok ? '' : built.issues.join('; ')).toContain(unpublished);
-      for (const inherited of ['constructor', 'toString', '__proto__']) expect(build([{ component: name, action: inherited }]).ok).toBe(false);
+      for (const inherited of ['constructor', 'toString', '__proto__']) {expect(build([{ component: name, action: inherited }]).ok).toBe(false);}
       expect(build([{ component: name }]).ok).toBe(false);
     }
   });

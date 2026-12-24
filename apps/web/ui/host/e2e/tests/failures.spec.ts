@@ -16,7 +16,7 @@ async function showsDss(page: Page): Promise<void> {
 
 async function showsEntryError(page: Page, name: string, reason?: string): Promise<void> {
   await expect(alert(page).getByRole('heading', { name: `${name} could not be shown` })).toBeVisible();
-  if (reason) await expect(alert(page)).toContainText(reason);
+  if (reason) {await expect(alert(page)).toContainText(reason);}
   await expect(alert(page).getByRole('button', { name: 'Try again' })).toBeVisible();
   await expect(containers(page)).toHaveCount(0);
 }
@@ -59,7 +59,7 @@ test.describe('failures are contained', () => {
   test('an unmount that throws does not block leaving the app', async ({ page }) => {
     const errors: string[] = [];
     page.on('console', (message) => {
-      if (message.type() === 'error') errors.push(message.text());
+      if (message.type() === 'error') {errors.push(message.text());}
     });
 
     await page.goto('/capstone/throws-on-unmount');

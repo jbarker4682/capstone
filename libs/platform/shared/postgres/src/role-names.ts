@@ -30,7 +30,7 @@ export function isTenantName(name: string): boolean {
 }
 
 function limited(name: string): string {
-  if (name.length > MAX_NAME_LENGTH) throw new TypeError(`${name} is longer than ${MAX_NAME_LENGTH} bytes`);
+  if (name.length > MAX_NAME_LENGTH) {throw new TypeError(`${name} is longer than ${MAX_NAME_LENGTH} bytes`);}
   return name;
 }
 
@@ -43,7 +43,7 @@ function checkedBase(base: string): string {
 }
 
 function checkedOwner(owner: string): string {
-  if (!OWNER.test(owner)) throw new TypeError(`role owner ${owner} must match ^[a-z][a-z0-9]{1,4}$`);
+  if (!OWNER.test(owner)) {throw new TypeError(`role owner ${owner} must match ^[a-z][a-z0-9]{1,4}$`);}
   return owner;
 }
 
@@ -55,7 +55,7 @@ export function roleBase(owner: string, access: Access): string {
 /** The base of the orchestrator for a set of two or more domains (`chat_fin_orc`): sorted, so a set has one name. */
 export function orchestratorBase(domains: readonly string[]): string {
   const sorted = [...new Set(domains)].sort();
-  if (sorted.length < 2) throw new TypeError('an orchestrator bridges two or more domains');
+  if (sorted.length < 2) {throw new TypeError('an orchestrator bridges two or more domains');}
   return checkedBase(`${sorted.map(checkedOwner).join('_')}_${ORCHESTRATOR}`);
 }
 
@@ -66,7 +66,7 @@ export function groupName(base: string): string {
 
 /** The base of a group name: `fin_wrtr` for `fin_wrtr_grp`. */
 export function baseOfGroup(group: string): string {
-  if (!group.endsWith(GROUP_SUFFIX)) throw new TypeError(`group ${group} must end in ${GROUP_SUFFIX}`);
+  if (!group.endsWith(GROUP_SUFFIX)) {throw new TypeError(`group ${group} must end in ${GROUP_SUFFIX}`);}
   return checkedBase(group.slice(0, -GROUP_SUFFIX.length));
 }
 
@@ -77,7 +77,7 @@ export function loginSuffix(base: string): string {
 
 /** `demo_fin_wrtr_lgn`: a tenant's login for a base. Logins are server-wide, so the tenant keeps them apart. */
 export function loginName(tenant: string, base: string): string {
-  if (!isTenantName(tenant)) throw new TypeError(`tenant must be ${TENANT_NAME_RULE}`);
+  if (!isTenantName(tenant)) {throw new TypeError(`tenant must be ${TENANT_NAME_RULE}`);}
   return limited(`${tenant}_${loginSuffix(base)}`);
 }
 
@@ -87,7 +87,7 @@ export const DB_MIGRATOR_BASE = roleBase('db', 'migrator');
 /** The bases of a tenant's logins: the migrator's, then one per group, in order. */
 export function loginBases(groups: readonly string[]): string[] {
   const bases = [DB_MIGRATOR_BASE, ...groups.map(baseOfGroup)];
-  if (new Set(bases).size !== bases.length) throw new TypeError(`groups name a login twice: ${groups.join(', ')}`);
+  if (new Set(bases).size !== bases.length) {throw new TypeError(`groups name a login twice: ${groups.join(', ')}`);}
   return bases;
 }
 

@@ -79,7 +79,7 @@ export async function startTokenEndpoint(reply: TokenReplier): Promise<TokenEndp
     requests,
     close: () =>
       new Promise<void>((resolve, reject) => {
-        for (const delay of delays) clearTimeout(delay);
+        for (const delay of delays) {clearTimeout(delay);}
         delays.clear();
         server.close((error) => (error ? reject(error) : resolve()));
         server.closeAllConnections();

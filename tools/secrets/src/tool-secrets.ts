@@ -31,7 +31,7 @@ export interface BwsCall {
 
 function setting(env: Env, name: string, what: string): string {
   const value = env[name];
-  if (value === undefined || value.trim() === '') throw new Error(`${name} is not set (${what}); see docs/tooling/developer-credentials.md`);
+  if (value === undefined || value.trim() === '') {throw new Error(`${name} is not set (${what}); see docs/tooling/developer-credentials.md`);}
   return value.trim();
 }
 
@@ -46,7 +46,7 @@ export function bwsCall(project: BitwardenProject, env: Env): BwsCall {
   const childEnv: Record<string, string> = { BWS_ACCESS_TOKEN: token };
   for (const name of ['PATH', 'HOME']) {
     const value = env[name];
-    if (value !== undefined) childEnv[name] = value;
+    if (value !== undefined) {childEnv[name] = value;}
   }
   return { projectId, childEnv, token };
 }
@@ -81,10 +81,10 @@ function secretsOf(stdout: string): Map<string, string[]> {
   } catch {
     throw new Error('bws secret list did not print JSON');
   }
-  if (!Array.isArray(parsed)) throw new Error('bws secret list did not print a list');
+  if (!Array.isArray(parsed)) {throw new Error('bws secret list did not print a list');}
   const byKey = new Map<string, string[]>();
   for (const item of parsed) {
-    if (!isRecord(item) || typeof item['key'] !== 'string' || typeof item['value'] !== 'string') continue;
+    if (!isRecord(item) || typeof item['key'] !== 'string' || typeof item['value'] !== 'string') {continue;}
     byKey.set(item['key'], [...(byKey.get(item['key']) ?? []), item['value']]);
   }
   return byKey;
@@ -94,7 +94,7 @@ function secretsOf(stdout: string): Map<string, string[]> {
 export async function listProjectSecrets(project: BitwardenProject, deps: BwsDeps): Promise<ReadonlyMap<string, readonly string[]>> {
   const call = bwsCall(project, deps.env);
   const result = await (deps.run ?? runBws)(['secret', 'list', call.projectId, '--output', 'json'], call.childEnv);
-  if (result.code !== 0) throw new Error(bwsProblem('secret list', result, call.token));
+  if (result.code !== 0) {throw new Error(bwsProblem('secret list', result, call.token));}
   return secretsOf(result.stdout);
 }
 
@@ -105,8 +105,8 @@ export async function listProjectSecrets(project: BitwardenProject, deps: BwsDep
 export async function readToolSecret(keyName: string, project: BitwardenProject, deps: BwsDeps): Promise<string> {
   const values = (await listProjectSecrets(project, deps)).get(keyName) ?? [];
   const [value] = values;
-  if (value === undefined) throw new Error(`the Bitwarden project in ${project.projectIdEnv} has no secret ${keyName}`);
-  if (values.length > 1) throw new Error(`the Bitwarden project in ${project.projectIdEnv} has ${values.length} secrets named ${keyName}`);
-  if (value.trim() === '') throw new Error(`the secret ${keyName} in the Bitwarden project in ${project.projectIdEnv} is empty`);
+  if (value === undefined) {throw new Error(`the Bitwarden project in ${project.projectIdEnv} has no secret ${keyName}`);}
+  if (values.length > 1) {throw new Error(`the Bitwarden project in ${project.projectIdEnv} has ${values.length} secrets named ${keyName}`);}
+  if (value.trim() === '') {throw new Error(`the secret ${keyName} in the Bitwarden project in ${project.projectIdEnv} is empty`);}
   return value.trim();
 }

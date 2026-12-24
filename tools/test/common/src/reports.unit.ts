@@ -7,8 +7,8 @@ const root = findWorkspaceRoot();
 const originalCI = process.env['CI'];
 
 afterEach(() => {
-  if (originalCI === undefined) delete process.env['CI'];
-  else process.env['CI'] = originalCI;
+  if (originalCI === undefined) {delete process.env['CI'];}
+  else {process.env['CI'] = originalCI;}
 });
 
 test('finds the workspace root from a nested directory', () => {

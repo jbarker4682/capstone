@@ -126,7 +126,7 @@ export function FormView({ component, state, onAction, submitLabel = { id: KEYS.
   const [notice, setNotice] = useState<Notice>('none');
   const [sending, setSending] = useState(false);
 
-  if (state.status !== 'pending') return <CompletedForm component={component} state={state} currency={currency} />;
+  if (state.status !== 'pending') {return <CompletedForm component={component} state={state} currency={currency} />;}
 
   const context = actionContext(component.fields, values);
   const changed = Object.keys(context).length > 0;
@@ -145,7 +145,7 @@ export function FormView({ component, state, onAction, submitLabel = { id: KEYS.
       } else if (result.kind === 'invalid') {
         setErrors(result.fieldErrors);
         setNotice('none');
-      } else setNotice(result.kind === 'conflict' ? 'conflict' : 'failed');
+      } else {setNotice(result.kind === 'conflict' ? 'conflict' : 'failed');}
     } finally {
       setSending(false);
     }
@@ -153,14 +153,14 @@ export function FormView({ component, state, onAction, submitLabel = { id: KEYS.
 
   const onSubmit = (event: SyntheticEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (isDisabled) return;
+    if (isDisabled) {return;}
     const refused = formErrors(component, context, todayIn(component.timeZone, new Date()));
     setErrors(refused);
-    if (Object.keys(refused).length === 0) void send('submit');
+    if (Object.keys(refused).length === 0) {void send('submit');}
   };
 
   const cancel = () => {
-    if (!isDisabled) void send('cancel');
+    if (!isDisabled) {void send('cancel');}
   };
 
   // Formatted only when shown, so a refusal reads in the page's messages wherever it came from

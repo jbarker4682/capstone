@@ -38,13 +38,13 @@ export interface LookupDiff {
 export type LookupKey<TTable> = TTable extends LookupKeys<infer TKey> ? Exclude<TKey, undefined> : never;
 
 function checkRows(domain: Domain, name: string, rows: readonly LookupRow[]): void {
-  if (rows.length === 0) throw new TypeError(`${domain.name}.${name}: a lookup needs at least one value`);
+  if (rows.length === 0) {throw new TypeError(`${domain.name}.${name}: a lookup needs at least one value`);}
   const fields: readonly (keyof LookupRow)[] = ['key', 'value'];
   for (const field of fields) {
     const seen = new Set<string>();
     for (const row of rows) {
-      if (row[field] === '') throw new TypeError(`${domain.name}.${name}: a lookup ${field} cannot be empty`);
-      if (seen.has(row[field])) throw new TypeError(`${domain.name}.${name}: lookup ${field} ${row[field]} is declared twice`);
+      if (row[field] === '') {throw new TypeError(`${domain.name}.${name}: a lookup ${field} cannot be empty`);}
+      if (seen.has(row[field])) {throw new TypeError(`${domain.name}.${name}: lookup ${field} ${row[field]} is declared twice`);}
       seen.add(row[field]);
     }
   }
@@ -82,15 +82,15 @@ export function lookupRows(table: PgTable): readonly LookupRow[] {
  */
 export function lookupSql(table: PgTable, diff?: LookupDiff): string {
   const record = findRecord(table);
-  if (record?.lookupRows === undefined || record.valueColumn === undefined) return '';
+  if (record?.lookupRows === undefined || record.valueColumn === undefined) {return '';}
   const target = `"${record.domain.name}"."${record.name}"`;
   const key = `"${recordInfo(table).primaryKey.name}"`;
   const value = `"${record.valueColumn().name}"`;
   const insert = (rows: readonly LookupRow[]) => {
-    if (rows.length === 0) return '';
+    if (rows.length === 0) {return '';}
     return `INSERT INTO ${target} (${key}, ${value}) VALUES ${rows.map((row) => `(${literal(row.key)}, ${literal(row.value)})`).join(', ')};\n`;
   };
-  if (diff === undefined) return insert(record.lookupRows);
+  if (diff === undefined) {return insert(record.lookupRows);}
   const live = (row: LookupRow) => `WHERE ${key} = ${literal(row.key)} AND "deleted_at" IS NULL;\n`;
   return [
     ...diff.removed.map((row) => `UPDATE ${target} SET "deleted_at" = now() ${live(row)}`),

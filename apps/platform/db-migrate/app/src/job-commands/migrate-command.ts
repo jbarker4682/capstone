@@ -8,8 +8,8 @@ export async function applyMigrations({ config, secrets, traceId, logger, folder
   const appVersion = await readAppVersion(folder);
   logger.info('migrating', { tenant: config.tenant, appVersion });
   const applied = await runMigrate({ migratorUrl: url, secrets, migrationsDir: join(folder, 'migrations'), appVersion, traceId });
-  for (const file of applied) print(file);
-  if (applied.length === 0) print('nothing to apply');
+  for (const file of applied) {print(file);}
+  if (applied.length === 0) {print('nothing to apply');}
 }
 
 // The tenant's migrator on the base URL, so the tenant given always picks the database and the login

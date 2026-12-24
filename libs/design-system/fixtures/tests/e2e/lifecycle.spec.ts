@@ -37,7 +37,7 @@ function accent(page: Page, selector: string): Promise<string> {
 
 async function instanceOf(page: Page, selector: string): Promise<string> {
   const id = await page.locator(`${selector} [data-ds]`).first().getAttribute('data-ds');
-  if (!id) throw new Error(`no design-system root in ${selector}`);
+  if (!id) {throw new Error(`no design-system root in ${selector}`);}
   return id;
 }
 
@@ -103,16 +103,16 @@ test.describe('in the shell', () => {
     const scripts: Promise<string>[] = [];
     const chunkRequests: string[] = [];
     page.on('response', (response) => {
-      if (response.url().endsWith('.js')) scripts.push(response.text());
+      if (response.url().endsWith('.js')) {scripts.push(response.text());}
     });
     await mount(page, A, '#a', { theme: 'light' });
     const a = await instanceOf(page, '#a');
     const before = await stylesOf(page, a).count();
     const loaded = (await Promise.all(scripts)).join('\n');
-    for (const marker of FORM_ONLY) expect(loaded, marker).not.toContain(marker);
+    for (const marker of FORM_ONLY) {expect(loaded, marker).not.toContain(marker);}
 
     page.on('request', (request) => {
-      if (request.url().includes('/chunks/')) chunkRequests.push(request.url());
+      if (request.url().includes('/chunks/')) {chunkRequests.push(request.url());}
     });
 
     const container = page.locator('#a');

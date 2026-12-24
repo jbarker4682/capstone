@@ -83,7 +83,7 @@ for (const seed of SEEDS) {
 
     it('refuses a key or internal column, which is never shown', () => {
       const column = columnOf(seed, randomSource(seed).pick(columnType.options));
-      for (const role of ['key', 'internal']) expect(columnMetadata.safeParse({ ...column, role }).success).toBe(false);
+      for (const role of ['key', 'internal']) {expect(columnMetadata.safeParse({ ...column, role }).success).toBe(false);}
     });
 
     it('refuses a type, operator, date part, or aggregate outside its list, and count as a column aggregate', () => {
@@ -149,7 +149,7 @@ for (const seed of SEEDS) {
       const parsed = columnMetadata.safeParse(withConstraints(columnOf(seed, type), constraint));
       expect(parsed.success).toBe(fits);
       const [key] = Object.keys(constraint);
-      if (!fits) expect(parsed.error?.issues.map((issue) => issue.path)).toEqual([['constraints', key]]);
+      if (!fits) {expect(parsed.error?.issues.map((issue) => issue.path)).toEqual([['constraints', key]]);}
     });
   });
 

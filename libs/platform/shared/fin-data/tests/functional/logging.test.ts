@@ -22,7 +22,7 @@ let writerPassword: string;
 beforeAll(async () => {
   fin = await finTestTenant();
   const found = fin.tenant.logins[baseOfGroup(FIN_WRITER)];
-  if (found === undefined) throw new Error(`the test tenant lacks a ${FIN_WRITER} login`);
+  if (found === undefined) {throw new Error(`the test tenant lacks a ${FIN_WRITER} login`);}
   writerLogin = found;
   writerPassword = found.password;
 });
@@ -33,7 +33,7 @@ afterAll(async () => {
 
 /** Every own property of an error, its stack and message included, so a value anywhere in it reaches the line. */
 function everything(error: unknown): Record<string, unknown> {
-  if (!(error instanceof Error)) return { thrown: String(error) };
+  if (!(error instanceof Error)) {return { thrown: String(error) };}
   return { name: error.name, ...Object.fromEntries(Object.getOwnPropertyNames(error).map((key) => [key, Reflect.get(error, key)])) };
 }
 
@@ -48,7 +48,7 @@ interface Logged {
 
 function lineOf(text: string): Record<string, unknown> {
   const parsed: unknown = JSON.parse(text);
-  if (typeof parsed !== 'object' || parsed === null) throw new TypeError('a log line is not an object');
+  if (typeof parsed !== 'object' || parsed === null) {throw new TypeError('a log line is not an object');}
   return Object.fromEntries(Object.entries(parsed));
 }
 

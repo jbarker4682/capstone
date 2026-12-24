@@ -31,7 +31,7 @@ export interface Domain {
 }
 
 function checkGroup(domain: string, group: string): void {
-  if (!ROLE_NAME.test(group)) throw new TypeError(`${domain}: role ${group} must match ^[a-z][a-z0-9_]*$`);
+  if (!ROLE_NAME.test(group)) {throw new TypeError(`${domain}: role ${group} must match ^[a-z][a-z0-9_]*$`);}
 }
 
 export function domain<TRole extends string>(
@@ -52,15 +52,15 @@ export function domain<TRole extends string>(
   const dependsOn = options.dependsOn ?? [];
   const reads = options.reads ?? {};
   for (const value of [name, ...dependsOn]) {
-    if (!DOMAIN_NAME.test(value)) throw new TypeError(`domain name ${value} must match ^[a-z]{3,4}$`);
+    if (!DOMAIN_NAME.test(value)) {throw new TypeError(`domain name ${value} must match ^[a-z]{3,4}$`);}
   }
-  for (const group of Object.keys(reads)) checkGroup(name, group);
+  for (const group of Object.keys(reads)) {checkGroup(name, group);}
   const by: Readonly<Partial<Record<string, RoleAccess>>> = options.access?.by ?? {};
   const access = new Map<string, RoleAccess>();
   for (const [role, granted] of Object.entries(by)) {
-    if (granted === undefined) continue;
+    if (granted === undefined) {continue;}
     checkGroup(name, granted.read);
-    if (granted.write !== undefined) checkGroup(name, granted.write);
+    if (granted.write !== undefined) {checkGroup(name, granted.write);}
     access.set(role, granted);
   }
   return { name, dependsOn, reads, access, schema: pgSchema(name) };

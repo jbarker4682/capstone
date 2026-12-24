@@ -8,7 +8,7 @@ interface ModelClient {
 function createStubClient(env: NodeJS.ProcessEnv): ModelClient {
   return {
     complete(prompt) {
-      if (env['STUB_FAIL']) return Promise.reject(new Error('stub model unavailable'));
+      if (env['STUB_FAIL']) {return Promise.reject(new Error('stub model unavailable'));}
       return Promise.resolve(`stubbed: ${prompt}`);
     },
   };

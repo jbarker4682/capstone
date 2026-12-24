@@ -7,7 +7,7 @@ let origin: string;
 
 function portOf(listening: Server): number {
   const address = listening.address();
-  if (typeof address === 'object' && address !== null) return address.port;
+  if (typeof address === 'object' && address !== null) {return address.port;}
   throw new Error('server is not listening on a TCP port');
 }
 

@@ -11,7 +11,7 @@ beforeAll(async () => {
   server = createFakeOllama(parseReplies({ replies: { 'list expenses': ['first', 'second'] }, default: 'fallback' }));
   await new Promise<void>((done) => server.listen(0, '127.0.0.1', done));
   const address = server.address();
-  if (typeof address !== 'object' || address === null) throw new Error('fake-ollama is not listening on a TCP port');
+  if (typeof address !== 'object' || address === null) {throw new Error('fake-ollama is not listening on a TCP port');}
   host = `http://127.0.0.1:${address.port}`;
 });
 

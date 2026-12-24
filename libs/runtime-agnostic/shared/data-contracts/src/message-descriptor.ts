@@ -41,7 +41,7 @@ export function formatDefault(descriptor: MessageDescriptor, messages: Messages)
   const values = descriptor.values ?? {};
   return text.replace(/\{(\w+)\}/g, (placeholder, name: string) => {
     const value = Object.hasOwn(values, name) ? values[name] : undefined;
-    if (value === undefined) return placeholder;
+    if (value === undefined) {return placeholder;}
     // The three kinds of value the contract allows: a nested message is formatted, text and numbers are written as is
     return typeof value === 'object' ? formatDefault(value, messages) : String(value);
   });

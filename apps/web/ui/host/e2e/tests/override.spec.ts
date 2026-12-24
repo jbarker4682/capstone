@@ -15,7 +15,7 @@ test.describe('developer override', () => {
     const manifests: string[] = [];
     page.on('request', (request) => {
       const { pathname } = new URL(request.url());
-      if (pathname.endsWith('/mf-manifest.json')) manifests.push(pathname);
+      if (pathname.endsWith('/mf-manifest.json')) {manifests.push(pathname);}
     });
 
     await page.goto(`${DSS}?mfe-override=design-system-sample=${OVERRIDE}`);

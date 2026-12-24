@@ -18,8 +18,8 @@ function store(values: Record<string, string>, failure?: Error): { send: GetPara
   const send: GetParameter = (input) => {
     const parameter = input.Name ?? '';
     asked.push(parameter);
-    if (failure !== undefined) return Promise.reject(failure);
-    if (!Object.hasOwn(values, parameter)) return Promise.reject(new ParameterNotFound({ message: 'not found', $metadata: {} }));
+    if (failure !== undefined) {return Promise.reject(failure);}
+    if (!Object.hasOwn(values, parameter)) {return Promise.reject(new ParameterNotFound({ message: 'not found', $metadata: {} }));}
     const output: GetParameterCommandOutput = { Parameter: { Name: parameter, Value: values[parameter] }, $metadata: {} };
     return Promise.resolve(output);
   };

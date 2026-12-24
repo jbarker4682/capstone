@@ -18,9 +18,9 @@ npm install <%= packageName %>
 ## Usage
 
 ```ts
-import { packageName } from '<%= packageName %>';
+import { <%= constantName %>_PACKAGE_NAME } from '<%= packageName %>';
 
-console.log(packageName); // '<%= packageName %>'
+console.log(<%= constantName %>_PACKAGE_NAME); // '<%= packageName %>'
 ```
 
 ## Development

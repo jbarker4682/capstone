@@ -30,7 +30,7 @@ const centre = (box: DOMRect) => box.left + box.width / 2;
 /** The bar the toggle starts. */
 function barOf(toggle: Element): HTMLElement {
   const bar = toggle.parentElement;
-  if (!bar) throw new Error('the toggle is not in a bar');
+  if (!bar) {throw new Error('the toggle is not in a bar');}
   return bar;
 }
 
@@ -253,7 +253,7 @@ describe.each<Theme>(['light', 'dark'])('CollapsiblePanel, resizable (%s)', (the
 
     // Down to the minimum the panel stays open; one more step closes it
     const toMinimum = (rem(resize.initial) - rem(resize.min)) / KEY_STEP_REM;
-    for (let step = 0; step < toMinimum; step += 1) await userEvent.keyboard('{ArrowLeft}');
+    for (let step = 0; step < toMinimum; step += 1) {await userEvent.keyboard('{ArrowLeft}');}
     await expect.poll(valueNow).toBeCloseTo(pixels(rem(resize.min)), 0);
     await expect.element(screen.getByRole('button', { name: n.hideLabel })).toHaveAttribute('aria-expanded', 'true');
 
@@ -314,7 +314,7 @@ describe.each<Theme>(['light', 'dark'])('CollapsiblePanel, resizable (%s)', (the
     const { n, screen, separator } = await renderResizable();
     const edge = separator.element();
     const panel = screen.getByRole('complementary', { name: n.label }).element().parentElement;
-    if (!panel) throw new Error('the landmark has no panel around it');
+    if (!panel) {throw new Error('the landmark has no panel around it');}
     const box = panel.getBoundingClientRect();
     const border = Number.parseFloat(getComputedStyle(panel).borderInlineEndWidth);
     const middle = box.top + box.height / 2;
@@ -329,7 +329,7 @@ describe.each<Theme>(['light', 'dark'])('CollapsiblePanel, resizable (%s)', (the
     expect(lineEnd).toBeGreaterThanOrEqual(box.right - 0.5);
     // No gap between the panel and the content beside it
     const beside = edge.nextElementSibling;
-    if (!beside) throw new Error('nothing follows the edge');
+    if (!beside) {throw new Error('nothing follows the edge');}
     expect(beside.getBoundingClientRect().left).toBeCloseTo(box.right, 0);
   });
 });
@@ -415,11 +415,11 @@ describe.each<Theme>(['light', 'dark'])('CollapsiblePanel, tiers (%s)', (theme) 
 
     // Widening the panel past the cap leaves it at the cap, and the content at its minimum
     const edge = separator.element();
-    if (!(edge instanceof HTMLElement)) throw new Error('the edge is not an HTML element');
+    if (!(edge instanceof HTMLElement)) {throw new Error('the edge is not an HTML element');}
     edge.focus();
     await expect.element(separator).toHaveFocus();
     const steps = rem(resize.max) - rem(resize.initial);
-    for (let step = 0; step < steps; step += 1) await userEvent.keyboard('{ArrowRight}');
+    for (let step = 0; step < steps; step += 1) {await userEvent.keyboard('{ArrowRight}');}
     const cap = pixels(rowWidths(tiers).top - tiers.contentMin);
     await vi.waitFor(() => expect(aside.element().getBoundingClientRect().width).toBeLessThanOrEqual(cap + 1));
     expect(screen.getByTestId('beside').element().getBoundingClientRect().width).toBeGreaterThanOrEqual(pixels(tiers.contentMin) - 1);

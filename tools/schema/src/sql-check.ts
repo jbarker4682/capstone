@@ -25,7 +25,7 @@ function names(value: unknown): string[] {
 /** `schema.table` of a `RangeVar`; no schema reads as the empty string, which no generated table has. */
 function relation(value: unknown): string {
   const node = isObject(value) && isObject(value['RangeVar']) ? value['RangeVar'] : value;
-  if (!isObject(node)) return '';
+  if (!isObject(node)) {return '';}
   const schema = typeof node['schemaname'] === 'string' ? node['schemaname'] : '';
   return `${schema}.${typeof node['relname'] === 'string' ? node['relname'] : ''}`;
 }
@@ -49,17 +49,17 @@ const SCHEMA_DROPS = new Set(['OBJECT_TABLE', 'OBJECT_INDEX', 'OBJECT_SCHEMA', '
  * schema sync's.
  */
 function onTable(table: string, what: string, owner: string, generated: Generated): string | undefined {
-  if (table.startsWith('.')) return `${what} on ${table.slice(1)} without naming its schema, so the table cannot be checked`;
+  if (table.startsWith('.')) {return `${what} on ${table.slice(1)} without naming its schema, so the table cannot be checked`;}
   return generated.tables.has(table) ? `${what} on ${table}, whose ${owner} schema sync writes` : undefined;
 }
 
 /** Why one statement is refused, or undefined when add-sql may write it. */
 function refusal(type: string, node: { [key: string]: unknown }, generated: Generated): string | undefined {
   const known = SCHEMA_STATEMENTS[type];
-  if (known !== undefined) return `${known}, which schema sync writes from src/schema/`;
+  if (known !== undefined) {return `${known}, which schema sync writes from src/schema/`;}
   // A DO block's body is not parsed here, so it could hide any of the statements above
-  if (type === 'DoStmt') return 'is a DO block, whose statements cannot be checked';
-  if (type === 'CreateTrigStmt') return onTable(relation(node['relation']), 'creates a trigger', 'triggers', generated);
+  if (type === 'DoStmt') {return 'is a DO block, whose statements cannot be checked';}
+  if (type === 'CreateTrigStmt') {return onTable(relation(node['relation']), 'creates a trigger', 'triggers', generated);}
   if (type === 'CreateFunctionStmt') {
     const [schema] = names(node['funcname']);
     const qualified = names(node['funcname']).length === 2;
@@ -69,7 +69,7 @@ function refusal(type: string, node: { [key: string]: unknown }, generated: Gene
   }
   if (type === 'DropStmt') {
     const removeType = node['removeType'];
-    if (typeof removeType === 'string' && SCHEMA_DROPS.has(removeType)) return 'drops a table, index, schema, or policy, which schema sync writes';
+    if (typeof removeType === 'string' && SCHEMA_DROPS.has(removeType)) {return 'drops a table, index, schema, or policy, which schema sync writes';}
     for (const object of items(node['objects'])) {
       const list = isObject(object) && isObject(object['List']) ? names(object['List']['items']) : [];
       const withArgs = isObject(object) && isObject(object['ObjectWithArgs']) ? names(object['ObjectWithArgs']['objname']) : [];
@@ -77,7 +77,7 @@ function refusal(type: string, node: { [key: string]: unknown }, generated: Gene
       if (removeType === 'OBJECT_TRIGGER' && list.length >= 2) {
         const table = `${list.slice(0, -2).join('.')}.${list[list.length - 2] ?? ''}`;
         const why = onTable(table, 'drops a trigger', 'triggers', generated);
-        if (why !== undefined) return why;
+        if (why !== undefined) {return why;}
       }
       if (removeType === 'OBJECT_FUNCTION' && withArgs[0] !== undefined && generated.schemas.has(withArgs[0])) {
         return `drops a function in ${withArgs[0]}, whose functions schema sync writes`;
@@ -90,7 +90,7 @@ function refusal(type: string, node: { [key: string]: unknown }, generated: Gene
     for (const object of items(node['objects'])) {
       if (node['objtype'] === 'OBJECT_TABLE' && !inSchema) {
         const why = onTable(relation(object), 'grants or revokes', 'grants', generated);
-        if (why !== undefined) return why;
+        if (why !== undefined) {return why;}
       }
       const [schema] = names([object]);
       if ((node['objtype'] === 'OBJECT_SCHEMA' || inSchema) && schema !== undefined && generated.schemas.has(schema)) {
@@ -106,7 +106,7 @@ function refusal(type: string, node: { [key: string]: unknown }, generated: Gene
 /** The line of the first character at or after `offset` that is not white space (a statement's location is just after the previous one's `;`). */
 function lineOf(text: string, offset: number): number {
   let at = offset;
-  while (at < text.length && text.charAt(at).trim() === '') at += 1;
+  while (at < text.length && text.charAt(at).trim() === '') {at += 1;}
   return text.slice(0, at).split('\n').length;
 }
 
@@ -120,17 +120,17 @@ export async function sqlProblems(text: string, generated: Generated): Promise<s
   try {
     parsed = await parse(text);
   } catch (error) {
-    if (!(error instanceof SqlError)) throw error;
+    if (!(error instanceof SqlError)) {throw error;}
     const at = error.sqlDetails === undefined ? '' : ` (line ${lineOf(text, error.sqlDetails.cursorPosition)})`;
     return [`the SQL does not parse: ${error.message}${at}`];
   }
   const statements = isObject(parsed) ? items(parsed['stmts']) : [];
-  if (statements.length === 0) return ['the file holds no statement'];
+  if (statements.length === 0) {return ['the file holds no statement'];}
   return statements.flatMap((raw, index) => {
     const stmt = isObject(raw) && isObject(raw['stmt']) ? raw['stmt'] : {};
     const [type] = Object.keys(stmt);
     const node = type === undefined ? undefined : stmt[type];
-    if (type === undefined || !isObject(node)) return [];
+    if (type === undefined || !isObject(node)) {return [];}
     const location = isObject(raw) && typeof raw['stmt_location'] === 'number' ? raw['stmt_location'] : 0;
     const why = refusal(type, node, generated);
     return why === undefined ? [] : [`statement ${index + 1} (line ${lineOf(text, location)}) ${why}`];

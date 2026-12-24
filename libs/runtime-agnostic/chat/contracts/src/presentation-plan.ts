@@ -35,14 +35,14 @@ function titleIssue(title: string): string | undefined {
 /** A Phase 2 reply, checked against the shape and its limits. */
 export const presentationPlan = presentationPlanShape.superRefine((plan, context) => {
   const title = titleIssue(plan.title);
-  if (title !== undefined) context.addIssue({ code: 'custom', message: title, path: ['title'] });
-  if (plan.outcome === 'refused') return;
+  if (title !== undefined) {context.addIssue({ code: 'custom', message: title, path: ['title'] });}
+  if (plan.outcome === 'refused') {return;}
   if (plan.components.length < 1 || plan.components.length > PLAN_MAX_COMPONENTS) {
     context.addIssue({ code: 'custom', message: `must have 1-${PLAN_MAX_COMPONENTS} components`, path: ['components'] });
   }
   plan.components.forEach((component, index) => {
     const own = component.title === undefined ? undefined : titleIssue(component.title);
-    if (own !== undefined) context.addIssue({ code: 'custom', message: own, path: ['components', index, 'title'] });
+    if (own !== undefined) {context.addIssue({ code: 'custom', message: own, path: ['components', index, 'title'] });}
     // What it must name comes from what its catalog entry shows (catalog.ts)
     const need = planNeedOf(component.component);
     if (component[need] === undefined) {

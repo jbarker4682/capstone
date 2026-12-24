@@ -31,7 +31,7 @@ export async function fetchJson<T>(url: string, schema: ZodType<T>, method: 'GET
   } catch {
     return failed('network');
   }
-  if (!response.ok) return failed(await failureOf(response));
+  if (!response.ok) {return failed(await failureOf(response));}
   let body: unknown;
   try {
     body = await response.json();

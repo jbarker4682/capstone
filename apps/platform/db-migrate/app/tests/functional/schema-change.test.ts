@@ -64,7 +64,7 @@ interface ChangeRow {
 }
 
 function noteRow(row: unknown): NoteRow {
-  if (typeof row !== 'object' || row === null) throw new TypeError('expected note row');
+  if (typeof row !== 'object' || row === null) {throw new TypeError('expected note row');}
   const id: unknown = Reflect.get(row, 'id');
   const body: unknown = Reflect.get(row, 'body');
   const topic: unknown = Reflect.get(row, 'topic');
@@ -75,7 +75,7 @@ function noteRow(row: unknown): NoteRow {
 }
 
 function changeRow(row: unknown): ChangeRow {
-  if (typeof row !== 'object' || row === null) throw new TypeError('expected change row');
+  if (typeof row !== 'object' || row === null) {throw new TypeError('expected change row');}
   const kind: unknown = Reflect.get(row, 'kind');
   const topic: unknown = Reflect.get(row, 'topic');
   if (typeof kind !== 'string' || (topic !== null && typeof topic !== 'string')) {
@@ -141,12 +141,12 @@ describe('schema change on an installed tenant (T059)', () => {
 
   test('the committed fixture migrations match the current schema helpers in tables.json', async () => {
     const raw: unknown = JSON.parse(await readFile(join(FXT_MIGRATIONS, 'tables.json'), 'utf8'));
-    if (typeof raw !== 'object' || raw === null) throw new TypeError('expected object in tables.json');
+    if (typeof raw !== 'object' || raw === null) {throw new TypeError('expected object in tables.json');}
     const tables: unknown = Reflect.get(raw, 'tables');
-    if (!Array.isArray(tables)) throw new TypeError('expected tables array in tables.json');
+    if (!Array.isArray(tables)) {throw new TypeError('expected tables array in tables.json');}
     const byName = new Map(
       tables.flatMap((entry: unknown) => {
-        if (typeof entry !== 'object' || entry === null) return [];
+        if (typeof entry !== 'object' || entry === null) {return [];}
         const name: unknown = Reflect.get(entry, 'name');
         const helpers: unknown = Reflect.get(entry, 'helpers');
         return typeof name === 'string' ? [[name, helpers]] : [];

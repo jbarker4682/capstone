@@ -87,9 +87,9 @@ export async function checkLogins<K extends string>(needs: readonly Need<K>[], d
   );
   const cacheable = new Set<string>(needs.filter((need) => !hasInlineEnv(need)).map((need) => need.key));
   const checked = results.filter((result) => !result.fromCache && result.account.recheckAfterMinutes > 0 && cacheable.has(result.key));
-  if (checked.length === 0) return results;
+  if (checked.length === 0) {return results;}
   const updated: Record<string, CacheEntry> = { ...entries };
-  for (const result of checked) updated[result.key] = entryOf(result.status, entries[result.key], now, deps.terminalKey);
+  for (const result of checked) {updated[result.key] = entryOf(result.status, entries[result.key], now, deps.terminalKey);}
   deps.cache.write(updated);
   const written = new Set(checked.map((result) => result.key));
   return results.map((result) => {

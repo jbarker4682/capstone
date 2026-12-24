@@ -28,7 +28,7 @@ function readJson(req: IncomingMessage): Promise<unknown> {
 
 function portOf(listening: Server): number {
   const address = listening.address();
-  if (typeof address === 'object' && address !== null) return address.port;
+  if (typeof address === 'object' && address !== null) {return address.port;}
   throw new Error('server is not listening on a TCP port');
 }
 
@@ -102,7 +102,7 @@ describe('createModelClient', () => {
   it("sends an assistant's tool calls and the tool results in Ollama's message shape", async () => {
     handler = reply({ content: 'done' });
     const [call] = calls;
-    if (call === undefined) throw new Error('the fixture has no tool call');
+    if (call === undefined) {throw new Error('the fixture has no tool call');}
     const { name, arguments: args } = call.function;
     await createModelClient({ host, model: 'm' }).chat({
       messages: [
@@ -225,7 +225,7 @@ describe('chat spans (spec 013 FR-017)', () => {
     });
 
     const recorded = JSON.stringify(capture.spans().map((span) => span.attributes));
-    for (const text of Object.values(texts)) expect(recorded).not.toContain(text);
+    for (const text of Object.values(texts)) {expect(recorded).not.toContain(text);}
   });
 
   it("marks a failed call's span with the error's class", async () => {

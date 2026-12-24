@@ -1,5 +1,38 @@
 {
+  "src/compare.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/describe.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/erd.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/load-schema.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    }
+  },
+  "src/lookup-changes.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/record.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    }
+  },
   "src/sql-check.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    },
     "complexity": {
       "count": 1
     },
@@ -10,6 +43,36 @@
   "src/sync.ts": {
     "complexity": {
       "count": 1
+    }
+  },
+  "src/tests/helper-changes.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 2
+    }
+  },
+  "src/tests/lookup-changes.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/tests/migration-sql.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 3
+    }
+  },
+  "src/tests/record.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 3
+    }
+  },
+  "src/tests/sql-check.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/tests/sync.unit.ts": {
+    "capstone/interface-hygiene": {
+      "count": 8
     }
   }
 }

@@ -51,7 +51,7 @@ export async function chatTestTenant(): Promise<ChatTestTenant> {
   const migratorLogin = tenant.logins[DB_MIGRATOR_BASE];
   const chatAppLogin = tenant.logins[baseOfGroup(CHAT_WRITER)];
   const auditorLogin = tenant.logins[baseOfGroup(AUDIT_READER)];
-  if (migratorLogin === undefined || chatAppLogin === undefined || auditorLogin === undefined) throw new Error('the test tenant lacks a login');
+  if (migratorLogin === undefined || chatAppLogin === undefined || auditorLogin === undefined) {throw new Error('the test tenant lacks a login');}
   const migrator = createDatabase(migratorLogin);
   const chatApp = createDatabase(chatAppLogin);
   const auditor = createDatabase(auditorLogin);
@@ -62,7 +62,7 @@ export async function chatTestTenant(): Promise<ChatTestTenant> {
   // Any declared role and title: the profile's role_id and title_id must name a row
   const [role] = lookupRows(roles);
   const [title] = lookupRows(titles);
-  if (role === undefined || title === undefined) throw new Error('iam declares no role or no title');
+  if (role === undefined || title === undefined) {throw new Error('iam declares no role or no title');}
   const context = { 'ctx.user_id': MIGRATION.userId, 'ctx.app_id': MIGRATION.appId, 'ctx.app_version': MIGRATION.appVersion, 'ctx.trace_id': traceId() };
   await withSettings(migrator, context, async (tx) => {
     await tx.execute(sql`INSERT INTO iam.users (id, kind) VALUES (${otherUser}::uuid, 'person')`);
@@ -78,7 +78,7 @@ export async function chatTestTenant(): Promise<ChatTestTenant> {
     auditor,
     otherUser,
     async close() {
-      for (const db of [auditor, chatApp, migrator]) await db.close();
+      for (const db of [auditor, chatApp, migrator]) {await db.close();}
       await tenant.drop();
     },
   };

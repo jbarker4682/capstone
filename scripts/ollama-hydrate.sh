@@ -68,15 +68,46 @@ api_healthy() {
   return 0
 }
 
+# Host port from OLLAMA_HOST_URL (default 11434).
+ollama_host_port() {
+  local host port
+  host="${OLLAMA_HOST_URL#*://}"
+  host="${host%%/*}"
+  if [[ "$host" == *:* ]]; then
+    port="${host##*:}"
+    if [[ "$port" =~ ^[0-9]+$ ]]; then
+      printf '%s' "$port"
+      return 0
+    fi
+  fi
+  printf '11434'
+}
+
+# True when Windows has a TCP listener on the Ollama host port.
+windows_listening() {
+  local port
+  port="$(ollama_host_port)"
+  powershell.exe -NoProfile -Command \
+    "if (Get-NetTCPConnection -LocalPort ${port} -State Listen -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }" \
+    >/dev/null 2>&1
+}
+
+# Busy only when something actually answers or Windows is listening.
+# WSL mirrored-network timeouts alone (curl 28) are not "in use".
 port_in_use() {
-  # Anything accepting TCP on 11434 from this WSL view (mirrored or forwarded).
   curl -sS -m 1 -o /dev/null "${OLLAMA_HOST_URL}/api/tags" 2>/dev/null && return 0
-  # Connection refused → free; other failures (timeout/reset) → treat as occupied/broken.
   local ec=0
   curl -sS -m 2 -o /dev/null "${OLLAMA_HOST_URL}/api/tags" 2>/dev/null || ec=$?
-  # curl 7 = couldn't connect (nothing listening)
-  [[ "$ec" -eq 7 ]] && return 1
-  return 0
+  # curl 7 = couldn't connect (nothing listening from this side)
+  if [[ "$ec" -eq 7 ]]; then
+    windows_listening && return 0
+    return 1
+  fi
+  # Timeout/reset from WSL: trust Windows listener, not the phantom forward.
+  if windows_listening; then
+    return 0
+  fi
+  return 1
 }
 
 stop_ollama() {
@@ -91,7 +122,10 @@ stop_ollama() {
     waited=$((waited + 1))
   done
   if port_in_use; then
-    die "port still busy after stopping Ollama; close it in Windows Task Manager and retry"
+    if windows_listening; then
+      die "port still busy after stopping Ollama; close it in Windows Task Manager and retry"
+    fi
+    die "WSL still times out on ${OLLAMA_HOST_URL} but Windows has no listener — run wsl --shutdown from Windows, reopen WSL, and retry"
   fi
 }
 
@@ -125,7 +159,7 @@ ensure_server() {
   fi
 
   if port_in_use; then
-    log "port responds but API is unhealthy — restarting"
+    log "API unhealthy but port is in use — restarting"
     stop_ollama
   elif powershell.exe -NoProfile -Command \
     "if (Get-Process -Name 'ollama','ollama app' -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }" \

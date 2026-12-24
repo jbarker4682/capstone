@@ -26,8 +26,8 @@ describe.each([1, 2, 3])('the cognito sign-in option (seed %i)', (seed) => {
   const answering =
     (overrides: { session?: Answer; me?: Answer } = {}): Answer =>
     (request) => {
-      if (request.url === '/api/chat/session') return overrides.session?.(request) ?? status(204);
-      if (request.url === '/api/chat/me') return overrides.me?.(request) ?? json(200, me);
+      if (request.url === '/api/chat/session') {return overrides.session?.(request) ?? status(204);}
+      if (request.url === '/api/chat/me') {return overrides.me?.(request) ?? json(200, me);}
       return status(404);
     };
 

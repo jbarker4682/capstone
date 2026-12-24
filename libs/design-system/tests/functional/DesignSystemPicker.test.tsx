@@ -21,7 +21,7 @@ const options = Object.keys(designSystems)
 const otherKey = Object.keys(designSystems)
   .filter(isDesignSystemKey)
   .find((key) => key !== defaultDesignSystem);
-if (otherKey === undefined) throw new Error('the registry has only one option');
+if (otherKey === undefined) {throw new Error('the registry has only one option');}
 const otherOption = designSystems[otherKey];
 
 function memoryStorage(initial: Record<string, string> = {}): Storage {
@@ -54,7 +54,7 @@ describe('DesignSystemPicker', () => {
     );
     const trigger = screen.getByRole('button', { name: /Design system/ });
     await trigger.click();
-    for (const option of options) await expect.element(screen.getByRole('option', { name: option.label })).toBeVisible();
+    for (const option of options) {await expect.element(screen.getByRole('option', { name: option.label })).toBeVisible();}
     expect(await axe(screen.container)).toHaveNoViolations();
 
     await screen.getByRole('option', { name: otherOption.label }).click();

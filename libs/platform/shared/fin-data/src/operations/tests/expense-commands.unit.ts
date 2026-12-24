@@ -18,7 +18,7 @@ async function refusal(promise: Promise<unknown>): Promise<QueryRefusedError> {
     () => undefined,
     (thrown: unknown) => thrown,
   );
-  if (!(error instanceof QueryRefusedError)) throw new Error('expected a QueryRefusedError');
+  if (!(error instanceof QueryRefusedError)) {throw new Error('expected a QueryRefusedError');}
   return error;
 }
 

@@ -16,8 +16,8 @@ const TRACEPARENT = '00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01';
 function webHeaders(headers: IncomingHttpHeaders): Headers {
   const web = new Headers();
   for (const [name, value] of Object.entries(headers)) {
-    if (typeof value === 'string') web.append(name, value);
-    else if (Array.isArray(value)) for (const item of value) web.append(name, item);
+    if (typeof value === 'string') {web.append(name, value);}
+    else if (Array.isArray(value)) {for (const item of value) {web.append(name, item);}}
   }
   return web;
 }
@@ -38,7 +38,7 @@ beforeAll(async () => {
     }
     void (async () => {
       const chunks: Buffer[] = [];
-      for await (const chunk of request) if (chunk instanceof Buffer) chunks.push(chunk);
+      for await (const chunk of request) {if (chunk instanceof Buffer) {chunks.push(chunk);}}
       const body = Buffer.concat(chunks);
       const signed = verifyInternalContext(request.headers, { method: 'POST', path: '/mcp', body }, { secrets: [SECRET], replayCache });
       verified.push({ userId: signed.userId, role: signed.role });
@@ -66,7 +66,7 @@ beforeAll(async () => {
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
-  if (address === null || typeof address === 'string') throw new Error('expected a TCP address');
+  if (address === null || typeof address === 'string') {throw new Error('expected a TCP address');}
   url = `http://127.0.0.1:${address.port}/mcp`;
 });
 

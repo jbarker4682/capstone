@@ -24,7 +24,7 @@ function recordingDatabase(fails: (text: string) => boolean = () => false): { re
   const tx: Queryable = {
     query<T>(statement: SqlStatement, parse: (row: unknown) => T): Promise<T[]> {
       recorded.push({ text: statement.text, values: statement.values });
-      if (fails(statement.text)) return Promise.reject(new Error('the statement failed'));
+      if (fails(statement.text)) {return Promise.reject(new Error('the statement failed'));}
       const rows: unknown[] = statement.text.includes('AS user_ok') ? [{ user_ok: true, app_ok: true }] : [{ k: '1' }];
       return Promise.resolve(rows.map(parse));
     },
@@ -56,8 +56,8 @@ const MARKERS = new Set(['BEGIN', 'COMMIT', 'ROLLBACK']);
 /** Role switches, inserts by target table, and transaction boundaries as sent; every other statement as `other`. */
 function trace(recorded: readonly Recorded[]): string[] {
   return recorded.map(({ text }) => {
-    if (MARKERS.has(text) || text.startsWith('SET LOCAL ROLE')) return text;
-    if (text.startsWith('INSERT INTO')) return text.slice(0, text.indexOf(' ('));
+    if (MARKERS.has(text) || text.startsWith('SET LOCAL ROLE')) {return text;}
+    if (text.startsWith('INSERT INTO')) {return text.slice(0, text.indexOf(' ('));}
     return 'other';
   });
 }

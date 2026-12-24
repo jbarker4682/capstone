@@ -5,7 +5,7 @@
 ```ts
 
 // @public
-export const packageName = "<%= packageName %>";
+export const <%= constantName %>_PACKAGE_NAME = "<%= packageName %>";
 
 // (No @packageDocumentation comment for this package)
 

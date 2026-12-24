@@ -60,7 +60,7 @@ function constraints(column: PgColumn, shown: PgColumn, options: ColumnOptions):
 /** A lookup's declared values for a reference to it, else the column's inline value list; null for an open set. */
 function valueSet(value: PgColumn | undefined, options: ColumnOptions): string[] | null {
   const rows = value === undefined ? undefined : findRecord(value.table)?.lookupRows;
-  if (rows !== undefined) return rows.map((row) => row.value);
+  if (rows !== undefined) {return rows.map((row) => row.value);}
   return options.rules?.oneOf === undefined ? null : [...options.rules.oneOf];
 }
 
@@ -72,7 +72,7 @@ function valueSet(value: PgColumn | undefined, options: ColumnOptions): string[]
 export function fieldOf({ column, value }: ColumnInfo): FieldMetadata | undefined {
   const shown = value ?? column;
   const type = columnType(shown);
-  if (type === undefined) return undefined;
+  if (type === undefined) {return undefined;}
   const entered = value === undefined ? optionsOfColumn(column) : optionsOfColumn(value);
   return { type, values: valueSet(value, entered), constraints: constraints(column, shown, entered) };
 }
@@ -81,14 +81,14 @@ function columnsOf(table: PgTable): ColumnMetadata[] {
   const record = tableRecord(table);
   return columnRoles(table).flatMap((info) => {
     const { key, column, role, value } = info;
-    if (role === 'key' || role === 'internal') return [];
+    if (role === 'key' || role === 'internal') {return [];}
     const field = fieldOf(info);
     if (field === undefined) {
       throw new TypeError(`${record.domain.name}.${record.name}: column ${key} is ${(value ?? column).getSQLType()}, which has no metadata type`);
     }
     // Set when the helpers defined the table, so a visible column without one is a helper column the helpers left out
     const messageKey = record.messageKeys[key];
-    if (messageKey === undefined) throw new TypeError(`${record.domain.name}.${record.name}: column ${key} has no message key`);
+    if (messageKey === undefined) {throw new TypeError(`${record.domain.name}.${record.name}: column ${key} has no message key`);}
     const own = optionsOfColumn(column);
     const entered = value === undefined ? own : optionsOfColumn(value);
     const { type } = field;
@@ -113,7 +113,7 @@ function columnsOf(table: PgTable): ColumnMetadata[] {
 /** The published actions: `create` only, each filling every writable column, with its rules (ADR 0069, ADR 0070). */
 function actionsMetadata(table: PgTable): ActionMetadata[] {
   const created = actionsOf(table).filter((entry) => entry.kind === 'create');
-  if (created.length === 0) return [];
+  if (created.length === 0) {return [];}
   const fieldKeys = writableColumns(table).map((info) => info.key);
   return created.map((entry) => ({ name: entry.name, kind: 'create', fieldKeys, rules: [...entry.rules] }));
 }

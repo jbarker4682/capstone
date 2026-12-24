@@ -39,6 +39,6 @@ export function parseSampleRecord(row: unknown): SampleRecord {
 
 /** Narrows a single-column row, e.g. `SELECT count(*)::int AS value`. */
 export function parseValue(row: unknown): unknown {
-  if (typeof row === 'object' && row !== null && 'value' in row) return row.value;
+  if (typeof row === 'object' && row !== null && 'value' in row) {return row.value;}
   throw new TypeError('row has no value column');
 }

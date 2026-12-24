@@ -19,7 +19,7 @@ export function collectDependencies(uses: Iterable<ExternalUse>, root: string): 
   const seen = new Map<string, ExternalUse>();
   for (const use of uses) {
     const first = seen.get(use.pkg);
-    if (!first) seen.set(use.pkg, use);
+    if (!first) {seen.set(use.pkg, use);}
     else if (first.version !== use.version) {
       throw new Error(
         `'${use.pkg}' resolves to ${first.version} for ${relative(root, first.owner)} and ${use.version} for ${relative(root, use.owner)}; align the versions`,

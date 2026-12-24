@@ -1,7 +1,51 @@
 {
+  "src/config.ts": {
+    "capstone/interface-hygiene": {
+      "count": 11
+    },
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/config.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 1
+    }
+  },
   "src/deploy.ts": {
+    "capstone/interface-hygiene": {
+      "count": 10
+    },
     "max-params": {
       "count": 1
+    }
+  },
+  "src/fake-ollama.ts": {
+    "capstone/interface-hygiene": {
+      "count": 4
+    }
+  },
+  "src/index.ts": {
+    "capstone/interface-hygiene": {
+      "count": 4
+    }
+  },
+  "src/lhci.ts": {
+    "capstone/interface-hygiene": {
+      "count": 14
+    }
+  },
+  "src/tests/config-services.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 2
+    }
+  },
+  "src/with-postgres.ts": {
+    "capstone/interface-hygiene": {
+      "count": 10
     }
   }
 }

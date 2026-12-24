@@ -31,7 +31,7 @@ function refusal(target: ValueTarget, issue: z.core.$ZodIssue, input: unknown): 
     return new QueryRefusedError(target.name, `values.${key}`, 'unknown-column', `${key} is not a column a user can write`, target.keys, notTaken);
   }
   const [first] = issue.path;
-  if (first === undefined) return new QueryRefusedError(target.name, 'values', 'malformed-value', 'values must be an object of column values');
+  if (first === undefined) {return new QueryRefusedError(target.name, 'values', 'malformed-value', 'values must be an object of column values');}
   const key = String(first);
   const missing = typeof input === 'object' && input !== null && !(key in input);
   const descriptor = fieldRefusal(issue) ?? { id: missing ? FIELDS.Required : FIELDS.Invalid };
@@ -41,7 +41,7 @@ function refusal(target: ValueTarget, issue: z.core.$ZodIssue, input: unknown): 
 
 function checked(target: ValueTarget, schema: z.ZodType<RecordValues>, input: unknown): RecordValues {
   const parsed = schema.safeParse(input);
-  if (parsed.success) return parsed.data;
+  if (parsed.success) {return parsed.data;}
   const [issue] = parsed.error.issues;
   throw issue === undefined ? new QueryRefusedError(target.name, 'values', 'malformed-value', 'values were refused') : refusal(target, issue, input);
 }
@@ -66,7 +66,7 @@ export function checkedInsertValues(table: PgTable, schema: ValueSchema, input: 
 // A reference's value becomes its key in SQL, among the referenced table's live rows
 function valueExpr(column: WritableColumn, value: unknown): SQL {
   const reference = column.reference;
-  if (reference === undefined) return sql`${value}`;
+  if (reference === undefined) {return sql`${value}`;}
   const live = reference.deletedAt === undefined ? sql`` : sql` AND ${reference.deletedAt} IS NULL`;
   return sql`(SELECT ${reference.key} FROM ${reference.table} WHERE ${reference.value} = ${value}${live})`;
 }
@@ -78,13 +78,13 @@ function given(plan: DatasetPlan, values: RecordValues): WritableColumn[] {
 
 async function changedKey(tx: Queryable, plan: DatasetPlan, statement: SQL): Promise<string> {
   const [changed] = await run(tx, statement, (row) => keyRow.parse(row));
-  if (changed === undefined) throw new NotFoundError(plan.name);
+  if (changed === undefined) {throw new NotFoundError(plan.name);}
   return changed.k;
 }
 
 async function storedRow(tx: Queryable, plan: DatasetPlan, key: string): Promise<DatasetRow> {
   const row = await rowByKey(tx, plan, key);
-  if (row === undefined) throw new NotFoundError(plan.name);
+  if (row === undefined) {throw new NotFoundError(plan.name);}
   return row;
 }
 
@@ -117,7 +117,7 @@ export async function updateRecord(tx: Queryable, plan: DatasetPlan, key: string
 
 /** Sets only `deleted_at` of a live row; the soft-delete trigger fills the time and the other deleted columns. */
 export async function softDeleteRecord(tx: Queryable, plan: DatasetPlan, key: string): Promise<void> {
-  if (plan.deletedAt === undefined) throw new TypeError(`${plan.name} has no soft delete`);
+  if (plan.deletedAt === undefined) {throw new TypeError(`${plan.name} has no soft delete`);}
   const set = sql`${sql.identifier(plan.deletedAt.name)} = now()`;
   await changedKey(tx, plan, sql`UPDATE ${plan.table} SET ${set} WHERE ${liveRow(plan, key)} RETURNING ${plan.primaryKey}::text AS k`);
 }

@@ -14,7 +14,7 @@ import { createAppServer, DEFAULT_ROUTES, shutdown } from './server.ts';
 const SERVICE_NAME = 'platform-data-mcp-app';
 
 function exitWith(errors: readonly string[]): never {
-  for (const error of errors) console.error(error);
+  for (const error of errors) {console.error(error);}
   process.exit(1);
 }
 
@@ -70,11 +70,11 @@ const server = createAppServer({ logger, routes: { ...DEFAULT_ROUTES, [MCP_PATH]
 
 let stopping = false;
 async function stop(signal: NodeJS.Signals): Promise<void> {
-  if (stopping) return;
+  if (stopping) {return;}
   stopping = true;
   logger.info('stopping', { signal });
   const code = await shutdown(server, config.shutdownTimeoutMs);
-  if (code !== 0) logger.error('shutdown timed out', { timeoutMs: config.shutdownTimeoutMs });
+  if (code !== 0) {logger.error('shutdown timed out', { timeoutMs: config.shutdownTimeoutMs });}
   await database.close();
   // Sends the last spans before the process ends
   await tracing.shutdown();

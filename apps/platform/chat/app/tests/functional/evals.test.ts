@@ -26,7 +26,7 @@ import { RECORDINGS } from './evals/recordings.ts';
 // (never in CI, FR-033) and writes candidate recordings for the owner to review
 
 const valueOf = <T>(result: SettingResult<T>): T => {
-  if ('error' in result) throw new Error(result.error);
+  if ('error' in result) {throw new Error(result.error);}
   return result.value;
 };
 // The service's own defaults, read through its settings, so a changed default is what the eval runs with
@@ -81,7 +81,7 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  if (live !== undefined) await writeFile(join(REPORTS, 'recordings.ts'), candidateFile(candidates));
+  if (live !== undefined) {await writeFile(join(REPORTS, 'recordings.ts'), candidateFile(candidates));}
   await chat.close();
 });
 
@@ -110,7 +110,7 @@ function modelFor(evalCase: EvalCase): CaseModel {
     return { client: recorder.client, provider: live.ai.provider, name: live.ai.model, replies: recorder.replies };
   }
   const recording = RECORDINGS.find((item) => item.caseId === evalCase.id);
-  if (recording === undefined) throw new Error(`${evalCase.id} has no recording: re-record it with evals-live`);
+  if (recording === undefined) {throw new Error(`${evalCase.id} has no recording: re-record it with evals-live`);}
   if (recording.evalSetVersion !== EVAL_SET_VERSION || recording.fingerprint !== fingerprint) {
     throw new Error(`${evalCase.id} was recorded for another eval set version or another prompt, tool or plan schema: re-record it with evals-live`);
   }
@@ -130,8 +130,8 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 /** Every key the expected object names, with a value that contains its own; each expected list item in the list. */
 function contains(actual: unknown, expected: unknown): boolean {
-  if (Array.isArray(expected)) return Array.isArray(actual) && expected.every((item: unknown) => actual.some((candidate: unknown) => contains(candidate, item)));
-  if (isRecord(expected)) return isRecord(actual) && Object.entries(expected).every(([key, value]) => key in actual && contains(actual[key], value));
+  if (Array.isArray(expected)) {return Array.isArray(actual) && expected.every((item: unknown) => actual.some((candidate: unknown) => contains(candidate, item)));}
+  if (isRecord(expected)) {return isRecord(actual) && Object.entries(expected).every(([key, value]) => key in actual && contains(actual[key], value));}
   return Object.is(actual, expected);
 }
 
@@ -148,7 +148,7 @@ const of = (trail: readonly AuditEvent[], table: string) => trail.filter((event)
 
 // The amount summed in a summary result, per group value of `groupColumn` (one entry, keyed '', without groups)
 function sums(result: ToolResult | undefined, groupColumn: string | undefined): [string, number][] | undefined {
-  if (result?.kind !== 'summary') return undefined;
+  if (result?.kind !== 'summary') {return undefined;}
   return result.rows
     .map((row): [string, number] => [
       groupColumn === undefined ? '' : String(row.values[groupColumn]),
@@ -194,7 +194,7 @@ function expectedSums({ group, rows }: Grounding): [string, number][] {
 }
 
 function groundingCheck(evalCase: EvalCase, plan: PresentationPlan | undefined, results: ReadonlyMap<string, ToolResult>): Check[] {
-  if (evalCase.grounding === undefined) return [];
+  if (evalCase.grounding === undefined) {return [];}
   const grounding = GROUNDINGS[evalCase.grounding];
   const shown = plan?.outcome === 'answered' ? plan.components.filter((component) => component.component === grounding.kind) : [];
   const found = shown.map((component) => sums(component.resultId === undefined ? undefined : results.get(component.resultId), grounding.group));

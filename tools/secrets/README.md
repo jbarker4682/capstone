@@ -100,7 +100,7 @@ keychain and are exported per session
 `pnpm nx run tools-secrets:unit`. The tests never start the real `bws`: `src/tests/fake-bws.unit.ts` is an injected
 `BwsRun` that answers `secret list` with generated secrets and records each call's arguments and environment, so the
 tests check what reaches `bws` (the token only as `BWS_ACCESS_TOKEN`) and that no value is printed.
-`tools-review`'s tests use their own fake vault (`tools/review/src/tests/fake-vault.unit.ts`).
+`tools-review`'s tests use their own fake vault (`tools/review/src/tests/mocks/fake-vault.mock.ts`).
 
 ---
 

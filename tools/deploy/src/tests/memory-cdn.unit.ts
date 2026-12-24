@@ -29,7 +29,7 @@ export function memoryCdn(served?: (objects: Map<string, StoredObject>) => { sta
     },
     copy: (fromKey, toKey, headers) => {
       const source = objects.get(fromKey);
-      if (source === undefined) return Promise.reject(new Error(`NoSuchKey ${fromKey}`));
+      if (source === undefined) {return Promise.reject(new Error(`NoSuchKey ${fromKey}`));}
       writes.push(`copy ${fromKey} ${toKey}`);
       objects.set(toKey, { body: source.body, headers });
       return Promise.resolve();
@@ -46,7 +46,7 @@ export function memoryCdn(served?: (objects: Map<string, StoredObject>) => { sta
       return Promise.resolve();
     },
     fetch: (path) => {
-      if (served !== undefined) return Promise.resolve(served(objects));
+      if (served !== undefined) {return Promise.resolve(served(objects));}
       const object = objects.get(path.slice(1));
       return Promise.resolve(object === undefined ? { status: 404, body: '' } : { status: 200, body: object.body });
     },

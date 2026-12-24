@@ -97,7 +97,7 @@ async function refusalCode(promise: Promise<unknown>): Promise<string | undefine
     () => undefined,
     (thrown: unknown) => thrown,
   );
-  if (!(error instanceof DatabaseQueryError)) throw new Error('expected a DatabaseQueryError');
+  if (!(error instanceof DatabaseQueryError)) {throw new Error('expected a DatabaseQueryError');}
   return error.code;
 }
 
@@ -219,7 +219,7 @@ describe('5: the owning migrator cannot change or remove records (critique R7-C2
 
   it.each(refused().map(([what]) => [what]))('%s is refused', async (what) => {
     const found = refused().find(([each]) => each === what);
-    if (found === undefined) throw new Error(`no statement for ${what}`);
+    if (found === undefined) {throw new Error(`no statement for ${what}`);}
     const [, statement, expected] = found;
     expect(await refusalCode(asMigrator(statement))).toBe(expected);
   });
@@ -234,7 +234,7 @@ describe('5: the owning migrator cannot change or remove records (critique R7-C2
 
   it.each(hidden().map(([what]) => [what]))('%s matches no row, and nothing changes', async (what) => {
     const found = hidden().find(([each]) => each === what);
-    if (found === undefined) throw new Error(`no statement for ${what}`);
+    if (found === undefined) {throw new Error(`no statement for ${what}`);}
     const expensesBefore = await count(sql`SELECT count(*)::integer AS n FROM fin.expenses`);
     const changesBefore = await count(sql`SELECT count(*)::integer AS n FROM fin.expense_changes WHERE kind = 'created'`);
     expect(await asMigrator(found[1])).toBe(0);

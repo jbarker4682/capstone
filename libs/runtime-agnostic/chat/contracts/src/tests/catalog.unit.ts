@@ -48,13 +48,13 @@ function make(name: CatalogName, seed: number, overrides: Readonly<Record<string
 
 /** A property name the registry found, for an entry the test chose because it has one. */
 function declared(key: string | undefined, what: string): string {
-  if (key === undefined) throw new TypeError(`expected ${what}`);
+  if (key === undefined) {throw new TypeError(`expected ${what}`);}
   return key;
 }
 
 function first<T>(items: readonly T[]): T {
   const [item] = items;
-  if (item === undefined) throw new RangeError('expected at least one item');
+  if (item === undefined) {throw new RangeError('expected at least one item');}
   return item;
 }
 
@@ -65,7 +65,7 @@ function freshKeys(random: RandomSource, taken: Iterable<string> = []): () => st
   const used = new Set(taken);
   return () => {
     let key = random.key();
-    while (used.has(key)) key = random.key();
+    while (used.has(key)) {key = random.key();}
     used.add(key);
     return key;
   };
@@ -93,12 +93,12 @@ function isBindingName(name: string): name is CatalogBindingName {
 describe('chat catalog registry', () => {
   it('builds catalogComponent from every entry, and only from them', () => {
     expect(catalogComponent.options).toHaveLength(NAMES.length);
-    for (const option of catalogComponent.options) expect(NAMES.some((name) => chatCatalog[name].schema === option)).toBe(true);
+    for (const option of catalogComponent.options) {expect(NAMES.some((name) => chatCatalog[name].schema === option)).toBe(true);}
   });
 
   it('knows a catalog name only by its own entries', () => {
-    for (const name of NAMES) expect(isCatalogName(name)).toBe(true);
-    for (const name of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) expect(isCatalogName(name)).toBe(false);
+    for (const name of NAMES) {expect(isCatalogName(name)).toBe(true);}
+    for (const name of ['toString', 'constructor', '__proto__', 'hasOwnProperty']) {expect(isCatalogName(name)).toBe(false);}
   });
 
   it('lets a plan name every entry that shows a result or an action, and no layout', () => {
@@ -151,7 +151,7 @@ describe.each(SEEDS)('each catalog component (seed %i)', (seed) => {
     const component = make(name, seed);
     const parts = partsOf(name);
     expect(parts).toEqual(catalogEntryParts(chatCatalog[name]));
-    for (const binding of parts.bindings) expect(bindingOf(component, binding)).toEqual(propertyOf(component, binding));
+    for (const binding of parts.bindings) {expect(bindingOf(component, binding)).toEqual(propertyOf(component, binding));}
     expect(stateBindingOf(component)).toEqual(parts.state === undefined ? undefined : propertyOf(component, parts.state));
     expect(childrenOf(component)).toEqual(parts.children === undefined ? [] : propertyOf(component, parts.children));
     expect(actionOf(component)).toEqual(parts.action === undefined ? undefined : propertyOf(component, parts.action));
@@ -160,7 +160,7 @@ describe.each(SEEDS)('each catalog component (seed %i)', (seed) => {
   it.each(NAMES)('reads no binding of a %s at a property that is not one', (name) => {
     const component = make(name, seed);
     const others = Object.keys(component).filter((key) => !partsOf(name).bindings.includes(key));
-    for (const key of others) expect(bindingOf(component, key), key).toBeUndefined();
+    for (const key of others) {expect(bindingOf(component, key), key).toBeUndefined();}
   });
 
   it.each(NAMES)('keeps the data of each %s binding under the component id, as a JSON Pointer', (name) => {
@@ -248,7 +248,7 @@ describe.each(SEEDS)('chat entries built on column metadata (seed %i)', (seed) =
     const saved = { ...form, fields: form.fields.map(({ measure: _measure, ...field }) => field) };
     expect(chatCatalog.Form.schema.safeParse(saved).success).toBe(true);
     const unit = measureUnit.parse(generate(measureUnit, { seed }));
-    for (const value of [unit, null]) expect(chatCatalog.Form.schema.safeParse({ ...saved, fields: saved.fields.map((field) => ({ ...field, measure: value })) }).success).toBe(true);
+    for (const value of [unit, null]) {expect(chatCatalog.Form.schema.safeParse({ ...saved, fields: saved.fields.map((field) => ({ ...field, measure: value })) }).success).toBe(true);}
     const unlisted = { ...unit, unit: random.key() };
     expect(chatCatalog.Form.schema.safeParse({ ...saved, fields: saved.fields.map((field) => ({ ...field, measure: unlisted })) }).success).toBe(false);
   });
@@ -258,7 +258,7 @@ describe('measure labels', () => {
   it('give every aggregate a query can ask for its own key, with en-US text that names the column', () => {
     const keys = measure.shape.fn.options.map((fn) => measureMessageKeys[fn]);
     expect(new Set(keys).size).toBe(keys.length);
-    for (const key of keys) expect(catalogMessages[key], key).toContain('{column}');
+    for (const key of keys) {expect(catalogMessages[key], key).toContain('{column}');}
   });
 });
 

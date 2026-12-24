@@ -69,7 +69,7 @@ let manager: string;
 beforeAll(async () => {
   chat = await chatTenant();
   const login = chat.tenant.logins[DB_MIGRATOR_BASE];
-  if (login === undefined) throw new Error('the test tenant lacks the migrator login');
+  if (login === undefined) {throw new Error('the test tenant lacks the migrator login');}
   migrator = createDatabase(login);
   endpoint = await startTokenEndpoint((form) => reply(form));
   // The personas' logins, read from their migrated profiles
@@ -175,7 +175,7 @@ async function softDeletedLogin(): Promise<string> {
   const context = { 'ctx.user_id': SYSTEM_DB_MIGRATE_USER_ID, 'ctx.app_id': 'platform-db-migrate-app', 'ctx.app_version': '0.1.0', 'ctx.trace_id': randomBytes(16).toString('hex') };
   const [role] = ROLE_KEYS;
   const [title] = lookupRows(titles);
-  if (role === undefined || title === undefined) throw new Error('fin gives no role access, or iam declares no title');
+  if (role === undefined || title === undefined) {throw new Error('fin gives no role access, or iam declares no title');}
   await withSettings(migrator, context, async (tx) => {
     await tx.execute(sql`INSERT INTO iam.users (id, kind) VALUES (${userId}::uuid, 'person')`);
     await tx.execute(
@@ -224,7 +224,7 @@ describe('a request without a verified caller', () => {
       expect(await chatRows()).toBe(before);
       const refusals = log.lines().filter((line) => line['message'] === 'auth refused');
       expect(refusals).toHaveLength(requests.length);
-      for (const line of refusals) expect(line).toMatchObject({ traceId: expect.stringMatching(/^[0-9a-f]{32}$/), route: expect.any(String), status: 401, reason });
+      for (const line of refusals) {expect(line).toMatchObject({ traceId: expect.stringMatching(/^[0-9a-f]{32}$/), route: expect.any(String), status: 401, reason });}
     });
   });
 
@@ -276,7 +276,7 @@ describe('the sign-in checks out of reach', () => {
     await new Promise<void>((resolve) => closed.listen(0, '127.0.0.1', resolve));
     const address = closed.address();
     await new Promise<void>((resolve) => closed.close(() => resolve()));
-    if (address === null || typeof address === 'string') throw new Error('expected a TCP address');
+    if (address === null || typeof address === 'string') {throw new Error('expected a TCP address');}
     await withHarness(cognito({ domain: `http://127.0.0.1:${address.port}` }), async ({ server, log }) => {
       const response = await fetch(new URL('session', server.url), sessionPost());
 
@@ -287,7 +287,7 @@ describe('the sign-in checks out of reach', () => {
 
   it('answers 503 to protected requests and POST /session when the settings are missing, and still clears the cookie', async () => {
     const read = cognitoAuth.read({});
-    if (!read.ok) throw new Error('expected the option to start without its settings');
+    if (!read.ok) {throw new Error('expected the option to start without its settings');}
     await withHarness(
       (logger) => read.build({ people: () => Promise.resolve(chat.finReader), logger }),
       async ({ server, log }) => {

@@ -33,29 +33,29 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 }
 
 function walk(node: unknown, where: string, tally: Tally): void {
-  if (!isRecord(node)) return;
-  for (const keyword of BEDROCK.unsupported) if (keyword in node) tally.problems.push(`${where} uses ${keyword}`);
+  if (!isRecord(node)) {return;}
+  for (const keyword of BEDROCK.unsupported) {if (keyword in node) {tally.problems.push(`${where} uses ${keyword}`);}}
   const minItems = node['minItems'];
-  if (typeof minItems === 'number' && !BEDROCK.minItems.includes(minItems)) tally.problems.push(`${where} has minItems ${minItems}`);
+  if (typeof minItems === 'number' && !BEDROCK.minItems.includes(minItems)) {tally.problems.push(`${where} has minItems ${minItems}`);}
   const properties = node['properties'];
   if (node['type'] === 'object' || isRecord(properties)) {
     tally.objects += 1;
-    if (node['additionalProperties'] !== false) tally.problems.push(`${where} allows additional properties`);
+    if (node['additionalProperties'] !== false) {tally.problems.push(`${where} allows additional properties`);}
   }
   if (isRecord(properties)) {
     const required = node['required'];
     for (const [name, schema] of Object.entries(properties)) {
-      if (!(Array.isArray(required) && required.includes(name))) tally.optional += 1;
-      if (isRecord(schema) && ('anyOf' in schema || Array.isArray(schema['type']))) tally.unions += 1;
+      if (!(Array.isArray(required) && required.includes(name))) {tally.optional += 1;}
+      if (isRecord(schema) && ('anyOf' in schema || Array.isArray(schema['type']))) {tally.unions += 1;}
       walk(schema, `${where}.${name}`, tally);
     }
   }
   walk(node['items'], `${where}[]`, tally);
   for (const list of [node['anyOf'], node['allOf']]) {
-    if (Array.isArray(list)) list.forEach((option, index) => walk(option, `${where}|${index}`, tally));
+    if (Array.isArray(list)) {list.forEach((option, index) => walk(option, `${where}|${index}`, tally));}
   }
   const defs = node['$defs'];
-  if (isRecord(defs)) for (const [name, schema] of Object.entries(defs)) walk(schema, `$defs.${name}`, tally);
+  if (isRecord(defs)) {for (const [name, schema] of Object.entries(defs)) {walk(schema, `$defs.${name}`, tally);}}
 }
 
 describe('presentationPlanFormat (the schema sent to the model)', () => {

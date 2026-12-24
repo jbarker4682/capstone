@@ -14,7 +14,7 @@ function start(options: Partial<Parameters<typeof startTracing>[0]> = {}): Traci
 }
 
 afterEach(async () => {
-  for (const tracing of started) await tracing.shutdown();
+  for (const tracing of started) {await tracing.shutdown();}
   started = [];
   vi.unstubAllGlobals();
 });

@@ -19,7 +19,7 @@ const EXAMPLES: Readonly<Record<ColumnType, string>> = {
 };
 
 function validDate(value: string): boolean {
-  if (!DATE.test(value)) return false;
+  if (!DATE.test(value)) {return false;}
   const parsed = new Date(`${value}T00:00:00Z`);
   return !Number.isNaN(parsed.getTime()) && parsed.toISOString().startsWith(value);
 }
@@ -96,12 +96,12 @@ function condition(plan: DatasetPlan, field: string, filter: Filter): SQL {
  * no extra round trip. Run after the query is checked and before its SQL.
  */
 export async function prepareFilters(tx: Queryable, filters: readonly Filter[]): Promise<void> {
-  if (filters.some((filter) => filter.op === 'like')) await matcher.prepare?.(tx);
+  if (filters.some((filter) => filter.op === 'like')) {await matcher.prepare?.(tx);}
 }
 
 /** Every filter as one condition, soft-deleted rows left out (contracts/data-access.md); checked before any SQL. */
 export function whereClause(plan: DatasetPlan, filters: readonly Filter[]): SQL | undefined {
   const conditions = filters.map((filter, index) => condition(plan, `filters[${index}]`, filter));
-  if (plan.deletedAt !== undefined) conditions.push(sql`${plan.deletedAt} IS NULL`);
+  if (plan.deletedAt !== undefined) {conditions.push(sql`${plan.deletedAt} IS NULL`);}
   return and(...conditions);
 }

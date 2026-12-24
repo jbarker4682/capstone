@@ -181,13 +181,13 @@ const historyDrawer = (screen: Screen) => screen.getByRole('dialog', { name: 'Ch
 /** The chat pane that holds an element: the area beside the history panel. */
 function paneOf(element: Element): DOMRect {
   const pane = element.closest(`.${CHAT_CLASS.pane}`);
-  if (pane === null) throw new Error('not in the chat pane');
+  if (pane === null) {throw new Error('not in the chat pane');}
   return pane.getBoundingClientRect();
 }
 
 /** A text response's block starts at the chat column's start and takes at most 85% of its width. */
 function expectTextResponse(screen: Screen, block: Element | null) {
-  if (block === null) throw new Error('no text response block');
+  if (block === null) {throw new Error('no text response block');}
   const column = turnList(screen).element().getBoundingClientRect();
   const { left, width } = block.getBoundingClientRect();
   expect(left).toBeCloseTo(column.left, 0);
@@ -218,12 +218,12 @@ function fontSizeOf(token: string, inside: Element): string {
 /** A turn's time: a `<time>` in the last line of its entry. */
 function turnTimeOf(entry: Element | undefined): HTMLTimeElement {
   const time = entry?.lastElementChild?.querySelector('time');
-  if (!(time instanceof HTMLTimeElement)) throw new Error('the turn shows no time');
+  if (!(time instanceof HTMLTimeElement)) {throw new Error('the turn shows no time');}
   return time;
 }
 
 async function fill(screen: Screen, entries: readonly Entry[]) {
-  for (const { field, input } of entries) await enter(screen, say(field.label), field, input);
+  for (const { field, input } of entries) {await enter(screen, say(field.label), field, input);}
 }
 
 /** The card shows each measure's label, and its value formatted by the measure's type and unit, in order. */
@@ -355,7 +355,7 @@ describe(`ChatPage (seed ${SEED})`, () => {
     const column = turnList(screen).element().getBoundingClientRect();
     const [turn] = turnList(screen).getByRole('listitem').elements();
     const question = turn?.firstElementChild;
-    if (!(question instanceof HTMLElement)) throw new Error('the turn shows no question');
+    if (!(question instanceof HTMLElement)) {throw new Error('the turn shows no question');}
     // innerText follows the rendering, so a collapsed line break would read as a space
     expect(question.innerText).toBe(prompt);
     const asked = question.getBoundingClientRect();
@@ -460,7 +460,7 @@ describe(`ChatPage (seed ${SEED})`, () => {
     const answer = answerOf(source, { rows: 25 });
     const { name, amount, rows } = answer.table;
     const [last, seventh] = [rows[rows.length - 1], rows[6]];
-    if (last === undefined || seventh === undefined) throw new Error('expected 25 rows');
+    if (last === undefined || seventh === undefined) {throw new Error('expected 25 rows');}
     const prompt = wordsOf(source);
     const { send } = scriptedFetch([answerEvent(prompt, answer)]);
     const screen = await page(send);
@@ -546,7 +546,7 @@ describe(`ChatPage (seed ${SEED})`, () => {
     const answer = answerOf(source, { rows: 1, form });
     const entries = fields.map((field) => entryOf(source, field));
     const [, other] = fields;
-    if (other === undefined) throw new Error('expected a second field');
+    if (other === undefined) {throw new Error('expected a second field');}
     // One refusal by a shared key, one by a key only its default names
     const fieldErrors = { [typedField.key]: { id: fieldMessageKeys.Contracts.Data.Fields.Required }, [other.key]: labelOf(source) };
     const prompt = wordsOf(source);
@@ -558,7 +558,7 @@ describe(`ChatPage (seed ${SEED})`, () => {
     await ask(screen, prompt);
     await fill(screen, entries);
     await submitButton(screen).click();
-    for (const refusal of Object.values(fieldErrors)) await expect.element(screen.getByText(say(refusal), { exact: true })).toBeVisible();
+    for (const refusal of Object.values(fieldErrors)) {await expect.element(screen.getByText(say(refusal), { exact: true })).toBeVisible();}
 
     await submitButton(screen).click();
     await expect.element(screen.getByRole('alert')).toHaveTextContent(`Error: ${say({ id: KEYS.form.Failed })}`);
@@ -630,9 +630,9 @@ describe(`ChatPage (seed ${SEED})`, () => {
     const replies = new Map<string, () => Response>();
     const { send, requests } = apiFetch((request: ApiRequest) => {
       const reply = replies.get(`${request.method} ${request.path}`);
-      if (reply !== undefined) return reply();
-      if (request.method !== 'GET') return undefined;
-      if (request.path === '/api/chat/conversations') return json(200, { conversations: [first.summary, second.summary] });
+      if (reply !== undefined) {return reply();}
+      if (request.method !== 'GET') {return undefined;}
+      if (request.path === '/api/chat/conversations') {return json(200, { conversations: [first.summary, second.summary] });}
       const id = request.path.slice('/api/chat/conversations/'.length);
       const conversation = conversations.get(id);
       const turn = turns.get(id);
@@ -704,14 +704,14 @@ describe(`ChatPage (seed ${SEED})`, () => {
 
       // The panel and the chat pane reach the sides of the host's area: the page row pads neither side
       const row = screen.getByRole('complementary', { name: 'Chat history' }).element().closest('[data-ds] > div');
-      if (!(row instanceof HTMLElement)) throw new Error('no page row');
+      if (!(row instanceof HTMLElement)) {throw new Error('no page row');}
       const { paddingInlineStart, paddingInlineEnd } = getComputedStyle(row);
       expect([paddingInlineStart, paddingInlineEnd].map((padding) => Number.parseFloat(padding))).toEqual([0, 0]);
 
       // The welcome's column, which holds its heading, is at its widest, with equal space each side, at least the
       // side space of the tiers with a panel
       const column = heading.element().parentElement;
-      if (column === null) throw new Error('no chat column');
+      if (column === null) {throw new Error('no chat column');}
       const box = column.getBoundingClientRect();
       const pane = paneOf(column);
       expect(box.width).toBeCloseTo(pixels(COLUMN_REM.max), 0);
@@ -733,7 +733,7 @@ describe(`ChatPage (seed ${SEED})`, () => {
       // The bar holds the panel's toggle; the header holds the page's h1
       const bar = screen.getByRole('button', { name: 'Hide chat history' }).element().parentElement;
       const header = heading.element().parentElement;
-      if (bar === null || header === null) throw new Error('no panel bar or conversation header');
+      if (bar === null || header === null) {throw new Error('no panel bar or conversation header');}
       expect(header.getBoundingClientRect().top).toBeCloseTo(bar.getBoundingClientRect().top, 0);
       expect(header.getBoundingClientRect().bottom).toBeCloseTo(bar.getBoundingClientRect().bottom, 0);
       // Each draws the line as its own bottom border
@@ -752,7 +752,7 @@ describe(`ChatPage (seed ${SEED})`, () => {
 
     const text = questionBox(screen).element();
     const form = text.closest('form');
-    if (form === null) throw new Error('the question box is not a form');
+    if (form === null) {throw new Error('the question box is not a form');}
     const button = askButton(screen).element();
     expect(form.contains(button)).toBe(true);
     const field = text.getBoundingClientRect();
@@ -863,9 +863,9 @@ describe(`ChatPage (seed ${SEED})`, () => {
       const gate = new Promise<void>((resolve) => (open = resolve));
       const turns = scriptedFetch([answerEvent(prompt, answer)]);
       const send: typeof fetch = async (input, init) => {
-        if (init?.method === 'POST' && String(input).endsWith('/turns')) return turns.send(input, init);
+        if (init?.method === 'POST' && String(input).endsWith('/turns')) {return turns.send(input, init);}
         // The first conversation's turns arrive only once the test lets them
-        if (String(input) === `/api/chat/conversations/${first.summary.id}`) await gate;
+        if (String(input) === `/api/chat/conversations/${first.summary.id}`) {await gate;}
         return saved(input, init);
       };
       window.history.replaceState(null, '', `${BASE}/${first.summary.id}`);
@@ -1174,7 +1174,7 @@ describe(`ChatPage (seed ${SEED})`, () => {
     const { send, requests, replies, first } = savedConversations(source, { historySource });
     const { table, currency } = first.answer;
     const [row] = table.rows;
-    if (row === undefined) throw new Error('expected a row');
+    if (row === undefined) {throw new Error('expected a row');}
     const { by, after, history } = historyOf(source, table, row);
     // The generic route of contracts/http-api.md: the source and the row's handle, each one path segment
     const route = `/api/chat/datasets/${encodeURIComponent(historySource)}/rows/${encodeURIComponent(String(row['ref']))}/history`;
@@ -1239,7 +1239,7 @@ describe(`ChatPage (seed ${SEED})`, () => {
       const { first } = saved;
       const id = first.summary.id;
       const [row] = first.answer.table.rows;
-      if (row === undefined) throw new Error('expected a row');
+      if (row === undefined) {throw new Error('expected a row');}
       const historyRoute = `/api/chat/datasets/${encodeURIComponent(historySource)}/rows/${encodeURIComponent(String(row['ref']))}/history`;
       saved.replies.set(`GET ${historyRoute}`, () => json(200, historyOf(source, first.answer.table, row).history));
       const refreshPath = `/api/chat/turns/${first.answer.surfaceId}/refresh`;
@@ -1331,7 +1331,7 @@ describe(`trace correlation (SC-008, browser hop, seed ${SEED})`, () => {
     await expect.element(grid(screen, answer)).toBeVisible();
 
     const submit = (await spans()).find((span) => span.name === 'chat.turn.submit');
-    if (submit === undefined) throw new Error('no chat.turn.submit span was relayed');
+    if (submit === undefined) {throw new Error('no chat.turn.submit span was relayed');}
     const turn = requests.find((request) => request.path.endsWith('/turns'));
     const headers = new Headers(turn?.init?.headers);
     expect(headers.get('traceparent')).toBe(traceparentOf(submit));
@@ -1359,7 +1359,7 @@ describe(`trace correlation (SC-008, browser hop, seed ${SEED})`, () => {
     await expect.element(screen.getByText(say({ id: KEYS.form.Submitted }), { exact: true })).toBeVisible();
 
     const submit = (await spans()).find((span) => span.name === 'chat.action.submit');
-    if (submit === undefined) throw new Error('no chat.action.submit span was relayed');
+    if (submit === undefined) {throw new Error('no chat.action.submit span was relayed');}
     const action = requests.find((request) => request.path.endsWith('/actions'));
     const headers = new Headers(action?.init?.headers);
     expect(headers.get('traceparent')).toBe(traceparentOf(submit));

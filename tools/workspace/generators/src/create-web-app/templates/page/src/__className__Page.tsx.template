@@ -2,7 +2,7 @@ import { vars } from 'design-system';
 
 export interface <%= className %>PageProps {
   /** The path the host gives the app, e.g. "/capstone/<%= name %>"; the base for the page's own routes. */
-  basePath: string;
+  readonly basePath: string;
 }
 
 // The host already shows the app name as the page's h1, so the page starts at h2

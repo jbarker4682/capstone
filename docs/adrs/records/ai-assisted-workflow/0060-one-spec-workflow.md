@@ -2,7 +2,9 @@
 
 - Status: Accepted; amended by [0066](0066-agent-gates-and-rules-card.md) (gates, owner-communication rules, the
   exchange during implementation) and [0103](0103-finish-ticks-phase-tasks.md) (`finish` ticks phase tasks in
-  `tasks.md`, no skip needed)
+  `tasks.md`, no skip needed); amended by [0108](0108-gemini-led-phase-plans-and-pre-pr-branch-review.md) (Gemini
+  leads phase plans in a three-agent ring, Claude Code implements delegated steps, Gemini, Claude Code and Grok CLI
+  review the branch before `milestone pr`)
 - Date: 2026-11-11
 - Source: #161 (its body holds the owner's decisions); amends [0006](0006-spec-driven-workflow.md),
   [0021](0021-milestone-workflow.md), [0054](0054-hand-off-per-branch.md) and

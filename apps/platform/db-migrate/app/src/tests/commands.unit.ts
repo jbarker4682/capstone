@@ -35,7 +35,7 @@ describe('DOMAINS and TENANT_LOGINS', () => {
   it('orders domains by dependsOn with iam first', () => {
     expect(DOMAINS[0]).toBe('iam');
     for (const domain of REGISTERED_DOMAINS) {
-      for (const dependency of domain.dependsOn) expect(DOMAINS.indexOf(dependency)).toBeLessThan(DOMAINS.indexOf(domain.name));
+      for (const dependency of domain.dependsOn) {expect(DOMAINS.indexOf(dependency)).toBeLessThan(DOMAINS.indexOf(domain.name));}
     }
   });
 

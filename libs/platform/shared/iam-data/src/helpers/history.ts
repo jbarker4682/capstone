@@ -15,7 +15,7 @@ function quote(name: string): string {
 
 function primaryColumn(table: PgTable, record: TableRecord): PgColumn {
   const column = getTableColumns(table)[record.primaryKey];
-  if (column === undefined) throw new TypeError(`${record.domain.name}.${record.name}: no primary-key column`);
+  if (column === undefined) {throw new TypeError(`${record.domain.name}.${record.name}: no primary-key column`);}
   return column;
 }
 
@@ -44,7 +44,7 @@ function ownerColumn(table: PgTable): PgColumn {
     const reference = key.reference();
     const [column] = reference.columns;
     const [target] = reference.foreignColumns;
-    if (column?.name === 'owner_user_id' && target !== undefined) return target;
+    if (column?.name === 'owner_user_id' && target !== undefined) {return target;}
   }
   throw new TypeError('a user-data table has no owner_user_id foreign key');
 }
@@ -139,9 +139,9 @@ export function changesOf(table: PgTable & { readonly ownerUserId: PgColumn }): 
 export function changesOf(table: PgTable): SharedChanges;
 export function changesOf(table: PgTable): OwnedChanges | SharedChanges {
   const known = changeTables.get(table);
-  if (known !== undefined) return known;
+  if (known !== undefined) {return known;}
   const record = tableRecord(table);
-  if (record.appendOnly) throw new TypeError(`${record.domain.name}.${record.name}: an appendOnly table has no change table`);
+  if (record.appendOnly) {throw new TypeError(`${record.domain.name}.${record.name}: an appendOnly table has no change table`);}
   const built = record.kind === 'user-data' ? ownedChanges(table, record) : sharedChanges(table, record);
   changeTables.set(table, built);
   changeRecords.set(built, table);
@@ -176,7 +176,7 @@ export function isChangeTable(table: PgTable): boolean {
 /** The record table a change table records; throws for any other table. */
 export function recordTableOf(changes: PgTable): PgTable {
   const table = changeRecords.get(changes);
-  if (table === undefined) throw new TypeError('the table was not made with the schema helpers changesOf()');
+  if (table === undefined) {throw new TypeError('the table was not made with the schema helpers changesOf()');}
   return table;
 }
 
@@ -286,7 +286,7 @@ export function recordChangeObjects(table: PgTable): HelperObject[] {
  */
 export function changeTableObjects(changes: PgTable): HelperObject[] {
   const table = changeRecords.get(changes);
-  if (table === undefined) throw new TypeError('the table was not made with the schema helpers changesOf()');
+  if (table === undefined) {throw new TypeError('the table was not made with the schema helpers changesOf()');}
   const record = tableRecord(table);
   const target = targetOf(record.domain.name, names(record).changes);
   const objects = [
@@ -294,11 +294,11 @@ export function changeTableObjects(changes: PgTable): HelperObject[] {
     refusal(target, 'refuse_truncate', 'BEFORE TRUNCATE', 'STATEMENT'),
   ];
   // drizzle-kit writes ENABLE with the policies; FORCE makes them apply to the table owner, which runs the trigger
-  if (record.kind === 'user-data') objects.push(forceRls(target));
+  if (record.kind === 'user-data') {objects.push(forceRls(target));}
   objects.push(tableSelect(target, AUDIT_READER));
   // The roles read_accessible_changes names read their own records' changes
   if (record.kind === 'user-data') {
-    for (const role of changeReaders(record.grants)) objects.push(tableSelect(target, role));
+    for (const role of changeReaders(record.grants)) {objects.push(tableSelect(target, role));}
   }
   return objects;
 }

@@ -26,7 +26,7 @@ describe('signingFetch', () => {
     const { sent, send } = capture();
     await signingFetch({ secret: SECRET, userId: USER, role: ROLE, traceparent: TRACEPARENT, fetch: send })('http://mcp.internal/mcp', { method: 'POST', body: BODY });
     const [request] = sent;
-    if (request === undefined) throw new Error('nothing was sent');
+    if (request === undefined) {throw new Error('nothing was sent');}
     expect(request.headers.get('traceparent')).toBe(TRACEPARENT);
     const verified = verifyInternalContext(headersOf(request.headers), { method: 'POST', path: request.url.pathname, body: request.body }, { secrets: [SECRET], replayCache: createReplayCache() });
     expect(verified).toEqual({ userId: USER, role: ROLE, traceparent: TRACEPARENT });
@@ -36,7 +36,7 @@ describe('signingFetch', () => {
     const { sent, send } = capture();
     await signingFetch({ secret: SECRET, userId: USER, role: ROLE, traceparent: TRACEPARENT, fetch: send })('http://mcp.internal/mcp', { method: 'POST', body: BODY });
     const [request] = sent;
-    if (request === undefined) throw new Error('nothing was sent');
+    if (request === undefined) {throw new Error('nothing was sent');}
     const verify = () => verifyInternalContext(headersOf(request.headers), { method: 'POST', path: '/mcp', body: `${BODY} ` }, { secrets: [SECRET], replayCache: createReplayCache() });
     expect(verify).toThrow(InternalContextError);
     expect(verify).toThrow(/request_mismatch/);
@@ -50,7 +50,7 @@ describe('createMcpDataTools', () => {
     const stalled = (_input: string | URL, init?: RequestInit): Promise<Response> =>
       new Promise((_resolve, reject) => {
         const signal = init?.signal;
-        if (signal === undefined || signal === null) return;
+        if (signal === undefined || signal === null) {return;}
         signals.push(signal);
         signal.addEventListener('abort', () => reject(signal.reason), { once: true });
       });

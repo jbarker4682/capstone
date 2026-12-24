@@ -23,13 +23,13 @@ function field(line: unknown, key: string): unknown {
 
 function text(row: unknown, key: string): string {
   const value = field(row, key);
-  if (typeof value !== 'string') throw new TypeError(`expected text in column ${key}`);
+  if (typeof value !== 'string') {throw new TypeError(`expected text in column ${key}`);}
   return value;
 }
 
 function flag(row: unknown, key: string): boolean {
   const value = field(row, key);
-  if (typeof value !== 'boolean') throw new TypeError(`expected a boolean in column ${key}`);
+  if (typeof value !== 'boolean') {throw new TypeError(`expected a boolean in column ${key}`);}
   return value;
 }
 
@@ -47,7 +47,7 @@ const subjects: readonly Subject[] = PERSONA_LOGINS.map((personaLogin) => {
 });
 
 function pick(found: Subject | undefined, what: string): Subject {
-  if (found === undefined) throw new Error(`the persona registry has no ${what}`);
+  if (found === undefined) {throw new Error(`the persona registry has no ${what}`);}
   return found;
 }
 
@@ -169,14 +169,14 @@ let ownRowId: string;
 test('seed adds each persona’s sample set, leaves rows a persona added, and records each with the run trace id', async () => {
   await addOwnRow(adder, APP_VERSION);
   const [own] = await expensesOf(adder.userId);
-  if (own === undefined) throw new Error('the row was not added');
+  if (own === undefined) {throw new Error('the row was not added');}
   ownRowId = own.id;
 
   firstSeed = await run('seed');
 
   expect(firstSeed).toMatchObject({ code: 0, stdout: seeded.map((subject) => seededMessage(subject.login, subject.count)).join('\n') });
   expect(firstSeed.traceId).toEqual(expect.stringMatching(/^[0-9a-f]{32}$/));
-  for (const subject of subjects) expect(liveSamples(await expensesOf(subject.userId))).toHaveLength(subject.count);
+  for (const subject of subjects) {expect(liveSamples(await expensesOf(subject.userId))).toHaveLength(subject.count);}
   expect(live(await expensesOf(adder.userId)).map((row) => row.id)).toContain(ownRowId);
   // One created change row per sample row, each by the persona that owns it (the audit standard's actor)
   const created = await changes('created', firstSeed.traceId);
@@ -196,13 +196,13 @@ test('seed again adds nothing', async () => {
   const again = await run('seed');
 
   expect(again).toMatchObject({ code: 0, stdout: seeded.map((subject) => alreadySeededMessage(subject.login, subject.count)).join('\n') });
-  for (const subject of subjects) expect(liveSamples(await expensesOf(subject.userId))).toHaveLength(subject.count);
+  for (const subject of subjects) {expect(liveSamples(await expensesOf(subject.userId))).toHaveLength(subject.count);}
 });
 
 test('seed leaves a partial set partial and says how many sample rows are live', async () => {
   await asPersona(partial, SAMPLE_APP_VERSION, async (tx) => {
     const [first] = (await listDataset(tx, { dataset: 'expenses', filters: [], sort: [], page: { size: 1, after: null } })).rows;
-    if (first === undefined) throw new Error('the persona has no expenses');
+    if (first === undefined) {throw new Error('the persona has no expenses');}
     await softDeleteExpense(tx, first.ref);
   });
 
@@ -285,11 +285,11 @@ test('a second reset keeps every earlier row, soft-deleted with its history, and
     const ids = new Set(after.map((row) => row.id));
     expect(ids.size).toBe(after.length);
     expect(after).toHaveLength(earlier.length + subject.count);
-    for (const row of earlier) expect(ids.has(row.id)).toBe(true);
+    for (const row of earlier) {expect(ids.has(row.id)).toBe(true);}
     const earlierIds = new Set(earlier.map((row) => row.id));
     expect(after.filter((row) => earlierIds.has(row.id)).every((row) => row.deleted)).toBe(true);
     // Each earlier row still has its created change row
     const created = new Set((await changesOf(subject.userId)).filter((change) => change.kind === 'created').map((change) => change.id));
-    for (const row of earlier) expect(created.has(row.id)).toBe(true);
+    for (const row of earlier) {expect(created.has(row.id)).toBe(true);}
   }
 });

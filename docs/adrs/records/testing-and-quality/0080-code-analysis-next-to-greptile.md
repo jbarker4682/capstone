@@ -55,7 +55,7 @@ blockers.
 
 1. **Complexity limits in `lint`, production and tooling code only.** `complexity` 15, `max-depth` 3, `max-params` 4
    and `max-nested-callbacks` 3, as errors (`COMPLEXITY_LIMITS`, `tools/lint/src/configs/complexity-limits.ts`), in
-   `createESLintConfig` with `TEST_FILES` ignored (`create-config.ts` 137-138). ESLint's defaults are 20, 4, 3 and 10;
+   `createESLintConfig` with `TEST_FILES` ignored (`create-eslint-config.ts` 162). ESLint's defaults are 20, 4, 3 and 10;
    these sit where today's long tail starts, so only the outliers are flagged.
 2. **Type-aware rules inside `typecheck`, through the project service.** Every project with a `typecheck` script, and
    the six generator templates that write one, runs `tsc -p tsconfig.json --pretty false && eslint-typed`

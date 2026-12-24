@@ -20,7 +20,7 @@ async function showsNav(page: Page, path: string): Promise<void> {
 // The design system tags each bundle's styles with its own instance id; the host frame's styles have another
 async function dssStyles(page: Page) {
   const instance = await containers(page).locator('[data-ds]').first().getAttribute('data-ds');
-  if (!instance) throw new Error('the design-system sample rendered no design-system root');
+  if (!instance) {throw new Error('the design-system sample rendered no design-system root');}
   return page.locator(`style[data-ds-style^="${instance}:"]`);
 }
 
@@ -82,7 +82,7 @@ test.describe('links and history', () => {
   test('returning to an app does not download it again', async ({ page }) => {
     const manifests: string[] = [];
     page.on('request', (request) => {
-      if (request.url().endsWith('/mf-manifest.json')) manifests.push(new URL(request.url()).pathname);
+      if (request.url().endsWith('/mf-manifest.json')) {manifests.push(new URL(request.url()).pathname);}
     });
 
     await page.goto(NAV);

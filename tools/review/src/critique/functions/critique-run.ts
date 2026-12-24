@@ -1,0 +1,358 @@
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { join, resolve } from 'node:path';
+import type { Parsed, Io, Prompt, Manifest } from '../../types.ts';
+import { seatsWith } from '../../consult/functions/seats-with.ts';
+import type { Seat, SeatAnswer, SeatChoice } from '../../consult/types.ts';
+import { uncommittedRecord } from '../../governance-root/functions/uncommitted-record.ts';
+import { git } from '../../governance-root/functions/git.ts';
+import { buildPrompt } from './build-prompt.ts';
+import { CONSTITUTION, MAX_HIGH_FINDINGS_PER_SEAT, OUTPUT_SCHEMA, ROUND_CAP, STANDING_RULES } from '../constants.ts';
+import { manifestOf } from '../../functions/manifest-of.ts';
+import { addRound } from './add-round.ts';
+import { renderRecord } from './render-record.ts';
+import { field } from './field.ts';
+import { parseRecord } from './parse-record.ts';
+import { artifactHash } from './artifact-hash.ts';
+import { specArtifacts } from './spec-artifacts.ts';
+import type { Opened, Hashes, ParsedRecord } from '../types.ts';
+import { withRunFolder } from '../../run-folder/functions/with-run-folder.ts';
+import { bundleSizes } from '../../run-folder/functions/bundle-sizes.ts';
+import { sha256 } from '../../run-folder/functions/sha256.ts';
+import { isRecord } from '../../functions/is-record.ts';
+import { openRecord } from './open-record.ts';
+import { workingHashes } from './working-hashes.ts';
+import { specTitle } from './spec-title.ts';
+import { today } from './today.ts';
+import { closes } from './closes.ts';
+import { cycleRounds } from './cycle-rounds.ts';
+
+// Checks and messages: specs/008-ai-review-agents/contracts/review-cli.md
+
+const SEVERITIES = ['critical', 'high', 'medium', 'low'];
+
+type CritiqueFinding = {
+  readonly severity: string;
+  readonly title: string;
+  readonly body: string;
+  readonly file: string;
+  readonly line_start: number;
+  readonly line_end: number;
+  readonly recommendation: string;
+};
+type CritiqueAnswer = { readonly verdict: string; readonly summary: string; readonly findings: readonly CritiqueFinding[]; readonly notes: readonly string[] };
+
+function isText(value: unknown): value is string {
+  return typeof value === 'string' && value.length > 0;
+}
+
+function isLine(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 1;
+}
+
+const FINDING_FIELDS: [string, (value: unknown) => boolean][] = [
+  ['severity', (value) => typeof value === 'string' && SEVERITIES.includes(value)],
+  ['title', isText],
+  ['body', isText],
+  ['file', isText],
+  ['line_start', isLine],
+  ['line_end', isLine],
+  ['confidence', (value) => typeof value === 'number' && value >= 0 && value <= 1],
+  ['recommendation', (value) => typeof value === 'string'],
+];
+
+function findingProblem(value: unknown): string | undefined {
+  if (!isRecord(value)) {return 'is not an object';}
+  const bad = FINDING_FIELDS.find(([name, check]) => !check(value[name]));
+  return bad === undefined ? undefined : `has a missing or invalid ${bad[0]}`;
+}
+
+function isFinding(value: unknown): value is CritiqueFinding {
+  return findingProblem(value) === undefined;
+}
+
+// How many top-level JSON objects or arrays follow one another in the text, to name why it does not parse.
+function topLevelValues(text: string): number {
+  let depth = 0;
+  let count = 0;
+  let inString = false;
+  let escaped = false;
+  for (const char of text) {
+    if (inString) {
+      if (escaped) {escaped = false;}
+      else if (char === '\\') {escaped = true;}
+      else if (char === '"') {inString = false;}
+    } else if (char === '"') {
+      inString = true;
+    } else if (char === '{' || char === '[') {
+      depth += 1;
+    } else if ((char === '}' || char === ']') && depth > 0) {
+      depth -= 1;
+      if (depth === 0) {count += 1;}
+    }
+  }
+  return count;
+}
+
+// A seat's notes: points below the triage bar, recorded without needing a resolution (#56). Blank entries are
+// dropped, so a stray "" does not cost a paid round.
+function parseNotes(value: unknown): string[] | undefined {
+  if (!Array.isArray(value) || !value.every((note) => typeof note === 'string')) {return undefined;}
+  return value.map((note: string) => note.trim()).filter((note) => note !== '');
+}
+
+// The answer the model wrote: one JSON object in the output schema's shape.
+function parseAnswer(content: string): Parsed<CritiqueAnswer> {
+  let result: unknown;
+  try {
+    result = JSON.parse(content);
+  } catch (error) {
+    const values = topLevelValues(content);
+    const problem = values > 1 ? `${values} JSON objects in the answer, expected 1` : `the answer is not JSON (${error instanceof Error ? error.message : String(error)})`;
+    return { ok: false, problem };
+  }
+  if (!isRecord(result)) {return { ok: false, problem: 'the answer is not a JSON object' };}
+  const verdict = result['verdict'];
+  if (verdict !== 'approve' && verdict !== 'needs-attention') {return { ok: false, problem: 'verdict is not approve or needs-attention' };}
+  const summary = result['summary'];
+  if (!isText(summary)) {return { ok: false, problem: 'summary is missing' };}
+  const findings: unknown = result['findings'];
+  if (!Array.isArray(findings)) {return { ok: false, problem: 'findings is not a list' };}
+  const index = findings.findIndex((finding) => !isFinding(finding));
+  if (index >= 0) {return { ok: false, problem: `findings[${index}] ${findingProblem(findings[index]) ?? ''}` };}
+  const notes = parseNotes(result['notes']);
+  if (notes === undefined) {return { ok: false, problem: 'notes is not a list of strings' };}
+  return { ok: true, result: { verdict, summary, findings: findings.filter(isFinding), notes } };
+}
+
+// A finding left out of the round, kept in rejected.json in the run folder.
+type RejectedCritiqueFinding = {
+  readonly reviewer: string;
+  readonly title: string;
+  readonly reason: string;
+  readonly finding: CritiqueFinding;
+};
+
+// Every finding's file must be in the bundle and its line range within 1..lines.length (#134, failure seam 29).
+function locationProblem(manifest: Manifest, finding: CritiqueFinding): string | undefined {
+  const lines = manifest.get(finding.file);
+  if (lines === undefined) {return `cites ${finding.file}, which is not in the bundle`;}
+  if (finding.line_start < 1 || finding.line_end < finding.line_start || finding.line_end > lines.length) {
+    return `cites ${finding.file}:${finding.line_start}-${finding.line_end}, but the file has ${lines.length} lines`;
+  }
+  return undefined;
+}
+
+type Asked = { readonly seat: Seat; readonly answer: SeatAnswer<CritiqueAnswer> };
+type Answered = { readonly seat: Seat; readonly answer: Extract<SeatAnswer<CritiqueAnswer>, { ok: true }> };
+
+// One seat's answer, tried again on failures that can pass; its attempts are kept in raw/<seat>/ in the run
+// folder.
+async function askSeat(io: Io, root: string, seat: Seat, prompt: Prompt, runFolder: string): Promise<Asked> {
+  try {
+    const answer = await seat.ask(io, root, {
+      prompt,
+      format: { name: 'critique', schema: OUTPUT_SCHEMA },
+      parse: parseAnswer,
+      folder: join(runFolder, 'raw', seat.name.toLowerCase()),
+      cacheKey: sha256(`${runFolder}:${seat.name}`),
+    });
+    return { seat, answer };
+  } catch (error) {
+    const problem = error instanceof Error ? error.message : String(error);
+    io.err(`${seat.name}: ${problem}`);
+    return { seat, answer: { attempts: [], ok: false, problem } };
+  }
+}
+
+function described(one: Answered): string {
+  const attempts = one.answer.attempts.length;
+  const tried = `${attempts} attempt${attempts === 1 ? '' : 's'}`;
+  const effort = one.seat.effort;
+  return `${one.seat.name}: ${one.answer.model}${effort === undefined ? '' : ` (effort ${effort})`}, ${tried}`;
+}
+
+// Earlier rounds' findings and resolutions, oldest first, sent after the files as context the seats may not cite;
+// empty when no earlier round has findings (#56, constitution Principle V).
+type PriorRounds = { text: string; numbers: number[] };
+
+function priorRounds(record: ParsedRecord | undefined): PriorRounds {
+  const rounds = (record?.rounds ?? []).filter((round) => round.findings.length > 0).reverse();
+  const text = rounds
+    .map((round) => [`Round ${round.number}:`, ...round.findings.map((f) => [f.id, f.severity, f.title, f.location, f.resolution, f.reason].join(' | '))].join('\n'))
+    .join('\n\n');
+  return { text, numbers: rounds.map((round) => round.number) };
+}
+
+// The run data names the earlier rounds sent, when there were any.
+function priorRoundsField(prior: PriorRounds): { prior_rounds?: number[] } {
+  return prior.numbers.length === 0 ? {} : { prior_rounds: prior.numbers };
+}
+
+// The round's Inputs line; constitution <version> stays last, where critique-verify reads it.
+function inputsLine(names: string[], prior: PriorRounds, constitutionVersion: string): string {
+  const sent = prior.numbers.length === 0 ? '' : `, prior resolutions (rounds ${prior.numbers.join(', ')})`;
+  return `${[...names, STANDING_RULES].join(', ')} (full text inline)${sent}, constitution ${constitutionVersion}`;
+}
+
+// At most MAX_HIGH_FINDINGS_PER_SEAT critical or high findings from one seat: critical first, then high, each in
+// the seat's order; medium and low pass through. Cutting instead of failing the answer keeps a paid round (#56).
+function capSeat(findings: CritiqueFinding[]): { kept: CritiqueFinding[]; over: CritiqueFinding[] } {
+  const ranked = [...findings.filter((f) => f.severity === 'critical'), ...findings.filter((f) => f.severity === 'high')];
+  const over = ranked.slice(MAX_HIGH_FINDINGS_PER_SEAT);
+  return { kept: findings.filter((f) => !over.includes(f)), over };
+}
+
+const CAP_REASON = `exceeds per-seat cap of ${MAX_HIGH_FINDINGS_PER_SEAT} critical/high findings`;
+
+// One seat's findings for the round. A finding that cites a file not sent, or lines the file does not have, is left
+// out (owner decision D4), then any past the seat's cap; each one left out is kept for rejected.json and named.
+function seatFindings(io: Io, manifest: Manifest, one: Answered): { kept: Array<CritiqueFinding & { reviewer: string }>; rejected: RejectedCritiqueFinding[] } {
+  const located: CritiqueFinding[] = [];
+  const rejected: RejectedCritiqueFinding[] = [];
+  for (const finding of one.answer.result.findings) {
+    const problem = locationProblem(manifest, finding);
+    if (problem === undefined) {located.push(finding);}
+    else {rejected.push({ reviewer: one.seat.name, title: finding.title, reason: problem, finding });}
+  }
+  const { kept, over } = capSeat(located);
+  rejected.push(...over.map((finding) => ({ reviewer: one.seat.name, title: finding.title, reason: CAP_REASON, finding })));
+  rejected.forEach((left) => io.err(`${one.seat.name} finding "${left.title}" rejected: ${left.reason}`));
+  return { kept: kept.map((finding) => ({ ...finding, reviewer: one.seat.name })), rejected };
+}
+
+// critique-run adds a round to the record its repository holds, so the record must be committed there too.
+async function openRecordForRound(io: Io, dir: string): Promise<Opened> {
+  const opened = await openRecord(io, dir, true);
+  if (!opened.ok) {return opened;}
+  const problem = await uncommittedRecord(io, opened.place);
+  return problem === undefined ? opened : { ok: false, problems: [problem] };
+}
+
+export async function critiqueRun(dirArg: string, io: Io, choice: SeatChoice = {}): Promise<number> {
+  const dir = resolve(io.cwd, dirArg);
+  const opened = await openRecordForRound(io, dir);
+  if (!opened.ok) {
+    opened.problems.forEach((line) => io.err(line));
+    return 1;
+  }
+  // The artifacts, their hashes, the constitution and HEAD are capstone's; the record, its lock and the run folder
+  // are in the record folder.
+  const { capstoneRoot, dir: recordDir, root: recordRoot } = opened.place;
+
+  const recordFile = join(recordDir, 'critique.md');
+  const existing = existsSync(recordFile) ? parseRecord(readFileSync(recordFile, 'utf8')) : undefined;
+  const latest = existing?.rounds[0];
+  if (latest !== undefined && !closes(latest) && cycleRounds(existing) >= ROUND_CAP) {
+    io.err(`${dirArg} has had ${ROUND_CAP} review rounds for this change: resolve round ${latest.number}'s findings kept or backlog (with an issue); no round run`);
+    return 1;
+  }
+
+  // Before the lock, the run folder or any call, every seat checks it can run: a round needs all three (#134,
+  // owner decision D5).
+  const seats = seatsWith(choice);
+  const preflightProblems: string[] = [];
+  let claudeVersion: string | undefined;
+  for (const seat of seats) {
+    const check = await seat.preflight(io);
+    if (!check.ok) {preflightProblems.push(check.problem);}
+    else if (check.claudeVersion !== undefined) {claudeVersion = check.claudeVersion;}
+  }
+  if (preflightProblems.length > 0) {
+    preflightProblems.forEach((line) => io.err(line));
+    return 1;
+  }
+
+  const names = specArtifacts(dir);
+  const files = [
+    ...names.map((name) => ({ name, text: readFileSync(join(dir, name), 'utf8') })),
+    { name: 'constitution.md', text: readFileSync(join(capstoneRoot, CONSTITUTION), 'utf8') },
+    { name: STANDING_RULES, text: readFileSync(join(capstoneRoot, STANDING_RULES), 'utf8') },
+  ];
+  const sent: Hashes = Object.fromEntries(files.filter((file) => names.includes(file.name)).map((file) => [file.name, artifactHash(file.name, file.text)]));
+  const head = await git(io, ['rev-parse', 'HEAD'], dir);
+  // Earlier rounds go after the files, never among them: not citable, not hashed (#56).
+  const prior = priorRounds(existing);
+  const prompt = buildPrompt(files, prior.text);
+  // The round starts now: its run folder's name. Every run's data is committed beside critique.md, so it outlives
+  // dist/ (#134).
+  const started = io.now();
+  const runFolder = join(recordDir, 'critique-runs', started.toISOString().replace(/[:.]/g, '-'));
+  const runRecord = {
+    command: 'critique-run',
+    mode: 'critique',
+    arguments: { spec_dir: dirArg, models: choice.models ?? {}, effort: choice.effort ?? null },
+    seats: seats.map((seat) => ({ seat: seat.name, model: seat.model, effort: seat.effort ?? 'default' })),
+    commit: head,
+    ...(claudeVersion === undefined ? {} : { claude_version: claudeVersion }),
+    bundle: bundleSizes(files),
+    ...priorRoundsField(prior),
+  };
+
+  // A spec's first run makes its folder under the governance root, for the lock that is taken next.
+  mkdirSync(recordDir, { recursive: true });
+  return withRunFolder(io, { root: recordRoot, folder: runFolder, lock: join(recordDir, 'critique.md.lock'), name: 'critique', shown: dirArg, record: runRecord }, async (run) => {
+    // The seats run at once, each with its own retries; a round is recorded only when all three answered (D5).
+    const asked = await Promise.all(seats.map((seat) => askSeat(run.io, recordRoot, seat, prompt, runFolder)));
+    const answered: Answered[] = asked.flatMap((one) => (one.answer.ok ? [{ seat: one.seat, answer: one.answer }] : []));
+    if (answered.length < seats.length) {
+      const failed = asked.filter((one) => !one.answer.ok).map((one) => one.seat.name);
+      run.io.err(`the critique run failed: ${failed.join(', ')} gave no valid answer; no round recorded`);
+      return 1;
+    }
+
+    // A design document added or removed during the run changes the list, and counts as a change too.
+    const now = workingHashes(dir);
+    const changed = [
+      ...((await git(run.io, ['rev-parse', 'HEAD'], dir)) === head ? [] : ['HEAD']),
+      ...[...new Set([...Object.keys(sent), ...Object.keys(now)])].filter((name) => now[name] !== sent[name]),
+    ];
+    if (changed.length > 0) {
+      changed.forEach((name) => run.io.err(`${name} changed during the run; no round recorded`));
+      return 1;
+    }
+
+    // A finding that cites a file not sent, or lines the file does not have, is left out and kept (owner decision
+    // D4), as is one past its seat's cap (#56).
+    const manifest = manifestOf(files);
+    const perSeat = answered.map((one) => seatFindings(run.io, manifest, one));
+    const findings = perSeat.flatMap((seat) => seat.kept);
+    const rejected = perSeat.flatMap((seat) => seat.rejected);
+    const notes = answered.flatMap((one) => one.answer.result.notes.map((text) => ({ reviewer: one.seat.name, text })));
+    if (rejected.length > 0) {
+      writeFileSync(join(runFolder, 'rejected.json'), `${JSON.stringify(rejected, null, 2)}\n`);
+    }
+
+    const constitution = files.find((file) => file.name === 'constitution.md')?.text ?? '';
+    const constitutionVersion = /\*\*Version\*\*: (\S+)/.exec(constitution)?.[1] ?? 'unknown';
+    const record = addRound(existing, specTitle(dir), {
+      reviewer: `${answered.map((one) => one.seat.label).join(', ')}, via tools-review`,
+      model: answered.map((one) => described(one)).join('; '),
+      date: today(run.io),
+      reviewedCommit: head,
+      inputs: inputsLine(names, prior, constitutionVersion),
+      hashes: sent,
+      verdict: answered.some((one) => one.answer.result.verdict === 'needs-attention') ? 'needs-attention' : 'approve',
+      summary: answered.map((one) => `${one.seat.name}: ${one.answer.result.summary}`).join(' '),
+      findings: findings.map((finding) => ({
+        reviewer: finding.reviewer,
+        severity: finding.severity,
+        title: finding.title,
+        location: `${finding.file}:${finding.line_start}-${finding.line_end}`,
+      })),
+      notes,
+    });
+    writeFileSync(recordFile, renderRecord(record));
+
+    const round = record.rounds[0];
+    run.io.out(`round ${round?.number} (review round ${cycleRounds(record)} of ${ROUND_CAP}): ${findings.length} findings from Grok, Gemini and Claude, verdict ${field(record, 'Verdict') ?? '?'}`);
+    run.io.out('untrusted reviewer text follows');
+    findings.forEach((finding, index) => {
+      run.io.out(`${round?.findings[index]?.id} [${finding.severity}] (${finding.reviewer}) ${finding.title}`);
+      run.io.out(`  body: ${finding.body}`);
+      run.io.out(`  recommendation: ${finding.recommendation}`);
+    });
+    if (notes.length > 0) {run.io.out('notes:');}
+    notes.forEach((note) => run.io.out(`(${note.reviewer}) ${note.text}`));
+    return 0;
+  });
+}

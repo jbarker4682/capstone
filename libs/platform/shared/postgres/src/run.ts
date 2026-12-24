@@ -7,9 +7,9 @@ const dialect = new PgDialect();
 
 /** The query's SQL; anything that is not a Drizzle SQL, select, insert, or update query is refused. Internal. */
 export function toSql(query: unknown): SQL {
-  if (is(query, SQL)) return query;
+  if (is(query, SQL)) {return query;}
   // No delete builder: stored data is never hard-deleted (constitution Principle VI)
-  if (is(query, PgSelectQueryBuilderBase) || is(query, PgInsertBase) || is(query, PgUpdateBase)) return query.getSQL();
+  if (is(query, PgSelectQueryBuilderBase) || is(query, PgInsertBase) || is(query, PgUpdateBase)) {return query.getSQL();}
   throw new TypeError('run accepts only a Drizzle SQL, select, insert, or update query');
 }
 

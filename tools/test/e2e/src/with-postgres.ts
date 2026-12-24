@@ -63,19 +63,19 @@ const present = (name: string | undefined): string[] => (name === undefined ? []
 // Each variable is set once, so no value replaces another (a secret, the admin password or a URL)
 function assertNamedOnce(names: readonly string[]): void {
   const twice = names.find((name, index) => names.indexOf(name) !== index);
-  if (twice !== undefined) throw new Error(`with-postgres: ${twice} is named twice\n${WITH_POSTGRES_USAGE}`);
+  if (twice !== undefined) {throw new Error(`with-postgres: ${twice} is named twice\n${WITH_POSTGRES_USAGE}`);}
 }
 
 function setupCommand(line: string): string[] {
   const parts = line.split(/\s+/).filter((part) => part !== '');
-  if (parts.length === 0) throw new Error(`with-postgres: --setup needs a command\n${WITH_POSTGRES_USAGE}`);
+  if (parts.length === 0) {throw new Error(`with-postgres: --setup needs a command\n${WITH_POSTGRES_USAGE}`);}
   return parts;
 }
 
 export function parseWithPostgresArgs(argv: readonly string[]): WithPostgresArgs {
   const separator = argv.indexOf('--');
   const command = separator < 0 ? [] : argv.slice(separator + 1);
-  if (command.length === 0) throw new Error(`with-postgres: a command after -- is required\n${WITH_POSTGRES_USAGE}`);
+  if (command.length === 0) {throw new Error(`with-postgres: a command after -- is required\n${WITH_POSTGRES_USAGE}`);}
   const { values } = (() => {
     try {
       return parseArgs({
@@ -136,7 +136,7 @@ class Runner {
 
   /** Runs one command without a shell, stdio inherited; resolves with its exit code. */
   run([file, ...args]: string[]): Promise<number> {
-    if (file === undefined) return Promise.resolve(1);
+    if (file === undefined) {return Promise.resolve(1);}
     return new Promise((done, fail) => {
       const child = spawn(file, args, { stdio: 'inherit', env: this.env });
       this.child = child;
@@ -162,7 +162,7 @@ async function seed(container: StartedPostgreSqlContainer, file: string): Promis
     '-f',
     SEED_IN_CONTAINER,
   ]);
-  if (result.exitCode !== 0) throw new Error(`with-postgres: the seed file failed:\n${result.output}`);
+  if (result.exitCode !== 0) {throw new Error(`with-postgres: the seed file failed:\n${result.output}`);}
 }
 
 function withoutPassword(url: string): string {
@@ -187,7 +187,7 @@ function withoutLogin(url: string): string {
 export function childEnv(args: Pick<WithPostgresArgs, 'urlEnv' | 'baseUrlEnv' | 'adminPasswordEnv' | 'secretEnvs'>, url: string, password: string): Record<string, string> {
   const { urlEnv, baseUrlEnv, adminPasswordEnv, secretEnvs = [] } = args;
   const base = baseUrlEnv === undefined ? {} : { [baseUrlEnv]: withoutLogin(url) };
-  if (adminPasswordEnv === undefined && secretEnvs.length === 0) return { [urlEnv]: url, ...base };
+  if (adminPasswordEnv === undefined && secretEnvs.length === 0) {return { [urlEnv]: url, ...base };}
   const secrets = Object.fromEntries(secretEnvs.map((name) => [name, randomBytes(SECRET_BYTES).toString('base64url')]));
   const admin = adminPasswordEnv === undefined ? { [urlEnv]: url } : { [urlEnv]: withoutPassword(url), [adminPasswordEnv]: password };
   return { SECRET_SOURCE: 'env', ...secrets, ...admin, ...base };
@@ -196,7 +196,7 @@ export function childEnv(args: Pick<WithPostgresArgs, 'urlEnv' | 'baseUrlEnv' | 
 /** Starts a throwaway database, runs setup, seed, and the command against it, and removes it; returns the exit code. */
 export async function runWithPostgres(args: WithPostgresArgs, cwd: string): Promise<number> {
   const seedFile = args.seed === undefined ? undefined : resolve(cwd, args.seed);
-  if (seedFile !== undefined && !existsSync(seedFile)) throw new Error(`with-postgres: seed file ${args.seed} not found`);
+  if (seedFile !== undefined && !existsSync(seedFile)) {throw new Error(`with-postgres: seed file ${args.seed} not found`);}
 
   await ensureDockerRunning();
   const starting = new PostgreSqlContainer(IMAGE).start();
@@ -208,12 +208,12 @@ export async function runWithPostgres(args: WithPostgresArgs, cwd: string): Prom
   const steps = async (env: NodeJS.ProcessEnv): Promise<number> => {
     const runner = new Runner(env);
     for (const setup of args.setup ?? []) {
-      if (runner.interrupted) break;
+      if (runner.interrupted) {break;}
       const code = await runner.run(setup);
-      if (code !== 0) return code;
+      if (code !== 0) {return code;}
     }
-    if (seedFile !== undefined && !runner.interrupted) await seed(container, seedFile);
-    if (runner.interrupted) return SIGNAL_EXIT[runner.interrupted];
+    if (seedFile !== undefined && !runner.interrupted) {await seed(container, seedFile);}
+    if (runner.interrupted) {return SIGNAL_EXIT[runner.interrupted];}
     return runner.run(args.command);
   };
   try {

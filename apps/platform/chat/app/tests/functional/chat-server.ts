@@ -110,7 +110,7 @@ export async function chatTenant(): Promise<ChatTenant> {
   // A role with access in fin and any declared title: the profile's role_id and title_id must name a row
   const [role] = ROLE_KEYS;
   const [title] = lookupRows(titles);
-  if (role === undefined || title === undefined) throw new Error('fin gives no role access, or iam declares no title');
+  if (role === undefined || title === undefined) {throw new Error('fin gives no role access, or iam declares no title');}
   const context = { 'ctx.user_id': MIGRATION.userId, 'ctx.app_id': MIGRATION.appId, 'ctx.app_version': MIGRATION.appVersion, 'ctx.trace_id': traceId() };
   await withSettings(migrator, context, async (tx) => {
     await tx.execute(sql`INSERT INTO iam.users (id, kind) VALUES (${otherUser}::uuid, 'person')`);
@@ -130,7 +130,7 @@ export async function chatTenant(): Promise<ChatTenant> {
     trail: (query) =>
       withDataContext(auditor, { userId: SYSTEM_AUDIT_USER_ID, appId: 'platform-audit-app', appVersion: '0.1.0', traceId: traceId() }, (tx) => auditChat(tx, query)),
     async close() {
-      for (const db of [orchestrator, auditor, finReader, finWriter, chatApp, migrator]) await db.close();
+      for (const db of [orchestrator, auditor, finReader, finWriter, chatApp, migrator]) {await db.close();}
       await tenant.drop();
     },
   };
@@ -182,7 +182,7 @@ export function scripted(replies: Reply[]): ModelClient {
   return {
     async chat(request) {
       const reply = replies.shift();
-      if (reply === undefined) throw new Error('the script has no more replies');
+      if (reply === undefined) {throw new Error('the script has no more replies');}
       return typeof reply === 'function' ? reply(request) : reply;
     },
   };
@@ -220,7 +220,7 @@ export async function profileOf(chat: ChatTenant, userId: string): Promise<MeRes
       WHERE p.user_id = ${userId}::uuid`,
     (value) => profileRow.parse(value),
   );
-  if (row === undefined) throw new Error('the user has no profile');
+  if (row === undefined) {throw new Error('the user has no profile');}
   return { userId, login: row.login, firstName: row.first_name, lastName: row.last_name, role: row.role_id, title: row.label };
 }
 
@@ -229,7 +229,7 @@ export async function loginOf(chat: ChatTenant, userId: string): Promise<string>
   const [row] = await chat.finReader.query(sql`SELECT login FROM iam.user_profiles WHERE user_id = ${userId}::uuid`, (value) =>
     z.object({ login: z.string() }).parse(value),
   );
-  if (row === undefined) throw new Error('the user has no profile');
+  if (row === undefined) {throw new Error('the user has no profile');}
   return row.login;
 }
 
@@ -287,7 +287,7 @@ export async function serveTurns(chat: ChatTenant, options: ServeOptions): Promi
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
-  if (address === null || typeof address === 'string') throw new Error('expected a TCP address');
+  if (address === null || typeof address === 'string') {throw new Error('expected a TCP address');}
   return {
     url: new URL('/turns', `http://127.0.0.1:${address.port}`),
     async close() {
@@ -323,7 +323,7 @@ export async function serveActions(chat: ChatTenant, options: ActionsServeOption
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
-  if (address === null || typeof address === 'string') throw new Error('expected a TCP address');
+  if (address === null || typeof address === 'string') {throw new Error('expected a TCP address');}
   return {
     url: new URL('/actions', `http://127.0.0.1:${address.port}`),
     async close() {
@@ -385,7 +385,7 @@ export async function serveChat(chat: ChatTenant, options: ChatServeOptions): Pr
   const server: Server = createAppServer({ logger: options.serverLogger ?? quiet(), resolveCaller: auth.resolve, routes });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
-  if (address === null || typeof address === 'string') throw new Error('expected a TCP address');
+  if (address === null || typeof address === 'string') {throw new Error('expected a TCP address');}
   return {
     url: new URL(`http://127.0.0.1:${address.port}/`),
     routes,

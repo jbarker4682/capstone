@@ -24,7 +24,7 @@ function verifies(token: string, jwk: SigningJwk): boolean {
 function onlyKey(jwks: { keys: SigningJwk[] }): SigningJwk {
   expect(jwks.keys).toHaveLength(1);
   const [key] = jwks.keys;
-  if (!key) throw new Error('the key set has no key');
+  if (!key) {throw new Error('the key set has no key');}
   return key;
 }
 

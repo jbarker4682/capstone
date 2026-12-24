@@ -6,7 +6,7 @@ const DEFAULT_HOST = 'http://127.0.0.1:11434';
 // variable and default (scripts/ollama-hydrate.sh lines 21 and 63). Checked every time, never cached (#288).
 export const ollama: Account = {
   title: 'Ollama (local model server)',
-  fix: { say: 'start Ollama (pnpm ollama:resume), then check it with: pnpm ollama:hydrate' },
+  fix: { say: 'start the Windows Ollama app, or run: pnpm ollama:hydrate' },
   recheckAfterMinutes: 0,
   async check(probe): Promise<LoginStatus> {
     const named = probe.env['OLLAMA_HOST'];
@@ -15,7 +15,7 @@ export const ollama: Account = {
     const base = host.includes('://') ? host : `http://${host}`;
     try {
       const reply = await probe.get(`${base}/api/tags`, { headers: {}, timeoutMs: 5_000 });
-      if (reply.status === 200) return { ok: true, identity: base, expirySource: 'none' };
+      if (reply.status === 200) {return { ok: true, identity: base, expirySource: 'none' };}
       return { ok: false, identity: base, expirySource: 'none', problem: `HTTP ${reply.status} from ${base}/api/tags` };
     } catch (error) {
       return { ok: false, identity: base, expirySource: 'none', problem: `${base}: ${error instanceof Error ? error.message : String(error)}` };

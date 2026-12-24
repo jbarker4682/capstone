@@ -1,0 +1,10 @@
+{
+  "src/tests/create-ai.unit.ts": {
+    "capstone/interface-hygiene": {
+      "count": 4
+    },
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  }
+}

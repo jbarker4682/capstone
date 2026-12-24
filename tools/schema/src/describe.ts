@@ -22,14 +22,14 @@ function sqlText(value: SQL): Json {
 }
 
 function valueText(value: unknown): Json {
-  if (value === undefined) return null;
-  if (is(value, SQL)) return sqlText(value);
+  if (value === undefined) {return null;}
+  if (is(value, SQL)) {return sqlText(value);}
   return JSON.stringify(value);
 }
 
 function roleNames(to: PgPolicyToOption | undefined): string[] {
-  if (to === undefined) return [];
-  if (Array.isArray(to)) return to.flatMap((item) => roleNames(item));
+  if (to === undefined) {return [];}
+  if (Array.isArray(to)) {return to.flatMap((item) => roleNames(item));}
   return [typeof to === 'string' ? to : to.name];
 }
 

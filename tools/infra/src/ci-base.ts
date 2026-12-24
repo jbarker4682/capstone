@@ -22,7 +22,7 @@ export interface CiBase {
  */
 export async function ciBase(deps: CiBaseDeps, branch: string): Promise<CiBase> {
   for (const sha of await deps.listPassingHeads(branch)) {
-    if (await deps.isAncestor(sha)) return { sha, reason: `last passing run ${sha}` };
+    if (await deps.isAncestor(sha)) {return { sha, reason: `last passing run ${sha}` };}
   }
   return { sha: await deps.mergeBase(), reason: `no passing run on ${branch} that HEAD contains: merge base with main` };
 }

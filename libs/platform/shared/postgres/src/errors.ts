@@ -22,8 +22,8 @@ export class DatabaseQueryError extends Error {
 
   constructor(message: string, url: string, reason: { code?: string; constraint?: string } = {}) {
     super(redact(message, url));
-    if (reason.code !== undefined) this.code = reason.code;
-    if (reason.constraint !== undefined) this.constraint = reason.constraint;
+    if (reason.code !== undefined) {this.code = reason.code;}
+    if (reason.constraint !== undefined) {this.constraint = reason.constraint;}
   }
 }
 

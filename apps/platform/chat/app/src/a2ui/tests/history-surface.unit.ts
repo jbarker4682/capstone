@@ -30,9 +30,9 @@ const isLive = (item: Pick<CatalogComponent, 'component'>): boolean => partsOf(i
 // What the page checks before it renders (chat-page read-surface.ts): valid messages, every child a defined component,
 // no empty layout, exactly one root
 function componentsOf(messages: readonly A2uiServerMessage[]): CatalogComponent[] {
-  for (const message of messages) expect(a2uiServerMessage.safeParse(message).success).toBe(true);
+  for (const message of messages) {expect(a2uiServerMessage.safeParse(message).success).toBe(true);}
   const update = messages.find((message) => 'updateComponents' in message);
-  if (update === undefined || !('updateComponents' in update)) throw new Error('no updateComponents message');
+  if (update === undefined || !('updateComponents' in update)) {throw new Error('no updateComponents message');}
   return catalogComponents.parse(update.updateComponents.components);
 }
 
@@ -54,11 +54,11 @@ describe.each(SEEDS)('historySurface (seed %i)', (seed) => {
   const results = new Map<string, ToolResult>([[rows.resultId, rows]]);
   const surfaceId = z.uuid().parse(generate(z.uuid(), { seed: source.seed() }));
   const [published] = [...options.actions.values()];
-  if (published === undefined) throw new Error('the fixture publishes no action');
+  if (published === undefined) {throw new Error('the fixture publishes no action');}
   // The entries the plans name, read from the registry: one that shows these rows, one that shows an action
   const [shower] = planComponentName.options.filter((name) => isShowing(name, 'result') && chatCatalog[name].shows.accepts(rows));
   const [actor] = planComponentName.options.filter((name) => isShowing(name, 'action'));
-  if (shower === undefined || actor === undefined) throw new Error('the catalog shows no rows or no action');
+  if (shower === undefined || actor === undefined) {throw new Error('the catalog shows no rows or no action');}
   const TABLE: PlanComponent = { component: shower, resultId: rows.resultId };
   const ACTING: PlanComponent = { component: actor, action: published.action.name };
   const plan = (components: PlanComponent[]): Answered => ({ outcome: 'answered', title: random.word(), components });
@@ -67,7 +67,7 @@ describe.each(SEEDS)('historySurface (seed %i)', (seed) => {
 
   function live(answered: Answered): A2uiServerMessage[] {
     const built = buildSurface(surfaceId, answered, results, options);
-    if (!built.ok) throw new Error(built.issues.join('; '));
+    if (!built.ok) {throw new Error(built.issues.join('; '));}
     return built.messages;
   }
 

@@ -13,25 +13,25 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 function readPackageVersion(projectDir: string): string {
   const version = readStringField(projectDir, 'version');
-  if (version === undefined) throw new Error(`dev-stack: no version in ${projectDir}/package.json`);
+  if (version === undefined) {throw new Error(`dev-stack: no version in ${projectDir}/package.json`);}
   return version;
 }
 
 function readStringField(projectDir: string, field: string): string | undefined {
   const manifest: unknown = JSON.parse(readFileSync(join(projectDir, 'package.json'), 'utf8'));
-  if (!isRecord(manifest)) return undefined;
+  if (!isRecord(manifest)) {return undefined;}
   const value = manifest[field];
   return typeof value === 'string' && value !== '' ? value : undefined;
 }
 
 /** Twelve hex characters of a hash of every file under `dir`, paths sorted so the hash does not depend on order. */
 export function hashDirectory(dir: string): string {
-  if (!existsSync(dir)) throw new Error(`dev-stack: no build output at ${dir}; run build first`);
+  if (!existsSync(dir)) {throw new Error(`dev-stack: no build output at ${dir}; run build first`);}
   const files = readdirSync(dir, { recursive: true, withFileTypes: true })
     .filter((entry) => entry.isFile())
     .map((entry) => relative(dir, join(entry.parentPath, entry.name)))
     .sort();
-  if (files.length === 0) throw new Error(`dev-stack: no build output at ${dir}; run build first`);
+  if (files.length === 0) {throw new Error(`dev-stack: no build output at ${dir}; run build first`);}
   const hash = createHash('sha256');
   for (const file of files) {
     hash.update(file);
@@ -104,9 +104,9 @@ function renderDevHostPage(template: string, appId: string, version: string): st
 export function writeHostPage(root: string, cdn: string, version: string): string {
   const projectDir = join(root, HOST_PROJECT);
   const name = readStringField(projectDir, 'name');
-  if (name === undefined) throw new Error(`dev-stack: no name in ${projectDir}/package.json`);
+  if (name === undefined) {throw new Error(`dev-stack: no name in ${projectDir}/package.json`);}
   const templatePath = join(projectDir, 'page', 'index.html');
-  if (!existsSync(templatePath)) throw new Error(`dev-stack: no host page at ${templatePath}`);
+  if (!existsSync(templatePath)) {throw new Error(`dev-stack: no host page at ${templatePath}`);}
   const page = join(cdn, 'capstone', 'index.html');
   mkdirSync(dirname(page), { recursive: true });
   writeFileSync(page, renderDevHostPage(readFileSync(templatePath, 'utf8'), appIdOf(name), version));
@@ -122,7 +122,7 @@ export function planStack(root: string, cdn: string): StackPlan {
   const web = WEB.map((app): WebPlan => {
     const projectDir = join(root, app.projectDir);
     const name = readStringField(projectDir, 'name');
-    if (name === undefined) throw new Error(`dev-stack: no name in ${projectDir}/package.json`);
+    if (name === undefined) {throw new Error(`dev-stack: no name in ${projectDir}/package.json`);}
     const id = appIdOf(name);
     const hash = hashDirectory(buildDir(root, app.projectDir));
     const version = devVersion(readPackageVersion(projectDir), hash);
@@ -148,15 +148,15 @@ export function planStack(root: string, cdn: string): StackPlan {
  * Entries for apps that are not in `versions` stay as they are. The host is not an entry.
  */
 export function rewriteLocations(document: unknown, versions: Readonly<Record<string, string>>): Record<string, unknown> {
-  if (!isRecord(document) || !Array.isArray(document['entries'])) throw new Error('dev-stack: registry has no entries');
+  if (!isRecord(document) || !Array.isArray(document['entries'])) {throw new Error('dev-stack: registry has no entries');}
   return { ...document, entries: document['entries'].map((entry: unknown) => rewriteEntry(entry, versions)) };
 }
 
 function rewriteEntry(entry: unknown, versions: Readonly<Record<string, string>>): unknown {
-  if (!isRecord(entry) || typeof entry['location'] !== 'string') return entry;
+  if (!isRecord(entry) || typeof entry['location'] !== 'string') {return entry;}
   const id = entry['location'].split('/')[1];
-  if (id === undefined || id === '') return entry;
+  if (id === undefined || id === '') {return entry;}
   const version = versions[id];
-  if (version === undefined) return entry;
+  if (version === undefined) {return entry;}
   return { ...entry, location: `/${id}/${version}/` };
 }

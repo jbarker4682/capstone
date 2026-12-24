@@ -19,9 +19,9 @@ describe.each(SEEDS)('publishedActions (seed %i)', (seed) => {
 
   it("leaves out a field key that names none of the dataset's columns", () => {
     const [name, metadata] = Object.entries(datasets)[0] ?? [];
-    if (name === undefined || metadata === undefined) throw new Error('the fixture has no dataset');
+    if (name === undefined || metadata === undefined) {throw new Error('the fixture has no dataset');}
     const [action] = metadata.actions;
-    if (action === undefined) throw new Error('the dataset publishes no action');
+    if (action === undefined) {throw new Error('the dataset publishes no action');}
     const unknown = fresh();
     const widened: DatasetMetadata = { ...metadata, actions: [{ ...action, fieldKeys: [...action.fieldKeys, unknown] }] };
     const published = publishedActions({ [name]: widened }).get(action.name);

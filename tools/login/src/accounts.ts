@@ -47,9 +47,9 @@ const REVIEW_SEATS: readonly AccountKey[] = [...new Set(SEAT_ACCOUNTS.values())]
 export function consultSeats(words: readonly string[]): readonly AccountKey[] {
   const at = words.findIndex((word) => word === '--seats' || word.startsWith('--seats='));
   const flag = words[at];
-  if (at < 0 || flag === undefined) return REVIEW_SEATS;
+  if (at < 0 || flag === undefined) {return REVIEW_SEATS;}
   const value = flag === '--seats' ? (words[at + 1] ?? '') : flag.slice('--seats='.length);
-  // Read as consult-run reads them: trimmed, in any case (tools/review/src/cli.ts, seatNames)
+  // Read as consult-run reads them: trimmed, in any case (tools/review/src/review-cli.ts, seatNames)
   const seats = value.split(',').map((seat) => seat.trim().toLowerCase());
   const named = seats.flatMap((seat) => SEAT_ACCOUNTS.get(seat) ?? []);
   return named.length === seats.length ? named : REVIEW_SEATS;
@@ -90,7 +90,6 @@ export const COMMAND_RULES: readonly CommandRule<AccountKey>[] = [
   { words: ['e2e'], accounts: ['docker'] },
   { words: ['*:e2e'], accounts: ['docker'] },
   { words: ['*:e2e-real'], accounts: ['docker', 'ollama'] },
-  { words: ['ollama:resume'], accounts: ['docker'] },
   // Ollama; ollama:hydrate starts it and ollama:drain stops it, so neither needs it up (#297)
   { words: ['*:evals-live'], accounts: ['ollama'] },
 ];

@@ -51,5 +51,5 @@ export function nodeFiles(config: ResolvedConfig, outDir: string): { from: strin
 
 /** Copies each `files` entry into the output; file modes carry over, so an executable script stays executable. */
 export function copyNodeFiles(config: ResolvedConfig, outDir: string): void {
-  for (const { from, to } of nodeFiles(config, outDir)) cpSync(from, to, { recursive: true });
+  for (const { from, to } of nodeFiles(config, outDir)) {cpSync(from, to, { recursive: true });}
 }

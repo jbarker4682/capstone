@@ -869,15 +869,15 @@ importers:
       '@aws-sdk/client-bedrock-runtime':
         specifier: 'catalog:'
         version: 3.1166.0
+      '@jrb-capstone/ai-models':
+        specifier: workspace:*
+        version: link:../../../../packages/ai-models
       ollama:
         specifier: 'catalog:'
         version: 0.6.4
       platform-shared-tracing:
         specifier: workspace:*
         version: link:../tracing
-      runtime-agnostic-shared-ai-models:
-        specifier: workspace:*
-        version: link:../../../runtime-agnostic/shared/ai-models
       runtime-agnostic-shared-config:
         specifier: workspace:*
         version: link:../../../runtime-agnostic/shared/config
@@ -1154,19 +1154,6 @@ importers:
         specifier: workspace:*
         version: link:../../../../tools/test/isolated
 
-  libs/runtime-agnostic/shared/ai-models:
-    dependencies:
-      runtime-agnostic-shared-model-contracts:
-        specifier: workspace:*
-        version: link:../model-contracts
-    devDependencies:
-      tools-lint:
-        specifier: workspace:*
-        version: link:../../../../tools/lint
-      tools-test-isolated:
-        specifier: workspace:*
-        version: link:../../../../tools/test/isolated
-
   libs/runtime-agnostic/shared/config:
     devDependencies:
       tools-lint:
@@ -1191,6 +1178,9 @@ importers:
 
   libs/runtime-agnostic/shared/model-contracts:
     dependencies:
+      '@jrb-capstone/ai-models':
+        specifier: workspace:*
+        version: link:../../../../packages/ai-models
       runtime-agnostic-shared-config:
         specifier: workspace:*
         version: link:../config
@@ -1283,6 +1273,21 @@ importers:
       tools-test-isolated:
         specifier: workspace:*
         version: link:../../../../tools/test/isolated
+
+  packages/ai-models:
+    devDependencies:
+      tools-build:
+        specifier: workspace:*
+        version: link:../../tools/build
+      tools-deploy:
+        specifier: workspace:*
+        version: link:../../tools/deploy
+      tools-lint:
+        specifier: workspace:*
+        version: link:../../tools/lint
+      tools-test-isolated:
+        specifier: workspace:*
+        version: link:../../tools/test/isolated
 
   tools/build:
     dependencies:
@@ -1403,6 +1408,9 @@ importers:
       '@aws-sdk/client-lambda':
         specifier: 'catalog:'
         version: 3.1166.0
+      '@jrb-capstone/ai-models':
+        specifier: workspace:*
+        version: link:../../packages/ai-models
       '@modelcontextprotocol/sdk':
         specifier: 'catalog:'
         version: 1.32.1(supports-color@8.1.1)(zod@4.6.6)
@@ -1502,6 +1510,9 @@ importers:
 
   tools/review:
     dependencies:
+      '@jrb-capstone/ai-models':
+        specifier: workspace:*
+        version: link:../../packages/ai-models
       tools-secrets:
         specifier: workspace:*
         version: link:../secrets

@@ -38,8 +38,8 @@
       { "matcher": "run_command|write_file|edit_file", "hooks": [{ "type": "command", "command": "./hooks/gate-open.sh", "timeout": 10 }] }
     ]
   },
-  "session-handoff": {
-    "SessionStart": [{ "type": "command", "command": "./hooks/session-handoff.sh", "timeout": 10 }]
+  "session-start-handoff": {
+    "SessionStart": [{ "type": "command", "command": "./hooks/session-start-handoff.sh", "timeout": 10 }]
   },
   "approval": {
     "PreInvocation": [{ "type": "command", "command": "./hooks/approval.sh record", "timeout": 30 }]

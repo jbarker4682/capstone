@@ -54,8 +54,13 @@ case "$KIND" in
     allow ;;
   search)
     in_runs "$PATH_ARG" && ! one_file "$PATH_ARG" && refuse 'this search'
-    # Glob's pattern and Grep's glob filter name paths too (Grep's own pattern is a regular expression, not a path)
-    case "$TOOL" in Glob) g=$(field '.tool_input.pattern // ""') ;; Grep) g=$(field '.tool_input.glob // ""') ;; *) g="" ;; esac
+    # Glob's pattern and the grep tools' file filter (Grep's glob, Grok CLI grep's include) name paths too; their
+    # own pattern is a regular expression, not a path
+    case "$TOOL" in
+      Glob) g=$(field '.tool_input.pattern // ""') ;;
+      Grep | grep) g=$(field '.tool_input.glob // .tool_input.include // ""') ;;
+      *) g="" ;;
+    esac
     case "$g" in '!'*) ;; *"$RUNS"*) refuse 'this search' ;; esac
     allow ;;
   shell) ;;

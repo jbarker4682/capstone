@@ -6,7 +6,7 @@ function migrationError(run: () => unknown): MigrationError {
   try {
     run();
   } catch (error) {
-    if (error instanceof MigrationError) return error;
+    if (error instanceof MigrationError) {return error;}
     throw error;
   }
   throw new Error('expected a MigrationError');
@@ -55,7 +55,7 @@ describe('compareHistory', () => {
     entry('0002_add.sql'),
     entry('0003_more.sql'),
   ]);
-  if (!first || !second || !third) throw new Error('fixture files did not parse');
+  if (!first || !second || !third) {throw new Error('fixture files did not parse');}
 
   it('returns every file when nothing is applied', () => {
     expect(compareHistory([first, second], [])).toEqual([first, second]);

@@ -16,8 +16,8 @@ beforeAll(() => {
   process.env['TZ'] = WEST;
 });
 afterAll(() => {
-  if (zone === undefined) delete process.env['TZ'];
-  else process.env['TZ'] = zone;
+  if (zone === undefined) {delete process.env['TZ'];}
+  else {process.env['TZ'] = zone;}
 });
 
 describe.each(SEEDS)('date and time values (seed %i)', (seed) => {
@@ -38,7 +38,7 @@ describe.each(SEEDS)('date and time values (seed %i)', (seed) => {
 
   it('shows what is not a calendar date as sent', () => {
     const word = random.word(3, 8);
-    for (const value of [word, `${year}-13-01`, `${year}-02-30`, `${year}-${pad(month)}-${pad(day)}T00:00:00Z`]) expect(formatDate(value)).toBe(value);
+    for (const value of [word, `${year}-13-01`, `${year}-02-30`, `${year}-${pad(month)}-${pad(day)}T00:00:00Z`]) {expect(formatDate(value)).toBe(value);}
   });
 
   it("shows a timestamp as the reader's local date and time, and a date column's value as a date", () => {

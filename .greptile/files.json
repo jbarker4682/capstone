@@ -1,12 +1,20 @@
 {
   "files": [
     {
+      "path": ".specify/memory/constitution.md",
+      "description": "Project constitution: the non-negotiable principles every change is checked against."
+    },
+    {
       "path": "AGENTS.md",
-      "description": "Repository operating contract, architecture boundaries, pluggable-by-injection rule (ADR 0081), and code conventions."
+      "description": "Repository operating contract: hard rules (pluggable by injection, minimalism), architecture boundaries, and code conventions."
     },
     {
       "path": "docs/adrs/records/agent-chat-and-ai/0081-pluggable-by-injection.md",
       "description": "Pluggable-by-injection architecture rule (Constitution Principle VII)."
+    },
+    {
+      "path": "docs/ai-workflow/standing-rules.md",
+      "description": "Shared engineering dictionary, enforcement ladder, and the standing rules for every agent and reviewer."
     }
   ]
 }

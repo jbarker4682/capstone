@@ -49,7 +49,7 @@ export function createAwsSsmParameterStoreSource(options: AwsSsmParameterStoreSo
     try {
       output = await send({ Name: parameter });
     } catch (error) {
-      if (error instanceof ParameterNotFound) return undefined;
+      if (error instanceof ParameterNotFound) {return undefined;}
       // The SDK's error names the failure (for example AccessDeniedException); it never carries the value
       const kind = error instanceof Error ? error.name : 'an unknown error';
       throw new ParameterError(parameter, `could not be read from Parameter Store (${kind})`, { cause: error });
@@ -62,12 +62,12 @@ export function createAwsSsmParameterStoreSource(options: AwsSsmParameterStoreSo
     get(name) {
       const parameter = `${options.prefix}${name}`;
       const cached = cache.get(parameter);
-      if (cached !== undefined && cached.until > now()) return cached.value;
+      if (cached !== undefined && cached.until > now()) {return cached.value;}
       const value = read(parameter);
       cache.set(parameter, { value, until: now() + ttlMs });
       // A failed read is not kept, so the next get tries again; the caller still receives the rejection
       value.catch(() => {
-        if (cache.get(parameter)?.value === value) cache.delete(parameter);
+        if (cache.get(parameter)?.value === value) {cache.delete(parameter);}
       });
       return value;
     },
@@ -79,7 +79,7 @@ export const awsSsmParameterStoreSource: ParameterSourceAdapter = {
   create(env) {
     const region = readSetting(env, AWS_REGION);
     const prefix = readSetting(env, PARAMETER_PREFIX);
-    if ('error' in region || 'error' in prefix) return { errors: [region, prefix].flatMap((result) => ('error' in result ? [result.error] : [])) };
+    if ('error' in region || 'error' in prefix) {return { errors: [region, prefix].flatMap((result) => ('error' in result ? [result.error] : [])) };}
     return { source: createAwsSsmParameterStoreSource({ region: region.value, prefix: prefix.value }) };
   },
 };

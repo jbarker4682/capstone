@@ -12,7 +12,7 @@ import { tableRecord, type TableRecord } from './table.ts';
 
 function builtColumn(table: PgTable, record: TableRecord, key: string): PgColumn {
   const column = getTableColumns(table)[key];
-  if (column === undefined) throw new TypeError(`${record.domain.name}.${record.name}: no column ${key}`);
+  if (column === undefined) {throw new TypeError(`${record.domain.name}.${record.name}: no column ${key}`);}
   return column;
 }
 
@@ -175,7 +175,7 @@ function insertColumns(table: PgTable, record: TableRecord): string[] {
 /** UPDATE goes only on the dimension and measure columns, never keys, identity, or internal columns (contracts/roles.md). */
 function updateNames(table: PgTable, record: TableRecord): string[] {
   const { dataNames } = updateColumns(table);
-  if (dataNames.length === 0) throw new TypeError(`${record.domain.name}.${record.name}: update is granted, but no column is a dimension or measure`);
+  if (dataNames.length === 0) {throw new TypeError(`${record.domain.name}.${record.name}: update is granted, but no column is a dimension or measure`);}
   return dataNames;
 }
 
@@ -214,7 +214,7 @@ function functionObject(schema: string, name: string, sql: string): HelperObject
  * column; a change table gets its own (`changeTableObjects`), and an append-only table refuses UPDATE as well. Schema usage is per domain (`domainHelperObjects`).
  */
 export function helperObjects(table: PgTable): HelperObject[] {
-  if (isChangeTable(table)) return changeTableObjects(table);
+  if (isChangeTable(table)) {return changeTableObjects(table);}
   const record = tableRecord(table);
   const schema = record.domain.name;
   const target = targetOf(schema, record.name);
@@ -240,7 +240,7 @@ export function helperObjects(table: PgTable): HelperObject[] {
       refusal(target, 'refuse_change', 'BEFORE UPDATE OR DELETE', 'ROW'),
       refusal(target, 'refuse_truncate', 'BEFORE TRUNCATE', 'STATEMENT'),
     );
-    for (const [role, privileges] of Object.entries(record.grants)) objects.push(...grantObjects(table, record, target, role, privileges));
+    for (const [role, privileges] of Object.entries(record.grants)) {objects.push(...grantObjects(table, record, target, role, privileges));}
     return objects;
   }
   const updated = fn('set_updated');
@@ -252,9 +252,9 @@ export function helperObjects(table: PgTable): HelperObject[] {
     const softDelete = fn('soft_delete');
     objects.push(functionObject(schema, softDelete.name, softDeleteFunction(softDelete.qualified)), trigger('soft_delete', 'BEFORE UPDATE', softDelete));
   }
-  if (record.kind === 'user-data') objects.push(forceRls(target));
+  if (record.kind === 'user-data') {objects.push(forceRls(target));}
   objects.push(refusal(target, 'refuse_delete', 'BEFORE DELETE', 'ROW'), refusal(target, 'refuse_truncate', 'BEFORE TRUNCATE', 'STATEMENT'));
-  for (const [role, privileges] of Object.entries(record.grants)) objects.push(...grantObjects(table, record, target, role, privileges));
+  for (const [role, privileges] of Object.entries(record.grants)) {objects.push(...grantObjects(table, record, target, role, privileges));}
   objects.push(...recordChangeObjects(table));
   return objects;
 }
@@ -278,9 +278,9 @@ export function readHelperObjects(group: string, reads: readonly TableRead[]): H
   const add = keyed(objects);
   for (const { table, select } of reads) {
     const record = tableRecord(table);
-    for (const object of grantObjects(table, record, targetOf(record.domain.name, record.name), group, [{ select }])) add(object);
+    for (const object of grantObjects(table, record, targetOf(record.domain.name, record.name), group, [{ select }])) {add(object);}
     add(usage(record.domain.name, group));
-    if (matchColumns(table).length > 0) add(usage('sys', group));
+    if (matchColumns(table).length > 0) {add(usage('sys', group));}
   }
   return [...objects.values()];
 }
@@ -289,11 +289,11 @@ export function readHelperObjects(group: string, reads: readonly TableRead[]): H
 function ownerOf(tables: readonly PgTable[]): Domain | undefined {
   const owners = new Map<string, Domain>();
   for (const table of tables) {
-    if (isChangeTable(table)) continue;
+    if (isChangeTable(table)) {continue;}
     const owner = tableRecord(table).domain;
     owners.set(owner.name, owner);
   }
-  if (owners.size > 1) throw new TypeError(`domain helper objects take one domain's tables, not ${[...owners.keys()].sort().join(' and ')}`);
+  if (owners.size > 1) {throw new TypeError(`domain helper objects take one domain's tables, not ${[...owners.keys()].sort().join(' and ')}`);}
   return [...owners.values()][0];
 }
 
@@ -309,9 +309,9 @@ export function domainHelperObjects(tables: readonly PgTable[]): HelperObject[] 
   for (const table of tables) {
     const matched = !isChangeTable(table) && matchColumns(table).length > 0;
     for (const { key } of helperObjects(table)) {
-      if (key.kind !== 'table-grant' && key.kind !== 'column-grant') continue;
+      if (key.kind !== 'table-grant' && key.kind !== 'column-grant') {continue;}
       add(usage(key.schema, key.role));
-      if (matched && key.privilege === 'select') add(usage('sys', key.role));
+      if (matched && key.privilege === 'select') {add(usage('sys', key.role));}
     }
   }
   const owner = ownerOf(tables);
@@ -323,7 +323,7 @@ export function domainHelperObjects(tables: readonly PgTable[]): HelperObject[] 
           throw new TypeError(`${owner.name}: ${group} reads ${read.domain.name}.${read.name}, a domain ${owner.name} does not depend on`);
         }
       }
-      for (const object of readHelperObjects(group, reads)) add(object);
+      for (const object of readHelperObjects(group, reads)) {add(object);}
     }
   }
   return [...objects.values()].sort((a, b) => JSON.stringify(a.key).localeCompare(JSON.stringify(b.key)));

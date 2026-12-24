@@ -19,12 +19,12 @@ export async function createLibraryGenerator(tree: Tree, options: CreateLibraryS
   validateSegment(group, 'group');
   validateSegment(name, 'name');
   assertLayer(family, layer);
-  if (TAKEN_GROUPS.includes(group)) throw new Error(`Invalid group "${group}": ${group} is a family or layer name`);
+  if (TAKEN_GROUPS.includes(group)) {throw new Error(`Invalid group "${group}": ${group} is a family or layer name`);}
   if (family === 'web' && group === 'pages') {
     throw new Error('Invalid group "pages" for family web: libs/web/pages/ holds app pages (create-web-app)');
   }
   // scope:tooling belongs to tools/* (spec 009 critique R11-C11); scope:shared is the group shared, which is allowed
-  if (group === 'tooling') throw new Error('Invalid group "tooling": tooling is a reserved scope');
+  if (group === 'tooling') {throw new Error('Invalid group "tooling": tooling is a reserved scope');}
 
   const projectRoot = `libs/${family}/${group}/${name}`;
   const packageName = libraryName(family, group, name);
@@ -34,6 +34,7 @@ export async function createLibraryGenerator(tree: Tree, options: CreateLibraryS
   const values = {
     name,
     packageName,
+    constantName: names(packageName).constantName,
     className: names(name).className,
     component,
     offset: offsetFromRoot(projectRoot),
@@ -42,7 +43,7 @@ export async function createLibraryGenerator(tree: Tree, options: CreateLibraryS
   };
   const templates = join(import.meta.dirname, 'templates');
   generateFiles(tree, join(templates, 'base'), projectRoot, values);
-  if (component) generateFiles(tree, join(templates, 'web'), projectRoot, values);
+  if (component) {generateFiles(tree, join(templates, 'web'), projectRoot, values);}
 
   return installCallback(options.skipInstall);
 }

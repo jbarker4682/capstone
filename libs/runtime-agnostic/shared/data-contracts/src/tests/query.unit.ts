@@ -49,7 +49,7 @@ for (const seed of SEEDS) {
       const random = randomSource(seed);
       const column = random.key();
       expect(filter.safeParse({ column, op: outside(random, filterOperator.options), value: random.word() }).success).toBe(false);
-      for (const op of ['contains', 'like']) expect(filter.safeParse({ column, op, value: '' }).success).toBe(false);
+      for (const op of ['contains', 'like']) {expect(filter.safeParse({ column, op, value: '' }).success).toBe(false);}
       expect(filter.safeParse({ column, op: 'in', values: [] }).success).toBe(false);
       expect(filter.safeParse({ column, op: 'range' }).success).toBe(false);
     });

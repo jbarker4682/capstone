@@ -18,8 +18,8 @@ export interface JobArgs {
  */
 export function parseJobArgs(argv: readonly string[]): JobArgs {
   const [name, ...rest] = argv;
-  if (!isCommand(name)) throw new Error(USAGE);
+  if (!isCommand(name)) {throw new Error(USAGE);}
   const prepared = JOB_COMMANDS[name].prepare(rest);
-  if ('refusal' in prepared) throw new Error(`${name} ${prepared.refusal}\n${USAGE}`);
+  if ('refusal' in prepared) {throw new Error(`${name} ${prepared.refusal}\n${USAGE}`);}
   return { command: name, run: prepared.run };
 }

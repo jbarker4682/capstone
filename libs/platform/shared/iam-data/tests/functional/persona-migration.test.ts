@@ -42,7 +42,7 @@ async function emptyTenant(): Promise<Migrated> {
   const tenant = await createTestTenant({ groups: iamDomain.groups, bootstrap: bootstrapTenant, names: tenantRoleNames });
   const migratorLogin = tenant.logins[DB_MIGRATOR_BASE];
   const auditorLogin = tenant.logins[baseOfGroup(AUDIT_READER)];
-  if (migratorLogin === undefined || auditorLogin === undefined) throw new Error('the test tenant lacks a login');
+  if (migratorLogin === undefined || auditorLogin === undefined) {throw new Error('the test tenant lacks a login');}
   const migrator = createDatabase(migratorLogin);
   const auditor = createDatabase(auditorLogin);
   return {

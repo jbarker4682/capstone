@@ -5,11 +5,22 @@
     }
   },
   "src/a2ui/history-surface.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    },
     "max-params": {
       "count": 1
     }
   },
+  "src/agent/prompts.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    }
+  },
   "src/agent/run-turn.ts": {
+    "capstone/interface-hygiene": {
+      "count": 4
+    },
     "complexity": {
       "count": 1
     },
@@ -22,8 +33,49 @@
       "count": 1
     }
   },
+  "src/api/history.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/api/me.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/api/refresh.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
   "src/api/replay.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    },
     "max-params": {
+      "count": 1
+    }
+  },
+  "src/api/router.ts": {
+    "capstone/interface-hygiene": {
+      "count": 10
+    },
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/api/tests/router.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 4
+    }
+  },
+  "src/api/tests/traces.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/api/traces.ts": {
+    "capstone/role-layout-and-filename": {
       "count": 1
     }
   },
@@ -32,14 +84,123 @@
       "count": 1
     }
   },
+  "src/app-version.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/auth/auth-strategy.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/auth/cognito/cognito-auth.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/auth/cognito/tests/token-exchange.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/auth/cognito/token-exchange.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    },
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/auth/cognito/verify-session-token.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    },
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/auth/local/local-auth.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/auth/local/tests/local-auth.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 3
+    }
+  },
+  "src/auth/local/tests/person-routes.unit.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    },
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
   "src/cli.ts": {
     "max-params": {
       "count": 2
     }
   },
+  "src/config.ts": {
+    "capstone/interface-hygiene": {
+      "count": 18
+    }
+  },
   "src/server.ts": {
+    "capstone/interface-hygiene": {
+      "count": 4
+    },
     "max-nested-callbacks": {
       "count": 1
+    }
+  },
+  "tests/functional/chat-server.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "tests/functional/evals.test.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    },
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "tests/functional/evals/eval-tools.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 2
+    }
+  },
+  "tests/functional/find-person.test.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "tests/functional/mcp-client.test.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "tests/functional/session-auth.test.ts": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    },
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    },
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "tests/functional/trace-correlation.test.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    },
+    "capstone/upper-case-constants": {
+      "count": 3
     }
   }
 }

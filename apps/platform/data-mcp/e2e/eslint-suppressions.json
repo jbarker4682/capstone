@@ -1,0 +1,7 @@
+{
+  "tests/e2e/mcp.spec.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  }
+}

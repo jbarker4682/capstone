@@ -85,16 +85,16 @@ export function RowHistory({ historySource, rowRef, loadHistory, columns, curren
     // A reply for a row the user has since left is dropped; the caller keys this by row, so a new row starts empty
     let current = true;
     void loadHistory(historySource, rowRef).then((loaded) => {
-      if (current) setResult(loaded);
+      if (current) {setResult(loaded);}
     });
     return () => {
       current = false;
     };
   }, [historySource, rowRef, loadHistory]);
 
-  if (result === undefined) return <ProgressIndicator label={format({ id: KEYS.Loading })} />;
+  if (result === undefined) {return <ProgressIndicator label={format({ id: KEYS.Loading })} />;}
   // In place of the panel only, never the table or the answer (FR-009)
-  if (result.kind === 'failed') return <Alert tone="error">{format({ id: KEYS.Failed })}</Alert>;
+  if (result.kind === 'failed') {return <Alert tone="error">{format({ id: KEYS.Failed })}</Alert>;}
   return (
     <ol aria-label={format({ id: KEYS.Label })} style={{ margin: 0, paddingInlineStart: vars['space.4'], display: 'flex', flexDirection: 'column', gap: vars['space.2'] }}>
       {result.value.events.map((event) => (

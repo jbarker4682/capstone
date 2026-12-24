@@ -57,7 +57,7 @@ let bId: string;
 
 function login(base: string): TenantLogin {
   const found = tenant.logins[base];
-  if (found === undefined) throw new Error(`the test tenant has no ${base} login`);
+  if (found === undefined) {throw new Error(`the test tenant has no ${base} login`);}
   return found;
 }
 
@@ -98,7 +98,7 @@ beforeAll(async () => {
   // A role with access in fin and any declared title: the profile's role_id and title_id must name a row
   const [role] = ROLE_KEYS;
   const [title] = lookupRows(titles);
-  if (role === undefined || title === undefined) throw new Error('fin gives no role access, or iam declares no title');
+  if (role === undefined || title === undefined) {throw new Error('fin gives no role access, or iam declares no title');}
   const asMigration = { 'ctx.user_id': MIGRATION.userId, 'ctx.app_id': MIGRATION.appId, 'ctx.app_version': MIGRATION.appVersion, 'ctx.trace_id': traceId() };
   await withSettings(migrator, asMigration, async (tx) => {
     await tx.execute(sql`INSERT INTO iam.users (id, kind) VALUES (${otherUser}::uuid, 'person')`);
@@ -178,7 +178,7 @@ function field(value: unknown, key: string): unknown {
 
 function text(value: unknown, key: string): string {
   const found = field(value, key);
-  if (typeof found !== 'string') throw new TypeError(`expected text in ${key}`);
+  if (typeof found !== 'string') {throw new TypeError(`expected text in ${key}`);}
   return found;
 }
 
@@ -199,7 +199,7 @@ async function exported(argv: string[]): Promise<Document> {
   expect(stdout.endsWith('\n') && !stdout.slice(0, -1).includes('\n')).toBe(true);
   const document: unknown = JSON.parse(stdout);
   const events = field(document, 'events');
-  if (!Array.isArray(events)) throw new TypeError('the export wrote no events array');
+  if (!Array.isArray(events)) {throw new TypeError('the export wrote no events array');}
   return { query: field(document, 'query'), events: events.map(eventOf), stdout, stderr };
 }
 

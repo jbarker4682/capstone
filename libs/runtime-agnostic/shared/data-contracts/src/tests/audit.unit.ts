@@ -31,7 +31,7 @@ for (const seed of SEEDS) {
     it('takes each change kind and refuses any other', () => {
       const random = randomSource(seed);
       const event = eventFor(seed);
-      for (const action of auditAction.options) expect(auditEvent.safeParse({ ...event, action }).success).toBe(true);
+      for (const action of auditAction.options) {expect(auditEvent.safeParse({ ...event, action }).success).toBe(true);}
       expect(auditEvent.safeParse({ ...event, action: `${random.pick(auditAction.options)}${random.key()}` }).success).toBe(false);
     });
 

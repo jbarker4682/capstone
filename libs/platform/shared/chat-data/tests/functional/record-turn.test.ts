@@ -22,7 +22,7 @@ test('a whole turn goes in, and reads back with its results', async () => {
 test('a row the database refuses rolls the whole turn back, its new conversation included', async () => {
   const turn = newTurn();
   const [step] = turn.agentSteps;
-  if (step === undefined) throw new Error('the fixture has no step');
+  if (step === undefined) {throw new Error('the fixture has no step');}
   // A second step with the first one's id passes the bundle check but fails the primary key, after the conversation,
   // the turn, and the first step went in
   turn.agentSteps.push({ ...step, stepNumber: 2 });

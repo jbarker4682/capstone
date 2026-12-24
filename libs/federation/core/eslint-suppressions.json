@@ -1,7 +1,20 @@
 {
-  "src/registry.ts": {
-    "complexity": {
+  "src/functions/overrides.ts": {
+    "capstone/role-layout-and-filename": {
       "count": 1
+    }
+  },
+  "src/functions/parse-registry.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    },
+    "no-restricted-syntax": {
+      "count": 2
+    }
+  },
+  "src/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 24
     }
   }
 }

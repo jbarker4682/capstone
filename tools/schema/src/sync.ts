@@ -24,14 +24,14 @@ async function readText(path: string): Promise<string | undefined> {
   try {
     return await readFile(path, 'utf8');
   } catch (error) {
-    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') return undefined;
+    if (error instanceof Error && 'code' in error && error.code === 'ENOENT') {return undefined;}
     throw error;
   }
 }
 
 /** Writes the file only when its content differs, so "files written" lists real changes. */
 async function writeIfChanged(path: string, content: string): Promise<boolean> {
-  if ((await readText(path)) === content) return false;
+  if ((await readText(path)) === content) {return false;}
   await writeFile(path, content);
   return true;
 }
@@ -46,13 +46,13 @@ export async function migrationFileProblems(folder: string, recorded: readonly R
   const problems: string[] = [];
   for (const file of files) {
     const expected = byFile.get(file);
-    if (expected === undefined) problems.push(`${MIGRATIONS_FOLDER}/${file} is not recorded in ${RECORD_FILE}`);
+    if (expected === undefined) {problems.push(`${MIGRATIONS_FOLDER}/${file} is not recorded in ${RECORD_FILE}`);}
     else if (sha256(await readFile(join(folder, file), 'utf8')) !== expected) {
       problems.push(`${MIGRATIONS_FOLDER}/${file} changed after it was written`);
     }
   }
   for (const { file } of recorded) {
-    if (!files.includes(file)) problems.push(`${MIGRATIONS_FOLDER}/${file} is recorded in ${RECORD_FILE} but missing`);
+    if (!files.includes(file)) {problems.push(`${MIGRATIONS_FOLDER}/${file} is recorded in ${RECORD_FILE} but missing`);}
   }
   return problems;
 }
@@ -74,7 +74,7 @@ function renameShapes(changes: readonly Change[]): string[] {
         `${created.filter((table) => schemaOf(table) === schema).join(', ')} created in one sync`,
     );
   for (const change of changes) {
-    if (change.kind !== 'add-columns') continue;
+    if (change.kind !== 'add-columns') {continue;}
     const drop = changes.find((other) => other.kind === 'drop-columns' && other.table === change.table);
     if (drop !== undefined && drop.kind === 'drop-columns') {
       problems.push(`${change.table}: ${drop.columns.join(', ')} dropped and ${change.columns.join(', ')} added in one sync`);
@@ -86,7 +86,7 @@ function renameShapes(changes: readonly Change[]): string[] {
 function droppedBy(changes: readonly Change[]): Dropped {
   const columns = new Map<string, Set<string>>();
   for (const change of changes) {
-    if (change.kind === 'drop-columns') columns.set(change.table, new Set(change.columns));
+    if (change.kind === 'drop-columns') {columns.set(change.table, new Set(change.columns));}
   }
   return { tables: new Set(changes.filter((change) => change.kind === 'drop-table').map((change) => change.table)), columns };
 }
@@ -111,7 +111,7 @@ export async function sync(io: Io): Promise<number> {
 
   const fileProblems = await migrationFileProblems(migrations, recorded.migrations);
   if (fileProblems.length > 0) {
-    for (const problem of fileProblems) io.err(`schema sync: ${problem}`);
+    for (const problem of fileProblems) {io.err(`schema sync: ${problem}`);}
     io.err('schema sync: migration files are written by schema sync and schema add-sql only, never created or edited by hand');
     return 1;
   }
@@ -125,7 +125,7 @@ export async function sync(io: Io): Promise<number> {
   const objects = currentObjects(schema);
   const duplicates = duplicateKeys(objects);
   if (duplicates.length > 0) {
-    for (const key of duplicates) io.err(`schema sync: more than one helper object has the key ${key}`);
+    for (const key of duplicates) {io.err(`schema sync: more than one helper object has the key ${key}`);}
     io.err('schema sync: helper object keys must be unique; this is a bug in the schema helpers, nothing was written');
     return 1;
   }
@@ -134,12 +134,12 @@ export async function sync(io: Io): Promise<number> {
   const recordedByName = new Map(recorded.tables.map((table) => [table.name, table]));
   const lookupChanges = current.flatMap((entry) => {
     const before = recordedByName.get(entry.description.name);
-    if (before === undefined || entry.lookupRows.length === 0) return [];
+    if (before === undefined || entry.lookupRows.length === 0) {return [];}
     return [{ entry, changes: diffLookupRows(entry.description.name, before.lookupRows ?? [], before.retiredLookupRows ?? [], entry.lookupRows) }];
   });
   const lookupProblems = lookupChanges.flatMap(({ changes }) => changes.problems);
   if (lookupProblems.length > 0) {
-    for (const problem of lookupProblems) io.err(`schema sync: ${problem};`);
+    for (const problem of lookupProblems) {io.err(`schema sync: ${problem};`);}
     io.err('schema sync: a retired lookup row keeps its key and value, and two values swap only across two syncs; nothing was written');
     return 1;
   }
@@ -151,7 +151,7 @@ export async function sync(io: Io): Promise<number> {
   );
   const renames = renameShapes(changes);
   if (renames.length > 0) {
-    for (const problem of renames) io.err(`schema sync: ${problem};`);
+    for (const problem of renames) {io.err(`schema sync: ${problem};`);}
     io.err('schema sync: renames are not supported, and drizzle-kit would ask whether one was meant; drop in one sync and add in the next');
     return 1;
   }
@@ -250,7 +250,7 @@ export async function sync(io: Io): Promise<number> {
   if (await writeIfChanged(join(migrations, RECORD_FILE), formatRecord(record))) {
     written.push(`${MIGRATIONS_FOLDER}/${RECORD_FILE}`);
   }
-  if (await writeIfChanged(join(io.cwd, ERD_FILE), renderErd(schema.tables))) written.push(ERD_FILE);
+  if (await writeIfChanged(join(io.cwd, ERD_FILE), renderErd(schema.tables))) {written.push(ERD_FILE);}
 
   const names = schema.tables.map((table) => qualifiedName(table)).join(', ');
   io.out(written.length === 0 ? `schema sync: up to date (${names})` : `schema sync: wrote ${written.join(', ')}`);

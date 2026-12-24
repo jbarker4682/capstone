@@ -77,7 +77,7 @@ export async function dataMcpTenant(options: DataMcpTenantOptions): Promise<Data
   const migratorLogin = tenant.logins[DB_MIGRATOR_BASE];
   const writerLogin = tenant.logins[baseOfGroup(FIN_WRITER)];
   const readerLogin = tenant.logins[baseOfGroup(FIN_READER)];
-  if (migratorLogin === undefined || writerLogin === undefined || readerLogin === undefined) throw new Error('the test tenant lacks a login');
+  if (migratorLogin === undefined || writerLogin === undefined || readerLogin === undefined) {throw new Error('the test tenant lacks a login');}
   const migrator = createDatabase(migratorLogin);
   const writer = createDatabase(writerLogin);
   const reader: Database = createDatabase({ ...readerLogin, readOnly: true });
@@ -120,7 +120,7 @@ export async function dataMcpTenant(options: DataMcpTenantOptions): Promise<Data
   });
   await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
   const address = server.address();
-  if (address === null || typeof address === 'string') throw new Error('expected a TCP address');
+  if (address === null || typeof address === 'string') {throw new Error('expected a TCP address');}
   const url = new URL(MCP_PATH, `http://127.0.0.1:${address.port}`);
   const clients: Client[] = [];
 
@@ -131,7 +131,7 @@ export async function dataMcpTenant(options: DataMcpTenantOptions): Promise<Data
     secret,
     async client(userId, traceparent = freshTraceparent()) {
       const [role] = ROLE_KEYS;
-      if (role === undefined) throw new Error('fin gives no role access');
+      if (role === undefined) {throw new Error('fin gives no role access');}
       // Signs the exact method, path and body of each request, as the chat service's signing fetch does
       const signing = (input: string | URL, init?: RequestInit): Promise<Response> => {
         const target = new URL(input);
@@ -152,10 +152,10 @@ export async function dataMcpTenant(options: DataMcpTenantOptions): Promise<Data
     },
     databaseRequests: () => databaseRequests,
     async close() {
-      for (const client of clients) await client.close();
+      for (const client of clients) {await client.close();}
       server.closeAllConnections();
       await new Promise<void>((resolve) => server.close(() => resolve()));
-      for (const db of [reader, writer, migrator]) await db.close();
+      for (const db of [reader, writer, migrator]) {await db.close();}
       await tenant.drop();
     },
   };

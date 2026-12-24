@@ -21,8 +21,8 @@ export interface Sigv4FetchOptions {
 // Only a text body is signed: the MCP client sends JSON-RPC as text, and any other body could not be hashed as sent
 function bodyOf(init: RequestInit | undefined): string | undefined {
   const body = init?.body;
-  if (body === undefined || body === null) return undefined;
-  if (typeof body !== 'string') throw new TypeError('sigv4Fetch signs only a text body');
+  if (body === undefined || body === null) {return undefined;}
+  if (typeof body !== 'string') {throw new TypeError('sigv4Fetch signs only a text body');}
   return body;
 }
 

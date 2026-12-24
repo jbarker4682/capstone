@@ -18,10 +18,10 @@ export interface FailureFields {
  * (`platform-shared-postgres`), and every service that reads or writes a domain uses it.
  */
 export function failureFields(error: unknown): FailureFields {
-  if (error instanceof DatabaseQueryError) return { errorName: error.name, errorCode: error.code ?? null, constraintName: error.constraint ?? null };
-  if (error instanceof QueryRefusedError) return { errorName: error.name, errorCode: error.reason, constraintName: null };
+  if (error instanceof DatabaseQueryError) {return { errorName: error.name, errorCode: error.code ?? null, constraintName: error.constraint ?? null };}
+  if (error instanceof QueryRefusedError) {return { errorName: error.name, errorCode: error.reason, constraintName: null };}
   // RequestContextError names only a field and NotFoundError only its dataset, so for them, as for any other Error,
   // the class says why
-  if (error instanceof Error) return { errorName: error.name, errorCode: null, constraintName: null };
+  if (error instanceof Error) {return { errorName: error.name, errorCode: null, constraintName: null };}
   return { errorName: 'unknown', errorCode: null, constraintName: null };
 }

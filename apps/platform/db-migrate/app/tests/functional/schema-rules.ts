@@ -55,19 +55,19 @@ function field(row: unknown, key: string): unknown {
 
 function texts(row: unknown, key: string): string[] {
   const value = field(row, key);
-  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) throw new TypeError(`expected text[] in ${key}`);
+  if (!Array.isArray(value) || !value.every((item) => typeof item === 'string')) {throw new TypeError(`expected text[] in ${key}`);}
   return value;
 }
 
 function textOf(row: unknown, key: string): string {
   const value = field(row, key);
-  if (typeof value !== 'string') throw new TypeError(`expected text in ${key}`);
+  if (typeof value !== 'string') {throw new TypeError(`expected text in ${key}`);}
   return value;
 }
 
 function flag(row: unknown, key: string): boolean {
   const value = field(row, key);
-  if (typeof value !== 'boolean') throw new TypeError(`expected a boolean in ${key}`);
+  if (typeof value !== 'boolean') {throw new TypeError(`expected a boolean in ${key}`);}
   return value;
 }
 

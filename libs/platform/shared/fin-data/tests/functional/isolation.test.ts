@@ -42,7 +42,7 @@ async function refusalCode(promise: Promise<unknown>): Promise<string | undefine
     () => undefined,
     (thrown: unknown) => thrown,
   );
-  if (!(error instanceof DatabaseQueryError)) throw new Error('expected a DatabaseQueryError');
+  if (!(error instanceof DatabaseQueryError)) {throw new Error('expected a DatabaseQueryError');}
   return error.code;
 }
 
@@ -144,7 +144,7 @@ describe('4: no service login deletes from any table or changes a change record'
 
   it.each([FIN_READER, FIN_WRITER, AUDIT_READER])('DELETE on every fin and iam table as %s', async (login) => {
     const db = serviceLogins().find(([each]) => each === login)?.[1];
-    if (db === undefined) throw new Error(`no login ${login}`);
+    if (db === undefined) {throw new Error(`no login ${login}`);}
     for (const table of tables) {
       const code = await refusalCode(as(db, LOCAL_USER_ID, (tx) => run(tx, drizzleSql`DELETE FROM ${table}`, (row) => row)));
       expect([getTableName(table), code]).toEqual([getTableName(table), '42501']);
@@ -153,7 +153,7 @@ describe('4: no service login deletes from any table or changes a change record'
 
   it.each([FIN_READER, FIN_WRITER, AUDIT_READER])('UPDATE of a change record as %s', async (login) => {
     const db = serviceLogins().find(([each]) => each === login)?.[1];
-    if (db === undefined) throw new Error(`no login ${login}`);
+    if (db === undefined) {throw new Error(`no login ${login}`);}
     const update = sql`UPDATE fin.expense_changes SET kind = 'created'`;
     expect(await refusalCode(as(db, LOCAL_USER_ID, (tx) => tx.execute(update)))).toBe('42501');
   });
@@ -171,7 +171,7 @@ describe('the migrator, which owns the fin tables, is refused by their refusal t
   /** The rows of `target`, counted through audit_rdr_grp, which reads every user's rows. */
   async function auditedRows(target: PgTable): Promise<number> {
     const [row] = await run(fin.auditor, drizzleSql`SELECT count(*)::integer AS n FROM ${target}`, (raw) => countRow.parse(raw));
-    if (row === undefined) throw new Error('the count returned no row');
+    if (row === undefined) {throw new Error('the count returned no row');}
     return row.n;
   }
 
@@ -300,7 +300,7 @@ describe('9: changes A may not make are refused, and nothing changes', () => {
     ['created_by_app_id (internal)'],
   ])('a direct UPDATE of %s', async (what) => {
     const found = protectedUpdates().find(([each]) => each === what);
-    if (found === undefined) throw new Error(`no statement for ${what}`);
+    if (found === undefined) {throw new Error(`no statement for ${what}`);}
     const [, statement, expected] = found;
     const before = await stored(aLive.id);
     expect(await refusalCode(as(fin.writer, LOCAL_USER_ID, (tx) => tx.execute(statement)))).toBe(expected);
@@ -324,7 +324,7 @@ describe('SC-007: no service login changes the schema', () => {
 
   it.each([FIN_READER, FIN_WRITER, AUDIT_READER])('as %s', async (login) => {
     const db = serviceLogins().find(([each]) => each === login)?.[1];
-    if (db === undefined) throw new Error(`no login ${login}`);
+    if (db === undefined) {throw new Error(`no login ${login}`);}
     for (const [what, statement] of statements()) {
       const code = await refusalCode(as(db, LOCAL_USER_ID, (tx) => tx.execute(statement)));
       expect([what, code]).toEqual([what, '42501']);

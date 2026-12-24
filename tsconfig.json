@@ -1,7 +1,7 @@
 {
   // Root catch-all IDE config (ADR 0105): "files": [] stops TS Server from scanning the
   // entire repository when opening an unowned file; "references": [] is kept explicitly.
-  // Project IDE configs extend tsconfig.base.ide.json directly.
+  // Project IDE configs ({projectRoot}/tsconfig.json) extend tsconfig.base.ide.json directly.
   "extends": "./tsconfig.base.ide.json",
   "files": [],
   "references": []

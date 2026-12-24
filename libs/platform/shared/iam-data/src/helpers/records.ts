@@ -48,7 +48,7 @@ export function setRecord(table: PgTable, record: TableRecord): void {
 
 export function tableRecord(table: PgTable): TableRecord {
   const record = records.get(table);
-  if (record === undefined) throw new TypeError('the table was not defined with the schema helpers table()');
+  if (record === undefined) {throw new TypeError('the table was not defined with the schema helpers table()');}
   return record;
 }
 
@@ -83,7 +83,7 @@ export interface ActionEntry extends ActionDeclaration {
 const actions = new Map<string, ActionEntry>();
 
 export function registerAction(entry: ActionEntry): void {
-  if (actions.has(entry.name)) throw new TypeError(`action ${entry.name} is declared twice`);
+  if (actions.has(entry.name)) {throw new TypeError(`action ${entry.name} is declared twice`);}
   actions.set(entry.name, entry);
 }
 

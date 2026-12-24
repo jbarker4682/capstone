@@ -41,10 +41,10 @@ export function valueKindOf(format: ValueFormat): ValueKind {
  * display, which is exact to the cent for any amount under about 90 trillion.
  */
 export function formatMoney(value: CellValue, currency: string | undefined): string {
-  if (value === null) return NO_VALUE;
+  if (value === null) {return NO_VALUE;}
   const amount = Number(value);
-  if (!Number.isFinite(amount)) return String(value);
-  if (currency === undefined) return String(value);
+  if (!Number.isFinite(amount)) {return String(value);}
+  if (currency === undefined) {return String(value);}
   return new Intl.NumberFormat(undefined, { style: 'currency', currency }).format(amount);
 }
 
@@ -58,19 +58,19 @@ const CALENDAR_DATE = /^(\d{4})(?:-(\d{2})(?:-(\d{2}))?)?$/;
  */
 export function formatDate(value: string): string {
   const parts = CALENDAR_DATE.exec(value);
-  if (parts === null) return value;
+  if (parts === null) {return value;}
   const [, year, month, day] = parts;
-  if (month === undefined) return value;
+  if (month === undefined) {return value;}
   const date = new Date(Number(year), Number(month) - 1, day === undefined ? 1 : Number(day));
   // A month or day out of range (2026-13, 2026-02-30) rolls over in Date; shown as sent instead
-  if (date.getMonth() !== Number(month) - 1 || (day !== undefined && date.getDate() !== Number(day))) return value;
+  if (date.getMonth() !== Number(month) - 1 || (day !== undefined && date.getDate() !== Number(day))) {return value;}
   return new Intl.DateTimeFormat(undefined, day === undefined ? { month: 'long', year: 'numeric' } : { dateStyle: 'medium' }).format(date);
 }
 
 /** An `asOf` timestamp as the reader's local date and time. */
 export function formatAsOf(asOf: string): string {
   const date = new Date(asOf);
-  if (Number.isNaN(date.getTime())) return asOf;
+  if (Number.isNaN(date.getTime())) {return asOf;}
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
@@ -91,6 +91,6 @@ export const VALUE_TEXT: { readonly [Kind in ValueKind]: (value: PresentValue, c
 
 /** A value's text, by its kind; a missing one as the no-value mark. */
 export function formatCell(format: ValueFormat, value: CellValue | undefined, currency: string | undefined): string {
-  if (value === undefined || value === null) return NO_VALUE;
+  if (value === undefined || value === null) {return NO_VALUE;}
   return VALUE_TEXT[valueKindOf(format)](value, { currency, measure: format.measure ?? null });
 }

@@ -1,7 +1,7 @@
 import type { MountProps } from 'federation-core';
 import { mount, unmount } from '../main.tsx';
 
-const props: MountProps = {
+const PROPS: MountProps = {
   basePath: '/capstone/<%= name %>',
   path: '/capstone/<%= name %>',
   navigate: () => {},
@@ -14,7 +14,7 @@ describe('<%= appName %>', () => {
     const container = document.createElement('div');
     document.body.append(container);
 
-    mount(container, props);
+    mount(container, PROPS);
     await vi.waitFor(() => {
       expect(container.querySelector('h2')?.textContent).toBe(<%- JSON.stringify(title) %>);
     });

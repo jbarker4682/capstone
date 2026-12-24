@@ -29,7 +29,7 @@ export async function run(argv: readonly string[], io: Io & { readonly apply: Ap
     // parseArgs reports unknown flags and missing values as TypeErrors with an ERR_PARSE_ARGS_* code.
     const parseError = error instanceof TypeError && 'code' in error && String(error.code).startsWith('ERR_PARSE_ARGS');
     io.err(error instanceof Error ? error.message : String(error));
-    if (parseError) io.err(USAGE);
+    if (parseError) {io.err(USAGE);}
     return parseError ? 2 : 1;
   }
   io.err(USAGE);

@@ -100,7 +100,7 @@ function isComponentOf<Name extends CatalogName>(component: CatalogComponent, na
 
 // The component rendered by its entry's view, with its bindings resolved through the entry's parts
 function renderAs<Name extends CatalogName>(name: Name, component: CatalogComponent, children: readonly ReactNode[], rendering: Rendering): ReactNode {
-  if (!isComponentOf(component, name)) return null;
+  if (!isComponentOf(component, name)) {return null;}
   const { surface, ...shared } = rendering;
   const bound = Object.fromEntries(
     partsOf(name).bindings.map((binding) => {
@@ -115,7 +115,7 @@ function renderAs<Name extends CatalogName>(name: Name, component: CatalogCompon
 // A component and, through its entry's children part, everything under it
 function SurfaceComponent({ id, rendering }: { id: string; rendering: Rendering }) {
   const component = rendering.surface.components.get(id);
-  if (component === undefined) return null;
+  if (component === undefined) {return null;}
   const children = childrenOf(component).map((child) => <SurfaceComponent key={child} id={child} rendering={rendering} />);
   return renderAs(component.component, component, children, rendering);
 }
@@ -124,7 +124,7 @@ function SurfaceComponent({ id, rendering }: { id: string; rendering: Rendering 
 export function Surface({ messages, asOf, onAction, loadHistory }: SurfaceProps) {
   const format = useFormatMessage();
   const surface = readSurface(messages);
-  if (surface === undefined) return <Alert tone="error">{format({ id: KEYS.Unshowable })}</Alert>;
+  if (surface === undefined) {return <Alert tone="error">{format({ id: KEYS.Unshowable })}</Alert>;}
   const currency = valueAt(surface.data, CURRENCY_PATH);
   return (
     <SurfaceComponent id={ROOT_COMPONENT_ID} rendering={{ surface, currency: typeof currency === 'string' ? currency : undefined, asOf, onAction, loadHistory }} />

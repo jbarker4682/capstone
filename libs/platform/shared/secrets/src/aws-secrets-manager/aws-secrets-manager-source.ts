@@ -49,19 +49,19 @@ export function createAwsSecretsManagerSource(options: AwsSecretsManagerSourceOp
       throw new SecretError(name, `could not be read from AWS Secrets Manager (${kind})`, { cause: error });
     }
     const value = output.SecretString;
-    if (value === undefined || value === '') throw new SecretError(name, 'holds no text value in AWS Secrets Manager');
+    if (value === undefined || value === '') {throw new SecretError(name, 'holds no text value in AWS Secrets Manager');}
     return value;
   }
 
   return {
     get(name) {
       const cached = cache.get(name);
-      if (cached !== undefined && cached.until > now()) return cached.value;
+      if (cached !== undefined && cached.until > now()) {return cached.value;}
       const value = read(name);
       cache.set(name, { value, until: now() + ttlMs });
       // A failed read is not kept, so the next get tries again; the caller still receives the rejection
       value.catch(() => {
-        if (cache.get(name)?.value === value) cache.delete(name);
+        if (cache.get(name)?.value === value) {cache.delete(name);}
       });
       return value;
     },

@@ -20,7 +20,7 @@ export type RawRow = z.infer<typeof rawRow>;
 
 /** An integer column's text as a JSON number when it is safe, as the wire encoding says; other types stay text. */
 export function wireValue(meta: ColumnMetadata, value: string | number | null): string | number | null {
-  if (meta.type !== 'integer' || typeof value !== 'string') return value;
+  if (meta.type !== 'integer' || typeof value !== 'string') {return value;}
   const number = Number(value);
   return Number.isSafeInteger(number) ? number : value;
 }
@@ -50,9 +50,9 @@ export function toRow(columns: readonly DatasetColumn[], row: RawRow): DatasetRo
 export async function rowByKey(tx: Queryable, plan: DatasetPlan, key: string): Promise<DatasetRow | undefined> {
   const { columns, fields } = rowFields(plan);
   let query = new QueryBuilder().select(fields).from(plan.table).$dynamic();
-  for (const join of plan.joins) query = query.leftJoin(join.table, join.on);
+  for (const join of plan.joins) {query = query.leftJoin(join.table, join.on);}
   const conditions = [sql`${plan.primaryKey} = ${key}`];
-  if (plan.deletedAt !== undefined) conditions.push(sql`${plan.deletedAt} IS NULL`);
+  if (plan.deletedAt !== undefined) {conditions.push(sql`${plan.deletedAt} IS NULL`);}
   const [found] = await run(tx, query.where(sql.join(conditions, sql` AND `)).limit(1), (row) => rawRow.parse(row));
   return found === undefined ? undefined : toRow(columns, found);
 }

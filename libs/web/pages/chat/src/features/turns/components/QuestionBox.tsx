@@ -62,7 +62,7 @@ export function QuestionBox({ prompt, onChange, pending, issue, onSubmit }: Ques
   const submit = (event: SubmitEvent<HTMLFormElement>) => {
     event.preventDefault();
     // Enter submits through the form's requestSubmit, which runs even while Ask is disabled
-    if (pending) return;
+    if (pending) {return;}
     onSubmit();
   };
   return (

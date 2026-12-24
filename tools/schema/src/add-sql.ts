@@ -67,7 +67,7 @@ export async function addSql(name: string, file: string, io: Io & { readonly app
   const record = await readRecord(migrations);
   const fileProblems = await migrationFileProblems(migrations, record.migrations);
   if (fileProblems.length > 0) {
-    for (const problem of fileProblems) io.err(`schema add-sql: ${problem}`);
+    for (const problem of fileProblems) {io.err(`schema add-sql: ${problem}`);}
     return 1;
   }
   if (record.tables.length === 0) {
@@ -81,7 +81,7 @@ export async function addSql(name: string, file: string, io: Io & { readonly app
   };
   const problems = await sqlProblems(sql, generated);
   if (problems.length > 0) {
-    for (const problem of problems) io.err(`schema add-sql: ${file}: ${problem}`);
+    for (const problem of problems) {io.err(`schema add-sql: ${file}: ${problem}`);}
     return 1;
   }
 
@@ -92,7 +92,7 @@ export async function addSql(name: string, file: string, io: Io & { readonly app
   const files = await listSql(migrations);
   const candidate = await mkdtemp(join(tmpdir(), 'schema-add-sql-'));
   try {
-    for (const existing of files) await copyFile(join(migrations, existing), join(candidate, existing));
+    for (const existing of files) {await copyFile(join(migrations, existing), join(candidate, existing));}
     await writeFile(join(candidate, `${nextVersion(files)}_${name}.sql`), sql);
     const applied = await io.apply(candidate, io.cwd);
     if (applied.code !== 0) {

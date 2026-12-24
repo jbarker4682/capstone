@@ -1,6 +1,191 @@
 {
+  "src/chat-page-css.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/container/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 23
+    },
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    }
+  },
+  "src/features/a2ui/action-context.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    }
+  },
+  "src/features/a2ui/components/Surface.tsx": {
+    "capstone/interface-hygiene": {
+      "count": 4
+    },
+    "capstone/no-refactor-alias": {
+      "count": 1
+    },
+    "capstone/upper-case-constants": {
+      "count": 2
+    }
+  },
+  "src/features/a2ui/components/views/CardView.tsx": {
+    "capstone/interface-hygiene": {
+      "count": 5
+    },
+    "capstone/upper-case-constants": {
+      "count": 2
+    }
+  },
+  "src/features/a2ui/components/views/DataTableView.tsx": {
+    "capstone/interface-hygiene": {
+      "count": 6
+    },
+    "capstone/upper-case-constants": {
+      "count": 2
+    }
+  },
+  "src/features/a2ui/components/views/FormView.tsx": {
+    "capstone/interface-hygiene": {
+      "count": 6
+    },
+    "capstone/upper-case-constants": {
+      "count": 2
+    }
+  },
+  "src/features/a2ui/messages.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 3
+    },
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
   "src/features/a2ui/read-surface.ts": {
     "complexity": {
+      "count": 1
+    }
+  },
+  "src/features/a2ui/value-comparators.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/features/a2ui/value-renderers.tsx": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    },
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/features/actions/action-client.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/features/actions/tests/action-client.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/features/conversations/components/ConversationHeader.tsx": {
+    "capstone/interface-hygiene": {
+      "count": 5
+    }
+  },
+  "src/features/conversations/components/history/HistoryButton.tsx": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    }
+  },
+  "src/features/conversations/components/history/HistoryList.tsx": {
+    "capstone/interface-hygiene": {
+      "count": 7
+    }
+  },
+  "src/features/conversations/conversation-messages.ts": {
+    "capstone/upper-case-constants": {
+      "count": 2
+    }
+  },
+  "src/features/history/RowHistory.tsx": {
+    "capstone/interface-hygiene": {
+      "count": 5
+    },
+    "capstone/upper-case-constants": {
+      "count": 2
+    }
+  },
+  "src/features/history/history-client.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/features/me/me-client.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/features/turns/components/QuestionBox.tsx": {
+    "capstone/interface-hygiene": {
+      "count": 5
+    },
+    "capstone/upper-case-constants": {
+      "count": 5
+    }
+  },
+  "src/features/turns/components/TextResponse.tsx": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "src/features/turns/sse-parser.ts": {
+    "capstone/role-layout-and-filename": {
+      "count": 1
+    }
+  },
+  "src/features/turns/tests/turn-client.unit.ts": {
+    "capstone/upper-case-constants": {
+      "count": 3
+    }
+  },
+  "src/features/welcome/components/SuggestedQuestions.tsx": {
+    "capstone/interface-hygiene": {
+      "count": 3
+    }
+  },
+  "src/features/welcome/components/Welcome.tsx": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    }
+  },
+  "src/features/welcome/tests/greeting.unit.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 1
+    }
+  },
+  "tests/functional/chat-page.test.tsx": {
+    "capstone/no-refactor-alias": {
+      "count": 3
+    }
+  },
+  "tests/functional/form-view.test.tsx": {
+    "capstone/no-refactor-alias": {
+      "count": 1
+    }
+  },
+  "tests/functional/value-renderers.test.tsx": {
+    "capstone/no-refactor-alias": {
+      "count": 1
+    }
+  },
+  "tests/support/answer-fixture.ts": {
+    "capstone/no-filler-suffixes": {
+      "count": 3
+    }
+  },
+  "tests/support/form-input.ts": {
+    "capstone/no-filler-suffixes": {
       "count": 1
     }
   }

@@ -55,7 +55,7 @@ describe('sonar-main.yml', () => {
 
   it('pins every action, binds every expression through env:, and never fails softly', () => {
     for (const step of allSteps) {
-      if (step.uses !== undefined) expect(step.uses).toMatch(/^[\w.-]+\/[\w.-]+(\/[\w./-]+)?@[0-9a-f]{40}$/);
+      if (step.uses !== undefined) {expect(step.uses).toMatch(/^[\w.-]+\/[\w.-]+(\/[\w./-]+)?@[0-9a-f]{40}$/);}
       expect(step.run?.includes('${{') ?? false).toBe(false);
       expect(step.continueOnError).toBeUndefined();
     }

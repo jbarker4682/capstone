@@ -26,12 +26,12 @@ const MAX_DEPTH = 64;
 
 /** The fields of /proc/<pid>/stat we use: read after the last ")", since a command name may hold spaces or ")" */
 function statOf(text: string | undefined): Stat | undefined {
-  if (text === undefined) return undefined;
+  if (text === undefined) {return undefined;}
   // After ") ": state (field 3), ppid (4), pgrp (5), session (6), tty_nr (7), …, starttime (22)
   const fields = text.slice(text.lastIndexOf(')') + 2).trim().split(' ');
   const [ppid, session, ttyNr, startTime] = [fields[1], fields[3], fields[4], fields[19]].map(Number);
-  if (ppid === undefined || session === undefined || ttyNr === undefined || startTime === undefined) return undefined;
-  if ([ppid, session, ttyNr, startTime].some(Number.isNaN)) return undefined;
+  if (ppid === undefined || session === undefined || ttyNr === undefined || startTime === undefined) {return undefined;}
+  if ([ppid, session, ttyNr, startTime].some(Number.isNaN)) {return undefined;}
   return { ppid, session, ttyNr, startTime: String(startTime) };
 }
 
@@ -40,7 +40,7 @@ function terminalSession(sources: TerminalKeySources): string | undefined {
   let pid = sources.pid;
   for (let depth = 0; depth < MAX_DEPTH && pid > 0; depth++) {
     const stat = statOf(sources.readFile(`/proc/${pid}/stat`));
-    if (stat === undefined) return undefined;
+    if (stat === undefined) {return undefined;}
     if (stat.ttyNr !== 0) {
       const leader = statOf(sources.readFile(`/proc/${stat.session}/stat`));
       return `${stat.session}:${leader?.startTime ?? 'gone'}`;

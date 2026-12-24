@@ -26,7 +26,7 @@ export function duplicateKeys(objects: readonly HelperObject[]): string[] {
   const repeated = new Set<string>();
   for (const { key } of objects) {
     const id = keyId(key);
-    if (seen.has(id)) repeated.add(id);
+    if (seen.has(id)) {repeated.add(id);}
     seen.add(id);
   }
   return [...repeated].sort();
@@ -57,8 +57,8 @@ const isCreated = (key: HelperKey, kind: HelperKey['kind']) => key.kind === kind
 /** Whether drizzle-kit's own statements in this migration already removed the object with its table or column. */
 function goneWithKit(key: HelperKey, dropped: Dropped): boolean {
   const table = tableOf(key);
-  if (table === undefined) return false;
-  if (dropped.tables.has(table)) return true;
+  if (table === undefined) {return false;}
+  if (dropped.tables.has(table)) {return true;}
   return key.kind === 'column-grant' && (dropped.columns.get(table)?.has(key.column) ?? false);
 }
 

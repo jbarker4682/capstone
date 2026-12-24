@@ -34,7 +34,7 @@ export interface AwsCheckResult {
 }
 
 function identityLine(found: IdentityProbe, profile: string, account: string): { ok: boolean; line: string } {
-  if (!found.ok) return { ok: false, line: `not signed in: run aws login --profile ${profile} (${found.detail})` };
+  if (!found.ok) {return { ok: false, line: `not signed in: run aws login --profile ${profile} (${found.detail})` };}
   if (found.account !== account) {
     return { ok: false, line: `wrong account: ${found.account ?? 'none'}, expected ${account} (profile ${profile})` };
   }
@@ -42,7 +42,7 @@ function identityLine(found: IdentityProbe, profile: string, account: string): {
 }
 
 function mcpLine(found: McpProbe): string {
-  if (!found.ok) return `aws-mcp failed after ${found.waitedMs} ms: ${found.detail}`;
+  if (!found.ok) {return `aws-mcp failed after ${found.waitedMs} ms: ${found.detail}`;}
   return `aws-mcp: ${found.serverName ?? 'server'} answered with ${found.toolCount ?? 0} tools in ${found.waitedMs} ms`;
 }
 

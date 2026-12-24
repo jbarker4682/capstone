@@ -40,12 +40,12 @@ function declarationOf(node: Declaration, selector: CssNode, conditions: string[
     },
   });
   walk(node.value, (part) => {
-    if (part.type === 'Dimension') declaration.dimensions.push({ value: part.value, unit: part.unit });
-    if (part.type === 'Hash') declaration.hashColors.push(part.value);
+    if (part.type === 'Dimension') {declaration.dimensions.push({ value: part.value, unit: part.unit });}
+    if (part.type === 'Hash') {declaration.hashColors.push(part.value);}
     if (part.type === 'Function') {
       declaration.functions.push(part.name);
       const first = part.children.first;
-      if (part.name === 'var' && first?.type === 'Identifier') declaration.customProperties.push(first.name);
+      if (part.name === 'var' && first?.type === 'Identifier') {declaration.customProperties.push(first.name);}
     }
   });
   return declaration;
@@ -60,7 +60,7 @@ function collect(nodes: List<CssNode>, conditions: string[], found: CssDeclarati
     }
     if (node.type === 'Rule') {
       for (const child of node.block.children) {
-        if (child.type === 'Declaration') found.push(declarationOf(child, node.prelude, conditions));
+        if (child.type === 'Declaration') {found.push(declarationOf(child, node.prelude, conditions));}
       }
     }
   }
@@ -70,6 +70,6 @@ function collect(nodes: List<CssNode>, conditions: string[], found: CssDeclarati
 export function cssDeclarations(css: string): CssDeclaration[] {
   const sheet = parse(css, { parseAtrulePrelude: false });
   const found: CssDeclaration[] = [];
-  if (sheet.type === 'StyleSheet') collect(sheet.children, [], found);
+  if (sheet.type === 'StyleSheet') {collect(sheet.children, [], found);}
   return found;
 }

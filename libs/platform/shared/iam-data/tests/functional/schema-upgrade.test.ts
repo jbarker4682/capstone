@@ -152,7 +152,7 @@ beforeAll(async () => {
   const migratorLogin = tenant.logins[DB_MIGRATOR_BASE];
   const writerLogin = tenant.logins[baseOfGroup(WRITER)];
   const auditLogin = tenant.logins[baseOfGroup(AUDIT_READER)];
-  if (migratorLogin === undefined || writerLogin === undefined || auditLogin === undefined) throw new Error('the test tenant lacks a login');
+  if (migratorLogin === undefined || writerLogin === undefined || auditLogin === undefined) {throw new Error('the test tenant lacks a login');}
   migrator = createDatabase(migratorLogin);
   writer = createDatabase(writerLogin);
   auditor = createDatabase(auditLogin);

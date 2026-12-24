@@ -67,7 +67,7 @@ beforeAll(async () => {
   tenant = await createTestTenant({ groups: [...iamDomain.groups, CONTEXT_READER], bootstrap: bootstrapTenant, names: tenantRoleNames });
   const migratorLogin = tenant.logins[DB_MIGRATOR_BASE];
   const readerLogin = tenant.logins[baseOfGroup(CONTEXT_READER)];
-  if (migratorLogin === undefined || readerLogin === undefined) throw new Error('the test tenant lacks a login');
+  if (migratorLogin === undefined || readerLogin === undefined) {throw new Error('the test tenant lacks a login');}
   migrator = createDatabase(migratorLogin);
   reader = createDatabase(readerLogin);
   await migrate(migrator, { folder: iamDomain.migrations, domain: 'iam', identity: { ...MIGRATION, traceId: traceId() }, extensions: REQUIRED_EXTENSIONS });

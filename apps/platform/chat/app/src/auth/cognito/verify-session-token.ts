@@ -64,7 +64,7 @@ export function createSessionVerifier({ userPoolId, clientId, fetcher }: Session
       return { ok: true, login: payload.username };
     } catch (error) {
       const refusal = REFUSALS.find(([type]) => error instanceof type)?.[1];
-      if (refusal === undefined) throw error;
+      if (refusal === undefined) {throw error;}
       return { ok: false, refusal };
     }
   };

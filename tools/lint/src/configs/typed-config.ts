@@ -14,7 +14,7 @@ const TYPE_AWARE = new Set(Object.keys(tseslint.configs.disableTypeChecked.rules
 const SEVERITIES: readonly unknown[] = [0, 1, 2, 'off', 'warn', 'error'];
 
 // typescript-eslint declares a config's rules only as `object` (compatibility-types.d.ts), so each entry is checked
-function isRuleEntry(value: unknown): value is Linter.RuleEntry {
+function isRuleConfig(value: unknown): value is Linter.RuleEntry {
   return SEVERITIES.includes(Array.isArray(value) ? value[0] : value);
 }
 
@@ -25,13 +25,23 @@ function typeAwareRules(): Linter.RulesRecord {
   for (const config of tseslint.configs.recommendedTypeCheckedOnly) {
     const entries: [string, unknown][] = Object.entries(config.rules ?? {});
     for (const [rule, entry] of entries) {
-      if (!TYPE_AWARE.has(rule)) continue;
-      if (!isRuleEntry(entry)) throw new Error(`tools-lint: typescript-eslint's ${rule} has no severity`);
+      if (!TYPE_AWARE.has(rule)) {
+        continue;
+      }
+      if (!isRuleConfig(entry)) {
+        throw new Error(`tools-lint: typescript-eslint's ${rule} has no severity`);
+      }
       rules[rule] = entry;
     }
   }
   // Catch deprecated third-party components, props, and types during typecheck whenever dependencies advance
   rules['@typescript-eslint/no-deprecated'] = 'error';
+  // A switch over a union names every member, so a new member fails typecheck instead of falling into default
+  // (spec 016 T012; data-conversion switches, standing rules)
+  rules['@typescript-eslint/switch-exhaustiveness-check'] = [
+    'error',
+    { allowDefaultCaseForExhaustiveSwitch: true, considerDefaultExhaustiveForUnions: false },
+  ];
   return rules;
 }
 

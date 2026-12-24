@@ -21,11 +21,11 @@ const SOFT_DELETE_PREFIX = 'deleted_';
 /** A column's value type for metadata; undefined for a type metadata has none for (jsonb, boolean). */
 export function columnType(column: PgColumn): ColumnType | undefined {
   const type = column.getSQLType();
-  if (type === 'text' || type === 'uuid' || type.startsWith('varchar')) return 'text';
-  if (type === 'date') return 'date';
-  if (type.startsWith('timestamp')) return 'timestamp';
-  if (type.startsWith('numeric')) return 'decimal';
-  if (type === 'smallint' || type === 'integer' || type === 'bigint') return 'integer';
+  if (type === 'text' || type === 'uuid' || type.startsWith('varchar')) {return 'text';}
+  if (type === 'date') {return 'date';}
+  if (type.startsWith('timestamp')) {return 'timestamp';}
+  if (type.startsWith('numeric')) {return 'decimal';}
+  if (type === 'smallint' || type === 'integer' || type === 'bigint') {return 'integer';}
   return undefined;
 }
 
@@ -35,25 +35,25 @@ function referencedTables(table: PgTable): Map<string, PgTable> {
   for (const key of getTableConfig(table).foreignKeys) {
     const reference = key.reference();
     const [column, ...rest] = reference.columns;
-    if (column !== undefined && rest.length === 0) targets.set(column.name, reference.foreignTable);
+    if (column !== undefined && rest.length === 0) {targets.set(column.name, reference.foreignTable);}
   }
   return targets;
 }
 
 /** The columns the helpers add are named by fixed rules: identity, update, soft delete, and row owner. */
 function helperRole(name: string): ColumnRole {
-  if (name === 'owner_user_id') return 'key';
-  if (name.startsWith(SOFT_DELETE_PREFIX)) return 'internal';
-  if (AUDIT_TIMES.has(name)) return 'audit_time';
-  if (name.endsWith('_by_user_id')) return 'audit_user';
+  if (name === 'owner_user_id') {return 'key';}
+  if (name.startsWith(SOFT_DELETE_PREFIX)) {return 'internal';}
+  if (AUDIT_TIMES.has(name)) {return 'audit_time';}
+  if (name.endsWith('_by_user_id')) {return 'audit_user';}
   return 'internal';
 }
 
 function domainRole(column: PgColumn, override: ColumnRole | undefined, target: PgTable | undefined): ColumnRole {
-  if (override !== undefined) return override;
-  if (column.primary) return 'key';
+  if (override !== undefined) {return override;}
+  if (column.primary) {return 'key';}
   // A foreign key is a reference when its table declares the value to show; otherwise it is only a key
-  if (target !== undefined) return findRecord(target)?.valueColumn === undefined ? 'key' : 'dimension';
+  if (target !== undefined) {return findRecord(target)?.valueColumn === undefined ? 'key' : 'dimension';}
   const type = columnType(column);
   return type === 'decimal' || type === 'integer' ? 'measure' : 'dimension';
 }

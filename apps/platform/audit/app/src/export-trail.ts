@@ -17,7 +17,7 @@ export async function exportTrail(tx: Queryable, args: ExportArgs): Promise<Audi
     return (await auditFin(tx, args.selector)).filter((event) => event.table === 'expenses');
   }
   // A conversation and its turns are chat's records only, as an expense is fin's
-  if (args.by === 'conversation') return auditChat(tx, args.selector);
+  if (args.by === 'conversation') {return auditChat(tx, args.selector);}
   const events = [...(await auditIam(tx, args.selector)), ...(await auditFin(tx, args.selector)), ...(await auditChat(tx, args.selector))];
   const tableOf = (event: AuditEvent) => `${event.schema}.${event.table}`;
   return events.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || tableOf(a).localeCompare(tableOf(b)));

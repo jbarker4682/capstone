@@ -9,7 +9,7 @@ function loadHandler(): (event: unknown) => Promise<unknown> {
   const moduleExports: Record<string, unknown> = {};
   new Script(PRE_TOKEN_HANDLER).runInContext(createContext({ exports: moduleExports }));
   const handler = moduleExports['handler'];
-  if (typeof handler !== 'function') throw new Error('the trigger exports no handler');
+  if (typeof handler !== 'function') {throw new Error('the trigger exports no handler');}
   return async (event) => {
     const result: unknown = await Reflect.apply(handler, undefined, [event]);
     return result;

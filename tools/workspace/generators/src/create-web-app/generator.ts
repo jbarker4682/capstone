@@ -37,7 +37,7 @@ export async function createWebAppGenerator(tree: Tree, options: CreateWebAppSch
   // Every check runs before the first write, so a refusal leaves the tree unchanged (FR-002)
   assertNewProject(tree, appRoot, appName);
   assertNewProject(tree, pageRoot, pageName(name));
-  if (options.e2e) assertNewProject(tree, e2eRoot, webE2eName(name));
+  if (options.e2e) {assertNewProject(tree, e2eRoot, webE2eName(name));}
   const registry = registryWith(tree, {
     id: name,
     name: title,

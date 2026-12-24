@@ -35,7 +35,7 @@ function load(base: string): Promise<Remote> {
     const name = `sample_${base.replace(/[^a-z0-9]/gi, '_')}`;
     federation.registerRemotes([{ name, entry: `${location.origin}${base}mf-manifest.json` }]);
     module = federation.loadRemote<Remote>(`${name}/mount`).then((loaded) => {
-      if (!loaded) throw new Error(`${base} did not load`);
+      if (!loaded) {throw new Error(`${base} did not load`);}
       return loaded;
     });
     modules.set(base, module);
@@ -45,7 +45,7 @@ function load(base: string): Promise<Remote> {
 
 function element(selector: string): Element {
   const found = document.querySelector(selector);
-  if (!found) throw new Error(`no element ${selector}`);
+  if (!found) {throw new Error(`no element ${selector}`);}
   return found;
 }
 

@@ -19,7 +19,7 @@ async function refusal(promise: Promise<unknown>): Promise<QueryRefusedError> {
     () => undefined,
     (thrown: unknown) => thrown,
   );
-  if (!(error instanceof QueryRefusedError)) throw new Error('expected a QueryRefusedError');
+  if (!(error instanceof QueryRefusedError)) {throw new Error('expected a QueryRefusedError');}
   return error;
 }
 
@@ -106,7 +106,7 @@ describe('summarizeDataset refusals', () => {
   ])('refuses %j with %s', async (change, reason, allowed) => {
     const error = await refusal(summarizeDataset(tx, { ...summary, ...change }));
     expect(error.reason).toBe(reason);
-    if (allowed !== undefined) expect(error.allowed).toEqual(allowed);
+    if (allowed !== undefined) {expect(error.allowed).toEqual(allowed);}
   });
 
   it('refuses a group key written as text', async () => {
@@ -117,9 +117,9 @@ describe('summarizeDataset refusals', () => {
 describe('contains', () => {
   it('matches the caller backslash, percent, and underscore literally', () => {
     const plan = datasetPlan('expenses');
-    if (plan === undefined) throw new Error('no expenses plan');
+    if (plan === undefined) {throw new Error('no expenses plan');}
     const where = whereClause(plan, [{ column: 'description', op: 'contains', value: '50%_off\\now' }]);
-    if (where === undefined) throw new Error('no condition');
+    if (where === undefined) {throw new Error('no condition');}
     const query = new PgDialect().sqlToQuery(where);
     expect(query.sql).toContain(`ILIKE $1 ESCAPE '\\'`);
     expect(query.params).toEqual(['%50\\%\\_off\\\\now%']);

@@ -8,14 +8,14 @@ import { useCallback, useState, type RefCallback } from 'react';
 export function useOverflow(): [RefCallback<HTMLElement>, boolean] {
   const [overflows, setOverflows] = useState(false);
   const ref = useCallback((element: HTMLElement | null) => {
-    if (element === null) return undefined;
+    if (element === null) {return undefined;}
     const check = () => setOverflows(element.scrollWidth > element.clientWidth || element.scrollHeight > element.clientHeight);
     check();
     // The box resizes with the window and the panel beside it; its first child as well, since a child that grows
     // inside a scrolling box leaves the box's own size as it was
     const resizes = new ResizeObserver(check);
     resizes.observe(element);
-    if (element.firstElementChild !== null) resizes.observe(element.firstElementChild);
+    if (element.firstElementChild !== null) {resizes.observe(element.firstElementChild);}
     // Content that changes after the first render, such as a Form's error text or an action's new rows
     const mutations = new MutationObserver(check);
     mutations.observe(element, { subtree: true, childList: true, characterData: true });

@@ -13,7 +13,7 @@ type Reporters = Extract<NonNullable<TestConfig['reporters']>, readonly unknown[
  */
 export function ciReporters(defaults: readonly string[], title: string | undefined): Reporters {
   const kept = defaults.map((name): Reporters[number] => {
-    if (name !== 'github-actions' || title === undefined) return name;
+    if (name !== 'github-actions' || title === undefined) {return name;}
     const titled: Reporters[number] = ['github-actions', { jobSummary: { title } }];
     return titled;
   });

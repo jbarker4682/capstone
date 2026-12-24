@@ -50,16 +50,16 @@ export function packageName(specifier: string): string {
 export function nearestPackageJson(file: string): string {
   for (let dir = dirname(file); ; dir = dirname(dir)) {
     const candidate = join(dir, 'package.json');
-    if (existsSync(candidate)) return candidate;
-    if (dirname(dir) === dir) throw new Error(`no package.json found above ${file}`);
+    if (existsSync(candidate)) {return candidate;}
+    if (dirname(dir) === dir) {throw new Error(`no package.json found above ${file}`);}
   }
 }
 
 function installedManifest(pkg: string, fromDir: string): PackageJson {
   for (let dir = fromDir; ; dir = dirname(dir)) {
     const candidate = join(dir, 'node_modules', pkg, 'package.json');
-    if (existsSync(candidate)) return readPackageJson(candidate);
-    if (dirname(dir) === dir) throw new Error(`'${pkg}' is not installed for ${fromDir}`);
+    if (existsSync(candidate)) {return readPackageJson(candidate);}
+    if (dirname(dir) === dir) {throw new Error(`'${pkg}' is not installed for ${fromDir}`);}
   }
 }
 
@@ -69,21 +69,21 @@ export function installedVersion(pkg: string, fromDir: string): string {
 
 // Only bare imports written in workspace source are checked; packages' own imports are their business
 function isChecked(source: string, importer: string | undefined): importer is string {
-  if (!importer || importer.startsWith('\0') || importer.includes('/node_modules/')) return false;
-  if (source.startsWith('.') || source.startsWith('/') || source.startsWith('\0') || source.startsWith('#')) return false;
+  if (!importer || importer.startsWith('\0') || importer.includes('/node_modules/')) {return false;}
+  if (source.startsWith('.') || source.startsWith('/') || source.startsWith('\0') || source.startsWith('#')) {return false;}
   return isBuiltin(source) || !/^[a-z][a-z0-9+.-]*:/i.test(source);
 }
 
 function builtinDecision(source: string, file: string, type: AppType, runtime: PackageRuntime): ImportDecision {
-  if (type === 'node' || (type === 'package' && runtime === 'node')) return { kind: 'external' };
+  if (type === 'node' || (type === 'package' && runtime === 'node')) {return { kind: 'external' };}
   const build = type === 'web' ? 'a web build' : `a ${runtime} package`;
   return { kind: 'error', message: `Node built-in '${source}' imported by ${file} in ${build}` };
 }
 
 // A package is installed on its own, so it imports only published packages; everything it declares stays external
 function packageDecision(pkg: string, range: string, file: string, owner: string): ImportDecision {
-  if (!SOURCE_LINKS.some((prefix) => range.startsWith(prefix))) return { kind: 'external' };
-  if (installedManifest(pkg, dirname(owner)).nx?.tags?.includes('type:package')) return { kind: 'external' };
+  if (!SOURCE_LINKS.some((prefix) => range.startsWith(prefix))) {return { kind: 'external' };}
+  if (installedManifest(pkg, dirname(owner)).nx?.tags?.includes('type:package')) {return { kind: 'external' };}
   return {
     kind: 'error',
     message: `'${pkg}' imported by ${file} is a workspace library or app; a package can depend only on other packages`,
@@ -98,14 +98,14 @@ export function classifyImport(
   runtime: PackageRuntime = 'node',
   bundling: Bundling = NO_BUNDLING,
 ): ImportDecision {
-  if (!isChecked(source, importer)) return { kind: 'skip' };
+  if (!isChecked(source, importer)) {return { kind: 'skip' };}
   const file = importer.split('?')[0] ?? importer;
-  if (isBuiltin(source)) return builtinDecision(source, relative(root, file), type, runtime);
+  if (isBuiltin(source)) {return builtinDecision(source, relative(root, file), type, runtime);}
 
   const pkg = packageName(source);
   const owner = nearestPackageJson(file);
   const manifest = readPackageJson(owner);
-  if (manifest.name === pkg) return { kind: 'skip' };
+  if (manifest.name === pkg) {return { kind: 'skip' };}
   // Libraries declare packages the app provides (e.g. React) as peers; those count as declared too
   const range = manifest.dependencies?.[pkg] ?? manifest.peerDependencies?.[pkg];
   if (range === undefined) {
@@ -114,9 +114,9 @@ export function classifyImport(
       message: `'${pkg}' is imported by ${relative(root, file)} but not declared in dependencies of ${relative(root, owner)}`,
     };
   }
-  if (type === 'package') return packageDecision(pkg, range, relative(root, file), owner);
-  if (type === 'web' || SOURCE_LINKS.some((prefix) => range.startsWith(prefix))) return { kind: 'bundle' };
-  if (bundling.bundleDependencies && !bundling.external.includes(pkg)) return { kind: 'bundle' };
+  if (type === 'package') {return packageDecision(pkg, range, relative(root, file), owner);}
+  if (type === 'web' || SOURCE_LINKS.some((prefix) => range.startsWith(prefix))) {return { kind: 'bundle' };}
+  if (bundling.bundleDependencies && !bundling.external.includes(pkg)) {return { kind: 'bundle' };}
   return { kind: 'external', use: { pkg, version: installedVersion(pkg, dirname(owner)), owner } };
 }
 
@@ -132,9 +132,9 @@ export function depsPlugin(
     enforce: 'pre',
     resolveId(source, importer) {
       const decision = classifyImport(source, importer, type, root, runtime, bundling);
-      if (decision.kind === 'error') return this.error(decision.message);
-      if (decision.kind !== 'external') return null;
-      if (decision.use) onExternal(decision.use);
+      if (decision.kind === 'error') {return this.error(decision.message);}
+      if (decision.kind !== 'external') {return null;}
+      if (decision.use) {onExternal(decision.use);}
       return { id: source, external: true };
     },
   };

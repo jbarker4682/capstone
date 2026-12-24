@@ -49,7 +49,7 @@ test("a transaction is a db.transaction span holding its statements' spans", asy
   const queries = spansNamed('db.query');
   expect(transaction).toBeDefined();
   expect(queries.length).toBeGreaterThan(0);
-  for (const query of queries) expect(query.parentSpanContext?.spanId).toBe(transaction?.spanContext().spanId);
+  for (const query of queries) {expect(query.parentSpanContext?.spanId).toBe(transaction?.spanContext().spanId);}
 });
 
 test('a failing statement ends its span with ERROR and its SQLSTATE, never the message', async () => {

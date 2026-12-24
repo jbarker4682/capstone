@@ -19,12 +19,12 @@ const leaves = (tree: KeyTree): string[] => (typeof tree === 'string' ? [tree] :
 describe('fin messages', () => {
   it('has the en-US text of every visible column of every fin table, read from its metadata', () => {
     expect(visible.length).toBeGreaterThan(0);
-    for (const column of visible) expect(registered[column.messageKey], `${column.key} (${column.messageKey})`).toEqual(expect.any(String));
+    for (const column of visible) {expect(registered[column.messageKey], `${column.key} (${column.messageKey})`).toEqual(expect.any(String));}
   });
 
   it('has no message for a column no fin table shows', () => {
     const keys = new Set(visible.map((column) => column.messageKey));
-    for (const key of Object.keys(finDefaultMessages)) expect(keys.has(key), key).toBe(true);
+    for (const key of Object.keys(finDefaultMessages)) {expect(keys.has(key), key).toBe(true);}
   });
 
   it('keys its messages by the keys finMessageKeys lists, each once', () => {

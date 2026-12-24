@@ -50,7 +50,7 @@ type Ids = { readonly traceId: string; readonly spanId: string };
 // The plan's component the action came from, under the id buildSurface gave it, must be one whose entry shows actions
 // of this one's kind, naming this action
 function sendsAction(item: PlanComponent | undefined, action: FormAction, published: PublishedAction): boolean {
-  if (item === undefined || !isShowing(item.component, 'action') || item.action !== action.name) return false;
+  if (item === undefined || !isShowing(item.component, 'action') || item.action !== action.name) {return false;}
   return chatCatalog[item.component].shows.actionKinds.includes(published.action.kind);
 }
 
@@ -85,18 +85,18 @@ export function actionsRoute(options: ActionsRouteOptions): Route {
     path: '/actions',
     handler: async (request, response, { caller, ids }) => {
       const body = await readJson(request, postActionRequest);
-      if (!body.ok) return sendJson(response, body.status, body.body);
+      if (!body.ok) {return sendJson(response, body.status, body.body);}
       const { action } = body.value;
       // Only an action the datasets publish for a user; a system-create action such as recordTurnEvent never is
       const published = surface.actions.get(action.name);
-      if (published === undefined) return sendJson(response, 400, { error: 'invalid_input' });
+      if (published === undefined) {return sendJson(response, 400, { error: 'invalid_input' });}
 
       const context: RequestContext = { userId: caller.userId, appId: APP_ID, appVersion, ...ids, timeZone: surface.timeZone };
       const source = await withDataContext(await options.database(), context, (tx) => turnSource(tx, action.surfaceId));
       const plan = answeredPlanOf(source);
-      if (source === undefined || plan === undefined) return sendJson(response, 404, { error: 'not_found' });
+      if (source === undefined || plan === undefined) {return sendJson(response, 404, { error: 'not_found' });}
       const item = plan.components.find((_item, index) => planComponentId(index) === action.sourceComponentId);
-      if (item === undefined || !sendsAction(item, action, published)) return sendJson(response, 400, { error: 'invalid_input' });
+      if (item === undefined || !sendsAction(item, action, published)) {return sendJson(response, 400, { error: 'invalid_input' });}
 
       const submitted = action.kind === 'submit';
       // The values are stored only when the whole unit commits, which is only after every value passed its check
@@ -111,10 +111,10 @@ export function actionsRoute(options: ActionsRouteOptions): Route {
         },
       };
       try {
-        if (submitted) await withUnitOfWork(await options.orchestrator(), context, [{ action: action.name, values: action.context }, event]);
-        else await withUnitOfWork(await options.database(), context, [event]);
+        if (submitted) {await withUnitOfWork(await options.orchestrator(), context, [{ action: action.name, values: action.context }, event]);}
+        else {await withUnitOfWork(await options.database(), context, [event]);}
       } catch (error) {
-        if (error instanceof QueryRefusedError) return refuse(response, logger, ids, refusalErrors(error));
+        if (error instanceof QueryRefusedError) {return refuse(response, logger, ids, refusalErrors(error));}
         if (isConflict(error)) {
           logger.info('action conflict', { name: action.name, traceId: ids.traceId });
           return sendJson(response, 409, { error: 'conflict' });
@@ -131,7 +131,7 @@ export function actionsRoute(options: ActionsRouteOptions): Route {
           : [{ version: A2UI_VERSION, updateDataModel: { surfaceId: action.surfaceId, path, value: actedStateOf({ kind: submitted ? 'submitted' : 'cancelled', payload: action.context }) } }];
       logger.info('action', { name: action.name, kind: action.kind, traceId: ids.traceId });
       // A cancel changed no data, so nothing is read again
-      if (!submitted) return sendJson(response, 200, postActionResponse.parse({ messages: state }));
+      if (!submitted) {return sendJson(response, 200, postActionResponse.parse({ messages: state }));}
 
       let siblings: A2uiServerMessage[] | undefined;
       let failure: unknown;
@@ -154,7 +154,7 @@ export function actionsRoute(options: ActionsRouteOptions): Route {
       // The record is saved: a 500 would invite a second submit, which the turn event's key would refuse anyway. The
       // other components catch up on the next turn or a Refresh. A replay that read nothing threw nothing, so it has no
       // failure fields
-      if (siblings === undefined) logger.warn('action replay failed', { traceId: ids.traceId, ...(failure !== undefined && failureFields(failure)) });
+      if (siblings === undefined) {logger.warn('action replay failed', { traceId: ids.traceId, ...(failure !== undefined && failureFields(failure)) });}
       sendJson(response, 200, postActionResponse.parse({ messages: [...state, ...(siblings ?? [])] }));
     },
   };

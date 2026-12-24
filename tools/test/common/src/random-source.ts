@@ -58,11 +58,11 @@ function daysIn(year: number, month: number): number {
 export function randomSource(seed: number): RandomSource {
   const next = mulberry32(seed);
   const int = (min: number, max: number) => {
-    if (!Number.isInteger(min) || !Number.isInteger(max) || max < min) throw new RangeError(`int needs whole bounds with min <= max, got ${min} and ${max}`);
+    if (!Number.isInteger(min) || !Number.isInteger(max) || max < min) {throw new RangeError(`int needs whole bounds with min <= max, got ${min} and ${max}`);}
     return min + Math.floor(next() * (max - min + 1));
   };
   const pick = <T>(items: readonly T[]): T => {
-    if (items.length === 0) throw new RangeError('pick needs at least one item');
+    if (items.length === 0) {throw new RangeError('pick needs at least one item');}
     const index = int(0, items.length - 1);
     // reduce with no start value returns an item, so a list holding undefined gives it like any other value
     return items.reduce((chosen, item, at) => (at === index ? item : chosen));
@@ -82,7 +82,7 @@ export function randomSource(seed: number): RandomSource {
     key: () => pick([...LOWER]) + chars(KEY_CHARS, int(2, 9)),
     word: (minLength = 3, maxLength = Math.max(minLength, 10)) => chars(LOWER, int(minLength, maxLength)),
     misspell: (word) => {
-      if (word.length === 0) throw new RangeError('misspell needs a word of at least one letter');
+      if (word.length === 0) {throw new RangeError('misspell needs a word of at least one letter');}
       const at = int(0, word.length - 1);
       const replacement = pick([...LOWER].filter((letter) => letter !== word[at]));
       return word.slice(0, at) + replacement + word.slice(at + 1);

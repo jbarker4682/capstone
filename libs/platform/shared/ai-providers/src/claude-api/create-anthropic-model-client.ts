@@ -50,12 +50,12 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 
 // The Messages API takes an object schema for a tool's input (`Tool.InputSchema` declares `type: 'object'`)
 function toolOf({ name, description, parameters }: ToolDefinition): Anthropic.Tool {
-  if (parameters['type'] !== 'object') throw new ModelConfigError(`tool ${name}'s parameters must be an object schema`, 'tools');
+  if (parameters['type'] !== 'object') {throw new ModelConfigError(`tool ${name}'s parameters must be an object schema`, 'tools');}
   return { name, description, input_schema: { ...parameters, type: 'object' } };
 }
 
 function toolUseOf({ id, name, arguments: args }: ToolCall): Anthropic.ToolUseBlockParam {
-  if (!isRecord(args)) throw new ModelConfigError(`tool call ${name}'s arguments must be an object`, 'messages');
+  if (!isRecord(args)) {throw new ModelConfigError(`tool call ${name}'s arguments must be an object`, 'messages');}
   return { type: 'tool_use', id, name, input: args };
 }
 
@@ -66,7 +66,7 @@ function contentOf(message: Exclude<ChatMessage, { role: 'system' }>): Anthropic
     case 'assistant':
       // An empty text block is refused, and an assistant turn that only calls tools has no text
       return [...(message.content === '' ? [] : [{ type: 'text' as const, text: message.content }]), ...(message.toolCalls ?? []).map(toolUseOf)];
-    default:
+    case 'user':
       return [{ type: 'text', text: message.content }];
   }
 }
@@ -84,8 +84,8 @@ function conversationOf(messages: readonly ChatMessage[]): { system: Anthropic.T
     const role: Role = message.role === 'assistant' ? 'assistant' : 'user';
     const content = contentOf(message);
     const last = merged.at(-1);
-    if (last !== undefined && last.role === role) last.content = [...last.content, ...content];
-    else merged.push({ role, content });
+    if (last !== undefined && last.role === role) {last.content = [...last.content, ...content];}
+    else {merged.push({ role, content });}
   }
   return { system, messages: merged };
 }
@@ -100,7 +100,7 @@ function replyOf(message: Anthropic.Message): ChatResponse {
 /** A client for one model on the Claude Messages API (#272, ADR 0088). */
 export function createAnthropicModelClient(config: AnthropicClientConfig): ModelClient {
   const { model, timeoutMs = 120_000, maxTokens = DEFAULT_MAX_TOKENS } = config;
-  if (model.trim() === '') throw new ModelConfigError('model must not be blank', 'model');
+  if (model.trim() === '') {throw new ModelConfigError('model must not be blank', 'model');}
   try {
     new URL(config.baseURL);
   } catch {
@@ -125,7 +125,7 @@ export function createAnthropicModelClient(config: AnthropicClientConfig): Model
   return {
     chat: async ({ messages, tools, format, signal }: ChatRequest) => {
       // A turn's tool phase and its answer phase are separate requests (ADR 0041)
-      if (format !== undefined && tools !== undefined) throw new ModelConfigError('format and tools cannot be sent together', 'format');
+      if (format !== undefined && tools !== undefined) {throw new ModelConfigError('format and tools cannot be sent together', 'format');}
       const conversation = conversationOf(messages);
       // No temperature, top_p or top_k: API version 2026-10-21 refuses them on every model, and the SDK declares none
       const params: Anthropic.MessageCreateParamsNonStreaming = {
@@ -146,9 +146,9 @@ export function createAnthropicModelClient(config: AnthropicClientConfig): Model
           reply = await client.messages.create(params, { signal: stop });
         } catch (error) {
           // The original error rides along as the cause, so a log keeps the root reason
-          if (stop.aborted) throw new ModelTimeoutError(`no reply from ${model} within ${timeoutMs} ms or the request was cancelled`, { cause: error });
+          if (stop.aborted) {throw new ModelTimeoutError(`no reply from ${model} within ${timeoutMs} ms or the request was cancelled`, { cause: error });}
           // APIConnectionError is an APIError without a status, so it is checked first
-          if (error instanceof APIConnectionError) throw new ModelUnavailableError('cannot reach the Claude API', { cause: error });
+          if (error instanceof APIConnectionError) {throw new ModelUnavailableError('cannot reach the Claude API', { cause: error });}
           if (error instanceof APIError && typeof error.status === 'number') {
             throw new ModelResponseError(`${model} answered with HTTP ${error.status}`, error.status);
           }

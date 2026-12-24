@@ -95,7 +95,7 @@ describe.each(SEEDS)('a generated domain, seed %i', (seed) => {
         [reference.key, 'dimension'],
         [code.key, 'dimension'],
         ...specs.flatMap((spec): [string, string][] => {
-          if (spec.type === 'text' || spec.type === 'date') return [[spec.key, 'dimension']];
+          if (spec.type === 'text' || spec.type === 'date') {return [[spec.key, 'dimension']];}
           return spec.type === 'decimal' ? [[spec.key, 'measure']] : [];
         }),
         ['createdAt', 'audit_time'],
@@ -108,7 +108,7 @@ describe.each(SEEDS)('a generated domain, seed %i', (seed) => {
         ['updatedByAppVersion', 'internal'],
         ['deletedByDbRole', 'internal'],
       ];
-      for (const [key, role] of expected) expect({ key, role: roles.get(key)?.role }).toEqual({ key, role });
+      for (const [key, role] of expected) {expect({ key, role: roles.get(key)?.role }).toEqual({ key, role });}
     });
 
     it("resolves a reference to the referenced table's value column", () => {
@@ -122,7 +122,7 @@ describe.each(SEEDS)('a generated domain, seed %i', (seed) => {
     it('lists only visible columns, in table order, each a valid ColumnMetadata', () => {
       const audit = ['createdAt', 'createdByUserId', 'updatedAt', 'updatedByUserId'];
       expect(metadata.map((item) => item.key)).toEqual([...specs.map((spec) => spec.key), reference.key, code.key, ...audit]);
-      for (const item of metadata) expect(columnMetadata.parse(item)).toEqual(item);
+      for (const item of metadata) {expect(columnMetadata.parse(item)).toEqual(item);}
     });
 
     it("derives each column's constraints, value set, and personal-data mark from its declaration", () => {
@@ -194,7 +194,7 @@ describe.each(SEEDS)('a generated domain, seed %i', (seed) => {
     });
 
     it('has the en-US text of every shared audit key', () => {
-      for (const key of Object.values(auditMessageKeys.Data.Audit)) expect(auditDefaultMessages[key], key).toEqual(expect.any(String));
+      for (const key of Object.values(auditMessageKeys.Data.Audit)) {expect(auditDefaultMessages[key], key).toEqual(expect.any(String));}
     });
 
     it('says the table has history once its change table is made, and not for one without', () => {
@@ -229,7 +229,7 @@ describe.each(SEEDS)('a generated domain, seed %i', (seed) => {
       const expected = declared.flatMap((action) => (action.kind === 'create' ? [{ name: action.name, kind: action.kind, fieldKeys, rules: action.rules ?? [] }] : []));
       const { actions } = datasetMetadata(ruled);
       expect(actions).toEqual(expected);
-      for (const action of actions) expect(actionMetadata.parse(action)).toEqual(action);
+      for (const action of actions) {expect(actionMetadata.parse(action)).toEqual(action);}
     });
 
     it('publishes no action for a table that declares none', () => {

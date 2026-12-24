@@ -8,7 +8,7 @@ let project: string;
 function fixture(name: string, withManifest = true): string {
   const dir = join(project, 'fixtures', name);
   mkdirSync(dir, { recursive: true });
-  if (withManifest) writeFileSync(join(dir, 'package.json'), '{}');
+  if (withManifest) {writeFileSync(join(dir, 'package.json'), '{}');}
   return dir;
 }
 

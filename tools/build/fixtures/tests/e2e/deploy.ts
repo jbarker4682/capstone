@@ -13,7 +13,7 @@ export function outputOf(sample: string): string {
 // The version that resolves from the sample declaring the package: what the build must record in the manifest
 export function installedVersion(name: string, owner: string): string {
   const manifest = findPackageJSON(name, join(fixtures, owner, 'package.json'));
-  if (!manifest) throw new Error(`${name} does not resolve from the ${owner} sample`);
+  if (!manifest) {throw new Error(`${name} does not resolve from the ${owner} sample`);}
   const parsed: unknown = JSON.parse(readFileSync(manifest, 'utf8'));
   if (typeof parsed !== 'object' || parsed === null || !('version' in parsed) || typeof parsed.version !== 'string') {
     throw new Error(`${manifest} has no version`);
@@ -54,14 +54,14 @@ export function startService(dir: string, port: number): Promise<ChildProcess> {
     let stderr = '';
     child.stderr?.on('data', (data: Buffer) => (stderr += data.toString()));
     child.stdout?.on('data', (data: Buffer) => {
-      if (data.toString().includes('listening')) done(child);
+      if (data.toString().includes('listening')) {done(child);}
     });
     child.once('exit', (code) => fail(new Error(`service exited with ${code}: ${stderr}`)));
   });
 }
 
 export function stop(child: ChildProcess): Promise<void> {
-  if (child.exitCode !== null || child.signalCode !== null) return Promise.resolve();
+  if (child.exitCode !== null || child.signalCode !== null) {return Promise.resolve();}
   return new Promise((done) => {
     child.once('exit', () => done());
     child.kill();

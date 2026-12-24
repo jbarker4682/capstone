@@ -55,20 +55,20 @@ function isRecord(value: unknown): value is Record<string, unknown> {
 // Our JSON values are `unknown` until checked; the SDK's document type admits only JSON, so each value is checked
 // rather than cast
 function documentOf(value: unknown, setting: string): Document {
-  if (value === null || typeof value === 'string' || typeof value === 'boolean') return value;
-  if (typeof value === 'number' && Number.isFinite(value)) return value;
-  if (Array.isArray(value)) return value.map((item) => documentOf(item, setting));
-  if (isRecord(value)) return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, documentOf(item, setting)]));
+  if (value === null || typeof value === 'string' || typeof value === 'boolean') {return value;}
+  if (typeof value === 'number' && Number.isFinite(value)) {return value;}
+  if (Array.isArray(value)) {return value.map((item) => documentOf(item, setting));}
+  if (isRecord(value)) {return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, documentOf(item, setting)]));}
   throw new ModelConfigError(`${setting} holds a value that is not JSON`, setting);
 }
 
 function toolOf({ name, description, parameters }: ToolDefinition): Tool {
-  if (!TOOL_NAME.test(name)) throw new ModelConfigError(`tool name '${name}' is outside Bedrock's [a-zA-Z0-9_-]{1,64}`, 'tools');
+  if (!TOOL_NAME.test(name)) {throw new ModelConfigError(`tool name '${name}' is outside Bedrock's [a-zA-Z0-9_-]{1,64}`, 'tools');}
   return { toolSpec: { name, description, inputSchema: { json: documentOf(parameters, 'tools') } } };
 }
 
 function toolUseOf({ id, name, arguments: args }: ToolCall): ContentBlock {
-  if (!isRecord(args)) throw new ModelConfigError(`tool call ${name}'s arguments must be an object`, 'messages');
+  if (!isRecord(args)) {throw new ModelConfigError(`tool call ${name}'s arguments must be an object`, 'messages');}
   return { toolUse: { toolUseId: id, name, input: documentOf(args, 'messages') } };
 }
 
@@ -78,7 +78,7 @@ function contentOf(message: Exclude<ChatMessage, { role: 'system' }>): ContentBl
       return [{ toolResult: { toolUseId: message.toolCallId, content: [{ text: message.content }] } }];
     case 'assistant':
       return [...(message.content === '' ? [] : [{ text: message.content }]), ...(message.toolCalls ?? []).map(toolUseOf)];
-    default:
+    case 'user':
       return [{ text: message.content }];
   }
 }
@@ -96,21 +96,21 @@ function conversationOf(messages: readonly ChatMessage[]): { system: SystemConte
     const role = message.role === 'assistant' ? 'assistant' : 'user';
     const content = contentOf(message);
     const last = merged.at(-1);
-    if (last !== undefined && last.role === role) last.content = [...(last.content ?? []), ...content];
-    else merged.push({ role, content });
+    if (last !== undefined && last.role === role) {last.content = [...(last.content ?? []), ...content];}
+    else {merged.push({ role, content });}
   }
   return { system, messages: merged };
 }
 
 function replyOf(output: ConverseCommandOutput, model: string): ChatResponse {
   const message = output.output?.message;
-  if (message === undefined) throw new ModelResponseError(`${model} answered without output.message`, 200);
+  if (message === undefined) {throw new ModelResponseError(`${model} answered without output.message`, 200);}
   const blocks = message.content ?? [];
   const content = blocks.flatMap((block) => (block.text === undefined ? [] : [block.text])).join('');
   // Bedrock's own id is kept: the tool result must echo it (client-side tool use)
   const toolCalls = blocks.flatMap((block): ToolCall[] => {
     const use = block.toolUse;
-    if (use?.toolUseId === undefined || use.name === undefined) return [];
+    if (use?.toolUseId === undefined || use.name === undefined) {return [];}
     return [{ id: use.toolUseId, name: use.name, arguments: use.input }];
   });
   return { content, toolCalls };
@@ -124,9 +124,9 @@ function isNetworkError(error: unknown): boolean {
 /** A client for one model on Amazon Bedrock's Converse API (spec 012 T029, contracts/ollama-lib.md). */
 export function createBedrockModelClient(config: BedrockClientConfig): ModelClient {
   const { model, timeoutMs = 120_000, maxTokens = DEFAULT_MAX_TOKENS } = config;
-  if (model.trim() === '') throw new ModelConfigError('model must not be blank', 'model');
+  if (model.trim() === '') {throw new ModelConfigError('model must not be blank', 'model');}
   const region = config.region ?? process.env['AWS_REGION'];
-  if (region === undefined || region === '') throw new ModelConfigError('region is not set and AWS_REGION is empty', 'region');
+  if (region === undefined || region === '') {throw new ModelConfigError('region is not set and AWS_REGION is empty', 'region');}
   if (config.endpoint !== undefined) {
     try {
       new URL(config.endpoint);
@@ -150,7 +150,7 @@ export function createBedrockModelClient(config: BedrockClientConfig): ModelClie
   return {
     chat: async ({ messages, tools, format, signal }: ChatRequest) => {
       // A turn's tool phase and its answer phase are separate requests (ADR 0041)
-      if (format !== undefined && tools !== undefined) throw new ModelConfigError('format and tools cannot be sent together', 'format');
+      if (format !== undefined && tools !== undefined) {throw new ModelConfigError('format and tools cannot be sent together', 'format');}
       const conversation = conversationOf(messages);
       const input: ConverseCommandInput = {
         modelId: model,
@@ -172,12 +172,12 @@ export function createBedrockModelClient(config: BedrockClientConfig): ModelClie
           output = await client.send(new ConverseCommand(input), { abortSignal: stop });
         } catch (error) {
           // The original error rides along as the cause, so a log keeps the root reason
-          if (stop.aborted) throw new ModelTimeoutError(`no reply from ${model} within ${timeoutMs} ms or the request was cancelled`, { cause: error });
+          if (stop.aborted) {throw new ModelTimeoutError(`no reply from ${model} within ${timeoutMs} ms or the request was cancelled`, { cause: error });}
           if (error instanceof BedrockRuntimeServiceException) {
             const status = error.$metadata.httpStatusCode ?? 0;
             throw new ModelResponseError(`${model} answered with ${error.name} (HTTP ${status})`, status);
           }
-          if (isNetworkError(error)) throw new ModelUnavailableError(`cannot reach Bedrock in ${region}`, { cause: error });
+          if (isNetworkError(error)) {throw new ModelUnavailableError(`cannot reach Bedrock in ${region}`, { cause: error });}
           throw error;
         }
         handle.setAttributes({

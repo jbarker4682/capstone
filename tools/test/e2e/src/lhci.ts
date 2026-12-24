@@ -61,13 +61,13 @@ export function parseLhciArgs(argv: readonly string[]): LhciOptions {
     }
   })();
   const urls = values.url ?? ['/capstone'];
-  for (const url of urls) if (!url.startsWith('/')) fail(`--url must be a path starting with /, got ${url}`);
+  for (const url of urls) {if (!url.startsWith('/')) {fail(`--url must be a path starting with /, got ${url}`);}}
   const port = Number(values.port ?? DEFAULT_PORT);
-  if (!Number.isInteger(port) || port < 1 || port > 65_535) fail(`--port must be a port number, got ${values.port}`);
+  if (!Number.isInteger(port) || port < 1 || port > 65_535) {fail(`--port must be a port number, got ${values.port}`);}
   const routes = values.route ?? [];
-  for (const route of routes) if (!ROUTE.test(route)) fail(`--route must be <prefix>=<url>, got ${route}`);
+  for (const route of routes) {if (!ROUTE.test(route)) {fail(`--route must be <prefix>=<url>, got ${route}`);}}
   const { service, 'service-ready': ready } = values;
-  if ((service === undefined) !== (ready === undefined)) fail('--service and --service-ready go together');
+  if ((service === undefined) !== (ready === undefined)) {fail('--service and --service-ready go together');}
   return {
     config: values.config ?? 'e2e.deploy.json',
     urls,
@@ -134,9 +134,9 @@ function exited(child: ChildProcess): Promise<number> {
 async function waitFor(url: string, ms: number, child: ChildProcess, name: string): Promise<void> {
   const deadline = Date.now() + ms;
   while (Date.now() < deadline) {
-    if (child.exitCode !== null) throw new Error(`e2e-lhci: ${name} exited with code ${child.exitCode} before ${url} answered`);
+    if (child.exitCode !== null) {throw new Error(`e2e-lhci: ${name} exited with code ${child.exitCode} before ${url} answered`);}
     try {
-      if ((await fetch(url)).ok) return;
+      if ((await fetch(url)).ok) {return;}
     } catch {
       // not listening yet
     }
@@ -180,6 +180,6 @@ export async function runLhci(options: LhciOptions, projectDir: string): Promise
     const lhci = spawn(LHCI_BIN, ['autorun', `--config=${configFile}`], { cwd: outputDir, stdio: 'inherit' });
     return await exited(lhci);
   } finally {
-    for (const child of children) if (child.exitCode === null) child.kill('SIGTERM');
+    for (const child of children) {if (child.exitCode === null) {child.kill('SIGTERM');}}
   }
 }

@@ -1,0 +1,230 @@
+{
+  "fixtures/sample-app/src/lazy/Form.tsx": {
+    "capstone/upper-case-constants": {
+      "count": 2
+    }
+  },
+  "fixtures/sample-app/src/main.tsx": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "fixtures/shell-loader/src/main.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "fixtures/tests/e2e/lifecycle.spec.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    }
+  },
+  "src/components/Alert/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 3
+    }
+  },
+  "src/components/Button/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 3
+    }
+  },
+  "src/components/Card/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 5
+    }
+  },
+  "src/components/Checkbox/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    }
+  },
+  "src/components/CollapsiblePanel/components/Drawer/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 8
+    }
+  },
+  "src/components/CollapsiblePanel/components/DrawerRail/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 6
+    }
+  },
+  "src/components/CollapsiblePanel/components/Separator/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 3
+    }
+  },
+  "src/components/CollapsiblePanel/components/TierStyles/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    }
+  },
+  "src/components/CollapsiblePanel/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 21
+    }
+  },
+  "src/components/ConfirmDialog/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 8
+    }
+  },
+  "src/components/DesignSystemPicker/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    }
+  },
+  "src/components/DesignSystemRoot/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 5
+    }
+  },
+  "src/components/Form/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    }
+  },
+  "src/components/MenuButton/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 7
+    }
+  },
+  "src/components/NavList/components/Item/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    }
+  },
+  "src/components/NavList/components/ItemAction/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    }
+  },
+  "src/components/NavList/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 12
+    }
+  },
+  "src/components/NumberField/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 4
+    }
+  },
+  "src/components/Page/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    }
+  },
+  "src/components/ProgressIndicator/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    }
+  },
+  "src/components/RadioGroup/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 7
+    }
+  },
+  "src/components/Select/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 7
+    }
+  },
+  "src/components/Stack/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 2
+    }
+  },
+  "src/components/Switch/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    }
+  },
+  "src/components/Table/components/Pager/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 3
+    }
+  },
+  "src/components/Table/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 28
+    }
+  },
+  "src/components/TextArea/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 4
+    }
+  },
+  "src/components/TextField/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 4
+    }
+  },
+  "src/components/icons/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 1
+    }
+  },
+  "src/constants.ts": {
+    "capstone/no-option-branching": {
+      "count": 2
+    }
+  },
+  "src/index.ts": {
+    "capstone/no-refactor-alias": {
+      "count": 2
+    }
+  },
+  "src/types.ts": {
+    "capstone/interface-hygiene": {
+      "count": 5
+    }
+  },
+  "tests/functional/CollapsiblePanel.test.tsx": {
+    "capstone/interface-hygiene": {
+      "count": 5
+    },
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "tests/functional/NavList.test.tsx": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "tests/functional/RadioGroup.test.tsx": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "tests/functional/Select.test.tsx": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "tests/functional/Stack.test.tsx": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "tests/functional/Table.test.tsx": {
+    "capstone/upper-case-constants": {
+      "count": 2
+    }
+  },
+  "tests/functional/TextArea.test.tsx": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "tests/types/labels.tsx": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  },
+  "tests/types/tokens.ts": {
+    "capstone/upper-case-constants": {
+      "count": 1
+    }
+  }
+}

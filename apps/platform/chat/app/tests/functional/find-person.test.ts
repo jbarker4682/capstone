@@ -61,14 +61,14 @@ async function insertPerson(changes: { role?: string; titleId?: string; blankNam
 
 const titleLabel = async (titleId: string): Promise<string> => {
   const [row] = await migrator.query(sql`SELECT label FROM iam.titles WHERE id = ${titleId}`, (value) => z.object({ label: z.string() }).parse(value));
-  if (row === undefined) throw new Error('no such title');
+  if (row === undefined) {throw new Error('no such title');}
   return row.label;
 };
 
 beforeAll(async () => {
   chat = await chatTenant();
   const login = chat.tenant.logins[DB_MIGRATOR_BASE];
-  if (login === undefined) throw new Error('the test tenant lacks the migrator login');
+  if (login === undefined) {throw new Error('the test tenant lacks the migrator login');}
   migrator = createDatabase(login);
 });
 
@@ -140,7 +140,7 @@ test('a system user is no active person', async () => {
   const [system] = await migrator.query(sql`SELECT login FROM iam.user_profiles WHERE user_id = ${SYSTEM_DB_MIGRATE_USER_ID}::uuid`, (value) =>
     z.object({ login: z.string() }).parse(value),
   );
-  if (system === undefined) throw new Error('the migration user has no profile');
+  if (system === undefined) {throw new Error('the migration user has no profile');}
 
   await expect(findPerson(chat.finReader, system.login)).resolves.toBeUndefined();
 });
@@ -164,10 +164,10 @@ test(`the person list holds each active person, ordered by login, and leaves out
   const listed = await listPeople(chat.finReader);
   const logins = listed.map((person) => person.login);
 
-  for (const person of active) expect(logins).toContain(person.login);
-  for (const login of [deletedUser, deletedProfile, noAccess, unnamed].map((person) => person.login)) expect(logins).not.toContain(login);
+  for (const person of active) {expect(logins).toContain(person.login);}
+  for (const login of [deletedUser, deletedProfile, noAccess, unnamed].map((person) => person.login)) {expect(logins).not.toContain(login);}
   expect(system).not.toEqual([]);
-  for (const { login } of system) expect(logins).not.toContain(login);
+  for (const { login } of system) {expect(logins).not.toContain(login);}
   // Logins are unique, so no two compare equal
   expect(logins).toEqual([...logins].sort((left, right) => (left < right ? -1 : 1)));
   // The list and the sign-in lookup agree on everyone listed

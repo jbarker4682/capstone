@@ -123,7 +123,7 @@ const folders: string[] = [];
 
 function loginOf(base: string): TenantLogin {
   const found = tenant.logins[base];
-  if (found === undefined) throw new Error(`the test tenant lacks the ${base} login`);
+  if (found === undefined) {throw new Error(`the test tenant lacks the ${base} login`);}
   return found;
 }
 
@@ -135,7 +135,7 @@ beforeAll(async () => {
   folders.push(recordsFolder, eventsFolder);
   const domains = [iamDomain, describeDomain(records, recordsFolder, recordsModule), describeDomain(events, eventsFolder, eventsModule)];
   const [found] = orchestrationsOf(domains, [[recordsName, eventsName]]);
-  if (found === undefined) throw new Error('no orchestration for the generated domains');
+  if (found === undefined) {throw new Error('no orchestration for the generated domains');}
   orchestration = found;
   tenant = await createTestTenant({ groups: groupsOf(domains), orchestrations: [orchestration], bootstrap: bootstrapTenant, names: tenantRoleNames });
   migrator = createDatabase(loginOf(DB_MIGRATOR_BASE));
@@ -147,9 +147,9 @@ beforeAll(async () => {
 });
 
 afterAll(async () => {
-  for (const db of [auditor, orchestrator, migrator]) await db.close();
+  for (const db of [auditor, orchestrator, migrator]) {await db.close();}
   await tenant.drop();
-  for (const folder of folders) await rm(folder, { recursive: true, force: true });
+  for (const folder of folders) {await rm(folder, { recursive: true, force: true });}
 });
 
 async function rejectionOf(promise: Promise<unknown>): Promise<unknown> {

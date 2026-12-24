@@ -109,9 +109,9 @@ function summaryFitsType(
   context: z.RefinementCtx,
 ): void {
   const fails = (path: string, what: string) => context.addIssue({ code: 'custom', path: [path], message: `${what} does not apply to a ${column.type} column` });
-  if (Array.isArray(column.group) && !TIMES.includes(column.type)) fails('group', 'a date part');
-  for (const fn of column.aggregates) if ((fn === 'sum' || fn === 'avg') && !NUMBERS.includes(column.type)) fails('aggregates', fn);
-  if (column.measure !== null && !NUMBERS.includes(column.type)) fails('measure', 'a unit');
+  if (Array.isArray(column.group) && !TIMES.includes(column.type)) {fails('group', 'a date part');}
+  for (const fn of column.aggregates) {if ((fn === 'sum' || fn === 'avg') && !NUMBERS.includes(column.type)) {fails('aggregates', fn);}}
+  if (column.measure !== null && !NUMBERS.includes(column.type)) {fails('measure', 'a unit');}
 }
 
 /**

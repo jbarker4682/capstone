@@ -39,7 +39,7 @@ export function refreshRoute(options: RefreshRouteOptions): Route {
       const source = await withDataContext(await options.database(), { userId: caller.userId, appId: APP_ID, appVersion, ...ids }, (tx) => turnSource(tx, turnId));
       const plan = answeredPlanOf(source);
       // An unknown, another owner's, or an unanswered turn alike (FR-016)
-      if (source === undefined || plan === undefined) return sendJson(response, 404, { error: 'not_found' });
+      if (source === undefined || plan === undefined) {return sendJson(response, 404, { error: 'not_found' });}
 
       let replayed: Replayed | undefined;
       let failure: unknown;

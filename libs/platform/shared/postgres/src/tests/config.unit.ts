@@ -8,7 +8,7 @@ function configError(run: () => unknown): DatabaseConfigError {
   try {
     run();
   } catch (error) {
-    if (error instanceof DatabaseConfigError) return error;
+    if (error instanceof DatabaseConfigError) {return error;}
     throw error;
   }
   throw new Error('expected a DatabaseConfigError');

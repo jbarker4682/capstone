@@ -63,7 +63,7 @@ afterAll(async () => {
   try {
     for (const { tenant, logins } of created) {
       await client.query(`DROP DATABASE IF EXISTS ${tenant} WITH (FORCE)`);
-      for (const login of logins) await client.query(`DROP ROLE IF EXISTS ${login}`);
+      for (const login of logins) {await client.query(`DROP ROLE IF EXISTS ${login}`);}
     }
   } finally {
     await client.end();
@@ -256,11 +256,11 @@ test("dropTenant, as an admin that is not a superuser, drops the tenant's databa
 /** Runs `statements` as `login`, in order. Plain driver calls: role DDL takes no parameters, and every name is generated here. */
 async function runAs(login: { url: string; password?: string }, statements: readonly string[]): Promise<void> {
   const url = new URL(login.url);
-  if (login.password !== undefined) url.password = encodeURIComponent(login.password);
+  if (login.password !== undefined) {url.password = encodeURIComponent(login.password);}
   const client = new Client({ connectionString: url.href });
   await client.connect();
   try {
-    for (const statement of statements) await client.query(statement);
+    for (const statement of statements) {await client.query(statement);}
   } finally {
     await client.end();
   }
@@ -510,7 +510,7 @@ test('a failure names the login and its code, never a password', async () => {
   expect(error).toBeInstanceOf(DatabaseQueryError);
   expect(error).toMatchObject({ code: '42501' });
   expect(String(error)).toContain(loginName(options.tenant, DB_MIGRATOR_BASE));
-  for (const value of Object.values(options.logins)) expect(String(error)).not.toContain(value);
+  for (const value of Object.values(options.logins)) {expect(String(error)).not.toContain(value);}
 });
 
 /** A group no other test uses: `r` and four base-36 characters as its owner (ADR 0070). */
@@ -530,7 +530,7 @@ async function untilCreateRoleWaits(group: string): Promise<void> {
           WHERE wait_event_type = 'Lock' AND wait_event = 'transactionid' AND query LIKE ${`CREATE ROLE %${group}%`}`,
       parseValue,
     );
-    if (waiting[0] !== 0) return;
+    if (waiting[0] !== 0) {return;}
     await delay(WAIT_STEP_MS);
   }
   throw new Error(`no CREATE ROLE for ${group} waited on another transaction within ${WAIT_DEADLINE_MS} ms`);

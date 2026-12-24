@@ -1,5 +1,6 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { publint } from 'publint';
@@ -43,8 +44,8 @@ function isProblem(value: unknown): value is AttwProblem {
 
 export function attwProblems(report: unknown): AttwProblem[] {
   const analysis = isRecord(report) ? report['analysis'] : undefined;
-  if (!isRecord(analysis)) throw new Error('arethetypeswrong: no analysis in its output');
-  if (analysis['types'] === false) return [{ kind: 'NoTypes' }];
+  if (!isRecord(analysis)) {throw new Error('arethetypeswrong: no analysis in its output');}
+  if (analysis['types'] === false) {return [{ kind: 'NoTypes' }];}
   const problems = analysis['problems'];
   return Array.isArray(problems) ? problems.filter(isProblem) : [];
 }
@@ -68,6 +69,13 @@ function manifestProblems(cwd: string, manifest: Manifest): string[] {
   ];
 }
 
+/** The one tarball `pnpm pack --pack-destination <folder>` wrote into the folder. */
+export function packedTarball(folder: string): string {
+  const [tarball] = readdirSync(folder).filter((file) => file.endsWith('.tgz'));
+  if (tarball === undefined) {throw new Error('pnpm pack wrote no tarball');}
+  return join(folder, tarball);
+}
+
 export function typeProblem({ kind, resolutionKind, entrypoint }: AttwProblem): string {
   const where = [resolutionKind, entrypoint].filter((part) => part !== undefined).join(', ');
   return where === '' ? `types: ${kind}` : `types: ${kind} (${where})`;
@@ -84,8 +92,8 @@ export async function checkPackage(cwd: string, runners: CheckRunners, ci: boole
   ];
   const notices: string[] = [];
   if (runners.apiReportChanged(cwd, name, !ci)) {
-    if (ci) problems.push(`${report} differs from the package's API: run package-check locally and commit the report`);
-    else notices.push(`API report updated: ${report}; review and commit it`);
+    if (ci) {problems.push(`${report} differs from the package's API: run package-check locally and commit the report`);}
+    else {notices.push(`API report updated: ${report}; review and commit it`);}
   }
   return { problems, notices };
 }
@@ -98,10 +106,19 @@ export const defaultRunners: CheckRunners = {
     return messages.map((message) => `publint: ${formatMessage(message, pkg, { color: false }) ?? message.code}`);
   },
   attw: (cwd) => {
-    // Exit 1 means problems were found; the JSON on stdout says which
-    const run = spawnSync(ATTW, ['--pack', '.', '--format', 'json'], { cwd, encoding: 'utf8' });
-    if (run.status !== 0 && run.status !== 1) throw new Error(`arethetypeswrong failed: ${run.stderr}`);
-    return attwProblems(JSON.parse(run.stdout));
+    // attw's own --pack runs npm pack, which ignores pnpm's publishConfig overrides; a package's workspace exports
+    // name its source, so attw reads the tarball pnpm pack writes, the manifest a consumer installs (ADR 0110)
+    const folder = mkdtempSync(join(tmpdir(), 'check-package-'));
+    try {
+      const pack = spawnSync('pnpm', ['pack', '--pack-destination', folder], { cwd, encoding: 'utf8' });
+      if (pack.status !== 0) {throw new Error(`pnpm pack failed: ${pack.stderr}`);}
+      // Exit 1 means problems were found; the JSON on stdout says which
+      const run = spawnSync(ATTW, [packedTarball(folder), '--format', 'json'], { cwd, encoding: 'utf8' });
+      if (run.status !== 0 && run.status !== 1) {throw new Error(`arethetypeswrong failed: ${run.stderr}`);}
+      return attwProblems(JSON.parse(run.stdout));
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
+    }
   },
   apiReportChanged: (cwd, packageName, local) =>
     runExtractor(cwd, packageName, { kind: 'report', local }).apiReportChanged,
@@ -110,9 +127,9 @@ export const defaultRunners: CheckRunners = {
 export async function runCheckPackage(cwd: string = process.cwd()): Promise<void> {
   try {
     const { problems, notices } = await checkPackage(cwd, defaultRunners, Boolean(process.env['CI']));
-    for (const notice of notices) console.log(notice);
+    for (const notice of notices) {console.log(notice);}
     if (problems.length > 0) {
-      for (const problem of problems) console.error(problem);
+      for (const problem of problems) {console.error(problem);}
       process.exitCode = 1;
       return;
     }

@@ -79,7 +79,7 @@ export function defineBuildConfig(config: BuildConfig): BuildConfig {
 
 export function parseAppType(args: readonly string[]): AppType {
   const [type, ...rest] = args;
-  if ((type === 'web' || type === 'node' || type === 'package') && rest.length === 0) return type;
+  if ((type === 'web' || type === 'node' || type === 'package') && rest.length === 0) {return type;}
   throw new Error(USAGE);
 }
 
@@ -96,7 +96,7 @@ function isStringList(value: unknown): value is string[] {
 }
 
 function isFileEntry(value: unknown): value is string | FileCopy {
-  if (typeof value === 'string') return true;
+  if (typeof value === 'string') {return true;}
   return (
     isRecord(value) &&
     Object.keys(value).every((key) => key === 'from' || key === 'to') &&
@@ -116,8 +116,8 @@ function validateEntries(value: unknown, fail: (detail: string) => never): { nam
     return fail("'entries' must be a non-empty object of output name to project path");
   }
   return Object.entries(value).map(([name, file]) => {
-    if (!OUTPUT_NAME.test(name)) fail(`entry name '${name}' must match [a-z0-9-]+`);
-    if (typeof file !== 'string') return fail(`'entries.${name}' must be a project path`);
+    if (!OUTPUT_NAME.test(name)) {fail(`entry name '${name}' must match [a-z0-9-]+`);}
+    if (typeof file !== 'string') {return fail(`'entries.${name}' must be a project path`);}
     return { name, file };
   });
 }
@@ -126,13 +126,13 @@ export function validateConfig(type: AppType, cwd: string, raw: unknown = {}): R
   const fail = (detail: string): never => {
     throw new Error(`${CONFIG_FILE}: ${detail}`);
   };
-  if (!isRecord(raw)) return fail("'config' must be an object");
+  if (!isRecord(raw)) {return fail("'config' must be an object");}
   for (const field of Object.keys(raw)) {
-    if (!FIELDS.has(field)) fail(`unknown field '${field}'`);
-    if (type !== 'web' && WEB_ONLY.has(field)) fail(`'${field}' is only supported for web builds`);
-    if (type !== 'node' && NODE_ONLY.has(field)) fail(`'${field}' is only supported for node builds`);
+    if (!FIELDS.has(field)) {fail(`unknown field '${field}'`);}
+    if (type !== 'web' && WEB_ONLY.has(field)) {fail(`'${field}' is only supported for web builds`);}
+    if (type !== 'node' && NODE_ONLY.has(field)) {fail(`'${field}' is only supported for node builds`);}
   }
-  if ('entry' in raw && 'entries' in raw) fail("'entry' and 'entries' cannot both be set");
+  if ('entry' in raw && 'entries' in raw) {fail("'entry' and 'entries' cannot both be set");}
 
   const {
     entry = DEFAULT_ENTRY[type],
@@ -143,35 +143,35 @@ export function validateConfig(type: AppType, cwd: string, raw: unknown = {}): R
     external = [],
     files = [],
   } = raw;
-  if (typeof entry !== 'string') return fail("'entry' must be a string");
+  if (typeof entry !== 'string') {return fail("'entry' must be a string");}
   const entries = 'entries' in raw ? validateEntries(raw['entries'], fail) : undefined;
-  if (!isRecord(chunks)) return fail("'chunks' must be an object");
+  if (!isRecord(chunks)) {return fail("'chunks' must be an object");}
   if (typeof assetInlineLimit !== 'number' || !(assetInlineLimit >= 0)) {
     return fail("'assetInlineLimit' must be a non-negative number");
   }
-  if (typeof federation !== 'boolean') return fail("'federation' must be true or false");
-  if (typeof bundleDependencies !== 'boolean') return fail("'bundleDependencies' must be true or false");
-  if (!isStrings(external)) return fail("'external' must be a list of package names");
+  if (typeof federation !== 'boolean') {return fail("'federation' must be true or false");}
+  if (typeof bundleDependencies !== 'boolean') {return fail("'bundleDependencies' must be true or false");}
+  if (!isStrings(external)) {return fail("'external' must be a list of package names");}
   if (!Array.isArray(files) || !files.every(isFileEntry)) {
     return fail("'files' must be a list of project paths or { from, to } entries");
   }
   const copies = files.map((file): FileCopy => (typeof file === 'string' ? { from: file, to: file } : file));
   const outside = copies.find((copy) => !insideOutput(copy.to));
-  if (outside !== undefined) fail(`'files' destination '${outside.to}' must be a path inside the output folder`);
+  if (outside !== undefined) {fail(`'files' destination '${outside.to}' must be a path inside the output folder`);}
   const groups = Object.entries(chunks).map(([name, paths]) => {
-    if (!OUTPUT_NAME.test(name)) fail(`chunk name '${name}' must match [a-z0-9-]+`);
-    if (!isStringList(paths)) return fail(`'chunks.${name}' must be a non-empty list of project paths`);
+    if (!OUTPUT_NAME.test(name)) {fail(`chunk name '${name}' must match [a-z0-9-]+`);}
+    if (!isStringList(paths)) {return fail(`'chunks.${name}' must be a non-empty list of project paths`);}
     return { name, paths: paths.map((path) => resolve(cwd, path)) };
   });
 
   const entryFiles = (entries ?? [{ name: 'main', file: entry }]).map(({ name, file }) => {
     const path = resolve(cwd, file);
-    if (!existsSync(path)) throw new Error(`entry '${file}' does not exist`);
+    if (!existsSync(path)) {throw new Error(`entry '${file}' does not exist`);}
     return { name, path };
   });
   const entryFile = entryFiles[0]?.path ?? resolve(cwd, entry);
   const missing = copies.find((copy) => !existsSync(resolve(cwd, copy.from)));
-  if (missing !== undefined) throw new Error(`file '${missing.from}' does not exist`);
+  if (missing !== undefined) {throw new Error(`file '${missing.from}' does not exist`);}
   return {
     type,
     cwd,
@@ -188,8 +188,8 @@ export function validateConfig(type: AppType, cwd: string, raw: unknown = {}): R
 
 export async function resolveConfig(type: AppType, cwd: string): Promise<ResolvedConfig> {
   const file = join(cwd, CONFIG_FILE);
-  if (!existsSync(file)) return validateConfig(type, cwd);
+  if (!existsSync(file)) {return validateConfig(type, cwd);}
   const loaded: Record<string, unknown> = await import(pathToFileURL(file).href);
-  if (!('config' in loaded)) throw new Error(`${CONFIG_FILE} must export a named 'config'`);
+  if (!('config' in loaded)) {throw new Error(`${CONFIG_FILE} must export a named 'config'`);}
   return validateConfig(type, cwd, loaded['config']);
 }

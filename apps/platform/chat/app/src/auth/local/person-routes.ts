@@ -52,10 +52,10 @@ export function personRoutes({ list, resolve, logger }: PersonRoutesOptions): Pu
   const choose: PublicHandler = async (request, response, context) => {
     response.setHeader('cache-control', 'no-store');
     const body = await readJson(request, localSessionRequest);
-    if (!body.ok) return sendJson(response, body.status, body.body);
-    if (!isLogin(body.value.login)) return refuse(response, CHOOSE, context, { error: 'unauthorized', reason: 'login_rule' });
+    if (!body.ok) {return sendJson(response, body.status, body.body);}
+    if (!isLogin(body.value.login)) {return refuse(response, CHOOSE, context, { error: 'unauthorized', reason: 'login_rule' });}
     const resolved = await resolve(body.value.login);
-    if (!resolved.ok) return refuse(response, CHOOSE, context, resolved.refusal);
+    if (!resolved.ok) {return refuse(response, CHOOSE, context, resolved.refusal);}
     logger.info('local person chosen', { traceId: context.ids.traceId, route: CHOOSE, login: resolved.caller.login });
     response.writeHead(204, { 'set-cookie': personCookie(resolved.caller.login) });
     response.end();

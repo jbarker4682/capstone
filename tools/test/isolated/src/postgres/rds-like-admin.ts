@@ -30,7 +30,7 @@ export function rdsLikeAdminName(): string {
  */
 export function rdsLikeAdminDdl(options: { name: string; groups: readonly string[]; passwordLiteral: string }): string[] {
   for (const role of [options.name, ...options.groups]) {
-    if (!ROLE_NAME.test(role)) throw new Error(`not a plain role name: ${role}`);
+    if (!ROLE_NAME.test(role)) {throw new Error(`not a plain role name: ${role}`);}
   }
   return [
     `CREATE ROLE ${options.name} LOGIN NOSUPERUSER CREATEDB CREATEROLE PASSWORD ${options.passwordLiteral}`,
@@ -61,7 +61,7 @@ async function dropOwned(client: Client, name: string): Promise<void> {
     const logins = await client.query<{ rolname: string }>('SELECT rolname FROM pg_roles WHERE starts_with(rolname, $1)', [
       `${datname}_`,
     ]);
-    for (const { rolname } of logins.rows) await client.query(`DROP ROLE IF EXISTS ${client.escapeIdentifier(rolname)}`);
+    for (const { rolname } of logins.rows) {await client.query(`DROP ROLE IF EXISTS ${client.escapeIdentifier(rolname)}`);}
   }
   await client.query(`DROP ROLE IF EXISTS ${client.escapeIdentifier(name)}`);
 }
@@ -73,7 +73,7 @@ async function dropOwned(client: Client, name: string): Promise<void> {
  */
 export async function createRdsLikeAdmin(options: { groups: readonly string[]; password?: string }): Promise<RdsLikeAdmin> {
   const adminUrl = inject(ADMIN_URL_KEY);
-  if (!adminUrl) throw new Error(MISSING_DATABASE_OPTION);
+  if (!adminUrl) {throw new Error(MISSING_DATABASE_OPTION);}
   const name = rdsLikeAdminName();
   const password = options.password ?? randomBytes(18).toString('base64url');
   const drop = () => asSuperuser(adminUrl, (client) => dropOwned(client, name));

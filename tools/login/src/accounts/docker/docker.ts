@@ -9,7 +9,7 @@ export const docker: Account = {
   recheckAfterMinutes: 0,
   async check(probe): Promise<LoginStatus> {
     const result = await probe.run('docker', ['info', '--format', '{{.ServerVersion}}'], { timeoutMs: 20_000 });
-    if (result.code !== 0) return { ok: false, identity: '', expirySource: 'none', problem: firstLine(result.stderr) };
+    if (result.code !== 0) {return { ok: false, identity: '', expirySource: 'none', problem: firstLine(result.stderr) };}
     return { ok: true, identity: `Docker ${result.stdout.trim()}`, expirySource: 'none' };
   },
 };

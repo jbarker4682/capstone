@@ -42,8 +42,8 @@ const CDN_PORT = 4350;
 
 // serve-cdn comes from the e2e project's own tools-deploy install, like the e2e-deploy bins (spec 009 research R7)
 function webServerFor(options: E2EConfigOptions): WebServerOptions | undefined {
-  if (options.webServer) return options.webServer;
-  if (!options.cdn) return undefined;
+  if (options.webServer) {return options.webServer;}
+  if (!options.cdn) {return undefined;}
   const port = options.cdn.port ?? CDN_PORT;
   const routes = Object.entries(options.cdn.routes ?? {}).map(([prefix, url]) => ` --route ${prefix}=${url}`);
   // registry.json exists only once e2e-deploy has filled the CDN
@@ -81,7 +81,7 @@ const DEVICES: Record<BrowserName, string> = {
 
 export function createE2EConfig(options: E2EConfigOptions): PlaywrightTestConfig {
   const browsers = options.browsers ?? ['chromium'];
-  for (const browser of browsers) assertBrowserInstalled(browser);
+  for (const browser of browsers) {assertBrowserInstalled(browser);}
 
   const outputDir = reportDir(options.target ?? 'e2e');
   const webServer = webServerFor(options);

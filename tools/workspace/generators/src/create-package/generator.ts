@@ -1,4 +1,4 @@
-import { generateFiles, offsetFromRoot, readJson, type Tree } from '@nx/devkit';
+import { generateFiles, names, offsetFromRoot, readJson, type Tree } from '@nx/devkit';
 import { join } from 'node:path';
 import { installCallback } from '../shared/install.ts';
 import { packageName, validateSegment } from '../shared/names.ts';
@@ -32,7 +32,7 @@ export async function createPackageGenerator(tree: Tree, options: CreatePackageS
   if (!RUNTIMES.includes(runtime)) {
     throw new Error(`Invalid runtime "${runtime}": use one of ${RUNTIMES.join(', ')}`);
   }
-  if (description.trim() === '') throw new Error('A package needs a description');
+  if (description.trim() === '') {throw new Error('A package needs a description');}
   const projectRoot = `packages/${name}`;
   const pkg = packageName(name);
 
@@ -45,6 +45,7 @@ export async function createPackageGenerator(tree: Tree, options: CreatePackageS
     description,
     runtime,
     packageName: pkg,
+    constantName: names(name).constantName,
     reportName: name,
     owner,
     year: new Date().getFullYear(),

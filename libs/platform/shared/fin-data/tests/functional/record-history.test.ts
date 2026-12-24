@@ -44,14 +44,14 @@ test('an add, two updates, and a soft delete give four events in time order with
     ['updated', 'Local developer', [{ column: 'amount', before: '12.50', after: '14.00' }]],
     ['soft_deleted', 'Local developer', []],
   ]);
-  for (const event of events) expect(event.ref).toBe(ref);
+  for (const event of events) {expect(event.ref).toBe(ref);}
   const times = events.map((event) => Date.parse(event.at));
   expect([...times].sort((a, b) => a - b)).toEqual(times);
 });
 
 test('changes since the first update are the later two', async () => {
   const first = events[1];
-  if (first === undefined) throw new Error('expected the first update');
+  if (first === undefined) {throw new Error('expected the first update');}
   expect(summary(await since(first.at)).map(([kind]) => kind)).toEqual(['updated', 'soft_deleted']);
 });
 

@@ -32,7 +32,7 @@ export async function ask(page: Page, prompt: string, options: { readonly timeou
 export async function conversationId(page: Page): Promise<string> {
   await expect(page).toHaveURL(/\/capstone\/chat\/[0-9a-f-]{36}$/);
   const id = new URL(page.url()).pathname.split('/').at(-1);
-  if (id === undefined) throw new Error(`no conversation id in ${page.url()}`);
+  if (id === undefined) {throw new Error(`no conversation id in ${page.url()}`);}
   return id;
 }
 
@@ -56,7 +56,7 @@ export const ofTotal = (total: number): string => `of ${total} ${total === 1 ? '
 export async function tableTotal(turn: Locator, table: string): Promise<number> {
   const text = (await pagerOf(turn, table).textContent()) ?? '';
   const total = /of (\d+)/.exec(text)?.[1];
-  if (total === undefined) throw new Error(`the ${table} pager shows no total: ${text}`);
+  if (total === undefined) {throw new Error(`the ${table} pager shows no total: ${text}`);}
   return Number(total);
 }
 
