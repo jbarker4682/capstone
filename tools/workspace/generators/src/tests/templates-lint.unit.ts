@@ -84,4 +84,29 @@ describe('generator templates', () => {
     },
     LINT_TIMEOUT_MS,
   );
+
+  it('renders starter entry-point constants without cross-project export collisions', async () => {
+    const tree = workspace();
+    const seen = new Map<string, string>();
+    for (const [label, generate] of GENERATORS) {
+      const before = new Set(tree.listChanges().map(({ path }) => path));
+      await generate(tree);
+      for (const [root, files] of renderedProjects(tree, before)) {
+        const entry = files.find((path) => path === `${root}/src/index.ts`);
+        if (!entry) {
+          continue;
+        }
+        const source = tree.read(entry, 'utf8') ?? '';
+        for (const line of source.split('\n')) {
+          if (!line.startsWith('export const ')) {
+            continue;
+          }
+          const name = line.slice('export const '.length).split(' ')[0] ?? '';
+          expect(seen.get(name), `${label} (${entry}) collides on ${name} with ${seen.get(name)}`).toBeUndefined();
+          seen.set(name, entry);
+        }
+      }
+    }
+    expect(seen.size).toBeGreaterThanOrEqual(3);
+  });
 });

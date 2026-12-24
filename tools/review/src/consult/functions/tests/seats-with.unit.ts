@@ -7,7 +7,11 @@ describe('effort levels', () => {
       ...ADAPTERS.flatMap(([, adapter]) => (adapter.defaultEffort === undefined ? [] : [{ name: adapter.label, effort: adapter.defaultEffort, levels: adapter.defaultModel.efforts ?? [] }])),
       ...CONSULT_SEATS.flatMap((seat) => (seat.effort === undefined ? [] : [{ name: seat.label, effort: seat.effort, levels: seat.efforts }])),
     ];
-    expect(sent.map((one) => one.name)).toEqual(['Grok (xAI API)', 'Gemini (Google Interactions API)', 'Grok (xAI API)', 'Gemini (Google Interactions API)', 'Claude (claude -p, subscription)']);
+    const expected = [
+      ...ADAPTERS.flatMap(([, adapter]) => (adapter.defaultEffort === undefined ? [] : [adapter.label])),
+      ...CONSULT_SEATS.flatMap((seat) => (seat.effort === undefined ? [] : [seat.label])),
+    ];
+    expect(sent.map((one) => one.name)).toEqual(expected);
     expect(sent.filter((one) => !one.levels.includes(one.effort))).toEqual([]);
   });
 

@@ -31,16 +31,21 @@ while IFS= read -r line; do
       if is_ts_path "$path"; then has_ts=1; break; fi
       ;;
   esac
-done < <(git -C "$REPO" -c core.quotepath=false status --porcelain 2>/dev/null)
+done < <(git -C "$REPO" -c core.quotepath=false status --porcelain --untracked-files=all 2>/dev/null)
 [ "$has_ts" -eq 1 ] || exit 0
 
 # Block cap: 3 blocked attempts in a row per session; a passing check clears the count.
 safe_sid=$(printf '%s' "$SID" | tr -cd 'A-Za-z0-9._-')
 [ -n "$safe_sid" ] || safe_sid=unknown
-state_dir=${STOP_VERIFY_STATE_DIR:-${TMPDIR:-/tmp}}
+if [ -n "${STOP_VERIFY_STATE_DIR:-}" ]; then
+  state_dir=$STOP_VERIFY_STATE_DIR
+else
+  state_dir=$(git -C "$REPO" rev-parse --path-format=absolute --git-path stop-verify)
+fi
+install -d -m 0700 "$state_dir" || exit 0
 counter="$state_dir/stop-verify-$safe_sid"
 count=0
-if [ -f "$counter" ]; then
+if [ -f "$counter" ] && [ ! -L "$counter" ]; then
   raw=$(cat "$counter" 2>/dev/null)
   case "$raw" in '' | *[!0-9]*) count=0 ;; *) count=$raw ;; esac
 fi
@@ -67,7 +72,7 @@ if [ "$rc" -eq 0 ]; then
 fi
 
 next=$((count + 1))
-printf '%s\n' "$next" > "$counter"
+counter_tmp=$(mktemp "$state_dir/counter.XXXXXX") && printf '%s\n' "$next" > "$counter_tmp" && mv -f "$counter_tmp" "$counter"
 
 {
   printf 'Stop blocked (%d/3): affected lint/typecheck failed with uncommitted TypeScript changes.\n' "$next"

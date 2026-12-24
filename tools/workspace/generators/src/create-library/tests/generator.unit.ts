@@ -62,7 +62,7 @@ describe('createLibraryGenerator', () => {
   describe('starter (FR-016)', () => {
     it('gives every library one named export and lint config without env', async () => {
       await generate({ family: 'runtime-agnostic', group: 'chat', layer: 'util', name: 'ids' });
-      expect(read('libs/runtime-agnostic/chat/ids/src/index.ts')).toBe("export const PACKAGE_NAME = 'runtime-agnostic-chat-ids';\n");
+      expect(read('libs/runtime-agnostic/chat/ids/src/index.ts')).toBe("export const RUNTIME_AGNOSTIC_CHAT_IDS_PACKAGE_NAME = 'runtime-agnostic-chat-ids';\n");
       expect(read('libs/runtime-agnostic/chat/ids/eslint.config.ts')).toContain('createESLintConfig();');
       expect(Object.keys(manifest('libs/runtime-agnostic/chat/ids').scripts)).toEqual(['lint', 'typecheck', 'typecheck-unit', 'unit']);
       expect(readJson(tree, 'libs/runtime-agnostic/chat/ids/tsconfig.lib.json').extends).toBe('../../../../tsconfig.base.typecheck.json');

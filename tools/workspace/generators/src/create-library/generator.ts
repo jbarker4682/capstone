@@ -34,6 +34,7 @@ export async function createLibraryGenerator(tree: Tree, options: CreateLibraryS
   const values = {
     name,
     packageName,
+    constantName: names(packageName).constantName,
     className: names(name).className,
     component,
     offset: offsetFromRoot(projectRoot),

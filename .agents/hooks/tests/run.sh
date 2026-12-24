@@ -1128,6 +1128,30 @@ sv_run 2 'a colored ESLint error is shown' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_V
 sv_run 0 'a passing check resets the count' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='exit 0' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-late)"
 sv_run 2 'after a pass the count starts at 1/3 again' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='exit 1' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-late)" 'Stop blocked (1/3)'
 sv_run 2 'new session starts fresh counter at 1/3' "STOP_VERIFY_STATE_DIR=$sv_dir STOP_VERIFY_CMD='$sv_fail_cmd' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-fresh)" 'Stop blocked (1/3)'
+fixture 016-stop-dir
+mkdir -p "$fx/src/new-feature"
+echo 'export const y = 2;' > "$fx/src/new-feature/index.ts"
+sv_run 2 'untracked TS folder triggers check and uses .git/stop-verify by default' "STOP_VERIFY_CMD='exit 1' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-dir)" 'Stop blocked (1/3)'
+total=$((total + 1))
+if [ -d "$fx/.git/stop-verify" ] && [ "$(stat -c '%a' "$fx/.git/stop-verify")" = 700 ] && [ -f "$fx/.git/stop-verify/stop-verify-s-dir" ]; then
+  printf 'ok    %-6s %s\n' claude 'stop-verify: default state dir is .git/stop-verify mode 0700'
+else
+  printf 'FAIL  %-6s stop-verify: default state dir missing or wrong mode\n' claude
+  fails=$((fails + 1))
+fi
+sv_sym_dir="$TMPDIR/stop-verify-sym"
+mkdir -m 0700 -p "$sv_sym_dir"
+sv_victim="$TMPDIR/stop-verify-victim"
+printf '3\n' > "$sv_victim"
+ln -s "$sv_victim" "$sv_sym_dir/stop-verify-s-sym"
+sv_run 2 'symlink counter is ignored for reading and replaced atomically' "STOP_VERIFY_STATE_DIR=$sv_sym_dir STOP_VERIFY_CMD='exit 1' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-sym)" 'Stop blocked (1/3)'
+total=$((total + 1))
+if [ "$(cat "$sv_victim")" = 3 ] && [ ! -L "$sv_sym_dir/stop-verify-s-sym" ]; then
+  printf 'ok    %-6s %s\n' claude 'stop-verify: symlink target preserved and symlink replaced'
+else
+  printf 'FAIL  %-6s stop-verify: symlink target modified or symlink left in place\n' claude
+  fails=$((fails + 1))
+fi
 
 rm -rf "$TMPDIR"
 echo "$((total - fails))/$total passed"

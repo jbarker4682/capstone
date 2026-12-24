@@ -1,2 +1,2 @@
-export const PACKAGE_NAME = '<%= packageName %>';<% if (component) { %>
+export const <%= constantName %>_PACKAGE_NAME = '<%= packageName %>';<% if (component) { %>
 export { <%= className %>, type <%= className %>Props } from './<%= className %>.tsx';<% } %>
