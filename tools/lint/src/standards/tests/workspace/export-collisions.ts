@@ -4,7 +4,7 @@ import ts from 'typescript';
 // standing rules' dictionary ("workspace export name collision") is the controlling rule, so names are compared as
 // exported: a vendor type re-exported by one project collides with another project's own symbol of that name (phase 5
 // plan, note N3), and no alias is resolved to its declaration.
-export function exportCollisions(entries: ReadonlyMap<string, string>, options: ts.CompilerOptions): Readonly<Record<string, readonly string[]>> {
+export function exportCollisions(entries: ReadonlyMap<string, string>, options: ts.CompilerOptions = {}): Readonly<Record<string, readonly string[]>> {
   const program = ts.createProgram([...entries.keys()], options);
   const checker = program.getTypeChecker();
   const exporters = new Map<string, Set<string>>();

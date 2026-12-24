@@ -54,7 +54,7 @@ is_plan_location() {
     gov:specs/*/reviews/*/*.md | gov:docs/issues/*/reviews/*/*.md)
       # A turn file (turn 01 and up, any number of digits); a 00-* charter is not a plan
       p=$(turn_prefix "${2##*/}") || return 1
-      [ "$((10#$p))" -ge 1 ] ;;
+      [[ "$((10#$p))" -ge 1 ]] ;;
     *) return 1 ;;
   esac
 }
@@ -343,65 +343,65 @@ is_protected_path() {
 check_consensus() {
   local top=$1 target=$2 own d n i f st plan_turn stamp want g
   local -a turns agents seen
-  [ "$target" = --unknown ] && return 1
+  [[ "$target" = --unknown ]] && return 1
   case "$target" in --* | gov:*) ;; *) is_protected_path "$target" && return 1 ;; esac
   gov_dir "$top"
-  [ -d "$GOV_DIR" ] || return 1
+  [[ -d "$GOV_DIR" ]] || return 1
   own=$(branch_gov_folder "$top" | head -n 1)
-  [ -n "$own" ] || return 1
+  [[ -n "$own" ]] || return 1
   for d in "$own"/reviews/*/; do
-    [ -d "$d" ] || continue
+    [[ -d "$d" ]] || continue
     read_ring "$d" || continue
     [[ " ${RING_MEMBERS[*]} " == *" gemini "* && " ${RING_MEMBERS[*]} " == *" claude "* && " ${RING_MEMBERS[*]} " == *" grok "* ]] || continue
     mapfile -t turns < <(sorted_turns "$d" | awk -F '\t' '$1 >= 1 { print $2 }')
     n=${#turns[@]}
-    [ "$n" -gt 0 ] || continue
+    [[ "$n" -gt 0 ]] || continue
     st=$(grep -E '^Status: ' "${turns[n - 1]}" | tail -n 1 | tr -d '\r')
     case "$st" in 'Status: your-turn' | 'Status: needs-owner') continue ;; esac
     # The agents' turns: trailing moved turns (a hand-over to another folder) and owner turns are not agreement
-    while [ "$n" -gt 0 ] && [ "$(grep -E '^Status: ' "${turns[n - 1]}" | tail -n 1 | tr -d '\r')" = 'Status: moved' ]; do
+    while [[ "$n" -gt 0 && "$(grep -E '^Status: ' "${turns[n - 1]}" | tail -n 1 | tr -d '\r')" = 'Status: moved' ]]; do
       n=$((n - 1))
     done
     agents=()
     for ((i = 0; i < n; i++)); do
       f=${turns[i]}
       case "$f" in *-owner.md) continue ;; esac
-      [ "$(grep -E '^Status: ' "$f" | tail -n 1 | tr -d '\r')" = 'Status: moved' ] && continue
+      [[ "$(grep -E '^Status: ' "$f" | tail -n 1 | tr -d '\r')" = 'Status: moved' ]] && continue
       agents+=("$f")
     done
     n=${#agents[@]}
     # At most three rounds: an exchange that needed more is the owner's to approve
-    { [ "$n" -ge "$RING_SIZE" ] && [ "$n" -le $((3 * RING_SIZE)) ]; } || continue
+    { [[ "$n" -ge "$RING_SIZE" && "$n" -le $((3 * RING_SIZE)) ]]; } || continue
     seen=()
     plan_turn=""
     for ((i = n - RING_SIZE; i < n; i++)); do
       f=${agents[i]}
-      [ "$(grep -E '^Status: ' "$f" | tail -n 1 | tr -d '\r')" = 'Status: agreed' ] || continue 2
+      [[ "$(grep -E '^Status: ' "$f" | tail -n 1 | tr -d '\r')" = 'Status: agreed' ]] || continue 2
       grep -qE '^Escalation-Required:[[:space:]]*no[[:space:]]*$' "$f" || continue 2
       g=$(grep -m 1 -E '^From:' "$f" | tr -d '\r')
       [[ $g =~ ^From:[[:space:]]*([a-z][a-z0-9-]*)[[:space:]]*$ ]] || continue 2
       g=${BASH_REMATCH[1]}
       [[ " ${RING_MEMBERS[*]} " == *" $g "* && " ${seen[*]} " != *" $g "* ]] || continue 2
       seen+=("$g")
-      g=$(files_block "$f") && [ -n "$g" ] && plan_turn=$f
+      g=$(files_block "$f") && [[ -n "$g" ]] && plan_turn=$f
     done
-    [ -n "$plan_turn" ] || continue
+    [[ -n "$plan_turn" ]] || continue
     # The plan was written against the current commit of the repository the target is in
     case "$target" in
       gov:* | --gov-commit)
         want=$(gov_head)
         stamp=$(grep -m 1 -E '^Gov-Base-Head:' "$plan_turn" | tr -d '\r')
         [[ $stamp =~ ^Gov-Base-Head:[[:space:]]*([0-9a-fA-F]{7,40})[[:space:]]*$ ]] || continue
-        [ -n "$want" ] && [ "$(git -C "$GOV_DIR" rev-parse --verify -q "${BASH_REMATCH[1]}^{commit}")" = "$want" ] || continue ;;
+        [[ -n "$want" && "$(git -C "$GOV_DIR" rev-parse --verify -q "${BASH_REMATCH[1]}^{commit}")" = "$want" ]] || continue ;;
       *)
         want=$(git -C "$top" rev-parse --verify -q HEAD)
         stamp=$(grep -m 1 -E '^Base-Head:' "$plan_turn" | tr -d '\r')
         [[ $stamp =~ ^Base-Head:[[:space:]]*([0-9a-fA-F]{7,40})[[:space:]]*$ ]] || continue
-        [ -n "$want" ] && [ "$(git -C "$top" rev-parse --verify -q "${BASH_REMATCH[1]}^{commit}")" = "$want" ] || continue ;;
+        [[ -n "$want" && "$(git -C "$top" rev-parse --verify -q "${BASH_REMATCH[1]}^{commit}")" = "$want" ]] || continue ;;
     esac
     case "$target" in --commit | --gov-commit) return 0 ;; esac
     while IFS= read -r g; do
-      [ -n "$g" ] || continue
+      [[ -n "$g" ]] || continue
       # As in check: a gov: path only by a gov: glob, a repo path only by a repo glob
       case "$target" in
         gov:*) case "$g" in gov:*) ;; *) continue ;; esac ;;

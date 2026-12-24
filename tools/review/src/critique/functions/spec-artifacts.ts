@@ -10,7 +10,7 @@ export function specArtifacts(dir: string): string[] {
     ? readdirSync(contracts, { withFileTypes: true })
         .filter((entry) => entry.isFile() && entry.name.endsWith('.md'))
         .map((entry) => `contracts/${entry.name}`)
-        .sort()
+        .sort((a, b) => a.localeCompare(b))
     : [];
   return [...ARTIFACTS, ...DESIGN_DOCUMENTS.filter((name) => existsSync(join(dir, name))), ...contractFiles];
 }

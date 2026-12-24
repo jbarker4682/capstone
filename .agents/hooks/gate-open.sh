@@ -42,13 +42,13 @@ waiting() {
     # Turns in number order (09 < 10 < 100); the 00-* charter is not a turn
     mapfile -t turns < <(sorted_turns "$d" | awk -F '\t' '$1 >= 1 { print $2 }')
     n=${#turns[@]}
-    [ "$n" -gt 0 ] || continue
+    [[ "$n" -gt 0 ]] || continue
     last=${turns[n - 1]}
     # An owner turn is the owner's answer (agent-exchange.md), so the owner is no longer waited on; it always says
     # your-turn, so it is not read as a gate. It never approves an edit: that takes an approval record (ADR 0072).
     case "$last" in *-owner.md) continue ;; esac
     st=$(grep -E '^Status: ' "$last" | tail -n 1 | tr -d '\r')
-    [ "$st" = 'Status: moved' ] && continue
+    [[ "$st" = 'Status: moved' ]] && continue
     case "$st" in
       'Status: your-turn' | 'Status: needs-owner')
         printf 'turns\tThe exchange %s waits on %s (%s); it clears when the exchange is agreed or moved, or the owner answers.\n' "$name" "${last##*/}" "$st"
@@ -56,13 +56,13 @@ waiting() {
     esac
     read_ring "$d"
     rc=$?
-    if [ "$rc" = 1 ]; then
+    if [[ "$rc" = 1 ]]; then
       # No Ring: line, a two-agent exchange: agreed closes it; any other status (or none) fails closed
-      [ "$st" = 'Status: agreed' ] && continue
+      [[ "$st" = 'Status: agreed' ]] && continue
       printf 'turns\tThe exchange %s waits on %s (%s); it clears when the exchange is agreed or moved, or the owner answers.\n' "$name" "${last##*/}" "${st:-no Status line}"
       continue
     fi
-    if [ "$rc" = 2 ]; then
+    if [[ "$rc" = 2 ]]; then
       printf 'turns\tThe exchange %s waits on %s (%s); it clears when the exchange is agreed or moved, or the owner answers.\n' "$name" "${last##*/}" 'its Ring: line is malformed'
       continue
     fi
@@ -72,7 +72,7 @@ waiting() {
     for ((i = n - 1; i >= 0 && i >= n - RING_SIZE; i--)); do
       f=${turns[i]}
       case "$f" in *-owner.md) break ;; esac
-      [ "$(grep -E '^Status: ' "$f" | tail -n 1 | tr -d '\r')" = 'Status: agreed' ] || break
+      [[ "$(grep -E '^Status: ' "$f" | tail -n 1 | tr -d '\r')" = 'Status: agreed' ]] || break
       from=$(grep -m 1 -E '^From:' "$f" | tr -d '\r')
       [[ $from =~ ^From:[[:space:]]*([a-z][a-z0-9-]*)[[:space:]]*$ ]] || break
       from=${BASH_REMATCH[1]}
@@ -80,7 +80,7 @@ waiting() {
       [[ " ${agreed[*]} " == *" $from "* ]] && break
       agreed+=("$from")
     done
-    [ "${#agreed[@]}" = "$RING_SIZE" ] && continue
+    [[ "${#agreed[@]}" = "$RING_SIZE" ]] && continue
     missing=()
     for from in "${RING_MEMBERS[@]}"; do [[ " ${agreed[*]} " == *" $from "* ]] || missing+=("$from"); done
     printf 'turns\tThe exchange %s has %d/%d ring members agreed (waiting on %s); it clears when all %d ring members agree consecutively, or the exchange is moved.\n' "$name" "${#agreed[@]}" "$RING_SIZE" "${missing[*]}" "$RING_SIZE"
@@ -101,7 +101,7 @@ gates() {
   case "$b" in
     [0-9][0-9][0-9]-*)
       while IFS= read -r spec; do
-        [ -n "$spec" ] || continue
+        [[ -n "$spec" ]] || continue
         grep -qx -- '- \*\*Status\*\*: open' "$spec/critique.md" 2>/dev/null &&
           printf 'specs\tThe %s critique is open (critique.md Status: open); it clears when every finding is resolved and critique-verify --update-status passes, or the owner skips the round.\n' "gov:${spec#"$GOV_DIR"/}"
         waiting "$GOV_DIR" gov: "$spec"/reviews/*/ "$spec"/issues/*/reviews/*/
@@ -248,7 +248,7 @@ gh_pr_create() { # gh_pr_create <simple command>: when it opens a pull request, 
   # review comment (.../pulls/<pr>/comments/<id>/replies) is not one. Global flags may come before pr or api.
   local i sub="" x ep="" method="" body=0
   quoted_words "${1%%$'\n'*}"
-  for ((i = 0; i < ${#QW[@]}; i++)); do [ "${QW[i]##*/}" = gh ] && break; done
+  for ((i = 0; i < ${#QW[@]}; i++)); do [[ "${QW[i]##*/}" = gh ]] && break; done
   for ((i = i + 1; i < ${#QW[@]}; i++)); do
     case "${QW[i]}" in
       -R | --repo | --hostname) i=$((i + 1)) ;;
@@ -277,17 +277,17 @@ gh_pr_create() { # gh_pr_create <simple command>: when it opens a pull request, 
           -f?* | -F?* | --field=* | --raw-field=* | --input=*) body=1 ;;
           -H | --header | -q | --jq | -t | --template | -p | --preview | --hostname | --cache) i=$((i + 1)) ;;
           -*) ;;
-          *) [ -z "$ep" ] && ep=$x ;;
+          *) [[ -z "$ep" ]] && ep=$x ;;
         esac
       done
       ep=${ep#/}
       ep=${ep%%\?*}
       [[ $ep =~ ^repos/[^/]+/[^/]+/pulls$ ]] || return 0
       # gh api sends GET unless a method is named or a field or input body is given (then POST)
-      if [ -n "$method" ]; then
-        [ "${method^^}" = POST ] || return 0
+      if [[ -n "$method" ]]; then
+        [[ "${method^^}" = POST ]] || return 0
       else
-        [ "$body" = 1 ] || return 0
+        [[ "$body" = 1 ]] || return 0
       fi
       targets+=("?pre-pr|$base") ;;
   esac
@@ -422,22 +422,22 @@ check_pre_pr() {
   gov_missing "$top" && deny "$why $GOV_MISSING_MSG, so the review cannot be read."
   own=$(branch_gov_folder "$top" | head -n 1)
   pr=$own/reviews/pre-pr-review/
-  { [ -n "$own" ] && [ -d "$pr" ]; } || deny "$why this branch's governance folder has no reviews/pre-pr-review/."
+  { [[ -n "$own" && -d "$pr" ]]; } || deny "$why this branch's governance folder has no reviews/pre-pr-review/."
   read_ring "$pr" || deny "$why gov:${pr#"$GOV_DIR"/} has no valid Ring: line."
   [[ " ${RING_MEMBERS[*]} " == *" gemini "* && " ${RING_MEMBERS[*]} " == *" claude "* &&
     " ${RING_MEMBERS[*]} " == *" grok "* ]] ||
     deny "$why the Ring: line of gov:${pr#"$GOV_DIR"/} does not name gemini, claude and grok."
-  [ -z "$(waiting "$GOV_DIR" gov: "$pr")" ] || deny "$why gov:${pr#"$GOV_DIR"/} is still open."
+  [[ -z "$(waiting "$GOV_DIR" gov: "$pr")" ]] || deny "$why gov:${pr#"$GOV_DIR"/} is still open."
   # The last RING_SIZE turns that are not the owner's: each agreed, one per ring member, each stamped with the
   # commit it reviewed, which must be HEAD, and each saying the ledger was reviewed
   mapfile -t turns < <(sorted_turns "$pr" | awk -F '\t' '$1 >= 1 { print $2 }' | grep -v -- '-owner\.md$')
   n=${#turns[@]}
-  [ "$n" -ge "$RING_SIZE" ] || deny "$why gov:${pr#"$GOV_DIR"/} has fewer than $RING_SIZE agent turns."
+  [[ "$n" -ge "$RING_SIZE" ]] || deny "$why gov:${pr#"$GOV_DIR"/} has fewer than $RING_SIZE agent turns."
   head=$(git -C "$top" rev-parse --verify -q HEAD)
   seen=()
   for ((i = n - RING_SIZE; i < n; i++)); do
     f=${turns[i]}
-    [ "$(grep -E '^Status: ' "$f" | tail -n 1 | tr -d '\r')" = 'Status: agreed' ] || deny "$why ${f##*/} is not agreed."
+    [[ "$(grep -E '^Status: ' "$f" | tail -n 1 | tr -d '\r')" = 'Status: agreed' ]] || deny "$why ${f##*/} is not agreed."
     from=$(grep -m 1 -E '^From:' "$f" | tr -d '\r')
     [[ $from =~ ^From:[[:space:]]*([a-z][a-z0-9-]*)[[:space:]]*$ ]] || deny "$why ${f##*/} has no From: line."
     from=${BASH_REMATCH[1]}
@@ -446,11 +446,11 @@ check_pre_pr() {
     seen+=("$from")
     rh=$(grep -m 1 -E '^Reviewed-Head:' "$f" | tr -d '\r')
     [[ $rh =~ ^Reviewed-Head:[[:space:]]*([0-9a-fA-F]{7,40})[[:space:]]*$ ]] || deny "$why ${f##*/} has no Reviewed-Head: line."
-    [ "$(git -C "$top" rev-parse --verify -q "${BASH_REMATCH[1]}^{commit}")" = "$head" ] ||
+    [[ "$(git -C "$top" rev-parse --verify -q "${BASH_REMATCH[1]}^{commit}")" = "$head" ]] ||
       deny "$why ${f##*/} reviewed ${BASH_REMATCH[1]}, not HEAD ${head:0:7}; review the new commits first."
     grep -qE '^Ledger-Reviewed:[[:space:]]*yes[[:space:]]*$' "$f" || deny "$why ${f##*/} does not say Ledger-Reviewed: yes."
   done
-  [ -s "$own/reviews/auto-approved-ledger.md" ] ||
+  [[ -s "$own/reviews/auto-approved-ledger.md" ]] ||
     deny "$why gov:${own#"$GOV_DIR"/}/reviews/auto-approved-ledger.md is missing or empty."
   return 0
 }
@@ -519,7 +519,7 @@ for t in "${targets[@]}"; do
   # commit, never files the command does not name
   case "$kind" in
     path) arg=$label ;;
-    commit) if [ "$ingov" = 1 ]; then arg=--gov-commit; else arg=--commit; fi ;;
+    commit) if [[ "$ingov" = 1 ]]; then arg=--gov-commit; else arg=--commit; fi ;;
     *) arg=--unknown ;;
   esac
   why=$("$here"/approval.sh check "$top" "$arg") ||

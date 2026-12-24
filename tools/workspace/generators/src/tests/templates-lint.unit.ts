@@ -8,6 +8,7 @@ import { createLibraryGenerator } from '../create-library/generator.ts';
 import { createPackageGenerator } from '../create-package/generator.ts';
 import { createPlatformAppGenerator } from '../create-platform-app/generator.ts';
 import { createWebAppGenerator, HOST_REGISTRY } from '../create-web-app/generator.ts';
+import { exportCollisions } from 'tools-lint';
 
 // This project's own ESLint bin (from tools-lint) and lint config: the rules every workspace project is linted with
 const PROJECT_ROOT = join(import.meta.dirname, '..', '..');
@@ -87,26 +88,28 @@ describe('generator templates', () => {
 
   it('renders starter entry-point constants without cross-project export collisions', async () => {
     const tree = workspace();
-    const seen = new Map<string, string>();
-    for (const [label, generate] of GENERATORS) {
-      const before = new Set(tree.listChanges().map(({ path }) => path));
-      await generate(tree);
-      for (const [root, files] of renderedProjects(tree, before)) {
-        const entry = files.find((path) => path === `${root}/src/index.ts`);
-        if (!entry) {
-          continue;
-        }
-        const source = tree.read(entry, 'utf8') ?? '';
-        for (const line of source.split('\n')) {
-          if (!line.startsWith('export const ')) {
-            continue;
+    const folder = mkdtempSync(join(tmpdir(), 'generator-templates-exports-'));
+    try {
+      const entries = new Map<string, string>();
+      for (const [, generate] of GENERATORS) {
+        const before = new Set(tree.listChanges().map(({ path }) => path));
+        await generate(tree);
+        for (const [root, files] of renderedProjects(tree, before)) {
+          for (const file of files) {
+            const target = join(folder, file);
+            mkdirSync(dirname(target), { recursive: true });
+            writeFileSync(target, tree.read(file) ?? '');
           }
-          const name = line.slice('export const '.length).split(' ')[0] ?? '';
-          expect(seen.get(name), `${label} (${entry}) collides on ${name} with ${seen.get(name)}`).toBeUndefined();
-          seen.set(name, entry);
+          const entry = `${root}/src/index.ts`;
+          if (files.includes(entry)) {
+            entries.set(join(folder, entry), root);
+          }
         }
       }
+      expect(entries.size).toBeGreaterThanOrEqual(3);
+      expect(exportCollisions(entries)).toEqual({});
+    } finally {
+      rmSync(folder, { recursive: true, force: true });
     }
-    expect(seen.size).toBeGreaterThanOrEqual(3);
   });
 });

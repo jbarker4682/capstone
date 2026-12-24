@@ -1133,7 +1133,7 @@ mkdir -p "$fx/src/new-feature"
 echo 'export const y = 2;' > "$fx/src/new-feature/index.ts"
 sv_run 2 'untracked TS folder triggers check and uses .git/stop-verify by default' "STOP_VERIFY_CMD='exit 1' CLAUDE_PROJECT_DIR=$fx" "$(sv_in s-dir)" 'Stop blocked (1/3)'
 total=$((total + 1))
-if [ -d "$fx/.git/stop-verify" ] && [ "$(stat -c '%a' "$fx/.git/stop-verify")" = 700 ] && [ -f "$fx/.git/stop-verify/stop-verify-s-dir" ]; then
+if [ -d "$fx/.git/stop-verify" ] && [ "$(stat -c '%a' "$fx/.git/stop-verify" 2>/dev/null || stat -f '%Lp' "$fx/.git/stop-verify")" = 700 ] && [ -f "$fx/.git/stop-verify/stop-verify-s-dir" ]; then
   printf 'ok    %-6s %s\n' claude 'stop-verify: default state dir is .git/stop-verify mode 0700'
 else
   printf 'FAIL  %-6s stop-verify: default state dir missing or wrong mode\n' claude

@@ -17,9 +17,9 @@ here=$(cd "$(dirname "$0")" && pwd)
 
 reply() {
   case "$AGENT" in
-    agy) if [ -n "$1" ]; then jq -cn --arg m "$1" '{injectSteps: [{systemMessage: {systemMessage: $m}}]}'; else printf '{}\n'; fi ;;
-    grok) if [ -n "$1" ]; then jq -cn --arg m "$1" '{systemMessage: $m}'; else printf '{}\n'; fi ;;
-    *) [ -n "$1" ] && printf '%s\n' "$1" ;;
+    agy) if [[ -n "$1" ]]; then jq -cn --arg m "$1" '{injectSteps: [{systemMessage: {systemMessage: $m}}]}'; else printf '{}\n'; fi ;;
+    grok) if [[ -n "$1" ]]; then jq -cn --arg m "$1" '{systemMessage: $m}'; else printf '{}\n'; fi ;;
+    *) [[ -n "$1" ]] && printf '%s\n' "$1" ;;
   esac
   exit 0
 }
@@ -43,16 +43,16 @@ fi
 pointer=""
 b=$(git -C "$top" branch --show-current 2>/dev/null)
 f=""
-if [ -d "$GOV_DIR" ]; then
+if [[ -d "$GOV_DIR" ]]; then
   case "$b" in
     issue/*) f=$(find "$GOV_DIR/specs" "$GOV_DIR/docs/issues" -name critique-runs -prune -o -type f -path "*/issues/${b#issue/}/handoff.md" -print 2>/dev/null | head -n 1) ;;
-    ?*) [ -f "$GOV_DIR/specs/$b/handoff.md" ] && f=$GOV_DIR/specs/$b/handoff.md ;;
+    ?*) [[ -f "$GOV_DIR/specs/$b/handoff.md" ]] && f=$GOV_DIR/specs/$b/handoff.md ;;
   esac
 fi
-if [ -n "$f" ]; then
+if [[ -n "$f" ]]; then
   # The stamp: the first line that is exactly "Capstone-Commit: <40 hex digits>"
   s=$(sed -n 's/^Capstone-Commit: \([0-9a-f]\{40\}\)$/\1/p' "$f" | head -n 1)
-  if [ -n "$s" ] && git -C "$top" cat-file -e "$s^{commit}" 2>/dev/null; then
+  if [[ -n "$s" ]] && git -C "$top" cat-file -e "$s^{commit}" 2>/dev/null; then
     n=$(git -C "$top" log --oneline "$s..HEAD")
     pointer="This branch's hand-off is ${f#"$top"/} (written against commit ${s:0:7}). A session that continues this work reads it first, then the commits since: ${n:-none}"$'\n\n'
   else
@@ -77,6 +77,6 @@ card="Rules card (AGENTS.md section 0; docs/ai-workflow/owner-communication.md):
 Open gates:${gates:- none}"
 rules=""
 case "$AGENT" in
-  agy | grok) [ -f "$top/docs/ai-workflow/standing-rules.md" ] && rules=$'\n\n'$(cat "$top/docs/ai-workflow/standing-rules.md") ;;
+  agy | grok) [[ -f "$top/docs/ai-workflow/standing-rules.md" ]] && rules=$'\n\n'$(cat "$top/docs/ai-workflow/standing-rules.md") ;;
 esac
 reply "$warning$pointer$card$rules"

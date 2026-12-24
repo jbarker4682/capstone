@@ -1,5 +1,4 @@
 import type { Group, LabeledFinding, LabeledResponse, RoundRecord, Standing, ConsultQuestion, Anchor, Severity } from '../types.ts';
-import { collectFromRounds } from './collect-from-rounds.ts';
 import { latestResponses } from './latest-responses.ts';
 import { standing } from './standing.ts';
 
@@ -43,7 +42,7 @@ function stances(standingOf: Standing): string {
 }
 
 function responseLines(rounds: readonly RoundRecord[], itemId: string): string[] {
-  return collectFromRounds(rounds, (round) => round.responses)
+  return rounds.flatMap((round) => round.responses)
     .filter((response) => response.item_id === itemId)
     .map((response) => `  - ${seatName(rounds, response.label)}, round ${response.round}, ${response.stance}: ${response.reason}${response.anchor === null ? '' : ` ${cite(response.anchor)}`}`);
 }
@@ -73,8 +72,8 @@ function byWeight(a: { finding: LabeledFinding; standing: Standing }, b: { findi
 }
 
 function questionBlock(rounds: readonly RoundRecord[], question: ConsultQuestion, latest: ReadonlyMap<string, ReadonlyMap<string, LabeledResponse>>): string[] {
-  const positions = collectFromRounds(rounds, (round) => round.positions).filter((position) => position.question_id === question.id);
-  const labels = [...new Set(positions.map((position) => position.label))].sort();
+  const positions = rounds.flatMap((round) => round.positions).filter((position) => position.question_id === question.id);
+  const labels = [...new Set(positions.map((position) => position.label))].sort((a, b) => a.localeCompare(b));
   const lines = [`### ${question.id}: ${question.text}`, ''];
   if (labels.length === 0) {return [...lines, 'No seat gave a position.', ''];}
   for (const label of labels) {
@@ -95,10 +94,10 @@ function questionBlock(rounds: readonly RoundRecord[], question: ConsultQuestion
 export function renderSynthesis(title: string, questions: readonly ConsultQuestion[], rounds: readonly RoundRecord[]): string {
   const first = rounds[0];
   const last = rounds[rounds.length - 1];
-  const latest = latestResponses(collectFromRounds(rounds, (round) => round.responses));
+  const latest = latestResponses(rounds.flatMap((round) => round.responses));
   const seats = (first?.seats ?? []).map((seat) => `| ${seat.label} | ${seat.seat} | ${seat.model} | ${seat.effort} |`);
   const failures = rounds.flatMap((round) => round.seats.flatMap((seat) => (seat.ok ? [] : [`- Round ${round.round}, ${seatName(rounds, seat.label)}: ${seat.problem}`])));
-  const findings = collectFromRounds(rounds, (round) => round.findings).map((finding) => ({ finding, standing: standing(finding.id, finding.label, latest) }));
+  const findings = rounds.flatMap((round) => round.findings).map((finding) => ({ finding, standing: standing(finding.id, finding.label, latest) }));
   const rejected = rounds.flatMap((round) => round.rejected.map((one) => `- Round ${round.round}, ${seatName(rounds, one.label)}, ${one.kind} "${one.title}": ${one.reason}`));
   // A shifted citation keeps the lines the seat cited, so its note is the only place the synthesis says where the
   // quote really is (owner decision D2; PR #139).
